@@ -1,92 +1,17 @@
 import { createBrowserRouter, Navigate, Outlet, useLocation } from "react-router";
-import type { ReactNode } from "react";
+import { createElement, lazy, Suspense } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 import Login from "@/pages/login/Login";
 import Landing from "@/pages/landing";
-import DashboardHome from "@/pages/dashboard";
-import CashJournal from "@/pages/funds/cash-journal";
-import EntryCategories from "@/pages/funds/entry-categories";
-import Transfer from "@/pages/funds/transfer";
-import FundReport from "@/pages/funds/report";
-import FundReconciliation from "@/pages/funds/reconciliation";
-import TrialBalance from "@/pages/ledger/trial-balance";
-import SubsidiaryLedger from "@/pages/ledger/subsidiary";
-import GeneralLedger from "@/pages/ledger/general";
-import VoucherJournal from "@/pages/ledger/journal";
-import VoucherSummary from "@/pages/ledger/voucher-summary";
-import MultiColumnLedger from "@/pages/ledger/multi-column";
-import AssistBalance from "@/pages/ledger/assist-balance";
-import AssistSubsidiary from "@/pages/ledger/assist-subsidiary";
-import AssistCombine from "@/pages/ledger/assist-combine";
-import AgeingAnalysis from "@/pages/ledger/ageing";
-import VoucherManage from "@/pages/vouchers/manage";
-import BalanceSheet from "@/pages/reports/balance-sheet";
-import IncomeStatement from "@/pages/reports/income-statement";
-import Accounts from "@/pages/settings/accounts";
-import AccountSets from "@/pages/settings/account-sets";
-import OpeningBalances from "@/pages/settings/opening-balances";
-import AssistItems from "@/pages/settings/assist-items";
-import Closing from "@/pages/closing";
-import ComingSoon from "@/pages/dev/ComingSoon";
 import DashboardLayout from "@/components/layout/dashboard/DashboardLayout";
+import { ErrorBoundary, RouteErrorElement } from "@/components/error/ErrorBoundary";
 import { useAuth } from "@/auth/AuthContext";
 import { AccountSetsProvider, useAccountSets } from "@/accountSets/AccountSetsContext";
 
-// 主流代账软件风格页面：已接入真实后端，挂载在账套路由下（与既有实页互补）。
-import LegacySoftwareERecord from "@/pages/legacy/legacy-erecord";
-import { VoucherNew } from "@/pages/legacy/legacy-vouchers";
-import { LegacySoftwareDepositJournal, LegacySoftwareDraft, LegacySoftwareAccountSettings } from "@/pages/legacy/legacy-funds";
-import {
-    LegacySoftwareInvoiceFetch,
-    LegacySoftwareSalesInvoice,
-    LegacySoftwarePurchaseInvoice,
-    LegacySoftwareExpenseBill,
-    LegacySoftwareInvoiceSummary,
-    LegacySoftwareInvoiceRisk,
-    LegacySoftwareSpb,
-    LegacySoftwareTaxLogin,
-    LegacySoftwareBankLink,
-} from "@/pages/legacy/legacy-invoice";
-import LegacySoftwarePro from "@/pages/legacy/legacy-pro";
-import {
-    LegacySoftwareSalaryEmployee,
-    LegacySoftwareSalaryInsurance,
-    LegacySoftwareSalaryManage,
-    LegacySoftwareSalarySummary,
-} from "@/pages/legacy/legacy-salary";
-import {
-    LegacySoftwareAssetCategory,
-    LegacySoftwareAssetCheck,
-    LegacySoftwareAssetDepreciation,
-    LegacySoftwareAssetManage,
-    LegacySoftwareAssetSummary,
-} from "@/pages/legacy/legacy-assets";
-import {
-    LegacySoftwareIncomeQuarter,
-    LegacySoftwareCashFlow,
-    LegacySoftwareCashFlowQuarter,
-    LegacySoftwareStandardCashFlow,
-    LegacySoftwareDepartmentIncome,
-    LegacySoftwareProjectIncome,
-    LegacySoftwarePivot,
-    LegacySoftwareExpenseDetail,
-    LegacySoftwareEquityChange,
-    LegacySoftwareTaxReport,
-    LegacySoftwareFinancialSummary,
-} from "@/pages/legacy/legacy-reports";
-import {
-    LegacySoftwareCurrency,
-    LegacySoftwareVoucherWord,
-    LegacySoftwareVoucherTemplate,
-    LegacySoftwarePermission,
-    LegacySoftwareBoss,
-    LegacySoftwareBackup,
-    LegacySoftwareLog,
-    LegacySoftwareEisRelation,
-    LegacySoftwareScmRelation,
-    LegacySoftwareImportOld,
-    LegacySoftwareReinit,
-} from "@/pages/legacy/legacy-settings";
+// 首屏关键路径保持静态引入：官网首页、登录页、账套外壳布局。
+// 账套下的业务页面按功能域拆成动态 chunk（见 ./groups/*），同域页面落进同一个 chunk，
+// 避免 70 多个路由各生成一个碎片文件。
 
 /** 校验令牌期间的占位界面，避免闪烁跳转。 */
 function AuthLoading() {
@@ -144,6 +69,23 @@ function DefaultAccountSetRedirect() {
     return <Navigate to={`/${defaultId}`} replace />;
 }
 
+/**
+ * 懒加载叶子路由：element 为「功能域 chunk + Suspense 占位」（占位沿用 AuthLoading 观感，
+ * 侧边栏不跟着闪烁），errorElement 兜住该页的渲染异常与 chunk 拉取失败，
+ * 出错时只替换内容区、绝不白屏。
+ */
+function lazyRoute<M extends { [K in keyof M]: ComponentType }, K extends keyof M>(
+    loader: () => Promise<M>,
+    key: K,
+): { element: ReactNode; errorElement: ReactNode } {
+    // 变量名保持小写并配 createElement：写成 PascalCase 组件形式会多出一条 fast-refresh 警告。
+    const view = lazy<ComponentType>(() => loader().then((m) => ({ default: m[key] })));
+    return {
+        element: <Suspense fallback={<AuthLoading />}>{createElement(view)}</Suspense>,
+        errorElement: <RouteErrorElement />,
+    };
+}
+
 const router = createBrowserRouter([
     // 公开官网首页，右上角提供登录入口，无需登录即可访问。
     {
@@ -151,94 +93,99 @@ const router = createBrowserRouter([
         element: <Landing />,
     },
     // 受保护的应用区：登录后可访问，统一挂载账套上下文。
+    // 外层 ErrorBoundary 是这一块的最后一道防线（路由级兜底之上的渲染异常）。
     {
         element: (
-            <RequireAuth>
-                <AccountSetsProvider>
-                    <Outlet />
-                </AccountSetsProvider>
-            </RequireAuth>
+            <ErrorBoundary>
+                <RequireAuth>
+                    <AccountSetsProvider>
+                        <Outlet />
+                    </AccountSetsProvider>
+                </RequireAuth>
+            </ErrorBoundary>
         ),
+        errorElement: <RouteErrorElement />,
         children: [
             // 登录后的默认落地：解析默认账套并跳转到 /{accountSetId}。
-            { path: "app", element: <DefaultAccountSetRedirect /> },
+            { path: "app", element: <DefaultAccountSetRedirect />, errorElement: <RouteErrorElement /> },
             {
                 // 账套 id 作为路由第一段，其下所有页面均归属该账套。
                 path: ":accountSetId",
                 element: <DashboardLayout />,
+                errorElement: <RouteErrorElement />,
                 children: [
-                    { index: true, element: <DashboardHome /> },
-                    { path: "dev", element: <ComingSoon /> },
-                    { path: "funds/cash-journal", element: <CashJournal /> },
-                    { path: "funds/entry-categories", element: <EntryCategories /> },
-                    { path: "funds/transfer", element: <Transfer /> },
-                    { path: "funds/report", element: <FundReport /> },
-                    { path: "funds/reconciliation", element: <FundReconciliation /> },
-                    { path: "ledger/trial-balance", element: <TrialBalance /> },
-                    { path: "ledger/subsidiary", element: <SubsidiaryLedger /> },
-                    { path: "ledger/general", element: <GeneralLedger /> },
-                    { path: "ledger/journal", element: <VoucherJournal /> },
-                    { path: "ledger/voucher-summary", element: <VoucherSummary /> },
-                    { path: "ledger/multi-column", element: <MultiColumnLedger /> },
-                    { path: "ledger/assist-balance", element: <AssistBalance /> },
-                    { path: "ledger/assist-subsidiary", element: <AssistSubsidiary /> },
-                    { path: "ledger/assist-combine", element: <AssistCombine /> },
-                    { path: "ledger/ageing", element: <AgeingAnalysis /> },
-                    { path: "vouchers/manage", element: <VoucherManage /> },
-                    { path: "reports/balance-sheet", element: <BalanceSheet /> },
-                    { path: "reports/income-statement", element: <IncomeStatement /> },
-                    { path: "settings/accounts", element: <Accounts /> },
-                    { path: "settings/account-sets", element: <AccountSets /> },
-                    { path: "settings/opening-balances", element: <OpeningBalances /> },
-                    { path: "settings/assist-items", element: <AssistItems /> },
-                    { path: "closing", element: <Closing /> },
+                    { index: true, ...lazyRoute(() => import("./groups/dashboard"), "DashboardHome") },
+                    { path: "dev", ...lazyRoute(() => import("./groups/dashboard"), "ComingSoon") },
+                    { path: "funds/cash-journal", ...lazyRoute(() => import("./groups/funds"), "CashJournal") },
+                    { path: "funds/entry-categories", ...lazyRoute(() => import("./groups/funds"), "EntryCategories") },
+                    { path: "funds/transfer", ...lazyRoute(() => import("./groups/funds"), "Transfer") },
+                    { path: "funds/report", ...lazyRoute(() => import("./groups/funds"), "FundReport") },
+                    { path: "funds/reconciliation", ...lazyRoute(() => import("./groups/funds"), "FundReconciliation") },
+                    { path: "ledger/trial-balance", ...lazyRoute(() => import("./groups/ledger"), "TrialBalance") },
+                    { path: "ledger/subsidiary", ...lazyRoute(() => import("./groups/ledger"), "SubsidiaryLedger") },
+                    { path: "ledger/general", ...lazyRoute(() => import("./groups/ledger"), "GeneralLedger") },
+                    { path: "ledger/journal", ...lazyRoute(() => import("./groups/ledger"), "VoucherJournal") },
+                    { path: "ledger/voucher-summary", ...lazyRoute(() => import("./groups/ledger"), "VoucherSummary") },
+                    { path: "ledger/multi-column", ...lazyRoute(() => import("./groups/ledger"), "MultiColumnLedger") },
+                    { path: "ledger/assist-balance", ...lazyRoute(() => import("./groups/ledger"), "AssistBalance") },
+                    { path: "ledger/assist-subsidiary", ...lazyRoute(() => import("./groups/ledger"), "AssistSubsidiary") },
+                    { path: "ledger/assist-combine", ...lazyRoute(() => import("./groups/ledger"), "AssistCombine") },
+                    { path: "ledger/ageing", ...lazyRoute(() => import("./groups/ledger"), "AgeingAnalysis") },
+                    { path: "vouchers/manage", ...lazyRoute(() => import("./groups/vouchers"), "VoucherManage") },
+                    { path: "reports/balance-sheet", ...lazyRoute(() => import("./groups/reports"), "BalanceSheet") },
+                    { path: "reports/income-statement", ...lazyRoute(() => import("./groups/reports"), "IncomeStatement") },
+                    { path: "settings/accounts", ...lazyRoute(() => import("./groups/settings"), "Accounts") },
+                    { path: "settings/account-sets", ...lazyRoute(() => import("./groups/settings"), "AccountSets") },
+                    { path: "settings/opening-balances", ...lazyRoute(() => import("./groups/settings"), "OpeningBalances") },
+                    { path: "settings/assist-items", ...lazyRoute(() => import("./groups/settings"), "AssistItems") },
+                    { path: "closing", ...lazyRoute(() => import("./groups/closing"), "Closing") },
                     // —— 按主流代账软件菜单层级补齐的页面（复刻实现，mock 数据） ——
-                    { path: "vouchers/new", element: <VoucherNew /> },
-                    { path: "vouchers/erecord", element: <LegacySoftwareERecord /> },
-                    { path: "vouchers/spb", element: <LegacySoftwareSpb /> },
-                    { path: "funds/deposit-journal", element: <LegacySoftwareDepositJournal /> },
-                    { path: "funds/draft", element: <LegacySoftwareDraft /> },
-                    { path: "funds/bank-link", element: <LegacySoftwareBankLink /> },
-                    { path: "funds/account", element: <LegacySoftwareAccountSettings /> },
-                    { path: "invoices/fetch", element: <LegacySoftwareInvoiceFetch /> },
-                    { path: "invoices/sales", element: <LegacySoftwareSalesInvoice /> },
-                    { path: "invoices/purchase", element: <LegacySoftwarePurchaseInvoice /> },
-                    { path: "invoices/expense", element: <LegacySoftwareExpenseBill /> },
-                    { path: "invoices/summary", element: <LegacySoftwareInvoiceSummary /> },
-                    { path: "invoices/risk", element: <LegacySoftwareInvoiceRisk /> },
-                    { path: "salary/manage", element: <LegacySoftwareSalaryManage /> },
-                    { path: "salary/employee", element: <LegacySoftwareSalaryEmployee /> },
-                    { path: "salary/summary", element: <LegacySoftwareSalarySummary /> },
-                    { path: "salary/insurance", element: <LegacySoftwareSalaryInsurance /> },
-                    { path: "assets/manage", element: <LegacySoftwareAssetManage /> },
-                    { path: "assets/depreciation", element: <LegacySoftwareAssetDepreciation /> },
-                    { path: "assets/summary", element: <LegacySoftwareAssetSummary /> },
-                    { path: "assets/category", element: <LegacySoftwareAssetCategory /> },
-                    { path: "assets/check", element: <LegacySoftwareAssetCheck /> },
-                    { path: "reports/income-quarter", element: <LegacySoftwareIncomeQuarter /> },
-                    { path: "reports/cash-flow", element: <LegacySoftwareCashFlow /> },
-                    { path: "reports/cash-flow-quarter", element: <LegacySoftwareCashFlowQuarter /> },
-                    { path: "reports/standard-cash-flow", element: <LegacySoftwareStandardCashFlow /> },
-                    { path: "reports/department-income", element: <LegacySoftwareDepartmentIncome /> },
-                    { path: "reports/project-income", element: <LegacySoftwareProjectIncome /> },
-                    { path: "reports/pivot", element: <LegacySoftwarePivot /> },
-                    { path: "reports/expense", element: <LegacySoftwareExpenseDetail /> },
-                    { path: "reports/equity-change", element: <LegacySoftwareEquityChange /> },
-                    { path: "reports/tax", element: <LegacySoftwareTaxReport /> },
-                    { path: "reports/financial-summary", element: <LegacySoftwareFinancialSummary /> },
-                    { path: "tax/login", element: <LegacySoftwareTaxLogin /> },
-                    { path: "settings/currency", element: <LegacySoftwareCurrency /> },
-                    { path: "settings/voucher-word", element: <LegacySoftwareVoucherWord /> },
-                    { path: "settings/voucher-template", element: <LegacySoftwareVoucherTemplate /> },
-                    { path: "settings/permission", element: <LegacySoftwarePermission /> },
-                    { path: "settings/boss", element: <LegacySoftwareBoss /> },
-                    { path: "settings/backup", element: <LegacySoftwareBackup /> },
-                    { path: "settings/log", element: <LegacySoftwareLog /> },
-                    { path: "settings/eis-relation", element: <LegacySoftwareEisRelation /> },
-                    { path: "settings/scm-relation", element: <LegacySoftwareScmRelation /> },
-                    { path: "settings/import-old", element: <LegacySoftwareImportOld /> },
-                    { path: "settings/reinit", element: <LegacySoftwareReinit /> },
-                    { path: "pro", element: <LegacySoftwarePro /> },
+                    { path: "vouchers/new", ...lazyRoute(() => import("./groups/vouchers"), "VoucherNew") },
+                    { path: "vouchers/erecord", ...lazyRoute(() => import("./groups/archives"), "LegacySoftwareERecord") },
+                    { path: "vouchers/spb", ...lazyRoute(() => import("./groups/invoice"), "LegacySoftwareSpb") },
+                    { path: "funds/deposit-journal", ...lazyRoute(() => import("./groups/funds"), "LegacySoftwareDepositJournal") },
+                    { path: "funds/draft", ...lazyRoute(() => import("./groups/funds"), "LegacySoftwareDraft") },
+                    { path: "funds/bank-link", ...lazyRoute(() => import("./groups/invoice"), "LegacySoftwareBankLink") },
+                    { path: "funds/account", ...lazyRoute(() => import("./groups/funds"), "LegacySoftwareAccountSettings") },
+                    { path: "invoices/fetch", ...lazyRoute(() => import("./groups/invoice"), "LegacySoftwareInvoiceFetch") },
+                    { path: "invoices/sales", ...lazyRoute(() => import("./groups/invoice"), "LegacySoftwareSalesInvoice") },
+                    { path: "invoices/purchase", ...lazyRoute(() => import("./groups/invoice"), "LegacySoftwarePurchaseInvoice") },
+                    { path: "invoices/expense", ...lazyRoute(() => import("./groups/invoice"), "LegacySoftwareExpenseBill") },
+                    { path: "invoices/summary", ...lazyRoute(() => import("./groups/invoice"), "LegacySoftwareInvoiceSummary") },
+                    { path: "invoices/risk", ...lazyRoute(() => import("./groups/invoice"), "LegacySoftwareInvoiceRisk") },
+                    { path: "salary/manage", ...lazyRoute(() => import("./groups/salary"), "LegacySoftwareSalaryManage") },
+                    { path: "salary/employee", ...lazyRoute(() => import("./groups/salary"), "LegacySoftwareSalaryEmployee") },
+                    { path: "salary/summary", ...lazyRoute(() => import("./groups/salary"), "LegacySoftwareSalarySummary") },
+                    { path: "salary/insurance", ...lazyRoute(() => import("./groups/salary"), "LegacySoftwareSalaryInsurance") },
+                    { path: "assets/manage", ...lazyRoute(() => import("./groups/assets"), "LegacySoftwareAssetManage") },
+                    { path: "assets/depreciation", ...lazyRoute(() => import("./groups/assets"), "LegacySoftwareAssetDepreciation") },
+                    { path: "assets/summary", ...lazyRoute(() => import("./groups/assets"), "LegacySoftwareAssetSummary") },
+                    { path: "assets/category", ...lazyRoute(() => import("./groups/assets"), "LegacySoftwareAssetCategory") },
+                    { path: "assets/check", ...lazyRoute(() => import("./groups/assets"), "LegacySoftwareAssetCheck") },
+                    { path: "reports/income-quarter", ...lazyRoute(() => import("./groups/reports"), "LegacySoftwareIncomeQuarter") },
+                    { path: "reports/cash-flow", ...lazyRoute(() => import("./groups/reports"), "LegacySoftwareCashFlow") },
+                    { path: "reports/cash-flow-quarter", ...lazyRoute(() => import("./groups/reports"), "LegacySoftwareCashFlowQuarter") },
+                    { path: "reports/standard-cash-flow", ...lazyRoute(() => import("./groups/reports"), "LegacySoftwareStandardCashFlow") },
+                    { path: "reports/department-income", ...lazyRoute(() => import("./groups/reports"), "LegacySoftwareDepartmentIncome") },
+                    { path: "reports/project-income", ...lazyRoute(() => import("./groups/reports"), "LegacySoftwareProjectIncome") },
+                    { path: "reports/pivot", ...lazyRoute(() => import("./groups/reports"), "LegacySoftwarePivot") },
+                    { path: "reports/expense", ...lazyRoute(() => import("./groups/reports"), "LegacySoftwareExpenseDetail") },
+                    { path: "reports/equity-change", ...lazyRoute(() => import("./groups/reports"), "LegacySoftwareEquityChange") },
+                    { path: "reports/tax", ...lazyRoute(() => import("./groups/reports"), "LegacySoftwareTaxReport") },
+                    { path: "reports/financial-summary", ...lazyRoute(() => import("./groups/reports"), "LegacySoftwareFinancialSummary") },
+                    { path: "tax/login", ...lazyRoute(() => import("./groups/invoice"), "LegacySoftwareTaxLogin") },
+                    { path: "settings/currency", ...lazyRoute(() => import("./groups/settings"), "LegacySoftwareCurrency") },
+                    { path: "settings/voucher-word", ...lazyRoute(() => import("./groups/settings"), "LegacySoftwareVoucherWord") },
+                    { path: "settings/voucher-template", ...lazyRoute(() => import("./groups/settings"), "LegacySoftwareVoucherTemplate") },
+                    { path: "settings/permission", ...lazyRoute(() => import("./groups/settings"), "LegacySoftwarePermission") },
+                    { path: "settings/boss", ...lazyRoute(() => import("./groups/settings"), "LegacySoftwareBoss") },
+                    { path: "settings/backup", ...lazyRoute(() => import("./groups/settings"), "LegacySoftwareBackup") },
+                    { path: "settings/log", ...lazyRoute(() => import("./groups/settings"), "LegacySoftwareLog") },
+                    { path: "settings/eis-relation", ...lazyRoute(() => import("./groups/settings"), "LegacySoftwareEisRelation") },
+                    { path: "settings/scm-relation", ...lazyRoute(() => import("./groups/settings"), "LegacySoftwareScmRelation") },
+                    { path: "settings/import-old", ...lazyRoute(() => import("./groups/settings"), "LegacySoftwareImportOld") },
+                    { path: "settings/reinit", ...lazyRoute(() => import("./groups/settings"), "LegacySoftwareReinit") },
+                    { path: "pro", ...lazyRoute(() => import("./groups/dashboard"), "LegacySoftwarePro") },
                 ],
             },
         ],
