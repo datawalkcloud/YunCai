@@ -15,3 +15,5 @@ export {
     LegacySoftwareBankLink,
     LegacySoftwareTaxLogin,
 } from "@/pages/legacy/legacy-invoice";
+
+export { LegacySoftwareVatCalc } from "@/pages/legacy/legacy-vat-calc";
