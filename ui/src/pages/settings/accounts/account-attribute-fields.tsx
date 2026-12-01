@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Checkbox, Input, Radio, Select, Switch, Tooltip } from "antd"
 import { QuestionCircleOutlined } from "@ant-design/icons"
 
@@ -55,6 +56,10 @@ export function AccountAttributeFields({
     const subOptions = SUB_CATEGORY_OPTIONS_BY_CATEGORY[category] ?? []
     const foreignCurrencies = foreignCurrenciesOf(currencies)
     const checkedAssistCount = value.assistRows.filter((r) => r.checked).length
+    // 面板展开独立于勾选数：否则第一个维度永远勾不上（勾掉最后一项会让面板连开关一起消失）。
+    const [assistOpen, setAssistOpen] = useState(checkedAssistCount > 0)
+    const assistVisible = assistOpen || checkedAssistCount > 0
+    const noAssistEnabled = value.assistRows.every((r) => !assistEnabledByType[r.type])
 
     return (
         <>
@@ -105,24 +110,35 @@ export function AccountAttributeFields({
                 <div className="flex items-center gap-3">
                     <Switch
                         disabled={inherited}
-                        checked={checkedAssistCount > 0}
-                        onChange={(checked) =>
+                        checked={assistVisible}
+                        onChange={(checked) => {
+                            setAssistOpen(checked)
                             onChange({
                                 assistRows: value.assistRows.map((r) =>
-                                    // 关闭只清掉可勾选的维度；已挂上但账套停用的维度保持原样，避免误删历史配置。
+                                    // 打开只展开类别面板由用户勾选；关闭清掉可勾选的维度，
+                                    // 已挂上但账套停用的维度保持原样，避免误删历史配置。
                                     checked || !assistEnabledByType[r.type] ? r : { ...r, checked: false },
                                 ),
                             })
-                        }
+                        }}
                     />
                     <span className="text-[12.5px] text-(--muted-foreground)">
-                        {checkedAssistCount > 0 ? `已选 ${checkedAssistCount} 项` : "未设置"}
+                        {checkedAssistCount > 0
+                            ? `已选 ${checkedAssistCount} 项`
+                            : assistVisible
+                              ? "请选择核算类别"
+                              : "未设置"}
                     </span>
                 </div>
             </FormField>
 
-            {checkedAssistCount > 0 && !inherited && (
+            {assistVisible && !inherited && (
                 <div className={`${SOFT_PANEL} flex flex-col gap-2 px-4 py-3`}>
+                    {noAssistEnabled && (
+                        <p className="text-[12.5px] text-(--muted-foreground)">
+                            账套还没有启用任何辅助核算类别，请先在侧边栏「辅助核算」页顶部启用类别，再回到这里勾选。
+                        </p>
+                    )}
                     <div className="flex flex-wrap gap-x-6 gap-y-2">
                         {value.assistRows.map((row) => {
                             const meta = ASSIST_TYPES.find((t) => t.value === row.type)
