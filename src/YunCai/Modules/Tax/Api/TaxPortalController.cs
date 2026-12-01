@@ -17,7 +17,6 @@ namespace YunCai.Modules.Tax.Api
     [ApiController]
     [Route("[controller]")]
     [Authorize]
-    [TaxGatewayGuard]
     public class TaxPortalController : ControllerBase
     {
         private readonly IAccountSetRepository _accountSets;
@@ -545,7 +544,6 @@ namespace YunCai.Modules.Tax.Api
         /// failed 时 message 同时写进了任务中心的「解决建议」。
         /// </summary>
         [HttpGet("{accountSetId:guid}/iit/jobs/{taskId:guid}")]
-        [TaxGatewayOptional]
         public async Task<ActionResult<TaxIitJobDto>> IitJob(
             Guid accountSetId,
             Guid taskId,
@@ -556,7 +554,6 @@ namespace YunCai.Modules.Tax.Api
 
         /// <summary>个税「报表填写」：按累计预扣法把本系统工资表算成综合所得（工资薪金）申报表。</summary>
         [HttpGet("{accountSetId:guid}/iit/report")]
-        [TaxGatewayOptional]
         public async Task<ActionResult<TaxIitReportResultDto>> IitReport(
             Guid accountSetId,
             [FromQuery] string? period,
@@ -607,7 +604,6 @@ namespace YunCai.Modules.Tax.Api
 
         /// <summary>轮询一键取票任务：running 时税局还在查，success 时发票已经落库，页面刷新列表即可。</summary>
         [HttpGet("{accountSetId:guid}/invoices/sync/{taskId:guid}")]
-        [TaxGatewayOptional]
         public async Task<ActionResult<TaxInvoiceSyncJobDto>> InvoiceSyncJob(
             Guid accountSetId,
             Guid taskId,
@@ -621,7 +617,6 @@ namespace YunCai.Modules.Tax.Api
         /// 区间两端都可省略，省略即不限。
         /// </summary>
         [HttpGet("{accountSetId:guid}/tasks")]
-        [TaxGatewayOptional]
         public async Task<ActionResult<TaxTasksResultDto>> Tasks(
             Guid accountSetId,
             [FromQuery] DateOnly? from,

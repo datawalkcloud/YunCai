@@ -317,6 +317,9 @@ builder.Services.AddAuthorization(options =>
 });
 
 // 未被控制器捕获的异常统一走 Problem Details（见 GlobalExceptionHandler）。
+// 只 AddProblemDetails() 不会启用 IExceptionHandler，必须显式挂上处理器，
+// 否则服务层抛出的业务校验异常一律变成 500「服务器处理请求时发生错误」。
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(180));
 

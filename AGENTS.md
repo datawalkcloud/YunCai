@@ -126,6 +126,7 @@ docker compose --profile tax up -d   # 需要智能报税时再加启 tax（yunc
 - **改实体命名空间必须同步迁移快照**：`Migrations/AppDbContextModelSnapshot.cs` 以**实体全名字符串**（如 `"YunCai.Modules.Vouchers.Domain.Voucher"`）登记实体；改实体命名空间而不同步该文件，下次 `dotnet ef migrations add` 会生成全量删建。验证方法：加一个临时迁移看 Up/Down 是否为空，空则 `dotnet ef migrations remove` 撤掉。
 - **oxlint 存量警告**：根目录 `npx oxlint` 有 ~15 条既有 `react(only-export-components)` fast-refresh 提示（shadcn 组件与 router 辅助组件），不属于本次改动；业务页面文件保持 0 警告。
 - **启动即失败是设计**：`ConnectionStrings:DefaultConnection` 为空、或 `Jwt:Key` 缺失/短于 32 位时进程直接抛异常退出，不再「吞掉迁移错误照常服务」。CI 里跑 `dotnet ef` 需同时给这两个环境变量（见 `.github/workflows/ci.yml`）。`AutoMigrate=false` 的进程启动前还会比对迁移历史，有未应用迁移就拒绝启动并点名——`/health` 只验连通性，库结构落后时它照常 200 而接口按路径 500（如 `42703: column u.created_at does not exist`），别把探针绿了当成迁移跑过。
+- **`AddProblemDetails()` 不等于挂了异常处理器**：`GlobalExceptionHandler`（`InvalidOperationException or ArgumentException` 出自 `YunCai*` 命名空间 → 400 中文文案）只有 `AddExceptionHandler<GlobalExceptionHandler>()` 注册后才生效；漏注册时只 `UseExceptionHandler()` 会把服务层业务校验一律打成 500「服务器处理请求时发生错误」，测试断言按 400 写的会先发现它。
 - **税局浏览器已拆成独立进程**：`src/YunCai/Modules/Tax/Application/TaxPortalService.cs` 只是按 `YunCai:TaxGateway:BaseUrl`
   转发的入口（同名不同物），真正跑 Playwright 的是 `src/YunCai.TaxGateway/Application/TaxPortalService.cs`；
   改取数逻辑改后者，改对外行为/参数改前者与 `YunCai.TaxGateway.Contracts`。跨进程类型一律走契约层，
