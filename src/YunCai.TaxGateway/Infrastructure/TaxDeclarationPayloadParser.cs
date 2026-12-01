@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using YunCai.Modules.Tax.Application;
+using YunCai.TaxGateway.Contracts;
 
-namespace YunCai.Modules.Tax.Infrastructure
+namespace YunCai.TaxGateway.Infrastructure
 {
     /// <summary>
     /// 解析税局「申报信息查询」（DescribeSbmxcx2）的响应：Response.Data.List 里每条是一张已申报的申报表。

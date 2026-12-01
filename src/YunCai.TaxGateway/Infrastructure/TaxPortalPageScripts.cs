@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace YunCai.Modules.Tax.Infrastructure
+namespace YunCai.TaxGateway.Infrastructure
 {
     /// <summary>
     /// 服务端登录税局时注入页面的脚本。选择器沿用本机助手验证过的一套：

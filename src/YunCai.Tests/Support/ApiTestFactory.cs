@@ -31,6 +31,9 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
     public const string SeededAdminUsername = "admin";
     public const string SeededAdminPassword = "integration-test-admin-password";
 
+    /// <summary>税局服务的内部共享密钥（测试用固定值），让内部回写接口的鉴权分支可测。</summary>
+    public const string TestTaxGatewayInternalKey = "yuncai-integration-test-tax-gateway-internal-key";
+
     private readonly SqliteConnection _connection;
 
     static ApiTestFactory()
@@ -48,6 +51,11 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
             ["YunCai__Networking__HttpsRedirection"] = "false",
             ["YunCai__Networking__UseHsts"] = "false",
             ["YunCai__Logging__File"] = "",
+            // 税局通道拆成独立服务后，主站的转发入口按这两个键判断「有没有启用」：
+            // 密钥给固定值（内部回写接口要测鉴权），BaseUrl 留空 = 这套部署没起税局服务，
+            // 用例据此断言接口给出「未启用」的中文提示而不是 500。
+            ["YunCai__TaxGateway__InternalKey"] = TestTaxGatewayInternalKey,
+            ["YunCai__TaxGateway__BaseUrl"] = "",
             ["Serilog__MinimumLevel__Default"] = "Error",
         })
         {

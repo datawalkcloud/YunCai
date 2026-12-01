@@ -1,9 +1,9 @@
-using YunCai.Modules.Invoices.Domain;
-using YunCai.Modules.Tax.Application;
-using YunCai.Modules.Tax.Infrastructure;
+using YunCai.TaxGateway.Contracts;
+using YunCai.TaxGateway.Domain;
+using YunCai.TaxGateway.Infrastructure;
 using Xunit;
 
-namespace YunCai.Tests.Tax;
+namespace YunCai.TaxGateway.Tests;
 
 /// <summary>
 /// 税局「全量发票查询」响应的解析测试。各省字段名不统一：浙江用拼音缩写
@@ -34,7 +34,7 @@ public sealed class TaxInvoicePayloadParserTests
         var rows = TaxInvoicePayloadParser.Parse([Payload(body)], OwnTaxNo, out var diagnostics);
 
         var row = Assert.Single(rows);
-        Assert.Equal(InvoiceDirection.Sales, row.Direction);
+        Assert.Equal(TaxInvoiceDirection.Sales, row.Direction);
         Assert.Equal("26317000000123456789", row.InvoiceNo);
         Assert.Equal("数电发票（增值税专用发票）", row.InvoiceType);
         Assert.Equal(new DateOnly(2026, 9, 12), row.IssueDate);
@@ -62,7 +62,7 @@ public sealed class TaxInvoicePayloadParserTests
         var rows = TaxInvoicePayloadParser.Parse([Payload(body)], OwnTaxNo, out _);
 
         var row = Assert.Single(rows);
-        Assert.Equal(InvoiceDirection.Purchase, row.Direction);
+        Assert.Equal(TaxInvoiceDirection.Purchase, row.Direction);
         Assert.Equal("供应商乙", row.PartnerName);
         Assert.Equal("增值税电子普通发票", row.InvoiceType);
         Assert.Equal(200m, row.Amount);
@@ -85,7 +85,7 @@ public sealed class TaxInvoicePayloadParserTests
         var rows = TaxInvoicePayloadParser.Parse([Payload(body)], OwnTaxNo, out var diagnostics);
 
         var row = Assert.Single(rows);
-        Assert.Equal(InvoiceDirection.Purchase, row.Direction);
+        Assert.Equal(TaxInvoiceDirection.Purchase, row.Direction);
         Assert.Equal("上游供应商", row.PartnerName);
         Assert.Equal("数电发票（普通发票）", row.InvoiceType);
         Assert.Equal(100m, row.Amount);
@@ -109,7 +109,7 @@ public sealed class TaxInvoicePayloadParserTests
         var rows = TaxInvoicePayloadParser.Parse([Payload(body)], OwnTaxNo, out _);
 
         var row = Assert.Single(rows);
-        Assert.Equal(InvoiceDirection.Purchase, row.Direction);
+        Assert.Equal(TaxInvoiceDirection.Purchase, row.Direction);
         Assert.Equal("客户丙", row.PartnerName);
     }
 
@@ -228,7 +228,7 @@ public sealed class TaxInvoicePayloadParserTests
         var rows = TaxInvoicePayloadParser.Parse([Payload(body)], OwnTaxNo, out _);
 
         var row = Assert.Single(rows);
-        Assert.Equal(InvoiceDirection.Purchase, row.Direction);
+        Assert.Equal(TaxInvoiceDirection.Purchase, row.Direction);
         Assert.Equal("上游供应商", row.PartnerName);
     }
 

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using YunCai.TaxGateway.Contracts;
 
 namespace YunCai.Tests.Tax;
 

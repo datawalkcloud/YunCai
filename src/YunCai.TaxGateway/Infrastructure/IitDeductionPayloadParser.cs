@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
-using YunCai.Modules.Tax.Application;
+using YunCai.TaxGateway.Contracts;
 
-namespace YunCai.Modules.Tax.Infrastructure
+namespace YunCai.TaxGateway.Infrastructure
 {
     /// <summary>
     /// 把个税（自然人电子税务局）专项附加扣除相关 JSON 响应解析成扣除行。

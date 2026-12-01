@@ -1,8 +1,9 @@
-using YunCai.Modules.Tax.Application;
-using YunCai.Modules.Tax.Infrastructure;
+using YunCai.TaxGateway.Contracts;
+using YunCai.TaxGateway.Domain;
+using YunCai.TaxGateway.Infrastructure;
 using Xunit;
 
-namespace YunCai.Tests.Tax;
+namespace YunCai.TaxGateway.Tests;
 
 /// <summary>
 /// 个税「专项附加扣除信息采集」响应的解析测试（<see cref="IitDeductionPayloadParser"/>）。

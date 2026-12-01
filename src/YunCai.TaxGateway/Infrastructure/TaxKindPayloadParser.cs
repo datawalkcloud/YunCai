@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using YunCai.Modules.Tax.Application;
+using YunCai.TaxGateway.Contracts;
 
-namespace YunCai.Modules.Tax.Infrastructure
+namespace YunCai.TaxGateway.Infrastructure
 {
     /// <summary>
     /// 把税局「税费种认定」页面背后的 JSON 响应解析成行。

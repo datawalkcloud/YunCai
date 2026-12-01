@@ -1,8 +1,9 @@
-using YunCai.Modules.Tax.Application;
-using YunCai.Modules.Tax.Infrastructure;
+using YunCai.TaxGateway.Contracts;
+using YunCai.TaxGateway.Domain;
+using YunCai.TaxGateway.Infrastructure;
 using Xunit;
 
-namespace YunCai.Tests.Tax;
+namespace YunCai.TaxGateway.Tests;
 
 /// <summary>
 /// 个税「人员信息采集」响应的解析测试（<see cref="IitPersonnelPayloadParser"/>）。
@@ -80,6 +81,6 @@ public sealed class IitPersonnelPayloadParserTests
         Assert.Equal("", rows["钱七"].GenderText);
     }
 
-    private static IReadOnlyList<Modules.Tax.Application.CapturedJsonPayload> Payload(string body)
-        => [new Modules.Tax.Application.CapturedJsonPayload(Url, body)];
+    private static IReadOnlyList<CapturedJsonPayload> Payload(string body)
+        => [new CapturedJsonPayload(Url, body)];
 }

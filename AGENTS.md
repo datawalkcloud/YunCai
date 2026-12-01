@@ -7,6 +7,7 @@
 | 部分 | 技术 |
 | --- | --- |
 | 后端 | .NET 10 / ASP.NET Core Web API、EF Core + PostgreSQL（Npgsql）、MediatR、Serilog、JWT Bearer 认证 |
+| 智能报税 | Playwright + 无头 Chromium，跑在独立的 `YunCai.TaxGateway` 服务里（Chromium 是镜像体积大头，不随主站构建） |
 | Excel | MiniExcel（.xlsx 读取）、NPOI 2.8（.xls 凭证解析，csproj 中已接受 OSMF EULA） |
 | 前端 | React 19 + TypeScript、Vite 8（rolldown）、shadcn/radix-ui + lucide-react、Tailwind CSS 4、react-router 8、React Compiler（babel 插件） |
 | API 客户端 | openapi-generator（typescript-fetch），产物在 `ui/src/apis-gen/` |
@@ -30,6 +31,10 @@ src/YunCai/                      后端（单项目，按限界上下文分模�
   Shared/Infrastructure/          AppDbContext（28+ DbSet，全部实体配置）、LenientDateOnlyModelBinder
   Program.cs                      组合根：全部 DI 注册在此（按模块全名 AddScoped）
   Migrations/                     EF Core 迁移（已合并为单个 InitialCreate，启动时自动执行 Migrate）
+src/YunCai.TaxGateway.Contracts/  主站 ↔ 税局服务的跨界契约（DTO、请求体、内部密钥、地区表），无第三方依赖
+src/YunCai.TaxGateway/            税局浏览器服务（独立进程/镜像）：Playwright 无头 Chromium、报文解析器、
+                                  internal/tax/* 接口；不连数据库，登录态经 Internal/TaxPortalState 回调主站
+src/YunCai.TaxGateway.Tests/      报文解析器与申报种类推导的测试（跟着代码走，不进主站测试项目）
 ui/                              前端
   src/apis-gen/                   openapi-generator 生成代码，禁止手改，重新生成覆盖
   src/api/                        手写 API 封装（auth、accountSets）
@@ -57,10 +62,19 @@ npm run build                 # tsc -b && vite build
 npm run lint                  # oxlint
 npm run gen                   # 重新生成 apis-gen（要求后端已在 5271 运行，读取 /openapi/v1.json）
 
+# 税局服务（工作目录 src/YunCai.TaxGateway，监听 http://localhost:5080）
+$env:TaxGateway__InternalKey="<至少 32 位，与主站同一个值>"
+$env:TaxGateway__MainApiBaseUrl="http://localhost:5271"
+pwsh bin/Debug/net10.0/playwright.ps1 install chromium   # 首次要下无头浏览器
+dotnet run
+                              # 主站侧在 appsettings.Development.json 里配 YunCai:TaxGateway:BaseUrl=http://localhost:5080
+                              # 与 YunCai:TaxGateway:InternalKey；不配则税局接口返回「未启用」中文提示，其余功能照常
+
 # 生产部署（仓库根目录，详见 docs/部署上线说明.md）
 cp .env.example .env          # 必填 YUNCAI_DB_PASSWORD / YUNCAI_JWT_KEY
 docker compose up -d --build  # web(nginx 托管 SPA 并反代 /api) + api + db；migrate 容器先跑 --migrate-only
                               # 也可由 .github/workflows/release-image.yml 推送 ACR，服务器用 docker-compose.acr.yml 拉取
+docker compose --profile tax up -d   # 需要智能报税时再加启 tax（yuncai-tax 镜像带 Chromium）
 ```
 
 - **本机机密**放 `src/YunCai/appsettings.Development.json`（从 `appsettings.Development.example.json` 复制填入真实连接串与 JWT 密钥；该文件已被 `.gitignore` 排除、不入库），由框架在 Development 环境自动加载；`appsettings.json` 里不得出现真实连接串或签名密钥。配置优先级：appsettings.json < appsettings.Development.json < 环境变量。
@@ -112,4 +126,9 @@ docker compose up -d --build  # web(nginx 托管 SPA 并反代 /api) + api + db�
 - **改实体命名空间必须同步迁移快照**：`Migrations/AppDbContextModelSnapshot.cs` 以**实体全名字符串**（如 `"YunCai.Modules.Vouchers.Domain.Voucher"`）登记实体；改实体命名空间而不同步该文件，下次 `dotnet ef migrations add` 会生成全量删建。验证方法：加一个临时迁移看 Up/Down 是否为空，空则 `dotnet ef migrations remove` 撤掉。
 - **oxlint 存量警告**：根目录 `npx oxlint` 有 ~15 条既有 `react(only-export-components)` fast-refresh 提示（shadcn 组件与 router 辅助组件），不属于本次改动；业务页面文件保持 0 警告。
 - **启动即失败是设计**：`ConnectionStrings:DefaultConnection` 为空、或 `Jwt:Key` 缺失/短于 32 位时进程直接抛异常退出，不再「吞掉迁移错误照常服务」。CI 里跑 `dotnet ef` 需同时给这两个环境变量（见 `.github/workflows/ci.yml`）。`AutoMigrate=false` 的进程启动前还会比对迁移历史，有未应用迁移就拒绝启动并点名——`/health` 只验连通性，库结构落后时它照常 200 而接口按路径 500（如 `42703: column u.created_at does not exist`），别把探针绿了当成迁移跑过。
+- **税局浏览器已拆成独立进程**：`src/YunCai/Modules/Tax/Application/TaxPortalService.cs` 只是按 `YunCai:TaxGateway:BaseUrl`
+  转发的入口（同名不同物），真正跑 Playwright 的是 `src/YunCai.TaxGateway/Application/TaxPortalService.cs`；
+  改取数逻辑改后者，改对外行为/参数改前者与 `YunCai.TaxGateway.Contracts`。跨进程类型一律走契约层，
+  税局服务不引用主站程序集，也不连数据库（登录态经 `Internal/TaxPortalState/*` 回写主站）。
+  浏览器会话存在税局服务进程内存里：**只能单副本**，多副本会让同一用户的连续请求丢会话。
 - **前端页面两套并存**：`ui/src/pages/business/*` 是正式 UI，`ui/src/pages/{vouchers,ledger,funds,reports,settings,closing}` 是既有实页，功能重叠但**数据来源接法不同**——改数据链路时先确认改的是哪套，`pages/home`、`pages/vouchers/import` 属不可达孤儿代码。

@@ -14,8 +14,62 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 税局服务镜像里带 Chromium，体积是主站的好几倍，而这块代码基本不动。
+  # 只在本次发布真的碰过税局相关代码时重建，其余版本沿用上一个税局镜像的 tag。
+  changes:
+    name: 判断税局代码是否变更
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tax: ${{ steps.decide.outputs.tax }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: 找出上一个发布 tag
+        id: prev
+        env:
+          CURRENT: ${{ inputs.tag || github.ref_name }}
+        run: |
+          # 按创建时间排序的 tag 列表里，紧跟在当前 tag 之前的那一个就是上一个发布版本。
+          prev=$(git tag --sort=creatordate | awk -v cur="$CURRENT" 'p{if(seen)print p} {p=$1; if($1==cur) seen=1}' | tail -1)
+          echo "上一个 tag：${prev:-（无，视为首次发布）}"
+          echo "tag=$prev" >> "$GITHUB_OUTPUT"
+
+      - name: 比对税局相关路径
+        id: filter
+        if: steps.prev.outputs.tag != ''
+        uses: dorny/paths-filter@v3
+        with:
+          base: ${{ steps.prev.outputs.tag }}
+          filters: |
+            tax:
+              - 'src/YunCai.TaxGateway/**'
+              - 'src/YunCai.TaxGateway.Contracts/**'
+              - 'src/YunCai/Modules/Tax/**'
+              - 'Dockerfile'
+
+      - name: 结论
+        id: decide
+        env:
+          TAX_CHANGED: ${{ steps.filter.outputs.tax }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          # 手动触发（补发某个旧 tag）时不跳过，避免目标版本压根没有税局镜像。
+          if [ "$EVENT" != "push" ] || [ "$TAX_CHANGED" != "false" ]; then
+            echo "tax=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tax=false" >> "$GITHUB_OUTPUT"
+          fi
+
   image:
     name: 构建 ${{ matrix.image }}
+    needs: changes
+    if: matrix.image != 'yuncai-tax' || needs.changes.outputs.tax == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -28,6 +82,8 @@ jobs:
             target: api
           - image: yuncai-web
             target: web
+          - image: yuncai-tax
+            target: tax-gateway
     steps:
       - uses: actions/checkout@v4
         with:

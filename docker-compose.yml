@@ -49,6 +49,10 @@ services:
       YunCai__Networking__UseHsts: ${YUNCAI_USE_HSTS:-false}
       # 官网联系表单的企业微信机器人 webhook（机密，来自 .env，不入库）
       YunCai__Contact__Webhook: ${YUNCAI_CONTACT_WEBHOOK:-}
+      # 智能报税的税局浏览器通道：留空表示未启用（主站在调用税局接口时给出中文提示，
+      # 其余功能照常）。启用 tax profile 时填 http://tax:8080。
+      YunCai__TaxGateway__BaseUrl: ${YUNCAI_TAX_GATEWAY_URL:-}
+      YunCai__TaxGateway__InternalKey: ${YUNCAI_TAX_INTERNAL_KEY:-}
     # 故意不映射到宿主机端口：只有 nginx 能直连后端，
     # 否则客户端可绕过代理伪造 X-Forwarded-For，登录限流形同虚设。
     expose:
@@ -56,6 +60,32 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  # 智能报税的税局浏览器通道（Playwright + 无头 Chromium）。
+  # 单独成镜像的原因：Chromium 及其系统依赖是体积大头，而这块代码基本不随主站变更，
+  # 不必每次发版重传。用 profile 可选启用：
+  #   docker compose --profile tax up -d
+  # 注意：浏览器会话留在本进程内存里，只能单副本部署，且只在 compose 网络内可达（不映射宿主端口，
+  # nginx 也不反代它）；同时它不连数据库，登录态一律回写主站的内部接口。
+  tax:
+    image: yuncai-tax:${YUNCAI_IMAGE_TAG:-latest}
+    build:
+      context: .
+      target: tax-gateway
+    profiles:
+      - tax
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${YUNCAI_ENVIRONMENT:-Production}
+      # 与主站 YunCai__TaxGateway__InternalKey 必须同值（同一份 .env 注入，两边各读各的配置节）。
+      TaxGateway__InternalKey: ${YUNCAI_TAX_INTERNAL_KEY:?启用 tax 服务前请在 .env 中设置 YUNCAI_TAX_INTERNAL_KEY（至少 32 位随机串）}
+      TaxGateway__MainApiBaseUrl: http://api:8080
+    # Chromium 默认只用 64MB 共享内存，页面渲染时容易被系统杀掉。
+    shm_size: 1gb
+    expose:
+      - "8080"
+    depends_on:
+      - api
 
   web:
     image: yuncai-web:${YUNCAI_IMAGE_TAG:-latest}

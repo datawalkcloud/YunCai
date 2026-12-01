@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using YunCai.TaxGateway.Contracts;
 
 namespace YunCai.Tests.Tax;
 

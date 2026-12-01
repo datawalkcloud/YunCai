@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
-using YunCai.Modules.Tax.Application;
+using YunCai.TaxGateway.Contracts;
 
-namespace YunCai.Modules.Tax.Infrastructure
+namespace YunCai.TaxGateway.Infrastructure
 {
     /// <summary>
     /// 解析电子税务局数字账户接口回传的缴款记录与已开具完税证明。

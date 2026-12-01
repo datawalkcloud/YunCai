@@ -1,8 +1,9 @@
-using YunCai.Modules.Tax.Application;
-using YunCai.Modules.Tax.Infrastructure;
+using YunCai.TaxGateway.Contracts;
+using YunCai.TaxGateway.Domain;
+using YunCai.TaxGateway.Infrastructure;
 using Xunit;
 
-namespace YunCai.Tests.Tax;
+namespace YunCai.TaxGateway.Tests;
 
 /// <summary>
 /// 税局「税费种认定」报文的解析测试。除认定行本身，还要取出页头的「征收类型」：

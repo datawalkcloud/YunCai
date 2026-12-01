@@ -1,3 +1,4 @@
+using YunCai.TaxGateway.Contracts;
 using System.Text.Json;
 using YunCai.Modules.AccountSets.Application;
 using YunCai.Modules.Tax.Application;
@@ -12,8 +13,10 @@ namespace YunCai.Modules.Tax.Infrastructure
     /// 税局登录态的持久化存储：把 Playwright 的 storage state（Cookie + localStorage）加密后
     /// 按「账套 + 用户」各存一行到数据库，服务重启、重建容器、换服务器都能恢复登录，
     /// 用户不必重新收短信。税局自身让会话过期时才需要重新登录。
+    ///
+    /// 登录态只留在主站（数据库归主站），税局服务经 Internal/TaxPortalState 内部接口读写明文。
     /// </summary>
-    public sealed class TaxPortalSessionStore
+    public sealed class TaxPortalSessionStore : ITaxPortalStateStore
     {
         private readonly ITaxCredentialProtector _protector;
         private readonly IServiceScopeFactory _scopeFactory;
@@ -61,7 +64,7 @@ namespace YunCai.Modules.Tax.Infrastructure
             }
         }
 
-        public async Task<TaxPortalPersistedSession?> LoadAsync(
+        public async Task<TaxPortalPersistedStateDto?> LoadAsync(
             TaxPortalSessionKey key,
             CancellationToken cancellationToken)
         {
@@ -91,7 +94,7 @@ namespace YunCai.Modules.Tax.Infrastructure
                 var saved = JsonSerializer.Deserialize<PersistedSession>(payload);
                 return saved is null || string.IsNullOrWhiteSpace(saved.StorageState)
                     ? null
-                    : new TaxPortalPersistedSession(saved.StorageState, saved.HomeUrl, record.SavedAt);
+                    : new TaxPortalPersistedStateDto(saved.StorageState, saved.HomeUrl, record.SavedAt);
             }
             catch (JsonException)
             {
@@ -99,9 +102,9 @@ namespace YunCai.Modules.Tax.Infrastructure
             }
         }
 
-        public async Task DeleteAsync(TaxPortalSessionKey key)
+        public async Task DeleteAsync(TaxPortalSessionKey key, CancellationToken cancellationToken = default)
         {
-            await _gate.WaitAsync();
+            await _gate.WaitAsync(cancellationToken);
             try
             {
                 await using var scope = _scopeFactory.CreateAsyncScope();
@@ -110,7 +113,7 @@ namespace YunCai.Modules.Tax.Infrastructure
                     .Where(item => item.AccountSetId == key.AccountSetId
                         && item.UserId == key.UserId
                         && item.PortalKind == key.Kind)
-                    .ExecuteDeleteAsync();
+                    .ExecuteDeleteAsync(cancellationToken);
             }
             finally
             {
@@ -120,7 +123,4 @@ namespace YunCai.Modules.Tax.Infrastructure
 
         private sealed record PersistedSession(string StorageState, string HomeUrl);
     }
-
-    /// <summary>从数据库恢复出来的一份税局登录态。</summary>
-    public sealed record TaxPortalPersistedSession(string StorageState, string HomeUrl, DateTimeOffset SavedAt);
 }

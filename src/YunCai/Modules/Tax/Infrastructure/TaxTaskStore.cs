@@ -1,3 +1,4 @@
+using YunCai.TaxGateway.Contracts;
 using YunCai.Modules.Tax.Application;
 using YunCai.Modules.Tax.Domain;
 using YunCai.SharedKernel.Infrastructure.Data;

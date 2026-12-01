@@ -2,4 +2,7 @@
   <Project Path="TaxAssistant/YunCaiTool.csproj" />
   <Project Path="YunCai.Tests/YunCai.Tests.csproj" />
   <Project Path="YunCai/YunCai.csproj" />
+  <Project Path="YunCai.TaxGateway/YunCai.TaxGateway.csproj" />
+  <Project Path="YunCai.TaxGateway.Contracts/YunCai.TaxGateway.Contracts.csproj" />
+  <Project Path="YunCai.TaxGateway.Tests/YunCai.TaxGateway.Tests.csproj" />
 </Solution>

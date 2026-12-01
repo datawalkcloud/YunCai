@@ -22,7 +22,6 @@
 
   <ItemGroup>
     <PackageReference Include="MediatR" Version="14.2.0" />
-    <PackageReference Include="Microsoft.Playwright" Version="1.64.1" />
     <PackageReference Include="MiniExcel" Version="1.45.0" />
     <PackageReference Include="NPOI" Version="2.8.0" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.6" />
@@ -37,6 +36,14 @@
     <PackageReference Include="PaperSharp" Version="1.0.0" />
     <!-- 科目助记码：中文名称转拼音首字母（内置字典，无需联网或系统组件）。 -->
     <PackageReference Include="TinyPinyin.Net" Version="1.0.2" />
+  </ItemGroup>
+
+  <!--
+    税局的无头浏览器通道已拆到 YunCai.TaxGateway（Chromium 是镜像体积大头，且不随主站变更）。
+    主站只引用契约层，不再依赖 Microsoft.Playwright，运行镜像因此无需安装浏览器。
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\YunCai.TaxGateway.Contracts\YunCai.TaxGateway.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

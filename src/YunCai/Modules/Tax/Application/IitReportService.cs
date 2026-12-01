@@ -1,3 +1,4 @@
+using YunCai.TaxGateway.Contracts;
 using YunCai.Modules.Salary.Domain;
 using YunCai.Modules.Tax.Domain;
 

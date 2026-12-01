@@ -1,6 +1,7 @@
 using YunCai.Modules.Salary.Domain;
 using YunCai.Modules.Tax.Application;
 using Xunit;
+using YunCai.TaxGateway.Contracts;
 
 namespace YunCai.Tests.Tax;
 
