@@ -24,6 +24,7 @@ jobs:
       contents: read
     outputs:
       tax: ${{ steps.decide.outputs.tax }}
+      prev-version: ${{ steps.prev.outputs.prev_version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,6 +40,7 @@ jobs:
           prev=$(git tag --sort=creatordate | awk -v cur="$CURRENT" 'p{if(seen)print p} {p=$1; if($1==cur) seen=1}' | tail -1)
           echo "上一个 tag：${prev:-（无，视为首次发布）}"
           echo "tag=$prev" >> "$GITHUB_OUTPUT"
+          echo "prev_version=${prev#v}" >> "$GITHUB_OUTPUT"
 
       - name: 比对税局相关路径
         id: filter
@@ -69,7 +71,6 @@ jobs:
   image:
     name: 构建 ${{ matrix.image }}
     needs: changes
-    if: matrix.image != 'yuncai-tax' || needs.changes.outputs.tax == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -145,6 +146,8 @@ jobs:
             type=raw,value=${{ steps.version.outputs.version }}
 
       - name: 构建并推送
+        # 税局镜像只在税局相关代码变更时重建（带 Chromium，体积是主站好几倍）。
+        if: matrix.image != 'yuncai-tax' || needs.changes.outputs.tax == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -157,3 +160,20 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
           # ACR 对 OCI attestation 的支持因版本而异，关掉更稳。
           provenance: false
+
+      - name: 沿用上一个税局镜像
+        # 跳过重建也要把新版本号推上：docker-compose.acr.yml 里 tax 用的是 ${YUNCAI_IMAGE_TAG}，
+        # 缺 tag 会让启用智能报税的部署在 pull 这一步直接失败。这里只做远端转 tag，不搬字节、不重建。
+        if: matrix.image == 'yuncai-tax' && needs.changes.outputs.tax == 'false'
+        env:
+          REGISTRY: ${{ steps.acr.outputs.registry }}
+          NAMESPACE: ${{ steps.acr.outputs.namespace }}
+          NEW: ${{ steps.version.outputs.version }}
+          PREV: ${{ needs.changes.outputs.prev-version }}
+        run: |
+          if [ -z "$PREV" ]; then
+            echo "::error::找不到上一个发布 tag，无法沿用税局镜像；请用 workflow_dispatch 手动发布一次。"
+            exit 1
+          fi
+          echo "yuncai-tax:$PREV → yuncai-tax:$NEW"
+          docker buildx imagetools create --tag "$REGISTRY/$NAMESPACE/yuncai-tax:$NEW" "$REGISTRY/$NAMESPACE/yuncai-tax:$PREV"
