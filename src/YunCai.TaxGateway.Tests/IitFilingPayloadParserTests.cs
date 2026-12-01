@@ -1,8 +1,9 @@
-using YunCai.Modules.Tax.Application;
-using YunCai.Modules.Tax.Infrastructure;
+using YunCai.TaxGateway.Contracts;
+using YunCai.TaxGateway.Domain;
+using YunCai.TaxGateway.Infrastructure;
 using Xunit;
 
-namespace YunCai.Tests.Tax;
+namespace YunCai.TaxGateway.Tests;
 
 /// <summary>
 /// 个税「查询统计 → 单位申报记录查询」的解析测试（<see cref="IitFilingPayloadParser"/>）。

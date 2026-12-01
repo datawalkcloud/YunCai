@@ -2,10 +2,10 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using YunCai.Modules.Invoices.Domain;
-using YunCai.Modules.Tax.Application;
 
-namespace YunCai.Modules.Tax.Infrastructure
+using YunCai.TaxGateway.Contracts;
+
+namespace YunCai.TaxGateway.Infrastructure
 {
     /// <summary>
     /// 把「全量发票查询」页面背后的 JSON 响应解析成发票票头。
@@ -70,12 +70,12 @@ namespace YunCai.Modules.Tax.Infrastructure
             ["37"] = "数电发票（通行费发票）",
         };
 
-        public static IReadOnlyList<TaxInvoiceRecord> Parse(
+        public static IReadOnlyList<TaxInvoiceRecordDto> Parse(
             IReadOnlyList<CapturedJsonPayload> payloads,
             string ownTaxpayerNumber,
             out IReadOnlyList<string> diagnostics)
         {
-            var rows = new List<TaxInvoiceRecord>();
+            var rows = new List<TaxInvoiceRecordDto>();
             var notes = new List<string>();
             var own = NormalizeTaxNo(ownTaxpayerNumber);
 
@@ -267,7 +267,7 @@ namespace YunCai.Modules.Tax.Infrastructure
             return false;
         }
 
-        private static void ParseArray(JsonArray array, string own, List<TaxInvoiceRecord> rows)
+        private static void ParseArray(JsonArray array, string own, List<TaxInvoiceRecordDto> rows)
         {
             foreach (var node in array)
             {
@@ -288,7 +288,7 @@ namespace YunCai.Modules.Tax.Infrastructure
             }
         }
 
-        private static TaxInvoiceRecord? ParseObject(JsonObject obj, string own)
+        private static TaxInvoiceRecordDto? ParseObject(JsonObject obj, string own)
         {
             var invoiceNo = FieldText(obj, InvoiceNoHints);
             if (invoiceNo is null || invoiceNo.Length < 6 || !invoiceNo.Any(char.IsDigit))
@@ -325,18 +325,18 @@ namespace YunCai.Modules.Tax.Infrastructure
                 return null;
             }
 
-            var partnerName = direction == InvoiceDirection.Sales
+            var partnerName = direction == TaxInvoiceDirection.Sales
                 ? FieldText(obj, BuyerNameHints)
                 : FieldText(obj, SellerNameHints);
             if (string.IsNullOrWhiteSpace(partnerName))
             {
-                partnerName = direction == InvoiceDirection.Sales
+                partnerName = direction == TaxInvoiceDirection.Sales
                     ? FieldText(obj, SellerNameHints)
                     : FieldText(obj, BuyerNameHints);
             }
 
             var raw = obj.ToJsonString();
-            return new TaxInvoiceRecord(
+            return new TaxInvoiceRecordDto(
                 direction.Value,
                 ResolveInvoiceType(FieldText(obj, InvoiceTypeHints)),
                 issueDate.Value,
@@ -348,7 +348,7 @@ namespace YunCai.Modules.Tax.Infrastructure
                 raw.Length <= 2000 ? raw : raw[..2000]);
         }
 
-        private static InvoiceDirection? ResolveDirection(JsonObject obj, string own)
+        private static TaxInvoiceDirection? ResolveDirection(JsonObject obj, string own)
         {
             if (own.Length == 0)
             {
@@ -359,12 +359,12 @@ namespace YunCai.Modules.Tax.Infrastructure
             var buyer = NormalizeTaxNo(FieldText(obj, BuyerTaxNoHints));
             if (seller.Length > 0 && seller == own)
             {
-                return InvoiceDirection.Sales;
+                return TaxInvoiceDirection.Sales;
             }
 
             if (buyer.Length > 0 && buyer == own)
             {
-                return InvoiceDirection.Purchase;
+                return TaxInvoiceDirection.Purchase;
             }
 
             // 字段名认不出来时（浙江数电用 gmf/xsf 一类缩写），直接找值等于本企业税号的字段，
@@ -379,12 +379,12 @@ namespace YunCai.Modules.Tax.Infrastructure
                 var key = NormalizeKey(pair.Key);
                 if (key.Contains("gmf") || key.Contains("buyer") || key.Contains("购"))
                 {
-                    return InvoiceDirection.Purchase;
+                    return TaxInvoiceDirection.Purchase;
                 }
 
                 if (key.Contains("xsf") || key.Contains("seller") || key.Contains("销"))
                 {
-                    return InvoiceDirection.Sales;
+                    return TaxInvoiceDirection.Sales;
                 }
             }
 
@@ -537,10 +537,10 @@ namespace YunCai.Modules.Tax.Infrastructure
                 .Trim()
                 .ToLowerInvariant();
 
-        private static List<TaxInvoiceRecord> Dedup(List<TaxInvoiceRecord> rows)
+        private static List<TaxInvoiceRecordDto> Dedup(List<TaxInvoiceRecordDto> rows)
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var result = new List<TaxInvoiceRecord>();
+            var result = new List<TaxInvoiceRecordDto>();
             foreach (var row in rows)
             {
                 if (seen.Add($"{row.Direction}|{row.InvoiceNo}"))

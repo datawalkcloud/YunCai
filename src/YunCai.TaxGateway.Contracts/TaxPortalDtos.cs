@@ -1,6 +1,4 @@
-using YunCai.Modules.Invoices.Domain;
-
-namespace YunCai.Modules.Tax.Application
+namespace YunCai.TaxGateway.Contracts
 {
     /// <summary>服务端税局登录的状态取值，与前端弹窗的分支一一对应。</summary>
     public static class TaxPortalStates
@@ -619,10 +617,37 @@ namespace YunCai.Modules.Tax.Application
         public int Total { get; init; }
     }
 
-    /// <summary>从税局「全量发票查询」解析出的票头；落库由 Invoices 模块完成。</summary>
+    /// <summary>
+    /// 开票方向，取值与主库 Invoices.Domain.InvoiceDirection 一致（跨进程只传数字，不共享程序集）。
+    /// </summary>
+    public enum TaxInvoiceDirection
+    {
+        /// <summary>销项发票。</summary>
+        Sales = 1,
+
+        /// <summary>进项发票。</summary>
+        Purchase = 2,
+    }
+
+    /// <summary>
+    /// 税局取票回传的一张票头，字段与主库的 Invoices.Domain.TaxInvoiceRecord 一一对应；
+    /// 主 API 侧收到后转成领域记录再交给 Invoices 模块落库。
+    /// </summary>
+    public sealed record TaxInvoiceRecordDto(
+        TaxInvoiceDirection Direction,
+        string InvoiceType,
+        DateOnly IssueDate,
+        string InvoiceNo,
+        string PartnerName,
+        decimal Amount,
+        decimal Tax,
+        string? GoodsName,
+        string? Raw);
+
+    /// <summary>从税局「全量发票查询」解析出的票头；落库由主 API 侧的 Invoices 模块完成。</summary>
     public sealed class TaxInvoiceFetchResultDto
     {
-        public IReadOnlyList<TaxInvoiceRecord> Rows { get; init; } = Array.Empty<TaxInvoiceRecord>();
+        public IReadOnlyList<TaxInvoiceRecordDto> Rows { get; init; } = Array.Empty<TaxInvoiceRecordDto>();
 
         public string? Message { get; init; }
 

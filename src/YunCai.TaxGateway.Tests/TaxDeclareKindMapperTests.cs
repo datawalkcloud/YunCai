@@ -1,8 +1,9 @@
-using YunCai.Modules.AccountSets.Domain;
-using YunCai.Modules.Tax.Domain;
+using YunCai.TaxGateway.Contracts;
+using YunCai.TaxGateway.Domain;
+using YunCai.TaxGateway.Infrastructure;
 using Xunit;
 
-namespace YunCai.Tests.Tax;
+namespace YunCai.TaxGateway.Tests;
 
 /// <summary>
 /// 申报种类推导测试。税局认定报文不带这一列，页面要显示的是「这行税费并进哪张申报表」，
@@ -10,8 +11,8 @@ namespace YunCai.Tests.Tax;
 /// </summary>
 public sealed class TaxDeclareKindMapperTests
 {
-    private static readonly TaxKindProfile SmallScale = new(TaxpayerType.SmallScale, AccountingStandard.SmallBusiness);
-    private static readonly TaxKindProfile General = new(TaxpayerType.General, AccountingStandard.Enterprise);
+    private static readonly TaxKindProfileDto SmallScale = new(TaxGatewayTaxpayerType.SmallScale, TaxGatewayAccountingStandard.SmallBusiness);
+    private static readonly TaxKindProfileDto General = new(TaxGatewayTaxpayerType.General, TaxGatewayAccountingStandard.Enterprise);
 
     [Theory]
     [InlineData("增值税", "季", "申报", "")]
@@ -51,14 +52,14 @@ public sealed class TaxDeclareKindMapperTests
     }
 
     [Theory]
-    [InlineData(AccountingStandard.SmallBusiness, "财务报表（小企业会计准则）_季报")]
-    [InlineData(AccountingStandard.Enterprise, "财务报表（企业会计准则）_季报")]
-    [InlineData(AccountingStandard.NonProfit, "财务报表（民间非营利组织会计制度）_季报")]
-    public void FinancialReportUsesTheFiledAccountingStandard(AccountingStandard standard, string expected)
+    [InlineData(TaxGatewayAccountingStandard.SmallBusiness, "财务报表（小企业会计准则）_季报")]
+    [InlineData(TaxGatewayAccountingStandard.Enterprise, "财务报表（企业会计准则）_季报")]
+    [InlineData(TaxGatewayAccountingStandard.NonProfit, "财务报表（民间非营利组织会计制度）_季报")]
+    public void FinancialReportUsesTheFiledAccountingStandard(TaxGatewayAccountingStandard standard, string expected)
     {
-        Assert.Equal(expected, TaxDeclareKindMapper.Map("财务报表", "季", "申报", new TaxKindProfile(TaxpayerType.SmallScale, standard)));
+        Assert.Equal(expected, TaxDeclareKindMapper.Map("财务报表", "季", "申报", new TaxKindProfileDto(TaxGatewayTaxpayerType.SmallScale, standard)));
         Assert.Equal(expected.Replace("季报", "年报"),
-            TaxDeclareKindMapper.Map("财务报表", "年", "申报", new TaxKindProfile(TaxpayerType.SmallScale, standard)));
+            TaxDeclareKindMapper.Map("财务报表", "年", "申报", new TaxKindProfileDto(TaxGatewayTaxpayerType.SmallScale, standard)));
     }
 
     [Fact]

@@ -14,3 +14,8 @@ services:
   web:
     image: ${ACR_REGISTRY:?缺少 ACR_REGISTRY，请在 .env 中设置}/${ACR_NAMESPACE:?缺少 ACR_NAMESPACE，请在 .env 中设置}/yuncai-web:${YUNCAI_IMAGE_TAG:?请在 .env 中设置 YUNCAI_IMAGE_TAG（如 1.1.0）}
     pull_policy: always
+
+  # 启用了 tax profile 时才拉取：不跑智能报税的部署完全不需要这个镜像。
+  tax:
+    image: ${ACR_REGISTRY:?缺少 ACR_REGISTRY，请在 .env 中设置}/${ACR_NAMESPACE:?缺少 ACR_NAMESPACE，请在 .env 中设置}/yuncai-tax:${YUNCAI_IMAGE_TAG:?请在 .env 中设置 YUNCAI_IMAGE_TAG（如 1.1.0）}
+    pull_policy: always

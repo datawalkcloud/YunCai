@@ -1,3 +1,4 @@
+using YunCai.TaxGateway.Contracts;
 using System.Collections.Concurrent;
 using YunCai.Modules.Tax.Infrastructure;
 

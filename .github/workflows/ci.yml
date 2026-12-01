@@ -16,6 +16,9 @@ jobs:
           dotnet-version: '10.0.x'
       - name: 还原并构建
         run: dotnet build src/YunCai/YunCai.csproj -c Release --nologo
+      # 税局服务（Playwright + Chromium）只引用契约层，构建它不需要装浏览器。
+      - name: 构建税局服务
+        run: dotnet build src/YunCai.TaxGateway/YunCai.TaxGateway.csproj -c Release --nologo
 
   # 测试与覆盖率棘轮。分母只算手写代码（剔除 EF 生成的 Migrations），口径见 docs/测试规范.md。
   # 覆盖率退化就红；每补完一批测试就调高 --gate 数字，目标 95。
@@ -27,9 +30,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: 跑测试并采集覆盖率
+      - name: 跑主站测试并采集覆盖率
         run: >-
           dotnet test src/YunCai.Tests/YunCai.Tests.csproj --nologo
+          --collect:"XPlat Code Coverage" --settings coverlet.runsettings --results-directory .coverage
+      - name: 跑税局服务测试并采集覆盖率
+        run: >-
+          dotnet test src/YunCai.TaxGateway.Tests/YunCai.TaxGateway.Tests.csproj --nologo
           --collect:"XPlat Code Coverage" --settings coverlet.runsettings --results-directory .coverage
       - uses: actions/setup-node@v4
         with:

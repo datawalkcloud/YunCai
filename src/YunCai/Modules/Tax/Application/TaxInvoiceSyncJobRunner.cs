@@ -1,3 +1,4 @@
+using YunCai.TaxGateway.Contracts;
 using System.Collections.Concurrent;
 using YunCai.Modules.Invoices.Domain;
 using YunCai.Modules.Tax.Infrastructure;
@@ -167,16 +168,30 @@ namespace YunCai.Modules.Tax.Application
                 };
             }
 
+            // 税局服务只把票头按契约字段送回来，落库仍走 Invoices 模块的领域契约。
+            var rows = fetch.Rows
+                .Select(row => new TaxInvoiceRecord(
+                    (InvoiceDirection)row.Direction,
+                    row.InvoiceType,
+                    row.IssueDate,
+                    row.InvoiceNo,
+                    row.PartnerName,
+                    row.Amount,
+                    row.Tax,
+                    row.GoodsName,
+                    row.Raw))
+                .ToList();
+
             await using var scope = _scopeFactory.CreateAsyncScope();
             var importer = scope.ServiceProvider.GetRequiredService<IInvoiceTaxImporter>();
-            var outcome = await importer.ImportAsync(job.Key.AccountSetId, fetch.Rows, cancellationToken);
+            var outcome = await importer.ImportAsync(job.Key.AccountSetId, rows, cancellationToken);
             return new TaxInvoiceSyncResultDto
             {
-                Fetched = fetch.Rows.Count,
+                Fetched = rows.Count,
                 Imported = outcome.Imported,
                 Skipped = outcome.Skipped,
                 Warnings = outcome.Warnings,
-                Summary = Summarize(fetch.Rows, start, end),
+                Summary = Summarize(rows, start, end),
                 FetchedAt = fetch.FetchedAt,
             };
         }

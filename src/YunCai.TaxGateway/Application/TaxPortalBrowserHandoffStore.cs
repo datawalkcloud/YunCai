@@ -1,7 +1,8 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using YunCai.TaxGateway.Contracts;
 
-namespace YunCai.Modules.Tax.Application
+namespace YunCai.TaxGateway.Application
 {
     /// <summary>
     /// 浏览器会话交接票据：网页持登录态时把服务器上已登录的税局 Cookie 换成短时票据，

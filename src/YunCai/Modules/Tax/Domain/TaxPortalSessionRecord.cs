@@ -1,3 +1,4 @@
+using YunCai.TaxGateway.Contracts;
 using YunCai.Modules.Tax.Application;
 
 namespace YunCai.Modules.Tax.Domain

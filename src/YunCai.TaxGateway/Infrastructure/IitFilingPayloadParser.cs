@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
-using YunCai.Modules.Tax.Application;
+using YunCai.TaxGateway.Contracts;
 
-namespace YunCai.Modules.Tax.Infrastructure
+namespace YunCai.TaxGateway.Infrastructure
 {
     /// <summary>
     /// 把个税「查询统计 → 申报记录查询」取回的 JSON（多为页面表格抓下来的「列名: 文本」）

@@ -173,12 +173,30 @@ builder.Services.AddScoped<YunCai.Modules.AccountSets.Api.AccountSetAccessFilter
 builder.Services.AddSingleton<YunCai.Modules.AccountSets.Application.ITaxCredentialProtector, YunCai.Modules.AccountSets.Infrastructure.AesTaxCredentialProtector>();
 // 一次性票据放在进程内存里：助手兑换通常在点击后的几秒内完成，重启后未兑换的票据自然作废。
 builder.Services.AddSingleton<YunCai.Modules.AccountSets.Application.TaxLoginTicketStore>();
-// 服务端税局通道：无头浏览器与登录会话常驻进程；登录态加密后存数据库，
-// 服务重启、重建容器、换服务器都能免登录取数。
+// 服务端税局通道已拆到独立的 YunCai.TaxGateway 服务（无头浏览器 + Chromium 是镜像体积的大头，
+// 且基本不随主站变更）。主站这边只保留同名转发入口，登录态与任务台账仍留在主库。
 builder.Services.AddSingleton<YunCai.Modules.Tax.Infrastructure.TaxPortalSessionStore>();
+builder.Services.AddSingleton<YunCai.TaxGateway.Contracts.ITaxPortalStateStore>(sp =>
+    sp.GetRequiredService<YunCai.Modules.Tax.Infrastructure.TaxPortalSessionStore>());
 // 任务中心台账：每次服务端税局操作落一行，写入走自己的作用域，做成单例。
 builder.Services.AddSingleton<YunCai.Modules.Tax.Infrastructure.TaxTaskStore>();
-builder.Services.AddSingleton<YunCai.Modules.Tax.Application.TaxPortalBrowserHandoffStore>();
+// 未配置 YunCai:TaxGateway:BaseUrl 时不拦启动（私有化部署可以完全不带税局服务），
+// 由转发入口在真正调用时给出中文提示。
+builder.Services.AddHttpClient(YunCai.Modules.Tax.Application.TaxPortalService.HttpClientName, (sp, http) =>
+{
+    var config = sp.GetRequiredService<IConfiguration>();
+    var baseUrl = config["YunCai:TaxGateway:BaseUrl"];
+    if (!string.IsNullOrWhiteSpace(baseUrl))
+    {
+        http.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+    }
+
+    var internalKey = config["YunCai:TaxGateway:InternalKey"];
+    if (!string.IsNullOrWhiteSpace(internalKey))
+    {
+        http.DefaultRequestHeaders.TryAddWithoutValidation(YunCai.TaxGateway.Contracts.TaxGatewayAuth.HeaderName, internalKey);
+    }
+});
 builder.Services.AddSingleton<YunCai.Modules.Tax.Application.TaxPortalService>();
 // 个税取数跑在请求之外：提交即返回任务标识，后台执行器负责跑完并回填任务中心。
 builder.Services.AddSingleton<YunCai.Modules.Tax.Application.TaxIitFetchJobRunner>();

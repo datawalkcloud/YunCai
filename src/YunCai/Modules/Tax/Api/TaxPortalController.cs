@@ -1,3 +1,4 @@
+using YunCai.TaxGateway.Contracts;
 using System.Security.Claims;
 using YunCai.Modules.AccountSets.Application;
 using YunCai.Modules.AccountSets.Domain;
@@ -16,12 +17,12 @@ namespace YunCai.Modules.Tax.Api
     [ApiController]
     [Route("[controller]")]
     [Authorize]
+    [TaxGatewayGuard]
     public class TaxPortalController : ControllerBase
     {
         private readonly IAccountSetRepository _accountSets;
         private readonly ITaxCredentialProtector _credentials;
         private readonly TaxPortalService _portal;
-        private readonly TaxPortalBrowserHandoffStore _handoffs;
         private readonly IitReportService _iitReport;
         private readonly TaxTaskStore _tasks;
         private readonly TaxIitFetchJobRunner _iitJobs;
@@ -31,7 +32,6 @@ namespace YunCai.Modules.Tax.Api
             IAccountSetRepository accountSets,
             ITaxCredentialProtector credentials,
             TaxPortalService portal,
-            TaxPortalBrowserHandoffStore handoffs,
             IitReportService iitReport,
             TaxTaskStore tasks,
             TaxIitFetchJobRunner iitJobs,
@@ -40,7 +40,6 @@ namespace YunCai.Modules.Tax.Api
             _accountSets = accountSets;
             _credentials = credentials;
             _portal = portal;
-            _handoffs = handoffs;
             _iitReport = iitReport;
             _tasks = tasks;
             _iitJobs = iitJobs;
@@ -64,7 +63,7 @@ namespace YunCai.Modules.Tax.Api
                 return BadRequest(new { message = "请先补全统一社会信用代码、报税地区与税局实名账号。" });
             }
 
-            if (!TaxPortalService.IsSupportedRegion(accountSet.TaxRegion))
+            if (!TaxPortalRegions.IsSupportedRegion(accountSet.TaxRegion))
             {
                 return BadRequest(new { message = "当前账套保存的报税地区无法识别，请在「税局登录」弹窗里重新选择报税地区并保存。" });
             }
@@ -84,7 +83,7 @@ namespace YunCai.Modules.Tax.Api
                 accountSet.TaxLoginAccount.Trim(),
                 password);
 
-            return Ok(_portal.StartLogin(CurrentKey(accountSetId), credentials));
+            return Ok(await _portal.StartLogin(CurrentKey(accountSetId), credentials, cancellationToken));
         }
 
         /// <summary>
@@ -100,9 +99,9 @@ namespace YunCai.Modules.Tax.Api
 
         /// <summary>查询登录进展：等短信、成功或失败。</summary>
         [HttpGet("{accountSetId:guid}/login/status")]
-        public ActionResult<TaxPortalLoginStatusDto> Status(Guid accountSetId)
+        public async Task<ActionResult<TaxPortalLoginStatusDto>> Status(Guid accountSetId, CancellationToken cancellationToken)
         {
-            return Ok(_portal.GetStatus(CurrentKey(accountSetId)));
+            return Ok(await _portal.GetStatus(CurrentKey(accountSetId), cancellationToken));
         }
 
         /// <summary>提交税局短信验证码。</summary>
@@ -118,11 +117,12 @@ namespace YunCai.Modules.Tax.Api
 
         /// <summary>提交网页上完成的文字点选验证码。</summary>
         [HttpPost("{accountSetId:guid}/login/captcha")]
-        public ActionResult<TaxPortalLoginStatusDto> Captcha(
+        public async Task<ActionResult<TaxPortalLoginStatusDto>> Captcha(
             Guid accountSetId,
-            [FromBody] TaxPortalCaptchaRequest request)
+            [FromBody] TaxPortalCaptchaRequest request,
+            CancellationToken cancellationToken)
         {
-            return Ok(_portal.SubmitCaptcha(CurrentKey(accountSetId), request?.Clicks));
+            return Ok(await _portal.SubmitCaptcha(CurrentKey(accountSetId), request?.Clicks, cancellationToken));
         }
 
         /// <summary>退出税局登录，丢弃服务器上的登录态。</summary>
@@ -148,24 +148,19 @@ namespace YunCai.Modules.Tax.Api
                 return NotFound();
             }
 
-            if (!TaxPortalService.IsSupportedRegion(accountSet.TaxRegion))
+            if (!TaxPortalRegions.IsSupportedRegion(accountSet.TaxRegion))
             {
                 return BadRequest(new { message = "当前账套的报税地区无法识别，请先在「税局登录」弹窗里重新选择并保存。" });
             }
 
-            var url = TaxPortalService.ResolveEtaxHomeUrl(accountSet.TaxRegion);
-            var handoff = await _portal.CreateBrowserHandoffAsync(CurrentKey(accountSetId), url, cancellationToken);
-            if (handoff is null)
+            var url = TaxPortalRegions.ResolveEtaxHomeUrl(accountSet.TaxRegion);
+            var ticket = await _portal.CreateBrowserSessionTicket(CurrentKey(accountSetId), url, cancellationToken);
+            if (ticket is null)
             {
                 return Conflict(new { message = "税局登录状态已失效，请先重新登录电子税务局。" });
             }
 
-            return Ok(new TaxPortalBrowserTicketDto
-            {
-                Ticket = _handoffs.Issue(handoff),
-                Url = url,
-                ExpiresInSeconds = (int)TaxPortalBrowserHandoffStore.Ttl.TotalSeconds
-            });
+            return Ok(ticket);
         }
 
         /// <summary>
@@ -237,7 +232,10 @@ namespace YunCai.Modules.Tax.Api
 
             var key = CurrentKey(accountSetId);
             var startedAt = DateTimeOffset.UtcNow;
-            var profile = new TaxKindProfile(accountSet.TaxpayerType, accountSet.Standard);
+            // 契约层的镜像枚举与账套枚举取值一一对应（见 TaxGatewayContracts 注释），跨进程只传数字。
+            var profile = new TaxKindProfileDto(
+                (TaxGatewayTaxpayerType)accountSet.TaxpayerType,
+                (TaxGatewayAccountingStandard)accountSet.Standard);
             var result = await _portal.FetchTaxKindsAsync(key, profile, cancellationToken);
             if (!result.NeedLogin)
             {
@@ -413,14 +411,15 @@ namespace YunCai.Modules.Tax.Api
                 }
             }
 
-            return Ok(_portal.StartIitLogin(CurrentKey(accountSetId, TaxPortalKind.Iit), mode, account, password));
+            return Ok(await _portal.StartIitLogin(
+                CurrentKey(accountSetId, TaxPortalKind.Iit), mode, account, password, cancellationToken));
         }
 
         /// <summary>查询个税登录进展：等短信、等扫码、成功或失败。</summary>
         [HttpGet("{accountSetId:guid}/iit/login/status")]
-        public ActionResult<TaxPortalLoginStatusDto> IitStatus(Guid accountSetId)
+        public async Task<ActionResult<TaxPortalLoginStatusDto>> IitStatus(Guid accountSetId, CancellationToken cancellationToken)
         {
-            return Ok(_portal.GetStatus(CurrentKey(accountSetId, TaxPortalKind.Iit)));
+            return Ok(await _portal.GetStatus(CurrentKey(accountSetId, TaxPortalKind.Iit), cancellationToken));
         }
 
         /// <summary>提交个税短信验证码。</summary>
@@ -546,6 +545,7 @@ namespace YunCai.Modules.Tax.Api
         /// failed 时 message 同时写进了任务中心的「解决建议」。
         /// </summary>
         [HttpGet("{accountSetId:guid}/iit/jobs/{taskId:guid}")]
+        [TaxGatewayOptional]
         public async Task<ActionResult<TaxIitJobDto>> IitJob(
             Guid accountSetId,
             Guid taskId,
@@ -556,6 +556,7 @@ namespace YunCai.Modules.Tax.Api
 
         /// <summary>个税「报表填写」：按累计预扣法把本系统工资表算成综合所得（工资薪金）申报表。</summary>
         [HttpGet("{accountSetId:guid}/iit/report")]
+        [TaxGatewayOptional]
         public async Task<ActionResult<TaxIitReportResultDto>> IitReport(
             Guid accountSetId,
             [FromQuery] string? period,
@@ -606,6 +607,7 @@ namespace YunCai.Modules.Tax.Api
 
         /// <summary>轮询一键取票任务：running 时税局还在查，success 时发票已经落库，页面刷新列表即可。</summary>
         [HttpGet("{accountSetId:guid}/invoices/sync/{taskId:guid}")]
+        [TaxGatewayOptional]
         public async Task<ActionResult<TaxInvoiceSyncJobDto>> InvoiceSyncJob(
             Guid accountSetId,
             Guid taskId,
@@ -619,6 +621,7 @@ namespace YunCai.Modules.Tax.Api
         /// 区间两端都可省略，省略即不限。
         /// </summary>
         [HttpGet("{accountSetId:guid}/tasks")]
+        [TaxGatewayOptional]
         public async Task<ActionResult<TaxTasksResultDto>> Tasks(
             Guid accountSetId,
             [FromQuery] DateOnly? from,

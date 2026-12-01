@@ -1,12 +1,7 @@
-using YunCai.Modules.AccountSets.Domain;
+using YunCai.TaxGateway.Contracts;
 
-namespace YunCai.Modules.Tax.Domain
+namespace YunCai.TaxGateway.Domain
 {
-    /// <summary>
-    /// 推导申报种类要用的按户信息：纳税人资格决定增值税用哪张主表，会计制度决定财务报表申报表的名字。
-    /// </summary>
-    public readonly record struct TaxKindProfile(TaxpayerType TaxpayerType, AccountingStandard Standard);
-
     /// <summary>
     /// 税费种认定行 → 申报种类（申报表名称）。
     ///
@@ -19,7 +14,7 @@ namespace YunCai.Modules.Tax.Domain
         /// <summary>与增值税合并申报的附加税费，申报种类跟增值税一致。</summary>
         private static readonly string[] VatSurcharges = ["城市维护建设税", "教育费附加", "地方教育附加"];
 
-        public static string Map(string project, string period, string option, TaxKindProfile profile)
+        public static string Map(string project, string period, string option, TaxKindProfileDto profile)
         {
             var name = (project ?? "").Trim();
             if (name.Length == 0)
@@ -31,7 +26,7 @@ namespace YunCai.Modules.Tax.Domain
 
             if (name == "增值税" || Array.IndexOf(VatSurcharges, name) >= 0)
             {
-                return profile.TaxpayerType == TaxpayerType.General
+                return profile.TaxpayerType == TaxGatewayTaxpayerType.General
                     ? "增值税及附加税费申报（一般纳税人）"
                     : "增值税及附加税费申报（小规模纳税人）";
             }
@@ -75,13 +70,13 @@ namespace YunCai.Modules.Tax.Domain
             return term.Length == 0 ? form : $"{form}（{term}）";
         }
 
-        private static string StandardName(AccountingStandard standard)
+        private static string StandardName(TaxGatewayAccountingStandard standard)
         {
             return standard switch
             {
                 // 税局备案口径里 2006 年颁的新会计准则就叫「企业会计准则」，两者同一张财务报表。
-                AccountingStandard.Enterprise or AccountingStandard.NewEnterprise2006 => "企业会计准则",
-                AccountingStandard.NonProfit => "民间非营利组织会计制度",
+                TaxGatewayAccountingStandard.Enterprise or TaxGatewayAccountingStandard.NewEnterprise2006 => "企业会计准则",
+                TaxGatewayAccountingStandard.NonProfit => "民间非营利组织会计制度",
                 _ => "小企业会计准则",
             };
         }
