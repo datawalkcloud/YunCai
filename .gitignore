@@ -51,3 +51,6 @@ binVerify*/
 
 # 智能体内部记忆目录（切勿提交）
 .workbuddy/
+
+# 覆盖率采集产物
+.coverage/
