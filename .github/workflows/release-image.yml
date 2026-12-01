@@ -36,8 +36,9 @@ jobs:
         env:
           CURRENT: ${{ inputs.tag || github.ref_name }}
         run: |
-          # 按创建时间排序的 tag 列表里，紧跟在当前 tag 之前的那一个就是上一个发布版本。
-          prev=$(git tag --sort=creatordate | awk -v cur="$CURRENT" 'p{if(seen)print p} {p=$1; if($1==cur) seen=1}' | tail -1)
+          # 按创建时间顺序走到当前 tag 为止，最后看到的那个就是上一个发布版本；
+          # 首次发布时为空，下面的 filter 步骤随之跳过，tax 镜像照常重建。
+          prev=$(git tag --sort=creatordate | awk -v cur="$CURRENT" '$1==cur{exit} {last=$1} END{print last}')
           echo "上一个 tag：${prev:-（无，视为首次发布）}"
           echo "tag=$prev" >> "$GITHUB_OUTPUT"
           echo "prev_version=${prev#v}" >> "$GITHUB_OUTPUT"
