@@ -40,8 +40,7 @@ namespace YunCai.Modules.Tax.Application
         /// <summary>是否配置了税局服务；私有化部署可以完全不起它（compose 里 tax 是可选 profile）。</summary>
         public bool IsConfigured => !string.IsNullOrWhiteSpace(_config["YunCai:TaxGateway:BaseUrl"]);
 
-        /// <summary>未启用税局服务时给用户的统一文案（控制器的前置闸门也复用它）。</summary>
-        public const string NotConfiguredMessage =
+        private const string NotConfiguredMessage =
             "当前部署未启用智能报税服务（税局浏览器通道），请先在部署里启动 tax-gateway 容器。";
 
         private HttpClient CreateClient()

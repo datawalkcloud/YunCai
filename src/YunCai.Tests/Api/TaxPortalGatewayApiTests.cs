@@ -110,6 +110,8 @@ public sealed class TaxPortalGatewayApiTests : IDisposable
     {
         var accountSetId = await _h.CreateAccountSetAsync("未启用报税");
 
+        // 转发入口抛的 InvalidOperationException 必须经 GlobalExceptionHandler 落成 400 中文文案，
+        // 这条用例同时兜住「处理器有没有真的挂进管道」——漏挂时这里是 500。
         var response = await _h.Client.GetAsync($"/TaxPortal/{accountSetId}/tax-kinds");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
