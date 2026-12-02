@@ -27,6 +27,7 @@ jobs:
     outputs:
       tax: ${{ steps.decide.outputs.tax }}
       prev-version: ${{ steps.prev.outputs.prev_version }}
+      prev-versions: ${{ steps.prev.outputs.prev_versions }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,6 +45,20 @@ jobs:
           echo "上一个 tag：${prev:-（无，视为首次发布）}"
           echo "tag=$prev" >> "$GITHUB_OUTPUT"
           echo "prev_version=${prev#v}" >> "$GITHUB_OUTPUT"
+
+          # 上一个 tag 不一定有税局镜像（那次发布可能构建失败或被取消），所以再给一份
+          # 由新到旧的历史版本 tag，供「沿用上一个税局镜像」逐个探测，取第一个真有镜像的。
+          cands=""
+          n=0
+          for t in $(git tag --sort=-creatordate); do
+            if [ "$t" = "$CURRENT" ]; then continue; fi
+            printf '%s' "$t" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || continue
+            cands="$cands ${t#v}"
+            n=$((n + 1))
+            if [ "$n" -ge 10 ]; then break; fi
+          done
+          echo "候选版本 tag：${cands:-（无）}"
+          echo "prev_versions=${cands# }" >> "$GITHUB_OUTPUT"
 
       - name: 比对税局相关路径
         id: filter
@@ -171,11 +186,27 @@ jobs:
           REGISTRY: ${{ steps.acr.outputs.registry }}
           NAMESPACE: ${{ steps.acr.outputs.namespace }}
           NEW: ${{ steps.version.outputs.version }}
-          PREV: ${{ needs.changes.outputs.prev-version }}
+          CANDIDATES: ${{ needs.changes.outputs.prev-versions }}
         run: |
-          if [ -z "$PREV" ]; then
-            echo "::error::找不到上一个发布 tag，无法沿用税局镜像；请用 workflow_dispatch 手动发布一次。"
+          # 逐个版本探测（由新到旧）：上一个发布 tag 不一定真有 yuncai-tax 镜像——
+          # 那次发布可能整个 job 被取消或构建失败，直接拿它转 tag 会 "not found"。
+          src=""
+          for v in $CANDIDATES; do
+            if docker buildx imagetools inspect "$REGISTRY/$NAMESPACE/yuncai-tax:$v" >/dev/null 2>&1; then
+              src="$v"
+              break
+            fi
+            echo "yuncai-tax:$v 不存在，继续往前找"
+          done
+          if [ -z "$src" ]; then
+            echo "::error::候选版本（$CANDIDATES）里没有一个带 yuncai-tax 镜像；请用 workflow_dispatch 手动发布一次以重建税局镜像。"
             exit 1
           fi
-          echo "yuncai-tax:$PREV → yuncai-tax:$NEW"
-          docker buildx imagetools create --tag "$REGISTRY/$NAMESPACE/yuncai-tax:$NEW" "$REGISTRY/$NAMESPACE/yuncai-tax:$PREV"
+          if [ "$src" = "$NEW" ]; then
+            echo "yuncai-tax:$NEW 已存在，无需转 tag"
+            exit 0
+          fi
+          echo "yuncai-tax:$src → yuncai-tax:$NEW"
+          docker buildx imagetools create --tag "$REGISTRY/$NAMESPACE/yuncai-tax:$NEW" "$REGISTRY/$NAMESPACE/yuncai-tax:$src"
+          # 转完当场核对目标 tag 真的能拉到，别留个「job 绿了但服务器 pull 失败」的坑
+          docker buildx imagetools inspect "$REGISTRY/$NAMESPACE/yuncai-tax:$NEW" >/dev/null
