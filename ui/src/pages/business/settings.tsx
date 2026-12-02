@@ -59,7 +59,6 @@ import {
     DateInput,
     Dialog,
     EmptyTip,
-    FakeSelect,
     LinkAction,
     Page,
     Pager,
@@ -508,17 +507,32 @@ type TemplateRow = {
     direction: string;
 };
 
+/** 模板类型选项（与后端 VoucherTemplateType 枚举一致：1 日常支出 / 2 采购 / 3 销售 / 4 其他）。 */
+const TEMPLATE_TYPE_OPTIONS = [
+    { value: "1", label: "日常支出" },
+    { value: "2", label: "采购" },
+    { value: "3", label: "销售" },
+    { value: "4", label: "其他" },
+];
+
+/** 模板编辑器行（模板只存摘要 / 科目 / 借贷方向，金额留空按次填写）。 */
+type TemplateEditorLine = { key: number; summary: string; accountId: string; isDebit: boolean };
+
+/** 模板编辑器状态：id 为 null 表示新建。 */
+type TemplateEditor = { id: string | null; name: string; type: string; lines: TemplateEditorLine[] };
+
 export function VoucherTemplate() {
     const { accountSetId, token } = useAccountContext();
     const [templates, setTemplates] = useState<VoucherTemplateDto[]>([]);
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
-    const [creating, setCreating] = useState(false);
-    const [name, setName] = useState("");
-    const [subjectAccounts, setSubjectAccounts] = useState<AccountDto[]>([]);
+    const [accounts, setAccounts] = useState<AccountDto[]>([]);
+    const [editor, setEditor] = useState<TemplateEditor | null>(null);
+    const [saving, setSaving] = useState(false);
     const [busy, setBusy] = useState(false);
     const [importResult, setImportResult] = useState<VoucherTemplateImportResultDto | null>(null);
     const importRef = useRef<HTMLInputElement>(null);
+    const editorLineSeq = useRef(1);
 
     const load = useCallback(async () => {
         if (!accountSetId) return;
@@ -536,30 +550,106 @@ export function VoucherTemplate() {
         void load();
     }, [load]);
 
-    async function openCreate() {
-        setName("");
-        setSubjectAccounts(
-            await new AccountsApi(apiConfig(token))
-                .accountsetsAccountSetIdAccountsGet({ accountSetId, leafOnly: true })
-                .catch(() => []),
-        );
-        setCreating(true);
+    function newEditorLine(): TemplateEditorLine {
+        return { key: editorLineSeq.current++, summary: "", accountId: "", isDebit: true };
     }
 
-    async function submit() {
-        const first = subjectAccounts[0];
-        const lines: SaveVoucherTemplateLineRequest[] = first
-            ? [{ summary: name || "模板分录", accountId: first.id ?? "", isDebit: true }]
-            : [];
+    /** 科目选项：启用科目即可（模板允许非末级，制单时再落到末级）；补上已停用引用保住回显。 */
+    const accountOptions = (() => {
+        const opts = accounts
+            .filter((a) => a.isEnabled !== false)
+            .map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` }));
+        const known = new Set(opts.map((o) => o.value));
+        if (editor) {
+            for (const l of editor.lines) {
+                if (l.accountId && !known.has(l.accountId)) {
+                    const a = accounts.find((x) => x.id === l.accountId);
+                    opts.push({ value: l.accountId, label: a ? `${a.code} ${a.name}（已停用）` : l.accountId });
+                    known.add(l.accountId);
+                }
+            }
+        }
+        return opts;
+    })();
+
+    async function openCreate() {
+        setAccounts(
+            await new AccountsApi(apiConfig(token))
+                .accountsetsAccountSetIdAccountsGet({ accountSetId })
+                .catch(() => []),
+        );
+        setEditor({ id: null, name: "", type: "1", lines: [newEditorLine()] });
+    }
+
+    async function openEdit(t: VoucherTemplateDto) {
+        setAccounts(
+            await new AccountsApi(apiConfig(token))
+                .accountsetsAccountSetIdAccountsGet({ accountSetId })
+                .catch(() => []),
+        );
+        setEditor({
+            id: t.id ?? null,
+            name: t.name ?? "",
+            type: String(t.type ?? 1),
+            lines: (t.lines ?? []).map((l) => ({
+                key: editorLineSeq.current++,
+                summary: l.summary ?? "",
+                accountId: l.accountId ?? "",
+                isDebit: l.isDebit !== false,
+            })),
+        });
+    }
+
+    function setEditorLine(key: number, patch: Partial<TemplateEditorLine>) {
+        setEditor((e) => (e ? { ...e, lines: e.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) } : e));
+    }
+
+    async function saveTemplate() {
+        if (!editor || saving || busy) return;
+        const name = editor.name.trim();
+        if (!name) {
+            setToast("请填写模板名称");
+            return;
+        }
+        if (editor.lines.length === 0) {
+            setToast("模板至少要有一行分录");
+            return;
+        }
+        const lines: SaveVoucherTemplateLineRequest[] = [];
+        for (let i = 0; i < editor.lines.length; i++) {
+            const l = editor.lines[i];
+            if (!l.summary.trim()) {
+                setToast(`第 ${i + 1} 行：请填写摘要`);
+                return;
+            }
+            if (!l.accountId) {
+                setToast(`第 ${i + 1} 行：请选择会计科目`);
+                return;
+            }
+            lines.push({ summary: l.summary.trim(), accountId: l.accountId, isDebit: l.isDebit });
+        }
+
+        setSaving(true);
         try {
-            await new VoucherTemplatesApi(apiConfig(token)).accountsetsAccountSetIdVouchertemplatesPost({
-                accountSetId,
-                saveVoucherTemplateRequest: { name: name || "未命名模板", type: 1, lines },
-            });
-            setCreating(false);
+            const request = { name, type: Number(editor.type) || 1, lines };
+            if (editor.id) {
+                await new VoucherTemplatesApi(apiConfig(token)).accountsetsAccountSetIdVouchertemplatesIdPut({
+                    accountSetId,
+                    id: editor.id,
+                    saveVoucherTemplateRequest: request,
+                });
+            } else {
+                await new VoucherTemplatesApi(apiConfig(token)).accountsetsAccountSetIdVouchertemplatesPost({
+                    accountSetId,
+                    saveVoucherTemplateRequest: request,
+                });
+            }
+            setEditor(null);
             await load();
         } catch (err) {
             setToast(await apiErrorMessage(err, "保存凭证模板失败。"));
+        } finally {
+            setSaving(false);
         }
     }
 
@@ -630,70 +720,119 @@ export function VoucherTemplate() {
         }
         return rows;
     });
-    if (creating) {
+    if (editor) {
         return (
             <Page>
                 <ToolRow
                     left={
                         <>
                             <span className="text-[13px] text-(--foreground)">模板名称：</span>
-                            <TextInput value={name} onChange={setName} placeholder="请输入模板名称" className="w-[150px]" />
+                            <TextInput
+                                value={editor.name}
+                                onChange={(v) => setEditor({ ...editor, name: v })}
+                                placeholder="请输入模板名称"
+                                maxLength={100}
+                                style={{ width: 180 }}
+                            />
                             <span className="text-[13px] text-(--foreground)">模板类型：</span>
-                            <FakeSelect text="日常支出" className="w-[130px]" />
+                            <Select
+                                value={editor.type}
+                                onChange={(v) => setEditor({ ...editor, type: v })}
+                                options={TEMPLATE_TYPE_OPTIONS}
+                                style={{ width: 130 }}
+                            />
                         </>
                     }
                     right={
                         <>
-                            <Btn variant="primary" onClick={() => void submit()}>保存</Btn>
-                            <Btn onClick={() => setCreating(false)}>取消</Btn>
+                            <Btn variant="primary" disabled={saving} onClick={() => void saveTemplate()}>
+                                保存
+                            </Btn>
+                            <Btn onClick={() => setEditor(null)}>取消</Btn>
                         </>
                     }
                 />
-                <div className="mx-auto max-w-[1050px] w-full flex-1 px-4 py-4">
+                <div className="mx-auto max-w-[1200px] w-full flex-1 px-4 py-4">
                     <AntTable
                         pagination={false}
-                        rowKey={(r) => r.n}
-                        scroll={{ x: "max-content" }}
-                        dataSource={[1, 2, 3, 4].map((n) => ({
-                            n,
-                            account:
-                                n === 1 && subjectAccounts.length > 0
-                                    ? `${subjectAccounts[0].code} ${subjectAccounts[0].name}`
-                                    : "",
-                        }))}
+                        rowKey={(r) => String(r.key)}
+                        dataSource={editor.lines}
+                        footer={() => (
+                            <Btn onClick={() => setEditor({ ...editor, lines: [...editor.lines, newEditorLine()] })}>添加行</Btn>
+                        )}
                         columns={[
-                            { title: "序号", width: 50, align: "center", render: (_, r) => r.n },
+                            {
+                                title: <span className="whitespace-nowrap">序号</span>,
+                                width: 64,
+                                align: "center",
+                                render: (_, l) => editor.lines.findIndex((x) => x.key === l.key) + 1,
+                            },
                             {
                                 title: "摘要",
-                                width: 220,
-                                render: () => <span className="block h-7 w-full rounded border border-(--border)" />,
+                                width: 200,
+                                render: (_, l) => (
+                                    <TextInput
+                                        value={l.summary}
+                                        onChange={(v) => setEditorLine(l.key, { summary: v })}
+                                        placeholder="请输入摘要"
+                                        maxLength={200}
+                                        style={{ width: "100%" }}
+                                    />
+                                ),
                             },
                             {
                                 title: "会计科目",
-                                render: (_, r) =>
-                                    r.account ? (
-                                        <span className="block h-7 w-full truncate rounded border border-(--border) px-2 text-[13px] leading-7 text-(--foreground)">
-                                            {r.account}
-                                        </span>
-                                    ) : (
-                                        <span className="block h-7 w-full rounded border border-(--border)" />
-                                    ),
+                                render: (_, l) => (
+                                    <Select
+                                        value={l.accountId}
+                                        onChange={(v) => setEditorLine(l.key, { accountId: v })}
+                                        options={accountOptions}
+                                        placeholder="请选择会计科目"
+                                        style={{ width: "100%", minWidth: 200 }}
+                                    />
+                                ),
                             },
-                            { title: <AmountHeader title="借方金额" />, render: () => <AmountSlots /> },
-                            { title: <AmountHeader title="贷方金额" />, render: () => <AmountSlots /> },
+                            {
+                                title: "借贷方向",
+                                width: 90,
+                                align: "center",
+                                render: (_, l) => (
+                                    <Select
+                                        value={l.isDebit ? "借" : "贷"}
+                                        onChange={(v) => setEditorLine(l.key, { isDebit: v === "借" })}
+                                        options={["借", "贷"]}
+                                        style={{ width: 72 }}
+                                    />
+                                ),
+                            },
+                            { title: <AmountHeader title="借方金额" />, width: 260, render: () => <AmountSlots /> },
+                            { title: <AmountHeader title="贷方金额" />, width: 260, render: () => <AmountSlots /> },
+                            {
+                                title: "操作",
+                                width: 76,
+                                render: (_, l) => (
+                                    <LinkAction
+                                        danger
+                                        onClick={() => setEditor((e) => (e ? { ...e, lines: e.lines.filter((x) => x.key !== l.key) } : e))}
+                                    >
+                                        删除
+                                    </LinkAction>
+                                ),
+                            },
                         ]}
                         summary={() => (
                             <AntTable.Summary.Row>
-                                <AntTable.Summary.Cell index={0} colSpan={3} className="text-[13px] text-(--foreground)">
+                                <AntTable.Summary.Cell index={0} colSpan={4} className="text-[13px] text-(--foreground)">
                                     合计：零元整
                                 </AntTable.Summary.Cell>
-                                <AntTable.Summary.Cell index={3} className="bg-(--table-zebra-bg)" />
                                 <AntTable.Summary.Cell index={4} className="bg-(--table-zebra-bg)" />
+                                <AntTable.Summary.Cell index={5} className="bg-(--table-zebra-bg)" />
+                                <AntTable.Summary.Cell index={6} />
                             </AntTable.Summary.Row>
                         )}
                     />
                     <div className="py-4 text-[12px] leading-5 text-(--muted-foreground)">
-                        提示：新建默认生成「日常支出」类型、首行取第一个末级科目的模板；行编辑与金额栏随迭代开放。
+                        提示：模板只保存摘要、科目与借贷方向，金额在套用模板录凭证时按业务填写；允许选择非末级科目，制单时再落到末级。
                     </div>
                 </div>
             </Page>
@@ -749,6 +888,9 @@ export function VoucherTemplate() {
                                         <span className="font-bold">{r.templateName}</span>
                                         <span className="ml-4 font-bold">模板类型:</span> {r.templateType}
                                         <span className="ml-4 inline-flex align-middle">
+                                            <LinkAction onClick={() => void openEdit(r.template)}>编辑</LinkAction>
+                                        </span>
+                                        <span className="ml-2 inline-flex align-middle">
                                             <LinkAction danger onClick={() => void remove(r.template)}>删除</LinkAction>
                                         </span>
                                     </span>

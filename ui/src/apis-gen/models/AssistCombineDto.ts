@@ -13,20 +13,6 @@
  */
 
 import { mapValues } from '../runtime';
-import type { AssistCombineGroupDto } from './AssistCombineGroupDto';
-import {
-    AssistCombineGroupDtoFromJSON,
-    AssistCombineGroupDtoFromJSONTyped,
-    AssistCombineGroupDtoToJSON,
-    AssistCombineGroupDtoToJSONTyped,
-} from './AssistCombineGroupDto';
-import type { AssistCombineCellDto } from './AssistCombineCellDto';
-import {
-    AssistCombineCellDtoFromJSON,
-    AssistCombineCellDtoFromJSONTyped,
-    AssistCombineCellDtoToJSON,
-    AssistCombineCellDtoToJSONTyped,
-} from './AssistCombineCellDto';
 import type { LedgerMetaDto } from './LedgerMetaDto';
 import {
     LedgerMetaDtoFromJSON,
@@ -34,6 +20,13 @@ import {
     LedgerMetaDtoToJSON,
     LedgerMetaDtoToJSONTyped,
 } from './LedgerMetaDto';
+import type { AssistCombineRowDto } from './AssistCombineRowDto';
+import {
+    AssistCombineRowDtoFromJSON,
+    AssistCombineRowDtoFromJSONTyped,
+    AssistCombineRowDtoToJSON,
+    AssistCombineRowDtoToJSONTyped,
+} from './AssistCombineRowDto';
 
 /**
  * 
@@ -61,28 +54,58 @@ export interface AssistCombineDto {
     secondaryAssistTypeText: string;
     /**
      * 
-     * @type {Array<AssistCombineCellDto>}
+     * @type {boolean}
      * @memberof AssistCombineDto
      */
-    columns?: Array<AssistCombineCellDto>;
+    showAccount?: boolean;
     /**
      * 
-     * @type {Array<AssistCombineGroupDto>}
+     * @type {boolean}
      * @memberof AssistCombineDto
      */
-    groups?: Array<AssistCombineGroupDto>;
+    showPrimaryTotal?: boolean;
+    /**
+     * 
+     * @type {Array<AssistCombineRowDto>}
+     * @memberof AssistCombineDto
+     */
+    rows?: Array<AssistCombineRowDto>;
     /**
      * 
      * @type {number}
      * @memberof AssistCombineDto
      */
-    totalDebit?: number;
+    totalOpeningDebit?: number;
     /**
      * 
      * @type {number}
      * @memberof AssistCombineDto
      */
-    totalCredit?: number;
+    totalOpeningCredit?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistCombineDto
+     */
+    totalPeriodDebit?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistCombineDto
+     */
+    totalPeriodCredit?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistCombineDto
+     */
+    totalEndingDebit?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistCombineDto
+     */
+    totalEndingCredit?: number;
 }
 
 /**
@@ -108,10 +131,15 @@ export function AssistCombineDtoFromJSONTyped(json: any, ignoreDiscriminator: bo
         'meta': LedgerMetaDtoFromJSON(json['meta']),
         'assistTypeText': json['assistTypeText'],
         'secondaryAssistTypeText': json['secondaryAssistTypeText'],
-        'columns': json['columns'] == null ? undefined : ((json['columns'] as Array<any>).map(AssistCombineCellDtoFromJSON)),
-        'groups': json['groups'] == null ? undefined : ((json['groups'] as Array<any>).map(AssistCombineGroupDtoFromJSON)),
-        'totalDebit': json['totalDebit'] == null ? undefined : json['totalDebit'],
-        'totalCredit': json['totalCredit'] == null ? undefined : json['totalCredit'],
+        'showAccount': json['showAccount'] == null ? undefined : json['showAccount'],
+        'showPrimaryTotal': json['showPrimaryTotal'] == null ? undefined : json['showPrimaryTotal'],
+        'rows': json['rows'] == null ? undefined : ((json['rows'] as Array<any>).map(AssistCombineRowDtoFromJSON)),
+        'totalOpeningDebit': json['totalOpeningDebit'] == null ? undefined : json['totalOpeningDebit'],
+        'totalOpeningCredit': json['totalOpeningCredit'] == null ? undefined : json['totalOpeningCredit'],
+        'totalPeriodDebit': json['totalPeriodDebit'] == null ? undefined : json['totalPeriodDebit'],
+        'totalPeriodCredit': json['totalPeriodCredit'] == null ? undefined : json['totalPeriodCredit'],
+        'totalEndingDebit': json['totalEndingDebit'] == null ? undefined : json['totalEndingDebit'],
+        'totalEndingCredit': json['totalEndingCredit'] == null ? undefined : json['totalEndingCredit'],
     };
 }
 
@@ -129,10 +157,15 @@ export function AssistCombineDtoToJSONTyped(value?: AssistCombineDto | null, ign
         'meta': LedgerMetaDtoToJSON(value['meta']),
         'assistTypeText': value['assistTypeText'],
         'secondaryAssistTypeText': value['secondaryAssistTypeText'],
-        'columns': value['columns'] == null ? undefined : ((value['columns'] as Array<any>).map(AssistCombineCellDtoToJSON)),
-        'groups': value['groups'] == null ? undefined : ((value['groups'] as Array<any>).map(AssistCombineGroupDtoToJSON)),
-        'totalDebit': value['totalDebit'],
-        'totalCredit': value['totalCredit'],
+        'showAccount': value['showAccount'],
+        'showPrimaryTotal': value['showPrimaryTotal'],
+        'rows': value['rows'] == null ? undefined : ((value['rows'] as Array<any>).map(AssistCombineRowDtoToJSON)),
+        'totalOpeningDebit': value['totalOpeningDebit'],
+        'totalOpeningCredit': value['totalOpeningCredit'],
+        'totalPeriodDebit': value['totalPeriodDebit'],
+        'totalPeriodCredit': value['totalPeriodCredit'],
+        'totalEndingDebit': value['totalEndingDebit'],
+        'totalEndingCredit': value['totalEndingCredit'],
     };
 }
 

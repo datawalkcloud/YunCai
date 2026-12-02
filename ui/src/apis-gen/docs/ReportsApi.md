@@ -26,6 +26,7 @@ All URIs are relative to *http://localhost:5271*
 | [**accountsetsAccountSetIdReportsIncomeStatementDrilldownGet**](ReportsApi.md#accountsetsaccountsetidreportsincomestatementdrilldownget) | **GET** /accountsets/{accountSetId}/Reports/income-statement/drilldown |  |
 | [**accountsetsAccountSetIdReportsIncomeStatementGet**](ReportsApi.md#accountsetsaccountsetidreportsincomestatementget) | **GET** /accountsets/{accountSetId}/Reports/income-statement |  |
 | [**accountsetsAccountSetIdReportsPdfGet**](ReportsApi.md#accountsetsaccountsetidreportspdfget) | **GET** /accountsets/{accountSetId}/Reports/pdf |  |
+| [**accountsetsAccountSetIdReportsPeriodGet**](ReportsApi.md#accountsetsaccountsetidreportsperiodget) | **GET** /accountsets/{accountSetId}/Reports/period |  |
 | [**accountsetsAccountSetIdReportsProjectIncomeGet**](ReportsApi.md#accountsetsaccountsetidreportsprojectincomeget) | **GET** /accountsets/{accountSetId}/Reports/project-income |  |
 | [**accountsetsAccountSetIdReportsTaxGet**](ReportsApi.md#accountsetsaccountsetidreportstaxget) | **GET** /accountsets/{accountSetId}/Reports/tax |  |
 | [**accountsetsAccountSetIdReportsTrialBalanceGet**](ReportsApi.md#accountsetsaccountsetidreportstrialbalanceget) | **GET** /accountsets/{accountSetId}/Reports/trial-balance |  |
@@ -1161,7 +1162,7 @@ No authorization required
 
 ## accountsetsAccountSetIdReportsExportGet
 
-> accountsetsAccountSetIdReportsExportGet(accountSetId, kind, year, month, quarter)
+> accountsetsAccountSetIdReportsExportGet(accountSetId, kind, year, month, quarter, method)
 
 
 
@@ -1189,6 +1190,8 @@ async function example() {
     month: 56,
     // number (optional)
     quarter: 56,
+    // string (optional)
+    method: method_example,
   } satisfies AccountsetsAccountSetIdReportsExportGetRequest;
 
   try {
@@ -1213,6 +1216,7 @@ example().catch(console.error);
 | **year** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **month** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **quarter** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **method** | `string` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 
@@ -1620,6 +1624,71 @@ No authorization required
 
 - **Content-Type**: Not defined
 - **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdReportsPeriodGet
+
+> ReportPeriodDto accountsetsAccountSetIdReportsPeriodGet(accountSetId)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  ReportsApi,
+} from '';
+import type { AccountsetsAccountSetIdReportsPeriodGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new ReportsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdReportsPeriodGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdReportsPeriodGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+[**ReportPeriodDto**](ReportPeriodDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
 
 
 ### HTTP response details

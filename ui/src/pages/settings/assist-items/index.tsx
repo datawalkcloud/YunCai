@@ -18,9 +18,11 @@ import {
 import type { TableColumnsType, UploadFile } from "antd"
 import {
     ApartmentOutlined,
+    AppstoreOutlined,
     BankOutlined,
     DownOutlined,
     DownloadOutlined,
+    EditOutlined,
     IdcardOutlined,
     InboxOutlined,
     PlusOutlined,
@@ -35,7 +37,13 @@ import {
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
-import { AccountSetsApi, AssistItemsApi, type AssistCategoryStatDto, type AssistItemDto } from "@/apis-gen"
+import {
+    AccountSetsApi,
+    AssistCategoriesApi,
+    AssistItemsApi,
+    type AssistCategoryDto,
+    type AssistItemDto,
+} from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { useConfirm } from "@/hooks/useConfirm"
 import { cn } from "@/lib/utils"
@@ -50,6 +58,7 @@ import {
     assistSupportsHierarchy,
 } from "@/components/assist/constants"
 import { invalidateAssistItems } from "@/components/assist/assist-store"
+import { AssistCategoryEditorModal } from "./assist-category-editor"
 
 /** 类别图标与说明（类别名与是否层级统一取自 assist/constants）。 */
 const CATEGORY_META: Record<number, { icon: ReactNode; description: string }> = {
@@ -80,9 +89,11 @@ interface ItemForm {
     name: string
     contact: string
     remark: string
+    /** 自定义列的值（列键 → 值）。 */
+    extra: Record<string, string>
 }
 
-const emptyForm: ItemForm = { code: "", name: "", contact: "", remark: "" }
+const emptyForm: ItemForm = { code: "", name: "", contact: "", remark: "", extra: {} }
 
 /** 导入文件解析后的一行。 */
 interface ImportRow {
@@ -106,11 +117,13 @@ export default function AssistItemsPage() {
     const { token } = useAuth()
     const accountSetId = useCurrentAccountSetId() ?? ""
 
-    const [categories, setCategories] = useState<AssistCategoryStatDto[]>([])
+    const [categories, setCategories] = useState<AssistCategoryDto[]>([])
     const [categoriesLoading, setCategoriesLoading] = useState(false)
     const [categoriesError, setCategoriesError] = useState<string | null>(null)
     const [switchingType, setSwitchingType] = useState<number | null>(null)
     const [activeType, setActiveType] = useState(1)
+    const [editorOpen, setEditorOpen] = useState(false)
+    const [editingCategory, setEditingCategory] = useState<AssistCategoryDto | null>(null)
 
     const loadCategories = useCallback(async () => {
         if (!accountSetId) {
@@ -121,7 +134,7 @@ export default function AssistItemsPage() {
         setCategoriesError(null)
         try {
             setCategories(
-                await new AssistItemsApi(apiConfig(token)).accountsetsAccountSetIdAssistItemsCategoriesGet({
+                await new AssistCategoriesApi(apiConfig(token)).accountsetsAccountSetIdAssistCategoriesGet({
                     accountSetId,
                 }),
             )
@@ -152,7 +165,8 @@ export default function AssistItemsPage() {
                 id: accountSetId,
                 requestBody: desired,
             })
-            message.success(next ? `已启用「${assistLabel(type)}」辅助核算` : `已关闭「${assistLabel(type)}」辅助核算`)
+            const categoryName = categories.find((c) => c.type === type)?.name ?? assistLabel(type)
+            message.success(next ? `已启用「${categoryName}」辅助核算` : `已关闭「${categoryName}」辅助核算`)
             await loadCategories()
         } catch (err) {
             message.error(await apiErrorMessage(err, "更新类别启用状态失败，请重试。"))
@@ -184,10 +198,23 @@ export default function AssistItemsPage() {
                             存货 / 现金流需先启用类别，才能在科目上挂该维度。
                         </p>
                     </div>
-                    <span className="shrink-0 text-[12.5px] text-(--muted-foreground)">
-                        已启用 <span className="font-semibold tabular-nums text-(--foreground)">{enabledCount}</span> /{" "}
-                        {categories.length || 7} 个类别
-                    </span>
+                    <div className="flex shrink-0 items-center gap-3">
+                        <span className="text-[12.5px] text-(--muted-foreground)">
+                            已启用 <span className="font-semibold tabular-nums text-(--foreground)">{enabledCount}</span> /{" "}
+                            {categories.length || 7} 个类别
+                        </span>
+                        <Button
+                            type="primary"
+                            size="small"
+                            icon={<PlusOutlined />}
+                            onClick={() => {
+                                setEditingCategory(null)
+                                setEditorOpen(true)
+                            }}
+                        >
+                            新增类别
+                        </Button>
+                    </div>
                 </div>
 
                 {categoriesLoading && categories.length === 0 ? (
@@ -199,14 +226,17 @@ export default function AssistItemsPage() {
                         {categories.map((c) => {
                             const type = c.type as number
                             const selected = type === activeType
-                            const meta = CATEGORY_META[type]
+                            const meta = CATEGORY_META[type] ?? {
+                                icon: <AppstoreOutlined />,
+                                description: "自定义辅助核算类别",
+                            }
                             const lockedOn = c.isEnabled === true && (c.itemCount ?? 0) > 0
                             return (
                                 <div
                                     key={type}
                                     role="button"
                                     tabIndex={0}
-                                    title={meta?.description}
+                                    title={meta.description}
                                     aria-pressed={selected}
                                     onClick={() => setActiveType(type)}
                                     onKeyDown={(e) => {
@@ -228,7 +258,7 @@ export default function AssistItemsPage() {
                                                     color: selected ? "var(--primary-foreground)" : "var(--tone-gray)",
                                                 }}
                                             >
-                                                {meta?.icon}
+                                                {meta.icon}
                                             </span>
                                             <span
                                                 className={cn(
@@ -239,14 +269,29 @@ export default function AssistItemsPage() {
                                                 {c.typeText ?? assistLabel(type)}
                                             </span>
                                         </span>
-                                        <span onClick={(e) => e.stopPropagation()}>
+                                        <span
+                                            className="flex items-center gap-1"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <Tooltip title="编辑类别名称与列">
+                                                <Button
+                                                    type="text"
+                                                    size="small"
+                                                    icon={<EditOutlined />}
+                                                    onClick={() => {
+                                                        setEditingCategory(c)
+                                                        setEditorOpen(true)
+                                                    }}
+                                                    aria-label={`编辑${c.name}`}
+                                                />
+                                            </Tooltip>
                                             <Tooltip
                                                 title={
                                                     lockedOn
                                                         ? "该类别下已有档案，需先删除档案才能关闭"
                                                         : c.isEnabled
                                                           ? "关闭后该维度不能在新凭证中使用，历史数据保留"
-                                                          : assistSupportsHierarchy(type)
+                                                          : c.hierarchical === true
                                                             ? "启用后可在科目上挂该辅助核算维度"
                                                             : "客户 / 供应商 / 职员不启用也可维护往来单位档案"
                                                 }
@@ -257,7 +302,7 @@ export default function AssistItemsPage() {
                                                     loading={switchingType === type}
                                                     disabled={switchingType !== null || lockedOn}
                                                     onChange={(next) => void toggleCategory(type, next)}
-                                                    aria-label={`${c.typeText ?? ""}类别启用`}
+                                                    aria-label={`${c.name ?? ""}类别启用`}
                                                 />
                                             </Tooltip>
                                         </span>
@@ -267,7 +312,7 @@ export default function AssistItemsPage() {
                                             {c.itemCount ?? 0}
                                         </span>
                                         <span className="flex items-center gap-1">
-                                            {assistSupportsHierarchy(type) && (
+                                            {c.hierarchical && (
                                                 <Tag>
                                                     多级
                                                 </Tag>
@@ -296,8 +341,18 @@ export default function AssistItemsPage() {
                 token={token}
                 type={activeType}
                 categoryEnabled={active?.isEnabled === true}
+                category={active}
                 onCategoryEnabledChange={() => void toggleCategory(activeType, true)}
                 onChanged={() => void loadCategories()}
+            />
+
+            <AssistCategoryEditorModal
+                open={editorOpen}
+                category={editingCategory}
+                accountSetId={accountSetId}
+                token={token ?? ""}
+                onClose={() => setEditorOpen(false)}
+                onSaved={() => void loadCategories()}
             />
         </div>
     )
@@ -309,6 +364,7 @@ function AssistItemPanel({
     token,
     type,
     categoryEnabled,
+    category,
     onCategoryEnabledChange,
     onChanged,
 }: {
@@ -316,13 +372,18 @@ function AssistItemPanel({
     token?: string | null
     type: number
     categoryEnabled: boolean
+    /** 当前类别元数据（名称、层级规则、列定义）；未加载时回落到内置常量。 */
+    category?: AssistCategoryDto
     onCategoryEnabledChange: () => void
     /** 档案增删改后刷新类别统计（档案数）。 */
     onChanged: () => void
 }) {
     const { message } = App.useApp()
-    const hierarchical = assistSupportsHierarchy(type)
-    const typeName = assistLabel(type) || "辅助核算"
+    const hierarchical = category?.hierarchical ?? assistSupportsHierarchy(type)
+    const typeName = category?.name || assistLabel(type) || "辅助核算"
+    const customColumns = (category?.columns ?? []).filter((c) => !c.isPreset && c.isEnabled !== false)
+    const columnLabel = (key: string, fallback: string) =>
+        category?.columns?.find((c) => c.key === key)?.label ?? fallback
     const { confirm, confirmDialog } = useConfirm()
 
     const [items, setItems] = useState<AssistItemDto[]>([])
@@ -487,6 +548,7 @@ function AssistItemPanel({
             name: item.name ?? "",
             contact: item.contact ?? "",
             remark: item.remark ?? "",
+            extra: Object.fromEntries((item.extraAttributes ?? []).map((a) => [a.key, a.value])),
         })
         setFormError(null)
         setFormFieldError(null)
@@ -549,6 +611,7 @@ function AssistItemPanel({
                         name: form.name.trim(),
                         contact: form.contact.trim(),
                         remark: form.remark.trim(),
+                        extraAttributes: Object.entries(form.extra).map(([key, value]) => ({ key, value })),
                     },
                 })
             } else {
@@ -561,6 +624,7 @@ function AssistItemPanel({
                         parentId: parentItem?.id ?? null,
                         contact: form.contact.trim() || null,
                         remark: form.remark.trim() || null,
+                        extraAttributes: Object.entries(form.extra).map(([key, value]) => ({ key, value })),
                     },
                 })
             }
@@ -1140,7 +1204,7 @@ function AssistItemPanel({
                             <Input id="assist-code-view" value={form.code} disabled />
                         </FormField>
                     )}
-                    <FormField label="档案名称" htmlFor="assist-name" required>
+                    <FormField label={columnLabel("name", "档案名称")} htmlFor="assist-name" required>
                         <Input
                             id="assist-name"
                             value={form.name}
@@ -1148,7 +1212,7 @@ function AssistItemPanel({
                             placeholder="如 杭州某某贸易有限公司"
                         />
                     </FormField>
-                    <FormField label="联系资料" htmlFor="assist-contact">
+                    <FormField label={columnLabel("contact", "联系资料")} htmlFor="assist-contact">
                         <Input
                             id="assist-contact"
                             value={form.contact}
@@ -1156,7 +1220,7 @@ function AssistItemPanel({
                             placeholder="联系人 / 电话 / 税号等，可留空"
                         />
                     </FormField>
-                    <FormField label="备注" htmlFor="assist-remark">
+                    <FormField label={columnLabel("remark", "备注")} htmlFor="assist-remark">
                         <Input.TextArea
                             id="assist-remark"
                             value={form.remark}
@@ -1164,6 +1228,20 @@ function AssistItemPanel({
                             rows={2}
                         />
                     </FormField>
+                    {customColumns.map((column) => {
+                        const key = column.key ?? ""
+                        return (
+                            <FormField key={column.id ?? key} label={column.label} htmlFor={`assist-extra-${key}`}>
+                                <Input
+                                    id={`assist-extra-${key}`}
+                                    value={form.extra[key] ?? ""}
+                                    onChange={(e) =>
+                                        setForm((p) => ({ ...p, extra: { ...p.extra, [key]: e.target.value } }))
+                                    }
+                                />
+                            </FormField>
+                        )
+                    })}
                     {formFieldError && <p className="text-sm text-(--danger)">{formFieldError}</p>}
                     {formError && <Alert type="error" showIcon title={formError} />}
                 </div>

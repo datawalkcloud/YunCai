@@ -1,5 +1,6 @@
 using System.Globalization;
 using YunCai.Modules.Accounting.Application;
+using YunCai.Shared.Infrastructure.Excel;
 using NPOI.SS.UserModel;
 
 namespace YunCai.Modules.Accounting.Infrastructure
@@ -7,9 +8,9 @@ namespace YunCai.Modules.Accounting.Infrastructure
     /// <summary>
     /// 基于 NPOI 的科目导入读取器，解析「科目导入模板」首个工作表。
     /// NPOI 的 <see cref="WorkbookFactory"/> 可自动识别 .xls 与 .xlsx，兼容两种格式。
-    /// 通过表头名称定位列，对列顺序变化具备一定容错能力；外部账套软件（主流代账软件等）的表头用词
-    /// 与本系统模板不同，按 <see cref="ColumnAliases"/> 的别名对上即可，多余的列（辅助核算类别、
-    /// 是否现金科目、是否平行科目）忽略。
+    /// 表头在前若干行内自动定位（兼容前面带标题行的外部科目表导出）；
+    /// 外部账套软件（主流代账软件等）的表头用词与本系统模板不同，按 <see cref="ColumnAliases"/>
+    /// 的别名对上即可，多余的列（辅助核算类别、是否现金科目、是否平行科目）忽略。
     /// </summary>
     public sealed class XlsxAccountImportReader : IAccountImportReader
     {
@@ -34,6 +35,19 @@ namespace YunCai.Modules.Accounting.Infrastructure
             (ColEnabled, [ColEnabled, "状态"]),
         ];
 
+        /// <summary>表头定位锚点：科目编码 + 科目名称（含别名），避免把标题行当表头。</summary>
+        private static readonly string[][] HeaderAnchors =
+        [
+            ColumnAliases[0].Names,
+            ColumnAliases[1].Names,
+        ];
+
+        /// <summary>科目表附带的汇总行，不是可导入的科目。</summary>
+        private static readonly HashSet<string> NonDataNames = new(StringComparer.Ordinal)
+        {
+            "合计", "小计", "总计", "本页合计",
+        };
+
         public IReadOnlyList<ImportedAccountRow> Read(Stream stream)
         {
             IWorkbook workbook;
@@ -50,12 +64,18 @@ namespace YunCai.Modules.Accounting.Infrastructure
             if (sheet is null)
                 throw new AccountImportException("文件中未找到任何工作表。");
 
-            var headerRow = sheet.GetRow(sheet.FirstRowNum);
-            if (headerRow is null)
-                throw new AccountImportException("文件缺少表头行，请使用系统导出的科目导入模板。");
+            // 表头定位失败时退回首行，让缺列校验给出带别名提示的精确错误，而不是笼统的「缺表头」。
+            var headerRowIndex = XlsImportHeaderLocator.FindRow(sheet, HeaderAnchors)
+                ?? (sheet.GetRow(sheet.FirstRowNum) is null ? null : sheet.FirstRowNum);
+            if (headerRowIndex is null)
+            {
+                throw new AccountImportException(
+                    $"文件缺少表头行（需同时含「{ColCode}」「{ColName}」列），请使用本系统模板或主流代账软件等软件导出的科目表。");
+            }
 
             // 以表头名称建立「列名 → 列索引」映射。
             var headerNames = new Dictionary<string, int>(StringComparer.Ordinal);
+            var headerRow = sheet.GetRow(headerRowIndex.Value)!;
             for (var c = headerRow.FirstCellNum; c < headerRow.LastCellNum; c++)
             {
                 var name = GetCellString(headerRow.GetCell(c));
@@ -89,7 +109,7 @@ namespace YunCai.Modules.Accounting.Infrastructure
             var rows = new List<ImportedAccountRow>();
             var dataRowIndex = 0;
 
-            for (var r = sheet.FirstRowNum + 1; r <= sheet.LastRowNum; r++)
+            for (var r = headerRowIndex.Value + 1; r <= sheet.LastRowNum; r++)
             {
                 var row = sheet.GetRow(r);
                 if (row is null) continue;
@@ -97,8 +117,9 @@ namespace YunCai.Modules.Accounting.Infrastructure
                 var code = GetString(row, columnIndex, ColCode);
                 var name = GetString(row, columnIndex, ColName);
 
-                // 编码与名称均为空的行视为空行跳过。
-                if (string.IsNullOrWhiteSpace(code) && string.IsNullOrWhiteSpace(name))
+                // 编码与名称均为空的行视为空行；名称是合计/小计的汇总行不是可导入科目。
+                if ((string.IsNullOrWhiteSpace(code) && string.IsNullOrWhiteSpace(name))
+                    || NonDataNames.Contains(name.Trim()))
                     continue;
 
                 dataRowIndex++;

@@ -40,12 +40,14 @@ import type { Col, PeriodStepperProps, Row } from "./components/ui";
 import { usePeriodStepper } from "./components/usePeriodStepper";
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
-import { useCurrentAccountSet, useDefaultAccountingPeriod } from "@/accountSets/useCurrentAccountSet";
+import { makePeriod, useCurrentAccountSet, useDefaultAccountingPeriod } from "@/accountSets/useCurrentAccountSet";
 import type { AccountingPeriod } from "@/accountSets/useCurrentAccountSet";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
 import { downloadReportExport } from "@/lib/report-download";
 import { printPdf } from "@/lib/print-pdf";
 import {
+    AccountSetsApi,
+    AssistItemsApi,
     CustomReportsApi,
     ReportsApi,
     type CashFlowDto,
@@ -60,6 +62,8 @@ import {
     type FinancialSummaryRowDto,
 } from "@/apis-gen";
 import { FORM_CONTROL_W } from "@/components/page/styles";
+import { invalidateAssistItems } from "@/components/assist/assist-store";
+import { ASSIST_CODE_MAX_LENGTH, assistExpectedCodeLength } from "@/components/assist/constants";
 
 /* ---------- 共用 ---------- */
 
@@ -68,6 +72,52 @@ const monthText = (p: AccountingPeriod) => `${p.year}年${p.month}月`;
 
 /** 期间所属季度（1-4）。 */
 const quarterOf = (p: AccountingPeriod) => Math.ceil(p.month / 3);
+
+/**
+ * 报表页期间：初始跟随账套当前期间，挂载后向「Reports/period」解析最近有凭证的期间并自动切换，
+ * 避免默认落在还没有凭证的期间；用户手动选过期间后不再覆盖，切换账套视为重新进入。
+ */
+function useReportPeriod(stepMonths = 1, textOf?: (p: AccountingPeriod) => string) {
+    const state = usePeriodStepper(stepMonths, textOf);
+    const { token } = useAuth();
+    const accountSetId = useCurrentAccountSetId() ?? "";
+    const userTouched = useRef(false);
+    const periodRef = useRef(state.period);
+    periodRef.current = state.period;
+    const setPeriod = useCallback(
+        (p: AccountingPeriod) => {
+            userTouched.current = true;
+            state.setPeriod(p);
+        },
+        [state.setPeriod],
+    );
+
+    useEffect(() => {
+        userTouched.current = false;
+    }, [accountSetId]);
+    useEffect(() => {
+        if (!accountSetId || !token) return;
+        let alive = true;
+        new ReportsApi(apiConfig(token))
+            .accountsetsAccountSetIdReportsPeriodGet({ accountSetId })
+            .then((d) => {
+                if (!alive || !d.year || !d.month) return;
+                if (userTouched.current) return;
+                const target = makePeriod(d.year, d.month);
+                if (target.period === periodRef.current.period) return;
+                state.setPeriod(target);
+            })
+            .catch(() => {
+                // 解析失败时保持账套当前期间，页面自带错误提示兜底。
+            });
+        return () => {
+            alive = false;
+        };
+        // state.setPeriod 引用稳定；期间查询只在账套变化与首挂载时进行。
+    }, [accountSetId, token]);
+
+    return { ...state, setPeriod };
+}
 
 /** 报表取数：随期间 / 账套 / 手动刷新重新请求，暴露 data、loading、error、reload。 */
 function useReportData<T>(
@@ -178,6 +228,11 @@ function nf(v: number | null | undefined): string {
     return v == null
         ? ""
         : v.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** 纳税统计表口径：0 显示空白（对标主流代账软件），非 0 正常千分位。 */
+function nfz(v: number): string {
+    return v === 0 ? "" : nf(v);
 }
 
 /** 百分比格式化：后端已是百分数值（如 8.36 表示 8.36%）。 */
@@ -318,7 +373,7 @@ function useReportExport() {
     const [toast, setToast] = useState<string | null>(null);
 
     const run = useCallback(
-        async (kind: string, params: { year?: number; month?: number; quarter?: number } = {}) => {
+        async (kind: string, params: { year?: number; month?: number; quarter?: number; method?: string } = {}) => {
             if (!token || !accountSetId || exporting) {
                 return;
             }
@@ -494,7 +549,7 @@ function buildSmallBusinessIncomeRows(
 }
 
 export function IncomeQuarter() {
-    const { period, stepper } = usePeriodStepper(3);
+    const { period, stepper } = useReportPeriod(3);
     const currentSet = useCurrentAccountSet();
     const exp = useReportExport();
     const prn = useReportPrint();
@@ -566,7 +621,7 @@ function CashFlowPage({
 }: {
     variant: "month" | "quarter" | "standard";
 }) {
-    const { period, stepper } = usePeriodStepper(variant === "quarter" ? 3 : 1);
+    const { period, stepper } = useReportPeriod(variant === "quarter" ? 3 : 1);
     const exp = useReportExport();
     const prn = useReportPrint();
     const { token } = useAuth();
@@ -579,7 +634,8 @@ function CashFlowPage({
     const [method, setMethod] = useState<"formula" | "assist">("formula");
     const [showLastYear, setShowLastYear] = useState(false);
     // 月报与标准表请求同一端点 /reports/cash-flow（后端未提供独立标准口径），季报走 /reports/cash-flow-quarter。
-    // 公式法走 /reports/cash-flow-formula（默认公式与系统自动归类逐行一致），辅助核算法走 /reports/cash-flow-assist。
+    // 直接法走 /reports/cash-flow（公式法仅一般企业：/reports/cash-flow-formula，默认公式与自动归类逐行一致），
+    // 辅助核算法走 /reports/cash-flow-assist——小企业准则同样可切换（与主流代账软件「凭证指定现金流量项目」口径一致）。
     const { data, loading, error, reload } = useReportData<CashFlowDto | CashFlowQuarterDto>(
         period,
         "现金流量表加载失败",
@@ -590,16 +646,16 @@ function CashFlowPage({
                       year: period.year,
                       quarter: quarterOf(period),
                   })
-            : smallBusiness || variant === "standard"
+            : method === "assist"
               ? (api, accountSetId) =>
-                    api.accountsetsAccountSetIdReportsCashFlowGet({
+                    api.accountsetsAccountSetIdReportsCashFlowAssistGet({
                         accountSetId,
                         year: period.year,
                         month: period.month,
                     })
-              : method === "assist"
+              : smallBusiness || variant === "standard"
                 ? (api, accountSetId) =>
-                      api.accountsetsAccountSetIdReportsCashFlowAssistGet({
+                      api.accountsetsAccountSetIdReportsCashFlowGet({
                           accountSetId,
                           year: period.year,
                           month: period.month,
@@ -610,7 +666,7 @@ function CashFlowPage({
                           year: period.year,
                           month: period.month,
                       }),
-        variant === "month" && !smallBusiness ? method : "direct",
+        variant === "quarter" ? "quarter" : method,
     );
 
     // 补充资料只有标准表现才取数（它是间接法调节表，与公式法无关）。
@@ -1002,9 +1058,20 @@ function CashFlowPage({
         },
     ];
     /**
-     * 打印：三张现金流量表页面对应同一 kind，月报把页面上的取数口径（公式法/辅助核算法）带给后端，
-     * 标准表不传 method 由后端附补充资料；季报走 cash-flow-quarter。
+     * 打印：三张现金流量表页面对应同一 kind，把页面上的取数口径带给后端——
+     * 一般企业月报传公式法/辅助核算法；小企业准则选辅助核算法时传 assist（直接法省略，后端即自动归类）。
+     * 标准表直接法不传 method 由后端附补充资料；季报走 cash-flow-quarter。
      */
+    const methodParam =
+        variant === "quarter"
+            ? {}
+            : smallBusiness
+              ? method === "assist"
+                  ? { method }
+                  : {}
+              : variant === "month"
+                ? { method }
+                : {};
     const printCashFlow = () => {
         if (variant === "quarter") {
             void prn.run("cash-flow-quarter", { year: period.year, quarter: quarterOf(period), showLastYear });
@@ -1013,8 +1080,7 @@ function CashFlowPage({
         void prn.run("cash-flow", {
             year: period.year,
             month: period.month,
-            // 小企业准则固定走直接法（会小企03表）；不传 method 时后端才附补充资料，投影层会按准则忽略。
-            ...(variant === "month" && !smallBusiness ? { method } : {}),
+            ...methodParam,
             showLastYear,
         });
     };
@@ -1027,14 +1093,22 @@ function CashFlowPage({
                         {/* antd 输入框自带 width:100%，Tailwind 的 w-[90px] 压不过，宽度只能走内联样式 */}
                         {variant === "standard" && <FakeSelect text="月报" style={{ width: 90 }} />}
                         <PeriodStepper {...stepper} />
-                        {variant === "month" && !smallBusiness && (
+                        {/* 取数口径：一般企业月报为公式法/辅助核算法；小企业准则（月报与标准表）为自动归类/辅助核算法 */}
+                        {variant !== "quarter" && (variant === "month" || smallBusiness) && (
                             <Select
                                 value={method}
                                 onChange={(v) => setMethod(v === "assist" ? "assist" : "formula")}
-                                options={[
-                                    { value: "formula", label: "公式法" },
-                                    { value: "assist", label: "辅助核算法" },
-                                ]}
+                                options={
+                                    smallBusiness
+                                        ? [
+                                              { value: "formula", label: "自动归类" },
+                                              { value: "assist", label: "辅助核算法" },
+                                          ]
+                                        : [
+                                              { value: "formula", label: "公式法" },
+                                              { value: "assist", label: "辅助核算法" },
+                                          ]
+                                }
                             />
                         )}
                         {variant === "month" && !smallBusiness && (
@@ -1082,7 +1156,7 @@ function CashFlowPage({
                         {variant === "standard" && <WipBtn>现金流量调整</WipBtn>}
                         {variant === "standard" ? (
                             <>
-                                <ExportBtn onClick={() => void exp.run("cash-flow", { year: period.year, month: period.month })}>导出</ExportBtn>
+                                <ExportBtn onClick={() => void exp.run("cash-flow", { year: period.year, month: period.month, ...methodParam })}>导出</ExportBtn>
                                 <PrintBtn loading={prn.printing} onClick={printCashFlow}>打印</PrintBtn>
                                 <ShareButton label="分享" />
                             </>
@@ -1095,7 +1169,7 @@ function CashFlowPage({
                                             variant === "quarter" ? "cash-flow-quarter" : "cash-flow",
                                             variant === "quarter"
                                                 ? { year: period.year, quarter: quarterOf(period) }
-                                                : { year: period.year, month: period.month },
+                                                : { year: period.year, month: period.month, ...methodParam },
                                         )
                                     }
                                 >
@@ -1384,7 +1458,7 @@ type EquityRow = {
 };
 
 export function DepartmentIncome() {
-    const { period, stepper } = usePeriodStepper(1);
+    const { period, stepper } = useReportPeriod(1);
     const currentSet = useCurrentAccountSet();
     const exp = useReportExport();
     const prn = useReportPrint();
@@ -1473,8 +1547,10 @@ export function DepartmentIncome() {
 /* ---------- 项目利润表 ---------- */
 
 export function ProjectIncome() {
-    const { period, stepper } = usePeriodStepper(1);
+    const { period, stepper } = useReportPeriod(1);
     const currentSet = useCurrentAccountSet();
+    const { token } = useAuth();
+    const accountSetId = useCurrentAccountSetId() ?? "";
     const exp = useReportExport();
     const { data, loading, error, reload } = useReportData(
         period,
@@ -1487,6 +1563,16 @@ export function ProjectIncome() {
             }),
     );
     const [tipClosed, setTipClosed] = useState(false);
+    // 引导新建项目（参考主流代账软件）：无项目档案时弹窗给出新增入口。
+    // 「项目」类别未启用时先一键启用；已启用则直接内嵌新增表单（编码自动带出）。
+    const [catChecked, setCatChecked] = useState(false);
+    const [projectEnabled, setProjectEnabled] = useState(false);
+    const [enabling, setEnabling] = useState(false);
+    const [form, setForm] = useState({ code: "", name: "", remark: "" });
+    const [codeLoading, setCodeLoading] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [formError, setFormError] = useState<string | null>(null);
+    const [toast, setToast] = useState<string | null>(null);
 
     const projects = data?.projects ?? [];
     const rows = data?.rows ?? [];
@@ -1506,6 +1592,137 @@ export function ProjectIncome() {
     );
 
     const showTip = projects.length === 0 && !loading && !error && !tipClosed;
+
+    /** 取「项目」类别下一个建议编码（失败不阻塞，允许手填）。 */
+    const fetchNextCode = useCallback(
+        async (alive: () => boolean) => {
+            if (!token || !accountSetId) return;
+            setCodeLoading(true);
+            try {
+                const code = await new AssistItemsApi(apiConfig(token)).accountsetsAccountSetIdAssistItemsNextCodeGet({
+                    accountSetId,
+                    type: 5,
+                });
+                if (alive()) setForm((prev) => ({ ...prev, code }));
+            } catch {
+                // 取不到建议编码时保持可手动填写
+            } finally {
+                if (alive()) setCodeLoading(false);
+            }
+        },
+        [token, accountSetId],
+    );
+
+    // 弹窗打开时查明「项目」类别启用状态；已启用则顺带取建议编码。
+    useEffect(() => {
+        if (!showTip || !token || !accountSetId) {
+            return;
+        }
+        let active = true;
+        const alive = () => active;
+        setCatChecked(false);
+        setProjectEnabled(false);
+        setFormError(null);
+        new AssistItemsApi(apiConfig(token))
+            .accountsetsAccountSetIdAssistItemsCategoriesGet({ accountSetId })
+            .then(async (cats) => {
+                if (!active) return;
+                const enabled = cats.find((c) => c.type === 5)?.isEnabled === true;
+                setProjectEnabled(enabled);
+                setCatChecked(true);
+                if (enabled) {
+                    await fetchNextCode(alive);
+                }
+            })
+            .catch(async (e) => {
+                if (!active) return;
+                setCatChecked(true);
+                setFormError(await apiErrorMessage(e, "检查项目辅助核算状态失败"));
+            });
+        return () => {
+            active = false;
+        };
+    }, [showTip, token, accountSetId, fetchNextCode]);
+
+    // 操作反馈轻提示 2.4s 自动消失。
+    useEffect(() => {
+        if (!toast) {
+            return;
+        }
+        const timer = setTimeout(() => setToast(null), 2400);
+        return () => clearTimeout(timer);
+    }, [toast]);
+
+    /** 一键启用「项目」辅助核算类别（PUT assist-types 整体覆盖，保留其它已启用类别）。 */
+    const enableCategory = async () => {
+        if (!token || !accountSetId || enabling) return;
+        setEnabling(true);
+        setFormError(null);
+        try {
+            const cats = await new AssistItemsApi(apiConfig(token)).accountsetsAccountSetIdAssistItemsCategoriesGet({
+                accountSetId,
+            });
+            const desired = cats.filter((c) => c.isEnabled).map((c) => c.type as number);
+            if (!desired.includes(5)) {
+                desired.push(5);
+            }
+            await new AccountSetsApi(apiConfig(token)).accountSetsIdAssistTypesPut({ id: accountSetId, requestBody: desired });
+            setProjectEnabled(true);
+            await fetchNextCode(() => true);
+        } catch (e) {
+            setFormError(await apiErrorMessage(e, "启用项目辅助核算失败，请重试。"));
+        } finally {
+            setEnabling(false);
+        }
+    };
+
+    /** 保存新增项目：本地校验编码规则与必填（与档案页一致），成功后刷新报表出现项目列。 */
+    const saveProject = async () => {
+        if (!token || !accountSetId || saving) return;
+        const code = form.code.trim();
+        const name = form.name.trim();
+        if (!code) {
+            setFormError("请填写项目编码");
+            return;
+        }
+        if (code.length > ASSIST_CODE_MAX_LENGTH) {
+            setFormError(`项目编码不能超过 ${ASSIST_CODE_MAX_LENGTH} 个字符`);
+            return;
+        }
+        const expected = assistExpectedCodeLength(5, 1);
+        if (code.length !== expected) {
+            setFormError(`项目编码应为 ${expected} 位，当前为 ${code.length} 位`);
+            return;
+        }
+        if (!name) {
+            setFormError("请填写项目名称");
+            return;
+        }
+        setSaving(true);
+        setFormError(null);
+        try {
+            await new AssistItemsApi(apiConfig(token)).accountsetsAccountSetIdAssistItemsPost({
+                accountSetId,
+                createAssistItemRequest: {
+                    type: 5,
+                    code,
+                    name,
+                    parentId: null,
+                    remark: form.remark.trim() || null,
+                },
+            });
+            invalidateAssistItems(accountSetId, 5);
+            setTipClosed(true);
+            // 报表列来自已过账凭证上引用的项目：新档案要等制单选用后才会出现在表头。
+            setToast("项目已新增，凭证中选择该项目后即可在此查看损益");
+            reload();
+        } catch (e) {
+            setFormError(await apiErrorMessage(e, "新增项目失败，请重试。"));
+        } finally {
+            setSaving(false);
+        }
+    };
+
     return (
         <Page>
             <ToolRow
@@ -1579,18 +1796,85 @@ export function ProjectIncome() {
             </div>
             <Pager total={rows.length} />
             {exp.toast && <Toast text={exp.toast} onClose={exp.clearToast} />}
-            {/* 提示弹窗：无项目档案时提示 */}
+            {toast && <Toast text={toast} onClose={() => setToast(null)} />}
+            {/* 引导弹窗：无项目档案时提示并引导新增（类别未启用先启用，已启用直接内嵌新增表单） */}
             {showTip && (
                 <Dialog
-                    title="提示"
+                    title={projectEnabled ? "新增项目" : "提示"}
+                    width={480}
                     onClose={() => setTipClosed(true)}
                     footer={
-                        <Btn variant="primary" onClick={() => setTipClosed(true)}>
-                            确定
-                        </Btn>
+                        projectEnabled ? (
+                            <>
+                                <Btn variant="primary" disabled={saving || codeLoading} onClick={() => void saveProject()}>
+                                    保存
+                                </Btn>
+                                <Btn onClick={() => setTipClosed(true)}>返回</Btn>
+                            </>
+                        ) : (
+                            <>
+                                <Btn variant="primary" disabled={enabling || !catChecked} onClick={() => void enableCategory()}>
+                                    启用「项目」辅助核算
+                                </Btn>
+                                <Btn onClick={() => setTipClosed(true)}>返回</Btn>
+                            </>
+                        )
                     }
                 >
-                    <div className="py-6 text-center">暂无项目信息，请先设置项目！</div>
+                    {!catChecked ? (
+                        <div className="py-6 text-center text-(--muted-foreground)">正在检查项目辅助核算状态…</div>
+                    ) : projectEnabled ? (
+                        <div className="flex flex-col gap-4">
+                            <div className="text-[13px] leading-5 text-(--muted-foreground)">
+                                暂无项目信息，项目利润表按凭证分录上的项目辅助核算归集数据，请先新增项目。
+                            </div>
+                            <label className="flex items-center gap-3">
+                                <span className="w-[80px] text-right">
+                                    <span className="mr-0.5 text-(--danger)">*</span>项目编码
+                                </span>
+                                <TextInput
+                                    className={FORM_CONTROL_W}
+                                    value={form.code}
+                                    disabled={codeLoading}
+                                    maxLength={ASSIST_CODE_MAX_LENGTH}
+                                    onChange={(v) => setForm({ ...form, code: v })}
+                                    placeholder="2 位编码，如 01"
+                                />
+                            </label>
+                            <label className="flex items-center gap-3">
+                                <span className="w-[80px] text-right">
+                                    <span className="mr-0.5 text-(--danger)">*</span>项目名称
+                                </span>
+                                <TextInput
+                                    className={FORM_CONTROL_W}
+                                    value={form.name}
+                                    maxLength={50}
+                                    onChange={(v) => setForm({ ...form, name: v })}
+                                    placeholder="如 A 项目"
+                                />
+                            </label>
+                            <label className="flex items-start gap-3">
+                                <span className="mt-1 w-[80px] text-right">备注</span>
+                                <TextInput
+                                    className={FORM_CONTROL_W}
+                                    value={form.remark}
+                                    maxLength={100}
+                                    onChange={(v) => setForm({ ...form, remark: v })}
+                                    placeholder="选填"
+                                />
+                            </label>
+                            {formError && <div className="text-[12.5px] text-(--danger)">{formError}</div>}
+                        </div>
+                    ) : (
+                        <div className="flex flex-col gap-3">
+                            <div className="py-2 text-center">暂无项目信息，请先设置项目！</div>
+                            <div className="text-[13px] leading-5 text-(--muted-foreground)">
+                                项目利润表需要账套启用「项目」辅助核算，并在档案中维护项目。点击下方按钮可一键启用，
+                                启用后即可在此直接新增项目。
+                            </div>
+                            {formError && <div className="text-[12.5px] text-(--danger)">{formError}</div>}
+                        </div>
+                    )}
                 </Dialog>
             )}
         </Page>
@@ -1976,7 +2260,7 @@ export function Pivot() {
 /* ---------- 费用明细表 ---------- */
 
 export function ExpenseDetail() {
-    const { period, stepper } = usePeriodStepper(1);
+    const { period, stepper } = useReportPeriod(1);
     const exp = useReportExport();
     const prn = useReportPrint();
     const { data, loading, error, reload } = useReportData(
@@ -1994,6 +2278,9 @@ export function ExpenseDetail() {
     const all = data?.rows ?? [];
     const visible = expandAll ? all : all.filter((r) => (r.level ?? 1) === 1);
     const topRows = all.filter((r) => (r.level ?? 1) === 1);
+    // 总计只汇总正数发生额（后端已把 ≤0 的红字冲减置空）；全空时显示空白，对标主流代账软件。
+    const totalCurrent = topRows.reduce((s, r) => s + (r.current ?? 0), 0);
+    const totalSum = topRows.reduce((s, r) => s + (r.total ?? 0), 0);
     const rows: Row[] = [
         ...visible.map((r) => ({
             code: `${r.hasChildren ? "⌄ " : "　".repeat(Math.max((r.level ?? 1) - 1, 0))}${r.code ?? ""}`,
@@ -2004,8 +2291,8 @@ export function ExpenseDetail() {
         {
             code: "",
             name: "总计",
-            cur: nf(topRows.reduce((s, r) => s + (r.current ?? 0), 0)),
-            total: nf(topRows.reduce((s, r) => s + (r.total ?? 0), 0)),
+            cur: totalCurrent > 0 ? nf(totalCurrent) : "",
+            total: totalSum > 0 ? nf(totalSum) : "",
             __style: { fontWeight: 700 },
         },
     ];
@@ -2056,7 +2343,7 @@ const EQ_ITEMS = ["实收资本（或股本）", "资本公积", "盈余公积",
 
 export function EquityChange() {
     // 后端端点仅按年度取数（equity-change?year=），步进器按年切换。
-    const { period, stepper } = usePeriodStepper(12);
+    const { period, stepper } = useReportPeriod(12);
     const exp = useReportExport();
     const currentSet = useCurrentAccountSet();
     /** 小企业会计准则不要求编制所有者权益变动表，按管理参考口径简化版式（未来适用法，不设追溯调整行）。 */
@@ -2240,7 +2527,7 @@ export function EquityChange() {
 /* ---------- 纳税统计表 ---------- */
 
 export function TaxReport() {
-    const { period, stepper } = usePeriodStepper(1);
+    const { period, stepper } = useReportPeriod(1);
     const exp = useReportExport();
     const prn = useReportPrint();
     const { data, loading, error, reload } = useReportData(
@@ -2272,9 +2559,9 @@ export function TaxReport() {
     const pushPair = (label: string, amountYtd: number, amountCur: number, paidYtd: number, paidCur: number) => {
         const L = cleanTaxLabel(label);
         seq += 1;
-        rows.push(item(`应交${L}`, String(seq), nf(amountYtd), nf(amountCur), { indent: true }));
+        rows.push(item(`应交${L}`, String(seq), nfz(amountYtd), nfz(amountCur), { indent: true }));
         seq += 1;
-        rows.push({ ...item(`已交${L}`, String(seq), nf(paidYtd), nf(paidCur), { indent: true }), ytdYoy: "", curYoy: "" });
+        rows.push({ ...item(`已交${L}`, String(seq), nfz(paidYtd), nfz(paidCur), { indent: true }), ytdYoy: "", curYoy: "" });
     };
 
     for (const [sec, match] of groups) {
@@ -2330,9 +2617,9 @@ export function TaxReport() {
 
     rows.push({ item: "（六）合计：", seq: "" });
     seq += 1;
-    rows.push({ ...item("应交税费合计", String(seq), nf(totalYtd), nf(totalCur), { indent: true }), ytdYoy: "", curYoy: "" });
+    rows.push({ ...item("应交税费合计", String(seq), nfz(totalYtd), nfz(totalCur), { indent: true }), ytdYoy: "", curYoy: "" });
     seq += 1;
-    rows.push({ ...item("已交税费合计", String(seq), nf(totalYtdPaid), nf(totalCurPaid), { indent: true }), ytdYoy: "", curYoy: "" });
+    rows.push({ ...item("已交税费合计", String(seq), nfz(totalYtdPaid), nfz(totalCurPaid), { indent: true }), ytdYoy: "", curYoy: "" });
 
     const cols: Col[] = [
         { key: "item", title: "项目" },
@@ -2368,7 +2655,7 @@ export function TaxReport() {
 /* ---------- 财务概要信息 ---------- */
 
 export function FinancialSummary() {
-    const { period, stepper } = usePeriodStepper(1);
+    const { period, stepper } = useReportPeriod(1);
     const exp = useReportExport();
     const prn = useReportPrint();
     const { data, loading, error, reload } = useReportData(

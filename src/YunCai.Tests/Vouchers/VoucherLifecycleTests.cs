@@ -186,6 +186,8 @@ public sealed class VoucherLifecycleTests : IDisposable
 
         Assert.Contains("1403 原材料", ex.Message);
         Assert.Contains("不是末级科目", ex.Message);
+        // 报错要列出可改选的末级下级科目，而不是只说不行。
+        Assert.Contains("140301 甲材料", ex.Message);
     }
 
     [Fact]

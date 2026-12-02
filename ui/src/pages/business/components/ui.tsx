@@ -286,6 +286,7 @@ export function TextInput({
     placeholder,
     type = "text",
     disabled,
+    maxLength,
     className = "",
     style,
 }: {
@@ -294,6 +295,7 @@ export function TextInput({
     placeholder?: string;
     type?: "text" | "number" | "date";
     disabled?: boolean;
+    maxLength?: number;
     className?: string;
     style?: CSSProperties;
 }) {
@@ -305,6 +307,7 @@ export function TextInput({
             value={value}
             disabled={disabled}
             placeholder={placeholder}
+            maxLength={maxLength}
             onChange={(e) => onChange(e.target.value)}
         />
     );
@@ -339,17 +342,23 @@ export function Select({
     value,
     onChange,
     options,
+    placeholder,
     className = "",
+    style,
 }: {
     value: string;
     onChange: (value: string) => void;
     options: Array<string | { value: string; label: string }>;
+    placeholder?: string;
     className?: string;
+    style?: CSSProperties;
 }) {
     return (
         <SelectInner
             className={className}
+            style={style}
             value={value}
+            placeholder={placeholder}
             onChange={(v) => onChange(v)}
             // 科目等长列表动辄上百项，允许输入编码或名称过滤；不输入时行为与原来一致。
             showSearch

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Assist.Domain;
@@ -50,6 +52,12 @@ namespace YunCai.SharedKernel.Infrastructure.Data
         public DbSet<VoucherEntryAssist> VoucherEntryAssists { get; set; } = null!;
 
         public DbSet<AssistItem> AssistItems { get; set; } = null!;
+
+        /// <summary>辅助核算类别元数据（账套级，含内置类别的懒播种行）。</summary>
+        public DbSet<AssistCategory> AssistCategories { get; set; } = null!;
+
+        /// <summary>辅助核算类别的列定义。</summary>
+        public DbSet<AssistColumn> AssistColumns { get; set; } = null!;
 
         public DbSet<ClosingTemplate> ClosingTemplates { get; set; } = null!;
 
@@ -123,6 +131,9 @@ namespace YunCai.SharedKernel.Infrastructure.Data
         {
             base.OnModelCreating(modelBuilder);
 
+            // 测试用 SQLite 建内存库，jsonb 列类型与 ::jsonb 转换只有 PostgreSQL 认，按 provider 分流。
+            var isNpgsql = string.Equals(Database.ProviderName, "Npgsql.EntityFrameworkCore.PostgreSQL", StringComparison.Ordinal);
+
             modelBuilder.Entity<User>(entity =>
             {
                 entity.ToTable("users");
@@ -164,7 +175,6 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.AccountCodingScheme).HasColumnName("account_coding_scheme").IsRequired().HasMaxLength(50).HasDefaultValue(AccountSet.DefaultCodingScheme);
                 entity.Property(e => e.TaxpayerNumber).HasColumnName("taxpayer_number").HasMaxLength(50);
                 entity.Property(e => e.TaxRegion).HasColumnName("tax_region").HasMaxLength(50);
-                entity.Property(e => e.Industry).HasColumnName("industry").HasMaxLength(50);
                 entity.Property(e => e.TaxLoginType).HasColumnName("tax_login_type").HasMaxLength(50);
                 entity.Property(e => e.TaxIdentityType).HasColumnName("tax_identity_type").HasMaxLength(50);
                 entity.Property(e => e.TaxLoginAccount).HasColumnName("tax_login_account").HasMaxLength(100);
@@ -478,6 +488,52 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 // 维度设置引用辅助核算类别为枚举，无需外键；删除科目时级联清除（见 Account 配置）。
             });
 
+            modelBuilder.Entity<AssistCategory>(entity =>
+            {
+                entity.ToTable("assist_categories");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.Type).HasColumnName("type").IsRequired();
+                entity.Property(e => e.Name).HasColumnName("name").IsRequired().HasMaxLength(AssistCategory.MaxNameLength);
+                entity.Property(e => e.BuiltIn).HasColumnName("built_in").IsRequired();
+                entity.Property(e => e.Hierarchical).HasColumnName("hierarchical").IsRequired();
+                entity.Property(e => e.SortOrder).HasColumnName("sort_order").IsRequired();
+
+                entity.HasIndex(e => new { e.AccountSetId, e.Type }).IsUnique();
+                entity.HasIndex(e => new { e.AccountSetId, e.SortOrder });
+
+                entity.HasOne<AccountSet>()
+                      .WithMany()
+                      .HasForeignKey(e => e.AccountSetId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.Metadata
+                      .FindNavigation(nameof(AssistCategory.Columns))!
+                      .SetPropertyAccessMode(PropertyAccessMode.Field);
+            });
+
+            modelBuilder.Entity<AssistColumn>(entity =>
+            {
+                entity.ToTable("assist_columns");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.CategoryId).HasColumnName("category_id").IsRequired();
+                entity.Property(e => e.Key).HasColumnName("key").IsRequired().HasMaxLength(AssistColumn.MaxKeyLength);
+                entity.Property(e => e.Label).HasColumnName("label").IsRequired().HasMaxLength(AssistColumn.MaxLabelLength);
+                entity.Property(e => e.IsPreset).HasColumnName("is_preset").IsRequired();
+                entity.Property(e => e.IsEnabled).HasColumnName("is_enabled").IsRequired();
+                entity.Property(e => e.SortOrder).HasColumnName("sort_order").IsRequired();
+
+                entity.HasIndex(e => new { e.CategoryId, e.Key }).IsUnique();
+                entity.HasIndex(e => new { e.CategoryId, e.SortOrder });
+
+                entity.HasOne<AssistCategory>()
+                      .WithMany(e => e.Columns)
+                      .HasForeignKey(e => e.CategoryId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
             modelBuilder.Entity<AssistItem>(entity =>
             {
                 entity.ToTable("assist_items");
@@ -494,6 +550,25 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.IsEnabled).HasColumnName("is_enabled").IsRequired();
                 entity.Property(e => e.Contact).HasColumnName("contact").HasMaxLength(200);
                 entity.Property(e => e.Remark).HasColumnName("remark").HasMaxLength(500);
+                var extra = entity.Property(e => e.ExtraAttributes)
+                      .HasColumnName("extra_attributes")
+                      .HasConversion(
+                          v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                          v => JsonSerializer.Deserialize<Dictionary<string, string>>(v, (JsonSerializerOptions?)null)
+                               ?? new Dictionary<string, string>());
+                extra.Metadata.SetValueComparer(new ValueComparer<Dictionary<string, string>>(
+                    (a, b) => a!.SequenceEqual(b!),
+                    v => v.Aggregate(0, (hash, kv) => HashCode.Combine(hash, kv.Key, kv.Value)),
+                    v => v.ToDictionary(kv => kv.Key, kv => kv.Value)));
+
+                if (isNpgsql)
+                {
+                    extra.HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
+                }
+                else
+                {
+                    extra.HasColumnType("TEXT").HasDefaultValueSql("'{}'");
+                }
 
                 // 档案编码在同一账套同一类别内唯一。
                 entity.HasIndex(e => new { e.AccountSetId, e.Type, e.Code }).IsUnique();

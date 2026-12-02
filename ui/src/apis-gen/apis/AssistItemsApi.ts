@@ -15,15 +15,15 @@
 
 import * as runtime from '../runtime';
 import type {
-  AssistCategoryStatDto,
+  AssistCategoryDto,
   AssistItemDto,
   CreateAssistItemRequest,
   SetAssistItemEnabledRequest,
   UpdateAssistItemRequest,
 } from '../models/index';
 import {
-    AssistCategoryStatDtoFromJSON,
-    AssistCategoryStatDtoToJSON,
+    AssistCategoryDtoFromJSON,
+    AssistCategoryDtoToJSON,
     AssistItemDtoFromJSON,
     AssistItemDtoToJSON,
     CreateAssistItemRequestFromJSON,
@@ -99,11 +99,11 @@ export interface AssistItemsApiInterface {
      * @throws {RequiredError}
      * @memberof AssistItemsApiInterface
      */
-    accountsetsAccountSetIdAssistItemsCategoriesGetRaw(requestParameters: AccountsetsAccountSetIdAssistItemsCategoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AssistCategoryStatDto>>>;
+    accountsetsAccountSetIdAssistItemsCategoriesGetRaw(requestParameters: AccountsetsAccountSetIdAssistItemsCategoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AssistCategoryDto>>>;
 
     /**
      */
-    accountsetsAccountSetIdAssistItemsCategoriesGet(requestParameters: AccountsetsAccountSetIdAssistItemsCategoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AssistCategoryStatDto>>;
+    accountsetsAccountSetIdAssistItemsCategoriesGet(requestParameters: AccountsetsAccountSetIdAssistItemsCategoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AssistCategoryDto>>;
 
     /**
      * Creates request options for accountsetsAccountSetIdAssistItemsChildrenGet without sending the request
@@ -310,16 +310,16 @@ export class AssistItemsApi extends runtime.BaseAPI implements AssistItemsApiInt
 
     /**
      */
-    async accountsetsAccountSetIdAssistItemsCategoriesGetRaw(requestParameters: AccountsetsAccountSetIdAssistItemsCategoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AssistCategoryStatDto>>> {
+    async accountsetsAccountSetIdAssistItemsCategoriesGetRaw(requestParameters: AccountsetsAccountSetIdAssistItemsCategoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AssistCategoryDto>>> {
         const requestOptions = await this.accountsetsAccountSetIdAssistItemsCategoriesGetRequestOpts(requestParameters);
         const response = await this.request(requestOptions, initOverrides);
 
-        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(AssistCategoryStatDtoFromJSON));
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(AssistCategoryDtoFromJSON));
     }
 
     /**
      */
-    async accountsetsAccountSetIdAssistItemsCategoriesGet(requestParameters: AccountsetsAccountSetIdAssistItemsCategoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AssistCategoryStatDto>> {
+    async accountsetsAccountSetIdAssistItemsCategoriesGet(requestParameters: AccountsetsAccountSetIdAssistItemsCategoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AssistCategoryDto>> {
         const response = await this.accountsetsAccountSetIdAssistItemsCategoriesGetRaw(requestParameters, initOverrides);
         return await response.value();
     }

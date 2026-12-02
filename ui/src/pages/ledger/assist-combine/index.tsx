@@ -1,63 +1,74 @@
 import { useEffect, useMemo, useRef } from "react"
+
 import { Table } from "antd"
-import type { TableColumnsType } from "antd"
+import type { TableColumnsType, TableColumnType } from "antd"
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
-import { type AssistCombineCellDto, LedgersApi } from "@/apis-gen"
+import { type AssistCombineRowDto, LedgersApi } from "@/apis-gen"
 import { apiConfig } from "@/lib/api-client"
 import { fmtAmount } from "@/lib/format"
 import { AMOUNT_COL } from "@/components/page/styles"
+import { LedgerTable } from "@/components/ledger/LedgerTable"
 import { LedgerPageShell } from "@/components/ledger/LedgerPageShell"
 import { LedgerQueryPanel, type LedgerField } from "@/components/ledger/LedgerQueryPanel"
-import { LedgerExportButton } from "@/components/ledger/LedgerExportButton"
-import { LedgerTable } from "@/components/ledger/LedgerTable"
-import { asDate, assistTypeLabel } from "@/components/ledger/types"
-import { useLedgerQuery } from "@/components/ledger/useLedgerQuery"
+import { LedgerPrintButton, LedgerExportButton } from "@/components/ledger/LedgerExportButton"
+import {
+    COMBINE_ROW_KIND,
+    asDate,
+    assistTypeLabel,
+    type LedgerConditions,
+} from "@/components/ledger/types"
 import { useAssistCategories } from "@/components/ledger/useLedgerOptions"
+import { useLedgerQuery } from "@/components/ledger/useLedgerQuery"
 
-/** 交叉表一行对应一个主档案：次维度发生额按列下标摊平进 cells。 */
-type CombineRow = {
-    rowKey: string
-    code: string
-    name: string
-    cells: Record<string, number | undefined>
-    totalDebit?: number
-    totalCredit?: number
-}
+/** 组合表一行：明细行或主档案合计行，行键由前端补齐。 */
+type CombineRow = AssistCombineRowDto & { rowKey: string }
+
+type AmountKey =
+    | "openingDebit"
+    | "openingCredit"
+    | "periodDebit"
+    | "periodCredit"
+    | "endingDebit"
+    | "endingCredit"
 
 const FIELDS: readonly LedgerField[] = ["date", "accountRange", "assistType", "secondaryAssistType"]
+const SWITCHES = ["showAccount", "showPrimaryTotal"] as const
 
-/** 列随次维度档案变化：按返回体的 columns 重建借/贷成组的交叉列。 */
+/** 主、次两个类别都选定才取数，否则后端直接报「请先选择辅助核算类别」。 */
+const canQuery = (conditions: LedgerConditions) =>
+    Boolean(conditions.assistType && conditions.secondaryAssistType)
+
+/** 金额叶子列：0 显示为空，其余千分位保留两位。 */
+const amount = (dataIndex: AmountKey, title: string): TableColumnType<CombineRow> => ({
+    title,
+    dataIndex,
+    render: (v) => fmtAmount(v),
+    ...AMOUNT_COL,
+})
+
+/** 列顺序与原厂一致：档案四列（勾选显示科目时前面多出科目两列）+ 期初 / 本期 / 期末三组借贷。 */
 function buildColumns(
+    showAccount: boolean | undefined,
     assistTypeText: string,
-    cells: AssistCombineCellDto[],
+    secondaryTypeText: string,
 ): TableColumnsType<CombineRow> {
-    const cell = (key: string) => (_: unknown, row: CombineRow) => fmtAmount(row.cells[key])
-    return [
-        { title: `主${assistTypeText}编码`, dataIndex: "code" },
-        { title: `主${assistTypeText}名称`, dataIndex: "name" },
-        ...cells.map((item, index) => ({
-            key: `secondary${index}`,
-            title: `${item.code} ${item.name}`,
-            children: [
-                {
-                    key: `secondary${index}Debit`,
-                    title: "借方",
-                    render: cell(`${index}Debit`),
-                    ...AMOUNT_COL,
-                },
-                {
-                    key: `secondary${index}Credit`,
-                    title: "贷方",
-                    render: cell(`${index}Credit`),
-                    ...AMOUNT_COL,
-                },
-            ],
-        })),
-        { title: "合计-借方", dataIndex: "totalDebit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
-        { title: "合计-贷方", dataIndex: "totalCredit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
-    ]
+    const columns: TableColumnsType<CombineRow> = []
+    if (showAccount) {
+        columns.push({ title: "科目编码", dataIndex: "accountCode" }, { title: "科目名称", dataIndex: "accountName" })
+    }
+
+    columns.push(
+        { title: `${assistTypeText}编码`, dataIndex: "primaryCode" },
+        { title: `${assistTypeText}名称`, dataIndex: "primaryName" },
+        { title: `${secondaryTypeText}编码`, dataIndex: "secondaryCode" },
+        { title: `${secondaryTypeText}名称`, dataIndex: "secondaryName" },
+        { key: "opening", title: "期初余额", children: [amount("openingDebit", "借方"), amount("openingCredit", "贷方")] },
+        { key: "period", title: "本期发生额", children: [amount("periodDebit", "借方"), amount("periodCredit", "贷方")] },
+        { key: "ending", title: "期末余额", children: [amount("endingDebit", "借方"), amount("endingCredit", "贷方")] },
+    )
+    return columns
 }
 
 export default function AssistCombinePage() {
@@ -80,9 +91,8 @@ export default function AssistCombinePage() {
     const query = useLedgerQuery({
         accountSetId,
         token,
-        canQuery: (conditions) =>
-            Boolean(conditions.assistType && conditions.secondaryAssistType),
-        fallbackError: "加载核算项目交叉表失败，请重试。",
+        canQuery,
+        fallbackError: "加载核算项目组合表失败，请重试。",
         fetch: ({ accountSetId: id, conditions }) =>
             new LedgersApi(apiConfig(token)).accountsetsAccountSetIdLedgersAssistCombineGet({
                 accountSetId: id,
@@ -92,11 +102,13 @@ export default function AssistCombinePage() {
                 endDate: asDate(conditions.endDate),
                 accountFrom: conditions.accountFrom,
                 accountTo: conditions.accountTo,
+                showAccount: conditions.showAccount,
+                showPrimaryTotal: conditions.showPrimaryTotal,
             }),
     })
 
     const seeded = useRef(false)
-    // 交叉表要主、次两个类别都有值才能取数；默认取前两个「已启用且已有档案」的类别，免得打开就是一张空表。
+    // 组合表要主、次两个类别都有值才能取数；默认取前两个「已启用且已有档案」的类别，免得打开就是一张空表。
     useEffect(() => {
         if (seeded.current || query.conditions.assistType || typesWithItems.length < 2) return
         seeded.current = true
@@ -104,34 +116,19 @@ export default function AssistCombinePage() {
     }, [typesWithItems, query])
 
     const dto = query.data
-    const cells = dto?.columns ?? []
-    const canQuery = Boolean(
-        query.conditions.assistType && query.conditions.secondaryAssistType,
-    )
-
-    const columns = useMemo(
-        () => buildColumns(dto?.assistTypeText ?? "", dto?.columns ?? []),
-        [dto?.assistTypeText, dto?.columns],
-    )
     const rows = useMemo<CombineRow[]>(
-        () =>
-            (dto?.groups ?? []).map((group, index) => {
-                const flat: Record<string, number | undefined> = {}
-                ;(group.cells ?? []).forEach((cell, cellIndex) => {
-                    flat[`${cellIndex}Debit`] = cell.debit
-                    flat[`${cellIndex}Credit`] = cell.credit
-                })
-                return {
-                    rowKey: `${group.code}-${index}`,
-                    code: group.code,
-                    name: group.name,
-                    cells: flat,
-                    totalDebit: group.totalDebit,
-                    totalCredit: group.totalCredit,
-                }
-            }),
-        [dto?.groups],
+        () => (dto?.rows ?? []).map((row, index) => ({ ...row, rowKey: `${row.primaryCode}-${index}` })),
+        [dto?.rows],
     )
+    // 未取到数据（未选类别）时也按已选类别出表头，空表照样是完整的账页版式。
+    const assistTypeText = dto?.assistTypeText || assistTypeLabel(query.conditions.assistType) || "客户"
+    const secondaryTypeText =
+        dto?.secondaryAssistTypeText || assistTypeLabel(query.conditions.secondaryAssistType) || "项目"
+    const columns = useMemo(
+        () => buildColumns(dto?.showAccount, assistTypeText, secondaryTypeText),
+        [dto?.showAccount, assistTypeText, secondaryTypeText],
+    )
+    const labelSpan = (dto?.showAccount ? 6 : 4) + 1
 
     return (
         <LedgerPageShell
@@ -143,8 +140,9 @@ export default function AssistCombinePage() {
                     onCancel={query.cancel}
                     onReset={query.reset}
                     fields={FIELDS}
+                    switches={SWITCHES}
                     caption={
-                        query.conditions.assistType && query.conditions.secondaryAssistType
+                        canQuery(query.conditions)
                             ? `类别：${assistTypeLabel(query.conditions.assistType)} × ${assistTypeLabel(
                                   query.conditions.secondaryAssistType,
                               )}`
@@ -153,12 +151,20 @@ export default function AssistCombinePage() {
                     enabledAssistTypes={enabledTypes}
                     loading={query.loading}
                     extra={
-                        <LedgerExportButton
-                            kind="assist-combine"
-                            accountSetId={accountSetId}
-                            token={token}
-                            conditions={query.committed}
-                        />
+                        <>
+                            <LedgerExportButton
+                                kind="assist-combine"
+                                accountSetId={accountSetId}
+                                token={token}
+                                conditions={query.committed}
+                            />
+                            <LedgerPrintButton
+                                kind="assist-combine"
+                                accountSetId={accountSetId}
+                                token={token}
+                                conditions={query.committed}
+                            />
+                        </>
                     }
                     disabled={!accountSetId}
                 />
@@ -166,39 +172,55 @@ export default function AssistCombinePage() {
             meta={query.meta}
             error={query.error}
         >
-            {cells.length === 0 && !query.loading ? (
-                <span className="py-4 text-muted-foreground">
-                    {!accountSetId
+            {/* 空表也出表头（与原厂一致），文案点名原因 */}
+            <LedgerTable<CombineRow>
+                columns={columns}
+                data={rows}
+                loading={query.loading}
+                emptyText={
+                    !accountSetId
                         ? "请先选择账套。"
-                        : canQuery
-                            ? `${assistTypeLabel(query.committed.assistType)} × ${assistTypeLabel(
-                                  query.committed.secondaryAssistType,
-                              )} 在本区间没有交叉发生额，请更换辅助核算类别或交叉类别后重新查询。`
-                            : "请先同时选择辅助核算类别与交叉类别，再查询交叉表。"}
-                </span>
-            ) : (
-                <LedgerTable
-                    columns={columns}
-                    data={rows}
-                    loading={query.loading}
-                    emptyText="该区间内无正常凭证的分录数据。"
-                    rowKey={(row) => row.rowKey}
-                    footer={
-                        <Table.Summary.Row>
-                            <Table.Summary.Cell index={0} colSpan={2} className="font-medium">
-                                合计
+                        : !canQuery(query.conditions)
+                            ? "请同时选择主辅助类别与次辅助类别。"
+                            : "该区间内没有同时挂上两类辅助核算的已过账分录。"
+                }
+                rowKey={(row) => row.rowKey}
+                rowClassName={(row) =>
+                    row.kind === COMBINE_ROW_KIND.primaryTotal ? "bg-muted/60 font-medium" : ""
+                }
+                pagination={{
+                    pageSize: 20,
+                    showSizeChanger: true,
+                    pageSizeOptions: [20, 50, 100],
+                    showTotal: (total, range) => `显示 ${range[0]} 到 ${range[1]}，共 ${total} 条记录`,
+                }}
+                footer={
+                    <Table.Summary.Row>
+                        <Table.Summary.Cell index={0} colSpan={labelSpan} className="font-medium">
+                            合计
+                        </Table.Summary.Cell>
+                        {(
+                            [
+                                ["totalOpeningDebit", dto?.totalOpeningDebit],
+                                ["totalOpeningCredit", dto?.totalOpeningCredit],
+                                ["totalPeriodDebit", dto?.totalPeriodDebit],
+                                ["totalPeriodCredit", dto?.totalPeriodCredit],
+                                ["totalEndingDebit", dto?.totalEndingDebit],
+                                ["totalEndingCredit", dto?.totalEndingCredit],
+                            ] as const
+                        ).map(([key, value], index) => (
+                            <Table.Summary.Cell
+                                key={key}
+                                index={labelSpan + index}
+                                align="right"
+                                className="tabular-nums font-medium"
+                            >
+                                {fmtAmount(value, true)}
                             </Table.Summary.Cell>
-                            <Table.Summary.Cell index={2} colSpan={cells.length * 2} />
-                            <Table.Summary.Cell index={3} align="right" className="tabular-nums font-medium">
-                                {fmtAmount(dto?.totalDebit, true)}
-                            </Table.Summary.Cell>
-                            <Table.Summary.Cell index={4} align="right" className="tabular-nums font-medium">
-                                {fmtAmount(dto?.totalCredit, true)}
-                            </Table.Summary.Cell>
-                        </Table.Summary.Row>
-                    }
-                />
-            )}
+                        ))}
+                    </Table.Summary.Row>
+                }
+            />
         </LedgerPageShell>
     )
 }

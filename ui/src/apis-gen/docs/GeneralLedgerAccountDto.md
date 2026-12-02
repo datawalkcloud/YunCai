@@ -10,6 +10,8 @@ Name | Type
 `name` | string
 `totalDebit` | number
 `totalCredit` | number
+`openingDebit` | number
+`openingCredit` | number
 `rows` | [Array&lt;GeneralLedgerRowDto&gt;](GeneralLedgerRowDto.md)
 
 ## Example
@@ -23,6 +25,8 @@ const example = {
   "name": null,
   "totalDebit": null,
   "totalCredit": null,
+  "openingDebit": null,
+  "openingCredit": null,
   "rows": null,
 } satisfies GeneralLedgerAccountDto
 

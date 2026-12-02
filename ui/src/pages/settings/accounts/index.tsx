@@ -659,18 +659,18 @@ export default function AccountsPage() {
             isEnabled: account.isEnabled ?? true,
             subCategory: account.subCategory ?? undefined,
             isCashAccount: account.isCashAccount === true,
-            assistRows: toAssistRows(assistConfigs[id] ?? []),
+            assistRows: toAssistRows(assistConfigs[id] ?? [], assistCategories),
             isQuantityAccounted: account.isQuantityAccounted === true,
             unit: account.unit ?? "",
             isForeignCurrencyAccounted: account.isForeignCurrencyAccounted === true,
             currencyIds: account.currencyIds ?? [],
         })
-        setEditAssistBaseline(JSON.stringify(assistRowsToRequest(toAssistRows(assistConfigs[id] ?? []))))
+        setEditAssistBaseline(JSON.stringify(assistRowsToRequest(toAssistRows(assistConfigs[id] ?? [], assistCategories))))
         setEditError("")
         setEditOpen(true)
         try {
             // 维度配置逐科目回读，确保弹窗里的「必录」是后端最新口径（列表缓存可能还没覆盖这一行）。
-            const rows = toAssistRows(await fetchAccountAssistTypes(accountSetId, id, token, true))
+            const rows = toAssistRows(await fetchAccountAssistTypes(accountSetId, id, token, true), assistCategories)
             editForm.patch({ assistRows: rows })
             setEditAssistBaseline(JSON.stringify(assistRowsToRequest(rows)))
         } catch (err) {
@@ -1016,6 +1016,7 @@ export default function AccountsPage() {
                     onChange={(patch) => createForm.patch(patch)}
                     errors={createForm.errors}
                     assistEnabledByType={assistEnabledByType}
+                    assistLabels={Object.fromEntries(assistCategories.map((c) => [c.type as number, c.name ?? ""]))}
                     currencies={currencies}
                     currenciesUnavailable={currenciesUnavailable}
                 />

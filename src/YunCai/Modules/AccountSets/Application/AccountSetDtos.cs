@@ -64,9 +64,6 @@ namespace YunCai.Modules.AccountSets.Application
         /// </summary>
         public bool TaxLoginPasswordSet { get; init; }
 
-        /// <summary>所属行业，未选择为 null。</summary>
-        public string? Industry { get; init; }
-
         /// <summary>是否启用固定资产模块。</summary>
         public bool AssetsModuleEnabled { get; init; }
 
@@ -139,7 +136,6 @@ namespace YunCai.Modules.AccountSets.Application
                 TaxIdentityType = accountSet.TaxIdentityType,
                 TaxLoginAccount = accountSet.TaxLoginAccount,
                 TaxLoginPasswordSet = accountSet.TaxLoginPasswordCipher is not null,
-                Industry = accountSet.Industry,
                 AssetsModuleEnabled = accountSet.AssetsModuleEnabled,
                 FundsModuleEnabled = accountSet.FundsModuleEnabled,
                 VoucherAuditRequired = accountSet.VoucherAuditRequired,
@@ -187,8 +183,6 @@ namespace YunCai.Modules.AccountSets.Application
         /// <summary>科目编码方案，形如 "4-2-2-2"。不传则默认 "4-2-2-2"。</summary>
         public string? AccountCodingScheme { get; init; }
 
-        /// <summary>所属行业，可选。</summary>
-        public string? Industry { get; init; }
     }
 
     /// <summary>更新账套基础信息请求。</summary>
@@ -245,9 +239,6 @@ namespace YunCai.Modules.AccountSets.Application
         /// 不传表示保持原密码，传空串表示清除。响应里只回「是否已填写」。
         /// </summary>
         public string? TaxLoginPassword { get; init; }
-
-        /// <summary>所属行业；不传则不修改，传空串表示清除。</summary>
-        public string? Industry { get; init; }
 
         /// <summary>是否启用固定资产模块；不传则不修改。</summary>
         public bool? AssetsModuleEnabled { get; init; }

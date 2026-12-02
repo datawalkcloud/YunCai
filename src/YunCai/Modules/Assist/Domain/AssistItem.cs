@@ -70,6 +70,9 @@ namespace YunCai.Modules.Assist.Domain
         /// <summary>备注，可为空。</summary>
         public string? Remark { get; private set; }
 
+        /// <summary>自定义列的值（列键 → 值）；内置字段仍走 code/name/contact/remark 固定列。</summary>
+        public Dictionary<string, string> ExtraAttributes { get; private set; } = new();
+
         /// <summary>上级档案导航属性。</summary>
         public AssistItem? Parent { get; private set; }
 
@@ -146,6 +149,15 @@ namespace YunCai.Modules.Assist.Domain
         public void SetRemark(string? remark)
         {
             Remark = string.IsNullOrWhiteSpace(remark) ? null : remark.Trim();
+        }
+
+        /// <summary>设置自定义列的值；传入 null 表示清空。</summary>
+        public void SetExtraAttributes(IReadOnlyDictionary<string, string>? values)
+        {
+            ExtraAttributes = values is null
+                ? new Dictionary<string, string>()
+                : values.Where(kv => !string.IsNullOrWhiteSpace(kv.Value))
+                        .ToDictionary(kv => kv.Key, kv => kv.Value.Trim());
         }
 
         /// <summary>启用档案。</summary>

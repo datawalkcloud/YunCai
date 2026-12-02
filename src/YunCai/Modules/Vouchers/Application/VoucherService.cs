@@ -248,7 +248,8 @@ namespace YunCai.Modules.Vouchers.Application
 
                     if (!account.IsLeaf)
                     {
-                        throw new VoucherException($"科目「{account.Code} {account.Name}」不是末级科目，不能用于记账。");
+                        throw new VoucherException(
+                            $"科目「{account.Code} {account.Name}」不是末级科目，不能用于记账，{AccountLeafHint.For(account, accountsById.Values)}。");
                     }
 
                     if (!account.IsEnabled)
@@ -337,7 +338,8 @@ namespace YunCai.Modules.Vouchers.Application
 
                     if (!account.IsLeaf)
                     {
-                        throw new VoucherException($"科目「{account.Code} {account.Name}」不是末级科目，不能用于记账。");
+                        throw new VoucherException(
+                            $"科目「{account.Code} {account.Name}」不是末级科目，不能用于记账，{AccountLeafHint.For(account, accountsById.Values)}。");
                     }
 
                     if (!account.IsEnabled)
@@ -361,7 +363,8 @@ namespace YunCai.Modules.Vouchers.Application
 
                     if (!account.IsLeaf)
                     {
-                        throw new VoucherException($"科目「{account.Code} {account.Name}」不是末级科目，不能用于记账。");
+                        throw new VoucherException(
+                            $"科目「{account.Code} {account.Name}」不是末级科目，不能用于记账，{AccountLeafHint.For(account, accountsById.Values)}。");
                     }
 
                     if (!account.IsEnabled)

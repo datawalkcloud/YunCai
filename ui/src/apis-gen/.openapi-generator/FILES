@@ -1,6 +1,7 @@
 apis/AccountSetsApi.ts
 apis/AccountsApi.ts
 apis/ArchivesApi.ts
+apis/AssistCategoriesApi.ts
 apis/AssistItemsApi.ts
 apis/AuditApi.ts
 apis/AuthApi.ts
@@ -8,6 +9,7 @@ apis/BackupApi.ts
 apis/BillsApi.ts
 apis/BudgetApi.ts
 apis/ClosingApi.ts
+apis/ContactApi.ts
 apis/CurrenciesApi.ts
 apis/CustomReportsApi.ts
 apis/EntryCategoriesApi.ts
@@ -53,13 +55,16 @@ docs/ArchiveIdsRequest.md
 docs/ArchiveItemDto.md
 docs/ArchiveUsageDto.md
 docs/ArchivesApi.md
+docs/AssistAttributeItem.md
 docs/AssistBalanceAccountDto.md
 docs/AssistBalanceDto.md
 docs/AssistBalanceRowDto.md
-docs/AssistCategoryStatDto.md
-docs/AssistCombineCellDto.md
+docs/AssistCategoriesApi.md
+docs/AssistCategoryDto.md
+docs/AssistColumnDto.md
+docs/AssistColumnSaveItem.md
 docs/AssistCombineDto.md
-docs/AssistCombineGroupDto.md
+docs/AssistCombineRowDto.md
 docs/AssistItemDto.md
 docs/AssistItemsApi.md
 docs/AssistSubsidiaryAccountDto.md
@@ -136,9 +141,12 @@ docs/ClosingTemplateLineDto.md
 docs/ClosingTemplatePreviewDto.md
 docs/ClosingTemplatePreviewItemDto.md
 docs/ClosingTemplatePreviewLineDto.md
+docs/ContactApi.md
+docs/ContactRequest.md
 docs/CopyFixedAssetRequest.md
 docs/CreateAccountRequest.md
 docs/CreateAccountSetRequest.md
+docs/CreateAssistCategoryRequest.md
 docs/CreateAssistItemRequest.md
 docs/CreateEntryCategoryRequest.md
 docs/CreateJournalRequest.md
@@ -278,6 +286,7 @@ docs/RenumberGapsResultDto.md
 docs/RenumberVouchersRequest.md
 docs/ReportDrilldownAccountDto.md
 docs/ReportDrilldownDto.md
+docs/ReportPeriodDto.md
 docs/ReportsApi.md
 docs/ResetPasswordRequest.md
 docs/RolesApi.md
@@ -293,6 +302,7 @@ docs/SaveAccountSetMemberRequest.md
 docs/SaveAccountSetRoleRequest.md
 docs/SaveArchiveCategoryRequest.md
 docs/SaveArchiveRequest.md
+docs/SaveAssistColumnsRequest.md
 docs/SaveBillRequest.md
 docs/SaveBudgetLineRequest.md
 docs/SaveBudgetRequest.md
@@ -377,6 +387,7 @@ docs/TrialBalanceDto.md
 docs/TrialBalanceRowDto.md
 docs/UpdateAccountRequest.md
 docs/UpdateAccountSetRequest.md
+docs/UpdateAssistCategoryRequest.md
 docs/UpdateAssistItemRequest.md
 docs/UpdateEntryCategoryRequest.md
 docs/UpdateJournalRequest.md
@@ -424,13 +435,15 @@ models/ArchiveCategoryDto.ts
 models/ArchiveIdsRequest.ts
 models/ArchiveItemDto.ts
 models/ArchiveUsageDto.ts
+models/AssistAttributeItem.ts
 models/AssistBalanceAccountDto.ts
 models/AssistBalanceDto.ts
 models/AssistBalanceRowDto.ts
-models/AssistCategoryStatDto.ts
-models/AssistCombineCellDto.ts
+models/AssistCategoryDto.ts
+models/AssistColumnDto.ts
+models/AssistColumnSaveItem.ts
 models/AssistCombineDto.ts
-models/AssistCombineGroupDto.ts
+models/AssistCombineRowDto.ts
 models/AssistItemDto.ts
 models/AssistSubsidiaryAccountDto.ts
 models/AssistSubsidiaryDto.ts
@@ -500,9 +513,11 @@ models/ClosingTemplateLineDto.ts
 models/ClosingTemplatePreviewDto.ts
 models/ClosingTemplatePreviewItemDto.ts
 models/ClosingTemplatePreviewLineDto.ts
+models/ContactRequest.ts
 models/CopyFixedAssetRequest.ts
 models/CreateAccountRequest.ts
 models/CreateAccountSetRequest.ts
+models/CreateAssistCategoryRequest.ts
 models/CreateAssistItemRequest.ts
 models/CreateEntryCategoryRequest.ts
 models/CreateJournalRequest.ts
@@ -629,6 +644,7 @@ models/RenumberGapsResultDto.ts
 models/RenumberVouchersRequest.ts
 models/ReportDrilldownAccountDto.ts
 models/ReportDrilldownDto.ts
+models/ReportPeriodDto.ts
 models/ResetPasswordRequest.ts
 models/SalaryBillDto.ts
 models/SalaryBillImportResultDto.ts
@@ -641,6 +657,7 @@ models/SaveAccountSetMemberRequest.ts
 models/SaveAccountSetRoleRequest.ts
 models/SaveArchiveCategoryRequest.ts
 models/SaveArchiveRequest.ts
+models/SaveAssistColumnsRequest.ts
 models/SaveBillRequest.ts
 models/SaveBudgetLineRequest.ts
 models/SaveBudgetRequest.ts
@@ -721,6 +738,7 @@ models/TrialBalanceDto.ts
 models/TrialBalanceRowDto.ts
 models/UpdateAccountRequest.ts
 models/UpdateAccountSetRequest.ts
+models/UpdateAssistCategoryRequest.ts
 models/UpdateAssistItemRequest.ts
 models/UpdateEntryCategoryRequest.ts
 models/UpdateJournalRequest.ts

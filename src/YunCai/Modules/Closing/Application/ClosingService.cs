@@ -1338,11 +1338,14 @@ namespace YunCai.Modules.Closing.Application
                 ? "Retained"
                 : "Carry";
 
-        /// <summary>结转使用的凭证字：优先「转」，否则取账套第一个凭证字。</summary>
+        /// <summary>
+        /// 结转使用的凭证字：优先「记」（通用记账凭证，与手工制单及主流财务软件一致），
+        /// 账套未配置「记」时取第一个凭证字。只影响新生成的结转凭证，已有凭证不变。
+        /// </summary>
         private static string PreferredWord(AccountSet accountSet)
         {
             var words = accountSet.VoucherWordList();
-            return words.Contains("转") ? "转" : words[0];
+            return words.Contains("记") ? "记" : words[0];
         }
 
         /// <summary>

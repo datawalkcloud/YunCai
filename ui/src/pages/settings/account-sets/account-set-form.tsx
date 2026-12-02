@@ -12,8 +12,7 @@ import {
 } from "@/lib/tax-regions"
 import {
     BALANCE_ASSIST_SCOPES,
-    defaultCodingScheme,
-    INDUSTRIES,
+    DEFAULT_CODING_SCHEME,
     IIT_CHANNELS,
     IIT_LOGIN_TYPES,
     STANDARDS,
@@ -182,19 +181,6 @@ export function BasicInfoFields({ values, errors, editing, standardLocked, onCha
                 />
             </Row>
 
-            <Row label="行业" htmlFor="account-set-industry">
-                <Select
-                    id="account-set-industry"
-                    className={FORM_CONTROL_W}
-                    allowClear
-                    showSearch
-                    placeholder="请选择"
-                    value={values.industry}
-                    options={toOptions(INDUSTRIES)}
-                    onChange={(v) => onChange("industry", v)}
-                />
-            </Row>
-
             <Row label="增值税种类" required>
                 <Radio.Group
                     value={values.taxpayer}
@@ -216,21 +202,24 @@ export function BasicInfoFields({ values, errors, editing, standardLocked, onCha
                 </Row>
             )}
 
-            <Row
-                label="科目编码方案"
-                htmlFor="account-set-coding-scheme"
-                required
-                error={errors.codingScheme}
-                tip='以 "-" 分隔各级科目编码的位数，如 4-3-2-2；最多 10 级。改动会按新方案重建全部科目编码。'
-            >
-                <Input
-                    id="account-set-coding-scheme"
-                    className={FORM_CONTROL_W}
-                    value={values.codingScheme}
-                    onChange={(e) => onChange("codingScheme", e.target.value)}
-                    placeholder={defaultCodingScheme(values.standard)}
-                />
-            </Row>
+            {/* 建账固定用 DEFAULT_CODING_SCHEME，无需展示；编辑态才允许调整并重建科目编码。 */}
+            {editing && (
+                <Row
+                    label="科目编码方案"
+                    htmlFor="account-set-coding-scheme"
+                    required
+                    error={errors.codingScheme}
+                    tip='以 "-" 分隔各级科目编码的位数，如 4-3-2-2；最多 10 级。改动会按新方案重建全部科目编码。'
+                >
+                    <Input
+                        id="account-set-coding-scheme"
+                        className={FORM_CONTROL_W}
+                        value={values.codingScheme}
+                        onChange={(e) => onChange("codingScheme", e.target.value)}
+                        placeholder={DEFAULT_CODING_SCHEME}
+                    />
+                </Row>
+            )}
 
             {editing && (
                 <Row

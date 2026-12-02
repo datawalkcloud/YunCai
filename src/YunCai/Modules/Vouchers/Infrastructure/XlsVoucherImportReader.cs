@@ -1,5 +1,6 @@
 using System.Globalization;
 using YunCai.Modules.Vouchers.Application;
+using YunCai.Shared.Infrastructure.Excel;
 using NPOI.SS.UserModel;
 
 namespace YunCai.Modules.Vouchers.Infrastructure
@@ -7,11 +8,12 @@ namespace YunCai.Modules.Vouchers.Infrastructure
     /// <summary>
     /// 基于 NPOI 的凭证导入读取器，解析外部平台导出的「凭证列表」工作表。
     /// NPOI 的 <see cref="WorkbookFactory"/> 可自动识别旧版 .xls（BIFF）与新版 .xlsx（OOXML），
-    /// 因此同时支持两种格式。通过表头名称定位列，对列顺序变化具备一定容错能力。
+    /// 因此同时支持两种格式。表头在前若干行内自动定位（兼容带标题行的导出），
+    /// 通过表头名称与别名定位列，对列顺序与用词差异具备一定容错能力。
     /// </summary>
     public sealed class XlsVoucherImportReader : IVoucherImportReader
     {
-        // 表头名称 → 内部字段。与外部平台导出的列名保持一致。
+        // 规范列名 → 内部字段。与外部平台导出的列名保持一致。
         private const string ColDate = "日期";
         private const string ColVoucherNo = "凭证号";
         private const string ColLineNumber = "行号";
@@ -26,6 +28,37 @@ namespace YunCai.Modules.Vouchers.Infrastructure
 
         private static readonly string[] RequiredColumns =
             [ColDate, ColVoucherNo, ColAccountCode, ColDebit, ColCredit];
+
+        /// <summary>
+        /// 外部平台导出的列名可能比本系统口径更简（凭证字号/科目代码/借方/贷方/附件），
+        /// 统一归一到规范列名，避免外部文件回传时被判缺列。
+        /// </summary>
+        private static readonly Dictionary<string, string> ColumnAliases = new(StringComparer.Ordinal)
+        {
+            ["凭证字号"] = ColVoucherNo,
+            ["凭证编号"] = ColVoucherNo,
+            ["科目代码"] = ColAccountCode,
+            ["科目编号"] = ColAccountCode,
+            ["借方"] = ColDebit,
+            ["借方金额"] = ColDebit,
+            ["贷方"] = ColCredit,
+            ["贷方金额"] = ColCredit,
+            ["附件"] = ColAttachment,
+            ["附件张数"] = ColAttachment,
+        };
+
+        /// <summary>表头定位锚点：日期 + 任一凭证号写法或科目编码写法，避免把标题行当表头。</summary>
+        private static readonly string[][] HeaderAnchors =
+        [
+            [ColDate],
+            [ColVoucherNo, "凭证字号", ColAccountCode, "科目代码"],
+        ];
+
+        /// <summary>凭证列表附带的汇总行，不是可导入的凭证数据。</summary>
+        private static readonly HashSet<string> NonDataSummaries = new(StringComparer.Ordinal)
+        {
+            "合计", "小计", "总计", "本页合计", "本日合计",
+        };
 
         public IReadOnlyList<ImportedVoucherRow> Read(Stream stream)
         {
@@ -47,20 +80,30 @@ namespace YunCai.Modules.Vouchers.Infrastructure
                 throw new VoucherImportException("文件中未找到任何工作表。");
             }
 
-            var headerRow = sheet.GetRow(sheet.FirstRowNum);
-            if (headerRow is null)
+            // 表头定位失败时退回首行，让缺列校验给出精确错误；首行也不存在才报「缺表头」。
+            var headerRowIndex = XlsImportHeaderLocator.FindRow(sheet, HeaderAnchors)
+                ?? (sheet.GetRow(sheet.FirstRowNum) is null ? null : sheet.FirstRowNum);
+            if (headerRowIndex is null)
             {
-                throw new VoucherImportException("文件缺少表头行，请确认使用平台导出的凭证格式。");
+                throw new VoucherImportException(
+                    $"文件缺少表头行（需同时含「{HeaderAnchors[0][0]}」与凭证号/科目编码），请确认使用平台导出的凭证格式。");
             }
 
-            // 以表头名称建立「列名 → 列索引」映射（后出现的同名列不覆盖）。
+            // 以表头名称建立「规范列名 → 列索引」映射（后出现的同名列不覆盖）。
             var columnIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+            var headerRow = sheet.GetRow(headerRowIndex.Value)!;
             for (var c = headerRow.FirstCellNum; c < headerRow.LastCellNum; c++)
             {
                 var name = GetCellString(headerRow.GetCell(c));
-                if (!string.IsNullOrEmpty(name) && !columnIndex.ContainsKey(name))
+                if (string.IsNullOrEmpty(name))
                 {
-                    columnIndex[name] = c;
+                    continue;
+                }
+
+                var canonical = ColumnAliases.TryGetValue(name, out var alias) ? alias : name;
+                if (!columnIndex.ContainsKey(canonical))
+                {
+                    columnIndex[canonical] = c;
                 }
             }
 
@@ -76,7 +119,7 @@ namespace YunCai.Modules.Vouchers.Infrastructure
             var result = new List<ImportedVoucherRow>();
             var dataRowIndex = 0;
 
-            for (var r = sheet.FirstRowNum + 1; r <= sheet.LastRowNum; r++)
+            for (var r = headerRowIndex.Value + 1; r <= sheet.LastRowNum; r++)
             {
                 var row = sheet.GetRow(r);
                 if (row is null)
@@ -86,9 +129,11 @@ namespace YunCai.Modules.Vouchers.Infrastructure
 
                 var voucherNo = GetString(row, columnIndex, ColVoucherNo);
                 var accountCode = GetString(row, columnIndex, ColAccountCode);
+                var summary = GetString(row, columnIndex, ColSummary);
 
-                // 完全空白 / 无凭证号且无科目的行视为空行跳过（避免尾部空行报错）。
-                if (string.IsNullOrWhiteSpace(voucherNo) && string.IsNullOrWhiteSpace(accountCode))
+                // 空白行（无凭证号且无科目），以及列表附带的合计/小计行，都不是可导入的凭证数据。
+                if ((string.IsNullOrWhiteSpace(voucherNo) && string.IsNullOrWhiteSpace(accountCode))
+                    || NonDataSummaries.Contains(summary.Trim()))
                 {
                     continue;
                 }
@@ -100,7 +145,7 @@ namespace YunCai.Modules.Vouchers.Infrastructure
                     Date = GetDate(row, columnIndex, ColDate),
                     VoucherNo = voucherNo,
                     LineNumber = GetInt(row, columnIndex, ColLineNumber),
-                    Summary = GetString(row, columnIndex, ColSummary),
+                    Summary = summary,
                     AccountCode = accountCode,
                     AccountName = GetString(row, columnIndex, ColAccountName),
                     Debit = GetDecimal(row, columnIndex, ColDebit),

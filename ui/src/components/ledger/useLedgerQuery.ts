@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import type { LedgerMetaDto } from "@/apis-gen"
+import { useDefaultAccountingPeriod } from "@/accountSets/useCurrentAccountSet"
 import { apiErrorMessage } from "@/lib/api-client"
 import type { LedgerConditions } from "./types"
-import { currentMonthPeriod } from "./types"
 
-/** 未指定期间的账页一律默认查当月；下钻带过来的区间原样保留。 */
-function withDefaultPeriod(initial?: LedgerConditions): LedgerConditions {
-    const month = currentMonthPeriod()
-    return { ...initial, startDate: initial?.startDate || month.startDate, endDate: initial?.endDate || month.endDate }
+/** 未指定期间的账页默认查账套当前会计期间（而非自然当月）；下钻带过来的区间原样保留。 */
+function withDefaultPeriod(
+    initial?: LedgerConditions,
+    base?: { startDate: string; endDate: string },
+): LedgerConditions {
+    return {
+        ...initial,
+        startDate: initial?.startDate || base?.startDate,
+        endDate: initial?.endDate || base?.endDate,
+    }
 }
 
 /** 所有账页返回体都带 meta，据此约束泛型。 */
@@ -31,7 +37,7 @@ export interface UseLedgerQueryArgs<T extends LedgerResponse> {
     fallbackError?: string
     /**
      * 已提交条件是否足以发起请求；为假时跳过请求并清空数据。
-     * 用于「不选就报错」的账页（核算项目账页未选辅助核算类别、多栏账未选科目）。
+     * 用于「不选就报错」的账页（核算项目账页必须先选辅助核算类别）。
      */
     canQuery?: (conditions: LedgerConditions) => boolean
 }
@@ -69,8 +75,26 @@ export function useLedgerQuery<T extends LedgerResponse>({
     fallbackError = "加载账页数据失败，请重试。",
     canQuery,
 }: UseLedgerQueryArgs<T>): LedgerQueryState<T> {
-    const [draft, setDraft] = useState<LedgerConditions>(() => withDefaultPeriod(initial))
-    const [committed, setCommitted] = useState<LedgerConditions>(() => withDefaultPeriod(initial))
+    // 默认期间取账套当前会计期间（随结账进度推进）；账套信息是异步加载的，
+    // 就绪前先用自然当月兜底，就绪后由下方跟随效果自动修正并重查。
+    const basePeriod = useDefaultAccountingPeriod()
+    const baseRange = useMemo(
+        () => ({ startDate: basePeriod.startDate, endDate: basePeriod.endDate }),
+        [basePeriod.startDate, basePeriod.endDate],
+    )
+    const baseRangeRef = useRef(baseRange)
+    baseRangeRef.current = baseRange
+    // 下钻带来的区间不参与默认跟随；用户手动改过期间后也不再覆盖（切账套视为重新进入）。
+    const seedOwnsRange = useRef(Boolean(initial?.startDate || initial?.endDate))
+    const userTouchedRange = useRef(false)
+    // hook 代填的默认区间快照，用于区分「期间还是默认值」与「用户已改」。
+    const appliedRangeRef = useRef<{ startDate?: string; endDate?: string } | null>(
+        seedOwnsRange.current ? null : baseRange,
+    )
+    const prevSetIdRef = useRef(accountSetId)
+
+    const [draft, setDraft] = useState<LedgerConditions>(() => withDefaultPeriod(initial, baseRange))
+    const [committed, setCommitted] = useState<LedgerConditions>(() => withDefaultPeriod(initial, baseRange))
     const [data, setData] = useState<T | null>(null)
     const [meta, setMeta] = useState<LedgerMetaDto | null>(null)
     const [loading, setLoading] = useState(false)
@@ -82,8 +106,6 @@ export function useLedgerQuery<T extends LedgerResponse>({
     // canQuery 同样是内联闭包，用 ref 持有最新值，不参与依赖数组。
     const canQueryRef = useRef(canQuery)
     canQueryRef.current = canQuery
-    // 重置时需要一个稳定的初始条件快照，同时避免账页每次渲染传新对象。
-    const seedRef = useRef(withDefaultPeriod(initial))
     const draftRef = useRef(draft)
     draftRef.current = draft
 
@@ -96,6 +118,9 @@ export function useLedgerQuery<T extends LedgerResponse>({
 
     const patch = useCallback(
         (next: Partial<LedgerConditions>, immediate = false) => {
+            if (next.startDate !== undefined || next.endDate !== undefined) {
+                userTouchedRange.current = true
+            }
             const merged = { ...draftRef.current, ...next }
             draftRef.current = merged
             setDraft(merged)
@@ -105,11 +130,30 @@ export function useLedgerQuery<T extends LedgerResponse>({
     )
 
     const reset = useCallback(() => {
-        const seed = { ...seedRef.current }
+        // 重置回到「进入页面时的条件 + 当前账套默认期间」。
+        const seed = withDefaultPeriod(initial, baseRangeRef.current)
         draftRef.current = seed
         setDraft(seed)
         setCommitted(seed)
     }, [])
+
+    // 账套当前会计期间就绪或切换账套后：期间仍是代填的默认值时跟随更新并重查；
+    // 用户手动改过期间则不再覆盖。seedOwnsRange 的账页（下钻带来的区间）不参与。
+    useEffect(() => {
+        if (!accountSetId || seedOwnsRange.current) return
+        if (prevSetIdRef.current !== accountSetId) {
+            prevSetIdRef.current = accountSetId
+            userTouchedRange.current = false
+        }
+        if (userTouchedRange.current) return
+        const applied = appliedRangeRef.current
+        if (applied && applied.startDate === baseRange.startDate && applied.endDate === baseRange.endDate) return
+        appliedRangeRef.current = baseRange
+        const merged = { ...draftRef.current, startDate: baseRange.startDate, endDate: baseRange.endDate }
+        draftRef.current = merged
+        setDraft(merged)
+        setCommitted(merged)
+    }, [accountSetId, baseRange])
 
     useEffect(() => {
         if (!accountSetId) {

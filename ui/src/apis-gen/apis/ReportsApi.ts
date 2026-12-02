@@ -31,6 +31,7 @@ import type {
   IncomeStatementQuarterDto,
   ProjectIncomeDto,
   ReportDrilldownDto,
+  ReportPeriodDto,
   SaveCashFlowFormulasRequest,
   TaxStatisticsDto,
   TrialBalanceDto,
@@ -68,6 +69,8 @@ import {
     ProjectIncomeDtoToJSON,
     ReportDrilldownDtoFromJSON,
     ReportDrilldownDtoToJSON,
+    ReportPeriodDtoFromJSON,
+    ReportPeriodDtoToJSON,
     SaveCashFlowFormulasRequestFromJSON,
     SaveCashFlowFormulasRequestToJSON,
     TaxStatisticsDtoFromJSON,
@@ -175,6 +178,7 @@ export interface AccountsetsAccountSetIdReportsExportGetRequest {
     year?: number;
     month?: number;
     quarter?: number;
+    method?: string;
 }
 
 export interface AccountsetsAccountSetIdReportsFinancialSummaryGetRequest {
@@ -218,6 +222,10 @@ export interface AccountsetsAccountSetIdReportsPdfGetRequest {
     hideNoActivity?: boolean;
     method?: string;
     showLastYear?: boolean;
+}
+
+export interface AccountsetsAccountSetIdReportsPeriodGetRequest {
+    accountSetId: string;
 }
 
 export interface AccountsetsAccountSetIdReportsProjectIncomeGetRequest {
@@ -652,6 +660,7 @@ export interface ReportsApiInterface {
      * @param {number} [year] 
      * @param {number} [month] 
      * @param {number} [quarter] 
+     * @param {string} [method] 
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
      */
@@ -664,6 +673,7 @@ export interface ReportsApiInterface {
      * @param {number} [year] 
      * @param {number} [month] 
      * @param {number} [quarter] 
+     * @param {string} [method] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
@@ -824,6 +834,27 @@ export interface ReportsApiInterface {
     /**
      */
     accountsetsAccountSetIdReportsPdfGet(requestParameters: AccountsetsAccountSetIdReportsPdfGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdReportsPeriodGet without sending the request
+     * @param {string} accountSetId 
+     * @throws {RequiredError}
+     * @memberof ReportsApiInterface
+     */
+    accountsetsAccountSetIdReportsPeriodGetRequestOpts(requestParameters: AccountsetsAccountSetIdReportsPeriodGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ReportsApiInterface
+     */
+    accountsetsAccountSetIdReportsPeriodGetRaw(requestParameters: AccountsetsAccountSetIdReportsPeriodGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ReportPeriodDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdReportsPeriodGet(requestParameters: AccountsetsAccountSetIdReportsPeriodGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ReportPeriodDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdReportsProjectIncomeGet without sending the request
@@ -1757,6 +1788,10 @@ export class ReportsApi extends runtime.BaseAPI implements ReportsApiInterface {
             queryParameters['quarter'] = requestParameters['quarter'];
         }
 
+        if (requestParameters['method'] != null) {
+            queryParameters['method'] = requestParameters['method'];
+        }
+
         const headerParameters: runtime.HTTPHeaders = {};
 
 
@@ -2090,6 +2125,49 @@ export class ReportsApi extends runtime.BaseAPI implements ReportsApiInterface {
      */
     async accountsetsAccountSetIdReportsPdfGet(requestParameters: AccountsetsAccountSetIdReportsPdfGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.accountsetsAccountSetIdReportsPdfGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdReportsPeriodGet without sending the request
+     */
+    async accountsetsAccountSetIdReportsPeriodGetRequestOpts(requestParameters: AccountsetsAccountSetIdReportsPeriodGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdReportsPeriodGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/Reports/period`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdReportsPeriodGetRaw(requestParameters: AccountsetsAccountSetIdReportsPeriodGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ReportPeriodDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdReportsPeriodGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ReportPeriodDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdReportsPeriodGet(requestParameters: AccountsetsAccountSetIdReportsPeriodGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ReportPeriodDto> {
+        const response = await this.accountsetsAccountSetIdReportsPeriodGetRaw(requestParameters, initOverrides);
+        return await response.value();
     }
 
     /**

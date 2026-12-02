@@ -7,7 +7,7 @@ namespace YunCai.Modules.Vouchers.Application
 {
     /// <summary>
     /// 凭证模板应用服务：列表 / 新建 / 修改 / 删除。模板行整体替换，
-    /// 科目必须为账套内已启用的末级科目。
+    /// 科目须为账套内已启用的科目；允许非末级（模板只存摘要/科目/方向，制单时再落到末级科目）。
     /// </summary>
     public sealed class VoucherTemplateService
     {
@@ -124,7 +124,7 @@ namespace YunCai.Modules.Vouchers.Application
         public byte[] BuildImportTemplate() => VoucherTemplateExportBuilder.BuildTemplate();
 
         /// <summary>
-        /// 导入凭证模板：按模板名称分组；同名模板跳过，科目按编码解析（末级启用）。
+        /// 导入凭证模板：按模板名称分组；同名模板跳过，科目按编码解析（启用即可，允许非末级）。
         /// </summary>
         public async Task<VoucherTemplateImportResultDto> ImportAsync(Guid accountSetId, IReadOnlyList<VoucherTemplateImportRow> rows, CancellationToken cancellationToken = default)
         {
@@ -133,7 +133,7 @@ namespace YunCai.Modules.Vouchers.Application
                 .Select(t => t.Name)
                 .ToHashSet(StringComparer.Ordinal);
             var accountsByCode = (await _accountRepository.GetAllAsync(accountSetId, cancellationToken))
-                .Where(a => a.IsLeaf && a.IsEnabled)
+                .Where(a => a.IsEnabled)
                 .GroupBy(a => a.Code)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
@@ -182,7 +182,7 @@ namespace YunCai.Modules.Vouchers.Application
                     var code = line.AccountCode?.Trim() ?? string.Empty;
                     if (!accountsByCode.TryGetValue(code, out var account))
                     {
-                        failures.Add(new VoucherTemplateImportFailureDto { Row = line.Row, Reason = $"模板「{group.Name}」的科目编码「{code}」不存在、非末级或已停用。" });
+                        failures.Add(new VoucherTemplateImportFailureDto { Row = line.Row, Reason = $"模板「{group.Name}」的科目编码「{code}」不存在或已停用。" });
                         lines.Clear();
                         break;
                     }
@@ -226,11 +226,6 @@ namespace YunCai.Modules.Vouchers.Application
                     throw new VoucherException("模板行会计科目不存在。");
                 }
 
-                if (!account.IsLeaf)
-                {
-                    throw new VoucherException($"模板行科目「{account.Code} {account.Name}」不是末级科目。");
-                }
-
                 if (!account.IsEnabled)
                 {
                     throw new VoucherException($"模板行科目「{account.Code} {account.Name}」已停用。");
@@ -242,6 +237,7 @@ namespace YunCai.Modules.Vouchers.Application
         {
             Id = template.Id,
             Name = template.Name,
+            Type = (int)template.Type,
             TypeText = VoucherTemplateDto.TypeTextOf(template.Type),
             // 必须按行号排序：EF Include 出来的行顺序不保证，否则模板引入后分录会前后颠倒。
             Lines = template.Lines

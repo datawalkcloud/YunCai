@@ -28,7 +28,6 @@ Name | Type
 `taxIdentityType` | string
 `taxLoginAccount` | string
 `taxLoginPasswordSet` | boolean
-`industry` | string
 `assetsModuleEnabled` | boolean
 `fundsModuleEnabled` | boolean
 `voucherAuditRequired` | boolean
@@ -74,7 +73,6 @@ const example = {
   "taxIdentityType": null,
   "taxLoginAccount": null,
   "taxLoginPasswordSet": null,
-  "industry": null,
   "assetsModuleEnabled": null,
   "fundsModuleEnabled": null,
   "voucherAuditRequired": null,

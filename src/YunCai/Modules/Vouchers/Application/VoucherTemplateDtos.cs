@@ -30,6 +30,9 @@ namespace YunCai.Modules.Vouchers.Application
 
         public string Name { get; init; } = null!;
 
+        /// <summary>模板类型数值（1 日常支出 / 2 采购 / 3 销售 / 4 其他），编辑回显用。</summary>
+        public int Type { get; init; }
+
         public string TypeText { get; init; } = null!;
 
         public IReadOnlyList<VoucherTemplateLineDto> Lines { get; init; } = [];

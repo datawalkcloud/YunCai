@@ -60,9 +60,18 @@ export interface AssistRow {
 }
 
 /** 把科目已有的维度配置映射为七个固定类别的展示行（未配置的默认必录）。 */
-export function toAssistRows(configured: AccountAssistTypeDto[]): AssistRow[] {
+export function toAssistRows(
+    configured: AccountAssistTypeDto[],
+    categories?: { type?: number; label?: string | null }[],
+): AssistRow[] {
     const byType = new Map(configured.map((c) => [c.type as number, c]))
-    return ASSIST_TYPES.map((t) => ({
+    const source =
+        categories && categories.length > 0
+            ? categories
+                  .filter((c) => c.type != null)
+                  .map((c) => ({ value: c.type as number, label: c.label ?? "" }))
+            : ASSIST_TYPES.map((t) => ({ value: t.value, label: t.label }))
+    return source.map((t) => ({
         type: t.value,
         checked: byType.has(t.value),
         isRequired: byType.get(t.value)?.isRequired ?? true,

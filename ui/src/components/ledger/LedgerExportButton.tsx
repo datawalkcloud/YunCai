@@ -61,12 +61,16 @@ function buildQuery(conditions: LedgerConditions): string {
         hideNoActivity: conditions.hideNoActivity,
         hideTotalsNoActivity: conditions.hideTotalsNoActivity,
         includeIdleAccounts: conditions.includeIdleAccounts,
+        showAccount: conditions.showAccount,
+        showPrimaryTotal: conditions.showPrimaryTotal,
     })) {
         if (value != null) params.set(key, value ? "true" : "false")
     }
     for (const [key, value] of Object.entries({
         assistItemId: conditions.assistItemId,
         accountId: conditions.accountId,
+        // 账龄档位是逗号分隔的字符串，导出/打印要与页面取数同口径
+        ageingDays: conditions.ageingDays?.length ? conditions.ageingDays.join(",") : undefined,
     })) {
         if (value) params.set(key, value)
     }

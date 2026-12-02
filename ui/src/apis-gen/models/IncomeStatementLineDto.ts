@@ -43,6 +43,18 @@ export interface IncomeStatementLineDto {
      * @memberof IncomeStatementLineDto
      */
     lastYear?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof IncomeStatementLineDto
+     */
+    formulaCurrent?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof IncomeStatementLineDto
+     */
+    formulaYearToDate?: string | null;
 }
 
 /**
@@ -66,6 +78,8 @@ export function IncomeStatementLineDtoFromJSONTyped(json: any, ignoreDiscriminat
         'current': json['current'] == null ? undefined : json['current'],
         'yearToDate': json['yearToDate'] == null ? undefined : json['yearToDate'],
         'lastYear': json['lastYear'] == null ? undefined : json['lastYear'],
+        'formulaCurrent': json['formulaCurrent'] == null ? undefined : json['formulaCurrent'],
+        'formulaYearToDate': json['formulaYearToDate'] == null ? undefined : json['formulaYearToDate'],
     };
 }
 
@@ -84,6 +98,8 @@ export function IncomeStatementLineDtoToJSONTyped(value?: IncomeStatementLineDto
         'current': value['current'],
         'yearToDate': value['yearToDate'],
         'lastYear': value['lastYear'],
+        'formulaCurrent': value['formulaCurrent'],
+        'formulaYearToDate': value['formulaYearToDate'],
     };
 }
 

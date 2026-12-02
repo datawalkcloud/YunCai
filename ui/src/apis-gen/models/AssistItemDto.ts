@@ -13,6 +13,14 @@
  */
 
 import { mapValues } from '../runtime';
+import type { AssistAttributeItem } from './AssistAttributeItem';
+import {
+    AssistAttributeItemFromJSON,
+    AssistAttributeItemFromJSONTyped,
+    AssistAttributeItemToJSON,
+    AssistAttributeItemToJSONTyped,
+} from './AssistAttributeItem';
+
 /**
  * 
  * @export
@@ -85,6 +93,12 @@ export interface AssistItemDto {
      * @memberof AssistItemDto
      */
     remark?: string | null;
+    /**
+     * 
+     * @type {Array<AssistAttributeItem>}
+     * @memberof AssistItemDto
+     */
+    extraAttributes?: Array<AssistAttributeItem>;
 }
 
 /**
@@ -115,6 +129,7 @@ export function AssistItemDtoFromJSONTyped(json: any, ignoreDiscriminator: boole
         'isEnabled': json['isEnabled'] == null ? undefined : json['isEnabled'],
         'contact': json['contact'] == null ? undefined : json['contact'],
         'remark': json['remark'] == null ? undefined : json['remark'],
+        'extraAttributes': json['extraAttributes'] == null ? undefined : ((json['extraAttributes'] as Array<any>).map(AssistAttributeItemFromJSON)),
     };
 }
 
@@ -140,6 +155,7 @@ export function AssistItemDtoToJSONTyped(value?: AssistItemDto | null, ignoreDis
         'isEnabled': value['isEnabled'],
         'contact': value['contact'],
         'remark': value['remark'],
+        'extraAttributes': value['extraAttributes'] == null ? undefined : ((value['extraAttributes'] as Array<any>).map(AssistAttributeItemToJSON)),
     };
 }
 

@@ -12,6 +12,7 @@ Name | Type
 `parentId` | string
 `contact` | string
 `remark` | string
+`extraAttributes` | [Array&lt;AssistAttributeItem&gt;](AssistAttributeItem.md)
 
 ## Example
 
@@ -26,6 +27,7 @@ const example = {
   "parentId": null,
   "contact": null,
   "remark": null,
+  "extraAttributes": null,
 } satisfies CreateAssistItemRequest
 
 console.log(example)

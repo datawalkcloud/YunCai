@@ -10,6 +10,8 @@ Name | Type
 `current` | number
 `yearToDate` | number
 `lastYear` | number
+`formulaCurrent` | string
+`formulaYearToDate` | string
 
 ## Example
 
@@ -22,6 +24,8 @@ const example = {
   "current": null,
   "yearToDate": null,
   "lastYear": null,
+  "formulaCurrent": null,
+  "formulaYearToDate": null,
 } satisfies IncomeStatementLineDto
 
 console.log(example)

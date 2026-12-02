@@ -34,6 +34,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             "currencies",
             "voucher_words",
             "entry_categories",
+            "assist_categories",
+            "assist_columns",
             "assist_items",
             "fixed_asset_categories",
             "fixed_asset_voucher_settings",

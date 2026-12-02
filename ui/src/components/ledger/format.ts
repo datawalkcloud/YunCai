@@ -8,5 +8,6 @@ export function kindRowClass(kind?: number): string | undefined {
     if (kind === ROW_KIND.opening) return "text-slate-400"
     if (kind === ROW_KIND.yearTotal) return "bg-(--muted) font-medium"
     if (kind === ROW_KIND.monthTotal) return "bg-muted"
+    if (kind === ROW_KIND.endingBalance) return "bg-(--muted) font-medium"
     return undefined
 }

@@ -60,13 +60,13 @@ export interface ExpenseDetailRowDto {
      * @type {number}
      * @memberof ExpenseDetailRowDto
      */
-    current?: number;
+    current?: number | null;
     /**
      * 
      * @type {number}
      * @memberof ExpenseDetailRowDto
      */
-    total?: number;
+    total?: number | null;
 }
 
 /**

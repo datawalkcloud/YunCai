@@ -210,7 +210,8 @@ export function LedgerQueryPanel({
 
             {show("assistType") &&
                 row(
-                    "辅助核算类别",
+                    // 组合表是主、次两类别交叉，用主流代账软件的「主辅助类别」；单类别账页仍叫「辅助核算类别」
+                    show("secondaryAssistType") ? "主辅助类别" : "辅助核算类别",
                     <Select
                         className="w-full"
                         placeholder="请选择"
@@ -223,7 +224,7 @@ export function LedgerQueryPanel({
 
             {show("secondaryAssistType") &&
                 row(
-                    "交叉类别",
+                    "次辅助类别",
                     <Select
                         className="w-full"
                         placeholder="请选择"

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Checkbox, Input, Radio, Select, Switch, Tooltip } from "antd"
+import { App, Checkbox, Input, Radio, Select, Switch, Tooltip } from "antd"
 import { QuestionCircleOutlined } from "@ant-design/icons"
 
 import type { CurrencyDto } from "@/apis-gen"
@@ -14,6 +14,9 @@ import {
     type AccountAttributeErrors,
     type AccountAttributes,
 } from "./account-attributes"
+
+/** 单个科目最多挂的辅助核算维度数（与后端 AssistItemService 一致）。 */
+const MAX_ASSIST_TYPES = 5
 
 /**
  * 科目核算属性字段组：科目类别（二级）、余额方向 + 是否为现金科目、辅助核算、数量核算、外币核算。
@@ -34,6 +37,8 @@ interface FieldsProps {
     errors?: AccountAttributeErrors
     /** 账套已启用的辅助核算类别（type → 是否启用）；未启用且未勾选的类别不可点。 */
     assistEnabledByType: Record<number, boolean>
+    /** 类别名（含自定义类别）；未提供时回落到内置常量。 */
+    assistLabels?: Record<number, string>
     /** 账套币别档案。 */
     currencies: CurrencyDto[]
     /** 币别档案加载失败：给出可辨识的提示，而不是显示成「没有币别」。 */
@@ -50,9 +55,11 @@ export function AccountAttributeFields({
     onChange,
     errors,
     assistEnabledByType,
+    assistLabels,
     currencies,
     currenciesUnavailable = false,
 }: FieldsProps) {
+    const { message } = App.useApp()
     const subOptions = SUB_CATEGORY_OPTIONS_BY_CATEGORY[category] ?? []
     const foreignCurrencies = foreignCurrenciesOf(currencies)
     const checkedAssistCount = value.assistRows.filter((r) => r.checked).length
@@ -124,7 +131,7 @@ export function AccountAttributeFields({
                     />
                     <span className="text-[12.5px] text-(--muted-foreground)">
                         {checkedAssistCount > 0
-                            ? `已选 ${checkedAssistCount} 项`
+                            ? `已选 ${checkedAssistCount} 项（最多 ${MAX_ASSIST_TYPES} 项）`
                             : assistVisible
                               ? "请选择核算类别"
                               : "未设置"}
@@ -142,21 +149,26 @@ export function AccountAttributeFields({
                     <div className="flex flex-wrap gap-x-6 gap-y-2">
                         {value.assistRows.map((row) => {
                             const meta = ASSIST_TYPES.find((t) => t.value === row.type)
+                            const label = assistLabels?.[row.type] ?? meta?.label ?? String(row.type)
                             const enabledInSet = assistEnabledByType[row.type] === true
                             return (
                                 <span key={row.type} className="flex items-center gap-3">
                                     <Checkbox
                                         checked={row.checked}
                                         disabled={!enabledInSet && !row.checked}
-                                        onChange={(e) =>
+                                        onChange={(e) => {
+                                            if (e.target.checked && checkedAssistCount >= MAX_ASSIST_TYPES) {
+                                                message.warning(`您最多只能设置${MAX_ASSIST_TYPES}个辅助核算类别`)
+                                                return
+                                            }
                                             onChange({
                                                 assistRows: value.assistRows.map((r) =>
                                                     r.type === row.type ? { ...r, checked: e.target.checked } : r,
                                                 ),
                                             })
-                                        }
+                                        }}
                                     >
-                                        {meta?.label ?? row.type}
+                                        {label}
                                         {!enabledInSet && !row.checked && (
                                             <span className="ml-1 text-[11px] text-(--muted-foreground)">账套未启用</span>
                                         )}

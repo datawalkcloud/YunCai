@@ -10,11 +10,14 @@ import {
  * 建账时按所选准则预置；报表版式目前只有「小企业会计准则 / 其余按企业口径」两套分支。
  */
 export const STANDARDS: { value: number; label: string }[] = [
-    { value: 1, label: "企业会计准则" },
-    { value: 4, label: "新会计准则（2006年颁）" },
-    { value: 2, label: "小企业会计准则" },
-    { value: 3, label: "民间非营利组织会计制度" },
+    { value: 2, label: "小企业会计准则（2011年）" },
+    { value: 1, label: "企业会计准则（2001年）" },
+    { value: 4, label: "新会计准则（2006年）" },
+    { value: 3, label: "民间非营利组织会计制度（2004年）" },
 ]
+
+/** 新建账套默认准则：小企业会计准则（同时排在下拉首位）。 */
+export const DEFAULT_STANDARD = 2
 
 /**
  * 新建账套默认纳税人性质：小规模纳税人。
@@ -27,22 +30,6 @@ export const DEFAULT_TAXPAYER = 2
 export const TAXPAYERS: { value: number; label: string }[] = [
     { value: DEFAULT_TAXPAYER, label: "小规模纳税人" },
     { value: 1, label: "一般纳税人" },
-]
-
-/** 行业：建账候选清单，后端按文案原样存储。 */
-export const INDUSTRIES = [
-    "商业",
-    "工业",
-    "建筑业",
-    "房地产业",
-    "交通运输业",
-    "餐饮业",
-    "服务业",
-    "旅游业",
-    "金融保险",
-    "农业",
-    "外贸企业",
-    "其他",
 ]
 
 /** 单价 / 数量 / 汇率小数位的可选档。 */
@@ -76,21 +63,10 @@ export const DEFAULT_IIT_LOGIN_TYPE = IIT_LOGIN_TYPES[0]
 export const CODING_SCHEME_PATTERN = /^\d{1,2}(-\d{1,2}){0,9}$/
 
 /**
- * 各准则预置科目表的编码位数：企业沿用 2001 版体系到 9 位（4-3-2），其余三套到 8 位（4-2-2）。
- * 编码方案的级位数决定后续手工增设下级科目的位数，必须和默认科目表对齐，
- * 否则二级科目会要求 7 位编码（如 1001000），与预置的 6 位（100101）冲突。
+ * 新建账套默认科目编码方案：4-3-2-2（一级 4 位、二级 3 位、三级 2 位、四级 2 位）。
+ * 与后端 AccountSet.NewAccountSetCodingScheme 一致；不随会计准则切换，建账时固定使用，编辑账套时可在表单里调整。
  */
-const CODING_SCHEME_BY_STANDARD: Record<number, string> = {
-    1: "4-3-2-2",
-    2: "4-2-2-2",
-    3: "4-2-2-2",
-    4: "4-2-2-2",
-}
-
-/** 准则对应的默认编码方案；没有预置科目表的准则按 4-2-2-2 兜底。 */
-export function defaultCodingScheme(standard: number): string {
-    return CODING_SCHEME_BY_STANDARD[standard] ?? "4-2-2-2"
-}
+export const DEFAULT_CODING_SCHEME = "4-3-2-2"
 
 /** 账套表单字段，覆盖「基本信息 / 功能参数 / 税务信息」三页。 */
 export interface AccountSetForm {
@@ -101,7 +77,6 @@ export interface AccountSetForm {
     taxpayer: number
     startPeriod?: Date
     codingScheme: string
-    industry?: string
     // 功能参数
     assetsEnabled: boolean
     fundsEnabled: boolean
@@ -142,10 +117,10 @@ export function emptyForm(): AccountSetForm {
     return {
         name: "",
         company: "",
-        standard: STANDARDS[0].value,
+        standard: DEFAULT_STANDARD,
         currency: "人民币",
         taxpayer: DEFAULT_TAXPAYER,
-        codingScheme: defaultCodingScheme(STANDARDS[0].value),
+        codingScheme: DEFAULT_CODING_SCHEME,
         assetsEnabled: true,
         fundsEnabled: true,
         balanceAssistScope: BALANCE_ASSIST_SCOPES[1].value,
@@ -164,12 +139,11 @@ export function formFromDto(set: AccountSetDto): AccountSetForm {
         ...emptyForm(),
         name: set.name ?? "",
         company: set.companyName ?? "",
-        standard: set.standard ?? STANDARDS[0].value,
+        standard: set.standard ?? DEFAULT_STANDARD,
         currency: set.baseCurrency ?? "人民币",
         taxpayer: set.taxpayerType ?? DEFAULT_TAXPAYER,
         startPeriod: set.startPeriod ? parseDate(set.startPeriod) : undefined,
-        codingScheme: set.accountCodingScheme ?? defaultCodingScheme(set.standard ?? STANDARDS[0].value),
-        industry: set.industry ?? undefined,
+        codingScheme: set.accountCodingScheme ?? DEFAULT_CODING_SCHEME,
         assetsEnabled: set.assetsModuleEnabled ?? true,
         fundsEnabled: set.fundsModuleEnabled ?? true,
         balanceAssistScope: set.balanceAssistScope ?? BALANCE_ASSIST_SCOPES[1].value,
@@ -209,7 +183,7 @@ export function validateAccountSet(values: AccountSetForm, editing = true): Acco
     if (!values.codingScheme) {
         errors.codingScheme = "请填写科目编码方案"
     } else if (!CODING_SCHEME_PATTERN.test(values.codingScheme)) {
-        errors.codingScheme = "格式须如 4-2-2-2，每级 1-2 位数字，最多 10 级"
+        errors.codingScheme = "格式须如 4-3-2-2，每级 1-2 位数字，最多 10 级"
     }
     return errors
 }
@@ -240,7 +214,6 @@ export function toCreateRequest(values: AccountSetForm): CreateAccountSetRequest
         startYear: values.startPeriod?.getFullYear(),
         startMonth: values.startPeriod ? values.startPeriod.getMonth() + 1 : undefined,
         accountCodingScheme: values.codingScheme?.trim() || undefined,
-        industry: values.industry || undefined,
     }
 }
 
