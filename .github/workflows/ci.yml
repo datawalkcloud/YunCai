@@ -94,11 +94,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: 安装 dotnet-ef
-        run: |
-          dotnet tool install --global dotnet-ef
-          # setup-dotnet 不会把全局工具目录加进 PATH，下一步直接调 dotnet ef 会报「找不到命令」
-          echo "$HOME/.dotnet/tools" >> $GITHUB_PATH
+      - name: 还原 dotnet-ef
+        # 仓库根 dotnet-tools.json 把工具钉在 10.0.10，与 Microsoft.EntityFrameworkCore.Design 同版本；
+        # 装全局最新版反而让 dotnet ef 解析不到命令（runner 的 ~/.dotnet/tools 不在 DOTNET_ROOT 体系里）。
+        run: dotnet tool restore
       - name: 应用全部迁移
         run: dotnet ef database update --project src/YunCai/YunCai.csproj
         env:
