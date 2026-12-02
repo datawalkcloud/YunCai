@@ -15,6 +15,7 @@ import { useNavigate } from "react-router";
 
 import { useTaxPeriod } from "./tax-period";
 import { useAuth } from "@/auth/AuthContext";
+import { StatusPill } from "@/components/page/status-pill";
 import { downloadCsv } from "@/lib/tax-csv";
 import { formatAmount } from "@/lib/tax-format";
 import { fetchIitReport, type TaxIitReportRow } from "@/lib/tax-portal";
@@ -305,7 +306,16 @@ export function TaxIitReportPage() {
 
     function toLeafColumn(leaf: Leaf) {
         return {
-            title: leaf.title,
+            title: leaf.field ? (
+                leaf.title
+            ) : (
+                <span className="inline-flex items-center gap-1">
+                    {leaf.title}
+                    <Tooltip title="该列需登录电子税务局取回，本系统不计算，因此留空。">
+                        <QuestionCircleOutlined className="text-[11px] text-(--muted-foreground)" />
+                    </Tooltip>
+                </span>
+            ),
             dataIndex: leaf.field ?? leaf.title,
             key: leaf.title,
             width: leaf.width ?? LEAF_WIDTH,
@@ -369,6 +379,9 @@ export function TaxIitReportPage() {
                     >
                         导入
                     </Button>
+                    <Tooltip title="手动导入税局申报表尚未接入：申报表由本系统工资表按累计预扣法算出。">
+                        <StatusPill tone="amber">未接入</StatusPill>
+                    </Tooltip>
                     <Button onClick={() => exportCsv(visibleRows, "申报表记录")}>导出</Button>
                     <Dropdown
                         trigger={["click"]}

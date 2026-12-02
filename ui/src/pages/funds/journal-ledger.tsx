@@ -31,6 +31,7 @@ import {
 } from "antd"
 import type { TableColumnsType } from "antd"
 import { FilterTriggerButton } from "@/components/page/filter-trigger-button"
+import { StatusPill } from "@/components/page/status-pill"
 import { DownOutlined, DownloadOutlined, EllipsisOutlined, FilterFilled, FullscreenOutlined, PlusOutlined, PrinterOutlined, ReloadOutlined, SettingOutlined } from "@ant-design/icons"
 import dayjs from "dayjs"
 
@@ -1590,7 +1591,10 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                             删除
                         </Typography.Link>
                         <Typography.Link onClick={() => void printReceipt(row.entry as JournalEntryDto)}>打印</Typography.Link>
-                        <Typography.Link onClick={() => message.info("附件管理建设中。")}>附件</Typography.Link>
+                        <span className="inline-flex items-center gap-1">
+                            <Typography.Link onClick={() => message.info("附件管理尚未接入：日记账暂不支持登记附件。")}>附件</Typography.Link>
+                            <StatusPill tone="amber">建设中</StatusPill>
+                        </span>
                     </Space>
                 )
             },

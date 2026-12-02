@@ -8,6 +8,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import {
+    Alert,
     Card,
     App,
     Button,
@@ -153,7 +154,7 @@ export function TaxSettingsPage() {
 
     const save = () => {
         window.localStorage.setItem(storageKey(accountSetId), JSON.stringify(settings));
-        message.success("报税设置已保存。");
+        message.success("报税设置已保存到本机浏览器，暂未同步服务器。");
     };
 
     const eitRows = eitOrder.map((key, index) => ({
@@ -208,6 +209,12 @@ export function TaxSettingsPage() {
 
     return (
         <Card>
+            <Alert
+                className="mb-5"
+                type="info"
+                showIcon
+                title="以下配置暂只保存在当前浏览器（按账套隔离），换设备或清除缓存后回到默认值；税局取数接入后改由服务器保存。"
+            />
             <div className="flex flex-col gap-5">
                 <SettingsSection title="增值税">
                     <div className="space-y-2.5 text-[13px] leading-[22px] text-(--pk-text)">

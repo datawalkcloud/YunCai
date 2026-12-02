@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import type { Key } from "react";
-import { Card, App, Button, DatePicker, InputNumber, Select, Table } from "antd";
+import { Card, App, Button, DatePicker, InputNumber, Select, Table, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
 import {
     LeftOutlined,
@@ -22,6 +22,7 @@ import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
+import { StatusPill } from "@/components/page/status-pill";
 import { fetchTaxCertificates, type TaxCertificateRow } from "@/lib/tax-portal";
 
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
@@ -165,6 +166,9 @@ export function TaxCertificateDownloadPage() {
                     <Button type="primary" autoInsertSpace={false} onClick={download}>
                         下载
                     </Button>
+                    <Tooltip title="证明原文下载尚未接入：需在电子税务局「证明信息查询」中办理，本系统只做查询与勾选。">
+                        <StatusPill tone="amber">未接入</StatusPill>
+                    </Tooltip>
                 </div>
             </div>
 

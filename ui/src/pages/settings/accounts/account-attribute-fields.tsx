@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import { App, Checkbox, Input, Radio, Select, Switch, Tooltip } from "antd"
 import { QuestionCircleOutlined } from "@ant-design/icons"
 
@@ -140,19 +140,21 @@ export function AccountAttributeFields({
             </FormField>
 
             {assistVisible && !inherited && (
-                <div className={`${SOFT_PANEL} flex flex-col gap-2 px-4 py-3`}>
+                <div className={`${SOFT_PANEL} flex flex-col gap-2.5 px-4 py-3`}>
                     {noAssistEnabled && (
                         <p className="text-[12.5px] text-(--muted-foreground)">
                             账套还没有启用任何辅助核算类别，请先在侧边栏「辅助核算」页顶部启用类别，再回到这里勾选。
                         </p>
                     )}
-                    <div className="flex flex-wrap gap-x-6 gap-y-2">
+                    <div className="grid max-w-[360px] grid-cols-[minmax(0,1fr)_72px] items-center gap-y-2.5">
+                        <span className="text-[12.5px] text-(--muted-foreground)">核算类别</span>
+                        <span className="text-[12.5px] text-(--muted-foreground)">制单必录</span>
                         {value.assistRows.map((row) => {
                             const meta = ASSIST_TYPES.find((t) => t.value === row.type)
                             const label = assistLabels?.[row.type] ?? meta?.label ?? String(row.type)
                             const enabledInSet = assistEnabledByType[row.type] === true
                             return (
-                                <span key={row.type} className="flex items-center gap-3">
+                                <Fragment key={row.type}>
                                     <Checkbox
                                         checked={row.checked}
                                         disabled={!enabledInSet && !row.checked}
@@ -173,8 +175,9 @@ export function AccountAttributeFields({
                                             <span className="ml-1 text-[11px] text-(--muted-foreground)">账套未启用</span>
                                         )}
                                     </Checkbox>
-                                    {row.checked && (
+                                    {row.checked ? (
                                         <Checkbox
+                                            aria-label={`「${label}」制单必录`}
                                             checked={row.isRequired}
                                             onChange={(e) =>
                                                 onChange({
@@ -183,16 +186,18 @@ export function AccountAttributeFields({
                                                     ),
                                                 })
                                             }
-                                        >
-                                            必录
-                                        </Checkbox>
+                                        />
+                                    ) : (
+                                        <span className="text-(--muted-foreground)" aria-hidden>
+                                            —
+                                        </span>
                                     )}
-                                </span>
+                                </Fragment>
                             )
                         })}
                     </div>
                     <p className="text-[12.5px] text-(--muted-foreground)">
-                        挂上辅助核算后，凭证里该科目分录必须录入对应类别的核算项目档案（标「必录」）。改动只影响后续制单，历史凭证取值不变。
+                        挂上辅助核算后，凭证里该科目分录必须录入对应类别的核算项目档案；勾了「制单必录」的类别不填档案就不能保存。改动只影响后续制单，历史凭证取值不变。
                     </p>
                 </div>
             )}
@@ -211,16 +216,21 @@ export function AccountAttributeFields({
             </FormField>
 
             {value.isQuantityAccounted && !inherited && (
-                <div className={`${SOFT_PANEL} flex items-center gap-3 px-4 py-3`}>
-                    <span className="text-sm">计算单位：</span>
-                    <Input
-                        className="max-w-[240px]"
-                        maxLength={UNIT_MAX_LENGTH}
-                        placeholder="请录入计量单位"
-                        value={value.unit}
-                        status={errors?.unit ? "error" : undefined}
-                        onChange={(e) => onChange({ unit: e.target.value })}
-                    />
+                <div className={`${SOFT_PANEL} flex flex-col gap-2 px-4 py-3`}>
+                    <div className="flex items-center gap-3">
+                        <span className="text-sm">计算单位：</span>
+                        <Input
+                            className="max-w-[240px]"
+                            maxLength={UNIT_MAX_LENGTH}
+                            placeholder="请录入计量单位"
+                            value={value.unit}
+                            status={errors?.unit ? "error" : undefined}
+                            onChange={(e) => onChange({ unit: e.target.value })}
+                        />
+                    </div>
+                    <p className="text-[12.5px] text-(--muted-foreground)">
+                        计量单位已保存在科目上，但数量与单价尚未接入凭证分录，数量金额式账页也未启用，此设置当前不影响账簿。
+                    </p>
                 </div>
             )}
 
@@ -256,7 +266,7 @@ export function AccountAttributeFields({
                         />
                     )}
                     <p className="text-[12.5px] text-(--muted-foreground)">
-                        制单时该科目只能选这里勾了的币别，本位币始终可选。
+                        可勾选的币别已保存在科目上，但凭证分录暂未接入原币与汇率，此设置当前不影响制单与账簿。
                     </p>
                 </div>
             )}

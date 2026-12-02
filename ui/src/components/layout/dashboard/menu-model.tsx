@@ -109,7 +109,7 @@ const accountingGroups: MenuGroup[] = [
         label: "发票",
         icon: <ReceiptPercentIcon className="size-[17px]" />,
         children: [
-            { label: "一键取票", to: "invoices/fetch", wip: true, icon: <CloudArrowDownIcon className={leafIcon} /> },
+            { label: "一键取票", to: "invoices/fetch", icon: <CloudArrowDownIcon className={leafIcon} /> },
             { label: "销项发票", to: "invoices/sales", icon: <ArrowUpTrayIcon className={leafIcon} /> },
             { label: "进项发票", to: "invoices/purchase", icon: <InboxArrowDownIcon className={leafIcon} /> },
             { label: "费用单据", to: "invoices/expense", icon: <DocumentTextIcon className={leafIcon} /> },
