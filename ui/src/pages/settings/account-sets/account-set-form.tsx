@@ -268,7 +268,11 @@ export function FunctionParamsFields({ values, editing, onChange }: AccountSetFi
                         options={BALANCE_ASSIST_SCOPES}
                     />
                 </Row>
-                <Row label="单价/数量/汇率小数" htmlFor="account-set-unit-decimals">
+                <Row
+                    label="单价/数量/汇率小数"
+                    htmlFor="account-set-unit-decimals"
+                    tip="小数位已按账套保存，但数量核算与外币核算尚未接入制单，此参数当前不影响记账。"
+                >
                     <Select
                         id="account-set-unit-decimals"
                         className={FORM_CONTROL_W}

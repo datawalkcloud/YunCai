@@ -24,6 +24,7 @@ import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
+import { StatusPill } from "@/components/page/status-pill";
 import { fetchTaxReports, type TaxDeclarationRow } from "@/lib/tax-portal";
 import { cn } from "@/lib/utils";
 
@@ -242,6 +243,9 @@ export function TaxReportQueryPage() {
                     >
                         批量打印
                     </Button>
+                    <Tooltip title="打印封面与批量打印需要税局回传申报表版式，尚未接入；导出 CSV 可先用。">
+                        <StatusPill tone="amber">打印未接入</StatusPill>
+                    </Tooltip>
                     <Dropdown menu={{ items: exportItems, onClick: ({ key }) => exportCsv(key === "selected") }}>
                         <Button type="primary" icon={<DownloadOutlined />}>
                             批量导出 <DownOutlined className="text-[9px]" />

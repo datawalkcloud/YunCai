@@ -15,6 +15,7 @@ import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
+import { StatusPill } from "@/components/page/status-pill";
 import { fetchTaxPayments, type TaxPaymentRow } from "@/lib/tax-portal";
 
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
@@ -198,6 +199,9 @@ export function TaxCertificatePage() {
                     <Button type="primary" onClick={issue}>
                         开具
                     </Button>
+                    <Tooltip title="在线开具完税证明尚未接入：勾选缴款记录后，点上方快捷入口「开具税收完税证明」进入电子税务局办理。">
+                        <StatusPill tone="amber">未接入</StatusPill>
+                    </Tooltip>
                     <Button onClick={exportCsv}>导出列表</Button>
                 </div>
             </div>

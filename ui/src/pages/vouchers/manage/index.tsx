@@ -1628,7 +1628,7 @@ export default function VoucherManagePage() {
                                                 <Checkbox disabled>显示原币汇率</Checkbox>
                                             </div>
                                             <div className="mt-2 text-[12px] text-(--muted-foreground)">
-                                                需先在「设置 · 科目」启用数量核算 / 外币核算
+                                                数量核算与外币核算尚未接入制单与账簿，此两项暂不可用
                                             </div>
                                         </div>
                                     )}

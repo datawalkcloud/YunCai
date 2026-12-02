@@ -93,10 +93,10 @@ export function WorkspaceTopBar({
                 {/* 分类菜单项（方案 B）：满高文字项、无底色，选中=品牌色加粗 + 底边指示条；
                     指示条抬离底边 6px、随选中项滑动（left/width 过渡 300ms），线框图标。
                     左缘=侧栏分割线右 10px（150/56 随折叠联动，过渡与侧栏同 200ms）；
-                    收起时分割线跑到品牌结尾左侧，用 max() 兜到品牌结尾后 12px（16+34+10+36+12≈108）避免压logo。 */}
+                    收起时分割线跑到品牌结尾左侧，用 max() 兜到品牌结尾后 12px（16+28+10+36+12≈102）避免压logo。 */}
                 <div
                     className="absolute inset-y-0 hidden items-stretch gap-1 transition-[left] duration-200 lg:flex"
-                    style={{ left: `max(${(sidebarCollapsed ? 56 : 150) + 10}px, 108px)` }}
+                    style={{ left: `max(${(sidebarCollapsed ? 56 : 150) + 10}px, 102px)` }}
                 >
                     {categories.map((item) => {
                         const active = item.label === category.label;
@@ -142,7 +142,7 @@ export function WorkspaceTopBar({
 }
 
 function Logo() {
-    return <BrandLogo size={34} radius={9} className="ring-1 ring-black/5" />;
+    return <BrandLogo size={28} radius={7} className="ring-1 ring-black/5" />;
 }
 
 /* ------------------------------------------------------------------ */

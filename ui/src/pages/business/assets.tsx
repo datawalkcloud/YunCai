@@ -1625,7 +1625,6 @@ export function AssetDepreciation() {
         { key: "dep", title: "本期折旧", align: "right" },
         { key: "yearDep", title: "本年累计折旧", align: "right" },
         { key: "totalDep", title: "累计折旧", align: "right" },
-        { key: "impair", title: "减值准备", align: "right" },
         { key: "net", title: "资产净值", align: "right" },
     ];
     const label = periodLabel(period);
@@ -1663,7 +1662,6 @@ export function AssetDepreciation() {
                         dep: fmtAmount(r.periodDepreciation),
                         yearDep: fmtAmount(r.yearAccumulated),
                         totalDep: fmtAmount(r.totalAccumulated),
-                        impair: fmtAmount(r.impairment),
                         net: fmtAmount(r.netValue),
                     }))}
                     empty={<EmptyTip />}
@@ -1732,8 +1730,7 @@ export function AssetSummary() {
     const groupDefs: Array<{ title: string; keys: Array<keyof FixedAssetSummaryRowDto> }> = [
         { title: "资产原值", keys: ["originOpening", "originIncrease", "originDecrease", "originClosing"] },
         { title: "累计折旧", keys: ["depOpening", "depIncrease", "depDecrease", "depClosing"] },
-        { title: "减值准备", keys: ["impairOpening", "impairIncrease", "impairDecrease", "impairClosing"] },
-        // 「资产净值」不单独成列（原值 - 累计折旧 - 减值准备 即可推得）
+        // 减值准备四列暂不输出（后端模型未启用、恒为 0）；「资产净值」不单独成列（原值 - 累计折旧即可推得）
 
     ];
     const cols: Col[] = [
