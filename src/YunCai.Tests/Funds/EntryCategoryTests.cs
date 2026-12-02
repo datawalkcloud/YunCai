@@ -76,14 +76,16 @@ public sealed class EntryCategoryTests : IDisposable
     [Fact]
     public async Task CreateAsync_WithoutCode_AutoNumbersFromMaxNumericPlusOne()
     {
-        // 领域口径：默认按序编号 1、2、3…（纯数字编码取最大值 +1，含手工指定的 8）。
+        // 领域口径：编码在「账套 + 收支类型」内取号与判重（唯一索引 AccountSetId,Type,Code），
+        // 收入与支出各自从 1 编号，纯数字编码取该类型内最大值 +1（含手工指定的 8）。
         var first = await _service.CreateAsync(_accountSet.Id, Req(EntryCategoryType.Income, "销售收入"));
         var second = await _service.CreateAsync(_accountSet.Id, Req(EntryCategoryType.Expense, "办公费"));
         await _service.CreateAsync(_accountSet.Id, Req(EntryCategoryType.Income, "租金收入", code: "8"));
         var fourth = await _service.CreateAsync(_accountSet.Id, Req(EntryCategoryType.Income, "利息收入"));
 
         Assert.Equal("1", first.Code);
-        Assert.Equal("2", second.Code);
+        // 支出侧独立取号：跨类型同号合法，不得被收入的 1 顶推成 2
+        Assert.Equal("1", second.Code);
         Assert.Equal("9", fourth.Code);
     }
 
@@ -103,10 +105,15 @@ public sealed class EntryCategoryTests : IDisposable
     {
         await _service.CreateAsync(_accountSet.Id, Req(EntryCategoryType.Income, "销售收入", code: "7"));
 
+        // 判重范围是「账套 + 收支类型」（唯一索引 AccountSetId,Type,Code）：同类型重码必须拦下
         var ex = await Assert.ThrowsAsync<JournalException>(
-            () => _service.CreateAsync(_accountSet.Id, Req(EntryCategoryType.Expense, "办公费", code: "7")));
+            () => _service.CreateAsync(_accountSet.Id, Req(EntryCategoryType.Income, "其他收入", code: "7")));
 
         Assert.Equal("类别编码「7」已存在。", ex.Message);
+
+        // 支出侧复用同一编码合法（收入 7 / 支出 7 并存），判重收紧到全局会误拦
+        var expense = await _service.CreateAsync(_accountSet.Id, Req(EntryCategoryType.Expense, "办公费", code: "7"));
+        Assert.Equal("7", expense.Code);
     }
 
     [Fact]

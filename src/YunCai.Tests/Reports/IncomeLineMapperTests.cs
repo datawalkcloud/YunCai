@@ -118,15 +118,30 @@ public sealed class IncomeLineMapperTests : IDisposable
     }
 
     [Theory]
-    [InlineData("5001", BalanceDirection.Credit, 1)] // 旧准则主营业务收入 → 营业收入
-    [InlineData("5401", BalanceDirection.Debit, 2)]  // 旧准则主营业务成本 → 营业成本
-    [InlineData("5201", BalanceDirection.Credit, 1)] // 旧准则其他业务收入 → 营业收入
-    [InlineData("5302", BalanceDirection.Debit, 2)]  // 旧准则未映射科目（5302 财务费用）→ 按方向兜底并入营业成本
-    public void MapLine_OldStandardCodes_FallbackByBalanceDirection(string code, BalanceDirection direction, int expectedLine)
+    // 旧准则（2001 版《企业会计制度》）损益类用 5xxx 编码，但 IncomeLineMapper 已把它们与新准则
+    // 6xxx 同表显式映射：任何一条都不该落到「按方向兜底」，否则投资收益 / 营业外收入这类贷方科目
+    // 会被并进营业收入行（行 1），报表口径整体失真。
+    [InlineData("5001", BalanceDirection.Credit, 1)]  // 主营业务收入 → 营业收入
+    [InlineData("5051", BalanceDirection.Credit, 1)]  // 其他业务收入 → 营业收入
+    [InlineData("5111", BalanceDirection.Credit, 9)]  // 投资收益 → 投资收益（走兜底就错成营业收入）
+    [InlineData("5301", BalanceDirection.Credit, 12)] // 营业外收入（旧准则的财务费用是 5603，不是 5301）
+    [InlineData("5401", BalanceDirection.Debit, 2)]   // 主营业务成本 → 营业成本
+    [InlineData("5402", BalanceDirection.Debit, 2)]   // 其他业务成本 → 营业成本
+    [InlineData("5403", BalanceDirection.Debit, 3)]   // 税金及附加
+    [InlineData("5601", BalanceDirection.Debit, 4)]   // 销售费用
+    [InlineData("5602", BalanceDirection.Debit, 5)]   // 管理费用
+    [InlineData("5603", BalanceDirection.Debit, 6)]   // 财务费用
+    [InlineData("5711", BalanceDirection.Debit, 14)]  // 营业外支出
+    [InlineData("5801", BalanceDirection.Debit, 17)]  // 所得税费用
+    // 只有未识别编码才按余额方向兜底：贷方并入营业收入(1)、借方并入营业成本(2)
+    [InlineData("5405", BalanceDirection.Debit, 2)]   // 老账套沿用的「主营业务税金及附加」未单列 → 兜底营业成本
+    [InlineData("5201", BalanceDirection.Credit, 1)]  // 旧准则补贴收入未单列 → 兜底营业收入
+    [InlineData("5499", BalanceDirection.Credit, 1)]  // 自建收入类科目 → 兜底营业收入
+    public void MapLine_OldStandardCodes_MapExplicitlyOrFallbackByDirection(
+        string code, BalanceDirection direction, int expectedLine)
     {
-        // 旧准则（2001 版）损益类用 5xxx 编码，不在 6xxx 表内：按余额方向兜底，
-        // 贷方并入营业收入(1)、借方并入营业成本(2)。行次可能不够精细，但收入/费用方向不会反，
-        // 因而净利润仍然完整（见 MapLine_OldStandardBook_NetProfit_UnaffectedByFallbackRows）。
+        // 兜底的意义是「行次不精细但方向不反、净利润不缺」（见 GetAsync_OldStandardUnmappedExpense…），
+        // 不是给旧准则一级科目让路。
         Assert.Equal(expectedLine, IncomeLineMapper.MapLine(code, direction));
     }
 
@@ -236,13 +251,13 @@ public sealed class IncomeLineMapperTests : IDisposable
     [Fact]
     public async Task GetAsync_OldStandardUnmappedExpense_NetProfitStillComplete()
     {
-        // 旧准则未映射的 5302 财务费用按方向兜底并入营业成本行（行次不精细；注意 5301 营业外收入
-        // 在 mapper 中显式映射到行 12，不能拿来当未映射样例），
-        // 但符号正确，所以净利润 = 1000 −（600 + 50）= 350，不因兜底行次而失真——这是该兜底规则的目的。
+        // 老账套沿用的 5405「主营业务税金及附加」在映射表里没有行次（本表按 5403 收税金及附加），
+        // 按方向兜底并入营业成本行（行次不精细，本应落行 3），但符号正确：
+        // 净利润 = 1000 −（600 + 50）= 350，不因兜底行次而失真——这才是该兜底规则的目的。
         var bank = AddAccount("1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit);
         var revenue = AddAccount("5001", "主营业务收入", AccountCategory.ProfitAndLoss, BalanceDirection.Credit);
         var cost = AddAccount("5401", "主营业务成本", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
-        var finance = AddAccount("5302", "财务费用", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
+        var finance = AddAccount("5405", "主营业务税金及附加", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
 
         PostVoucher(1, new DateOnly(2026, 2, 10), (bank.Id, 1000m, 0m), (revenue.Id, 0m, 1000m));
         PostVoucher(2, new DateOnly(2026, 2, 11), (cost.Id, 600m, 0m), (bank.Id, 0m, 600m));
