@@ -24,46 +24,53 @@ import { useAccounts } from "@/components/ledger/useLedgerOptions"
 import { useVoucherLookup } from "@/components/ledger/useVoucherLookup"
 import { VoucherDetailSheet } from "@/components/ledger/VoucherDetailSheet"
 
-/** 无发生额数据时的列骨架占位，避免每次渲染都重建列定义。 */
+/** 无栏目数据时的列骨架占位，避免每次渲染都重建列定义。 */
 const EMPTY_COLUMNS: MultiColumnHeaderDto[] = []
 
-/** 多栏账行：把与 columns 同序的发生额数组摊平成固定键（d{i} / c{i}）。 */
+/** 多栏账行：借方/贷方是本科目发生额，栏目金额与 columns 同序（带符号，红字为负）。 */
 type MultiRow = {
     rowKey: string
     kind?: number
     date?: string | null
     voucherNo?: string | null
     summary: string
+    debit?: number | null
+    credit?: number | null
     direction?: string | null
     balance?: number | null
-    cells: Record<string, number>
+    amounts: number[]
 }
 
 const FIELDS: readonly LedgerField[] = ["account", "date", "summary"]
 
-/** 借方 / 贷方栏（d{i} / c{i}）与余额列右对齐等宽数字。 */
-function buildColumns(columns: MultiColumnHeaderDto[]): TableColumnsType<MultiRow> {
-    const cell = (key: string) => (_: unknown, row: MultiRow) => fmtAmount(row.cells[key])
+/**
+ * 列序与柠檬云多栏账一致：日期 / 凭证字号 / 摘要 / 借方 / 贷方 / 方向 / 余额，
+ * 最后是按「借方／贷方」分组的各明细栏目，每栏只出一列带符号金额。
+ */
+function buildColumns(groupTitle: string, columns: MultiColumnHeaderDto[]): TableColumnsType<MultiRow> {
+    const amount = (index: number) => (_: unknown, row: MultiRow) => fmtAmount(row.amounts[index])
     return [
         { title: "日期", dataIndex: "date" },
         { title: "凭证字号", dataIndex: "voucherNo" },
         { title: "摘要", dataIndex: "summary" },
-        ...(columns.length === 0
-            ? // 未选科目时也给「借方 / 贷方」两栏，与多栏账默认表头一致
-              [
-                  { key: "dEmpty", title: "借方", render: () => "", ...AMOUNT_COL },
-                  { key: "cEmpty", title: "贷方", render: () => "", ...AMOUNT_COL },
-              ]
-            : columns.map((col, index) => ({
-                  key: `col${index}`,
-                  title: `${col.code} ${col.name}`,
-                  children: [
-                      { key: `d${index}`, title: "借方", render: cell(`d${index}`), ...AMOUNT_COL },
-                      { key: `c${index}`, title: "贷方", render: cell(`c${index}`), ...AMOUNT_COL },
-                  ],
-              }))),
+        { title: "借方", dataIndex: "debit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+        { title: "贷方", dataIndex: "credit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
         { title: "方向", dataIndex: "direction" },
         { title: "余额", dataIndex: "balance", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+        ...(columns.length === 0
+            ? []
+            : [
+                  {
+                      key: "columns",
+                      title: groupTitle,
+                      children: columns.map((col, index) => ({
+                          key: `col${index}`,
+                          title: `${col.code} ${col.name}`,
+                          render: amount(index),
+                          ...AMOUNT_COL,
+                      })),
+                  },
+              ]),
     ]
 }
 
@@ -114,26 +121,22 @@ function MultiColumnLedger({
 
     // 空数组取模块级常量，保证列定义的 memo 依赖在数据未就绪时也是稳定引用。
     const columns = dto?.columns ?? EMPTY_COLUMNS
-    const tableColumns = useMemo(() => buildColumns(columns), [columns])
+    const groupTitle = dto?.columnDirection ?? "借方"
+    const tableColumns = useMemo(() => buildColumns(groupTitle, columns), [groupTitle, columns])
 
-    const rows: MultiRow[] = (dto?.rows ?? []).map((row, index) => {
-        const cells: Record<string, number> = {}
-        columns.forEach((_, i) => {
-            // 越界当 0，与后端导出保持一致。
-            cells[`d${i}`] = row.debits?.[i] ?? 0
-            cells[`c${i}`] = row.credits?.[i] ?? 0
-        })
-        return {
-            rowKey: `${index}`,
-            kind: row.kind,
-            date: row.date,
-            voucherNo: row.voucherNo,
-            summary: row.summary,
-            direction: row.direction,
-            balance: row.balance,
-            cells,
-        }
-    })
+    const rows: MultiRow[] = (dto?.rows ?? []).map((row, index) => ({
+        rowKey: `${index}`,
+        kind: row.kind,
+        date: row.date,
+        voucherNo: row.voucherNo,
+        summary: row.summary,
+        debit: row.debit,
+        credit: row.credit,
+        direction: row.direction,
+        balance: row.balance,
+        // 越界当 0，与后端导出保持一致。
+        amounts: columns.map((_, i) => row.amounts?.[i] ?? 0),
+    }))
 
     return (
         <LedgerPageShell
@@ -175,7 +178,7 @@ function MultiColumnLedger({
             ) : !dto && !query.loading ? (
                 // 未选科目也渲染表头与页脚
                 <LedgerTable<MultiRow>
-                    columns={buildColumns([])}
+                    columns={buildColumns("借方", [])}
                     data={[]}
                     emptyText="暂无数据。"
                     rowKey={(row) => row.rowKey}
@@ -185,15 +188,6 @@ function MultiColumnLedger({
                     heading={
                         <span>
                             {dto.code} {dto.name}
-                            {dto.path && dto.path !== dto.name && (
-                                <span className="ml-2 text-muted-foreground">（{dto.path}）</span>
-                            )}
-                        </span>
-                    }
-                    extra={
-                        <span>
-                            借方 {fmtAmount(dto.totalDebit, true)} ／ 贷方{" "}
-                            {fmtAmount(dto.totalCredit, true)}
                         </span>
                     }
                 >

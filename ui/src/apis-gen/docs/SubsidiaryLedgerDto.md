@@ -8,6 +8,7 @@ Name | Type
 ------------ | -------------
 `meta` | [LedgerMetaDto](LedgerMetaDto.md)
 `accounts` | [Array&lt;SubsidiaryLedgerAccountDto&gt;](SubsidiaryLedgerAccountDto.md)
+`activeAccountCodes` | Array&lt;string&gt;
 
 ## Example
 
@@ -18,6 +19,7 @@ import type { SubsidiaryLedgerDto } from ''
 const example = {
   "meta": null,
   "accounts": null,
+  "activeAccountCodes": null,
 } satisfies SubsidiaryLedgerDto
 
 console.log(example)

@@ -67,6 +67,12 @@ export interface MultiColumnDto {
     path: string;
     /**
      * 
+     * @type {string}
+     * @memberof MultiColumnDto
+     */
+    columnDirection: string;
+    /**
+     * 
      * @type {Array<MultiColumnHeaderDto>}
      * @memberof MultiColumnDto
      */
@@ -77,18 +83,6 @@ export interface MultiColumnDto {
      * @memberof MultiColumnDto
      */
     rows?: Array<MultiColumnRowDto>;
-    /**
-     * 
-     * @type {number}
-     * @memberof MultiColumnDto
-     */
-    totalDebit?: number;
-    /**
-     * 
-     * @type {number}
-     * @memberof MultiColumnDto
-     */
-    totalCredit?: number;
 }
 
 /**
@@ -99,6 +93,7 @@ export function instanceOfMultiColumnDto(value: object): value is MultiColumnDto
     if (!('code' in value) || value['code'] === undefined) return false;
     if (!('name' in value) || value['name'] === undefined) return false;
     if (!('path' in value) || value['path'] === undefined) return false;
+    if (!('columnDirection' in value) || value['columnDirection'] === undefined) return false;
     return true;
 }
 
@@ -116,10 +111,9 @@ export function MultiColumnDtoFromJSONTyped(json: any, ignoreDiscriminator: bool
         'code': json['code'],
         'name': json['name'],
         'path': json['path'],
+        'columnDirection': json['columnDirection'],
         'columns': json['columns'] == null ? undefined : ((json['columns'] as Array<any>).map(MultiColumnHeaderDtoFromJSON)),
         'rows': json['rows'] == null ? undefined : ((json['rows'] as Array<any>).map(MultiColumnRowDtoFromJSON)),
-        'totalDebit': json['totalDebit'] == null ? undefined : json['totalDebit'],
-        'totalCredit': json['totalCredit'] == null ? undefined : json['totalCredit'],
     };
 }
 
@@ -138,10 +132,9 @@ export function MultiColumnDtoToJSONTyped(value?: MultiColumnDto | null, ignoreD
         'code': value['code'],
         'name': value['name'],
         'path': value['path'],
+        'columnDirection': value['columnDirection'],
         'columns': value['columns'] == null ? undefined : ((value['columns'] as Array<any>).map(MultiColumnHeaderDtoToJSON)),
         'rows': value['rows'] == null ? undefined : ((value['rows'] as Array<any>).map(MultiColumnRowDtoToJSON)),
-        'totalDebit': value['totalDebit'],
-        'totalCredit': value['totalCredit'],
     };
 }
 

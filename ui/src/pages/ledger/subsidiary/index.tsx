@@ -84,15 +84,17 @@ function SubsidiaryLedger({ initial }: { initial: LedgerConditions }) {
     const columns = useMemo(() => buildColumns(showCounterAccount), [showCounterAccount])
     const accounts = useMemo(() => query.data?.accounts ?? [], [query.data])
 
-    // 右侧快速切换只列示本期有数据的科目；带科目区间或级次的结果被裁剪，沿用上一次全量口径。
+    // 右侧快速切换只列示本期借/贷有发生额的科目，不随「余额为0不显示」等开关变化；
+    // 带科目区间或级次的结果被裁剪，沿用上一次全量口径。
+    const activeCodes = query.data?.activeAccountCodes
     const accountScoped = Boolean(
         query.committed.accountFrom || query.committed.accountTo || query.committed.minLevel || query.committed.maxLevel,
     )
     const [dataCodes, setDataCodes] = useState<Set<string>>(() => new Set())
     useEffect(() => {
-        if (accountScoped) return
-        setDataCodes(new Set(accounts.map((account) => account.code).filter((code): code is string => Boolean(code))))
-    }, [accounts, accountScoped])
+        if (accountScoped || !activeCodes) return
+        setDataCodes(new Set(activeCodes))
+    }, [activeCodes, accountScoped])
 
     // 快速切换只在「起止科目同为一条编码」时高亮，手工输入区间则不选中任何节点。
     const selectedAccount =
@@ -196,7 +198,8 @@ function SubsidiaryLedger({ initial }: { initial: LedgerConditions }) {
                     if (id) setVoucherId(id)
                 }}
                 pagination={{
-                    pageSize: 20,
+                    // 非受控：传 pageSize 常量会被 antd 的 mergeProps 覆盖内部状态，切换每页条数无效。
+                    defaultPageSize: 20,
                     showSizeChanger: true,
                     pageSizeOptions: [20, 50, 100],
                     showTotal: (total, range) => `显示 ${range[0]} 到 ${range[1]}，共 ${total} 条记录`,

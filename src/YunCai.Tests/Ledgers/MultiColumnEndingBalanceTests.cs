@@ -7,7 +7,7 @@ using Xunit;
 namespace YunCai.Tests.Ledgers;
 
 /// <summary>
-/// 多栏账收尾的「期末余额」行：柠檬云在逐月合计之后单出这一行，只填方向与余额，各栏留空。
+/// 多栏账每月的「期末余额」行：柠檬云在每月两行合计之后单出这一行，只填方向与余额，各栏留空。
 /// 少了它，多栏账看不到该科目的期末挂账，与原厂对不上。
 /// </summary>
 public sealed class MultiColumnEndingBalanceTests : IDisposable
@@ -54,11 +54,13 @@ public sealed class MultiColumnEndingBalanceTests : IDisposable
         Assert.Equal("借", row.Direction);
         Assert.Equal(140m, row.Balance);
         // 各栏留空：期末余额是合计数，不再拆到具体栏目，避免与逐笔行重复
-        Assert.Equal([0m, 0m], row.Debits.ToArray());
-        Assert.Equal([0m, 0m], row.Credits.ToArray());
+        Assert.Equal([0m, 0m], row.Amounts.ToArray());
+        Assert.Equal(0m, row.Debit);
+        Assert.Equal(0m, row.Credit);
 
-        // 合计行仍是逐笔行 + 每月两行合计，期末余额行不参与发生额合计
-        Assert.Equal(140m, dto.TotalDebit);
+        // 每月收尾一行，与「本月合计」「本年累计」同月；期末余额行不参与发生额
+        Assert.Equal(2, dto.Rows.Count(r => r.Kind == SubsidiaryRowKind.EndingBalance));
         Assert.Equal(4, dto.Rows.Count(r => r.Kind is SubsidiaryRowKind.MonthTotal or SubsidiaryRowKind.YearTotal));
+        Assert.Equal(140m, dto.Rows.Where(r => r.Kind == SubsidiaryRowKind.Entry).Sum(r => r.Debit));
     }
 }

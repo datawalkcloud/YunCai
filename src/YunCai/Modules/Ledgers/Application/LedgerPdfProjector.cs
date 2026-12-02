@@ -178,67 +178,48 @@ namespace YunCai.Modules.Ledgers.Application
                 notes: [$"【凭证数：{dto.VoucherCount}张　附件数：{dto.AttachmentCount}张】"]);
         }
 
-        /// <summary>多栏账：日期/凭证字号/摘要 + 每栏科目一个分组（借方、贷方）+ 方向、余额，末行各栏逐笔合计。</summary>
+        /// <summary>多栏账：日期/凭证字号/摘要/借方/贷方/方向/余额，之后是栏目分组（借方或贷方）下的各明细科目栏。</summary>
         private static PrintSheet MultiColumn(MultiColumnDto dto)
         {
             var columns = new List<PrintColumn>
             {
-                new("日期", Width: "10%", Align: PdfAlign.Center),
-                new("凭证字号", Width: "9%", Align: PdfAlign.Center),
-                new("摘要", Width: "18%"),
+                new("日期", Width: "9%", Align: PdfAlign.Center),
+                new("凭证字号", Width: "8%", Align: PdfAlign.Center),
+                new("摘要", Width: "20%"),
+                new("借方", Width: "9%", Align: PdfAlign.Right),
+                new("贷方", Width: "9%", Align: PdfAlign.Right),
+                new("方向", Width: "5%", Align: PdfAlign.Center),
+                new("余额", Width: "9%", Align: PdfAlign.Right),
             };
 
             foreach (var header in dto.Columns)
             {
-                var group = $"{header.Code} {header.Name}";
-                columns.Add(new PrintColumn("借方", group, "8%", PdfAlign.Right));
-                columns.Add(new PrintColumn("贷方", group, "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn($"{header.Code} {header.Name}", dto.ColumnDirection, "8%", PdfAlign.Right));
             }
 
-            columns.Add(new PrintColumn("方向", Width: "6%", Align: PdfAlign.Center));
-            columns.Add(new PrintColumn("余额", Width: "11%", Align: PdfAlign.Right));
-
-            var debitTotals = new decimal[dto.Columns.Count];
-            var creditTotals = new decimal[dto.Columns.Count];
             var rows = new List<PrintRow>();
             foreach (var row in dto.Rows)
             {
-                var cells = new List<PrintCell> { new(row.Date), new(row.VoucherNo, Align: PdfAlign.Center), new(row.Summary) };
+                var cells = new List<PrintCell>
+                {
+                    new(row.Date),
+                    new(row.VoucherNo, Align: PdfAlign.Center),
+                    new(row.Summary),
+                    new(row.Debit, Align: PdfAlign.Right),
+                    new(row.Credit, Align: PdfAlign.Right),
+                    new(row.Direction, Align: PdfAlign.Center),
+                    new(row.Balance, Align: PdfAlign.Right),
+                };
                 for (var i = 0; i < dto.Columns.Count; i++)
                 {
-                    var debit = i < row.Debits.Count ? row.Debits[i] : 0m;
-                    var credit = i < row.Credits.Count ? row.Credits[i] : 0m;
-                    if (row.Kind == SubsidiaryRowKind.Entry)
-                    {
-                        debitTotals[i] += debit;
-                        creditTotals[i] += credit;
-                    }
-
-                    cells.Add(new PrintCell(debit, Align: PdfAlign.Right));
-                    cells.Add(new PrintCell(credit, Align: PdfAlign.Right));
+                    cells.Add(new PrintCell(i < row.Amounts.Count ? row.Amounts[i] : 0m, Align: PdfAlign.Right));
                 }
 
-                cells.Add(new PrintCell(row.Direction, Align: PdfAlign.Center));
-                cells.Add(new PrintCell(row.Balance, Align: PdfAlign.Right));
                 rows.Add(new PrintRow(cells, row.Kind == SubsidiaryRowKind.Entry ? "" : PdfCss.Strong));
             }
 
-            var total = new List<PrintCell>
-            {
-                new(null, ColSpan: 2),
-                new("本区间逐笔行各栏合计", ColSpan: columns.Count - 2 - 2 * dto.Columns.Count - 2, Css: PdfCss.Strong),
-            };
-            for (var i = 0; i < dto.Columns.Count; i++)
-            {
-                total.Add(new PrintCell(debitTotals[i], Align: PdfAlign.Right));
-                total.Add(new PrintCell(creditTotals[i], Align: PdfAlign.Right));
-            }
-
-            total.Add(new PrintCell(null, ColSpan: 2));
-            rows.Add(new PrintRow(total, PdfCss.Strong));
-
             return Sheet("多栏账", dto.Meta, columns, rows, landscape: true,
-                subject: string.IsNullOrWhiteSpace(dto.Path) ? null : dto.Path);
+                subject: $"{dto.Code} {dto.Name}");
         }
 
         /// <summary>核算项目余额表：维度编码/名称 + 期初余额 / 本期发生额 / 期末余额三组借贷列。</summary>

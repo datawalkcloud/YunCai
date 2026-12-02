@@ -367,8 +367,12 @@ public sealed class LedgersApiTests : IAsyncLifetime, IDisposable
         var multi = await GetAsync<MultiColumn>(
             Ledgers($"/multi-column?accountId={_exp}&startDate=2026-01-01&endDate=2026-02-28"));
         Assert.Equal("6602", multi.Code);
+        Assert.Equal("借方", multi.ColumnDirection);
         Assert.Contains("工资", multi.Columns.Select(c => c.Name));
-        Assert.Equal(300m, multi.TotalDebit);
+        var entry = Assert.Single(multi.Rows, row => row.Kind == 0);
+        Assert.Equal(300m, entry.Debit);
+        Assert.Equal([300m], entry.Amounts);
+        Assert.Contains(multi.Rows, row => row.Kind == 4 && row.Summary == "期末余额");
     }
 
     [Fact]
@@ -544,7 +548,9 @@ public sealed class LedgersApiTests : IAsyncLifetime, IDisposable
 
     private sealed record Column(string Code, string Name);
 
-    private sealed record MultiColumn(LedgerMeta Meta, string Code, string Name, Column[] Columns, decimal TotalDebit, decimal TotalCredit);
+    private sealed record MultiColumnRow(int Kind, string Summary, decimal Debit, decimal Credit, decimal[] Amounts);
+
+    private sealed record MultiColumn(LedgerMeta Meta, string Code, string Name, string ColumnDirection, Column[] Columns, MultiColumnRow[] Rows);
 
     private sealed record Ageing(LedgerMeta Meta, string AssistTypeText, string AsOfDate, string[] BucketLabels, string Note);
 }

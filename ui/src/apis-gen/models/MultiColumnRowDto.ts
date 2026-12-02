@@ -45,16 +45,22 @@ export interface MultiColumnRowDto {
     summary: string;
     /**
      * 
-     * @type {Array<number>}
+     * @type {number}
      * @memberof MultiColumnRowDto
      */
-    debits?: Array<number>;
+    debit?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof MultiColumnRowDto
+     */
+    credit?: number;
     /**
      * 
      * @type {Array<number>}
      * @memberof MultiColumnRowDto
      */
-    credits?: Array<number>;
+    amounts?: Array<number>;
     /**
      * 
      * @type {string}
@@ -91,8 +97,9 @@ export function MultiColumnRowDtoFromJSONTyped(json: any, ignoreDiscriminator: b
         'date': json['date'] == null ? undefined : json['date'],
         'voucherNo': json['voucherNo'] == null ? undefined : json['voucherNo'],
         'summary': json['summary'],
-        'debits': json['debits'] == null ? undefined : json['debits'],
-        'credits': json['credits'] == null ? undefined : json['credits'],
+        'debit': json['debit'] == null ? undefined : json['debit'],
+        'credit': json['credit'] == null ? undefined : json['credit'],
+        'amounts': json['amounts'] == null ? undefined : json['amounts'],
         'direction': json['direction'] == null ? undefined : json['direction'],
         'balance': json['balance'] == null ? undefined : json['balance'],
     };
@@ -113,8 +120,9 @@ export function MultiColumnRowDtoToJSONTyped(value?: MultiColumnRowDto | null, i
         'date': value['date'],
         'voucherNo': value['voucherNo'],
         'summary': value['summary'],
-        'debits': value['debits'],
-        'credits': value['credits'],
+        'debit': value['debit'],
+        'credit': value['credit'],
+        'amounts': value['amounts'],
         'direction': value['direction'],
         'balance': value['balance'],
     };

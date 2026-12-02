@@ -252,59 +252,28 @@ namespace YunCai.Modules.Ledgers.Application
                 });
         }
 
+        /// <summary>多栏账：日期/凭证号/摘要/借方/贷方/方向/余额，之后每个栏目一列（带符号，红字为负），列序与页面一致。</summary>
         private static LedgerExportSheet MultiColumn(MultiColumnDto dto)
         {
-            var columns = new List<string> { "日期", "凭证号", "摘要" };
-            foreach (var header in dto.Columns)
-            {
-                var title = $"{header.Code} {header.Name}";
-                columns.Add($"{title}-借方");
-                columns.Add($"{title}-贷方");
-            }
+            var columns = new List<string> { "日期", "凭证号", "摘要", "借方", "贷方", "方向", "余额" };
+            columns.AddRange(dto.Columns.Select(header => $"{header.Code} {header.Name}"));
 
-            columns.Add("方向");
-            columns.Add("余额");
-
-            var debitTotals = new decimal[dto.Columns.Count];
-            var creditTotals = new decimal[dto.Columns.Count];
             var rows = new List<IReadOnlyList<object?>>();
-
             foreach (var row in dto.Rows)
             {
-                var cells = new List<object?> { row.Date, row.VoucherNo, row.Summary };
+                var cells = new List<object?> { row.Date, row.VoucherNo, row.Summary, row.Debit, row.Credit, row.Direction, row.Balance };
                 for (var i = 0; i < dto.Columns.Count; i++)
                 {
-                    var debit = i < row.Debits.Count ? row.Debits[i] : 0m;
-                    var credit = i < row.Credits.Count ? row.Credits[i] : 0m;
-                    // 「本月合计」「本年累计」行同样带各栏金额，累加时只取逐笔行避免重复。
-                    if (row.Kind == SubsidiaryRowKind.Entry)
-                    {
-                        debitTotals[i] += debit;
-                        creditTotals[i] += credit;
-                    }
-
-                    cells.Add(debit);
-                    cells.Add(credit);
+                    cells.Add(i < row.Amounts.Count ? row.Amounts[i] : 0m);
                 }
 
-                cells.Add(row.Direction);
-                cells.Add(row.Balance);
                 rows.Add(cells);
             }
 
-            var total = new List<object?> { null, null, "本区间逐笔行各栏合计" };
-            for (var i = 0; i < dto.Columns.Count; i++)
-            {
-                total.Add(debitTotals[i]);
-                total.Add(creditTotals[i]);
-            }
-
-            total.Add(null);
-            total.Add(null);
-            rows.Add(total);
-
             return Sheet(LedgerExportKind.MultiColumn, dto.Meta, columns, rows,
-                new KeyValuePair<string, string>[] { new("科目", dto.Path) });
+                new KeyValuePair<string, string>[] { new("栏目方向", dto.ColumnDirection) },
+                title: $"{dto.Name} 多栏账",
+                subject: $"{dto.Code} {dto.Name}");
         }
 
         private static LedgerExportSheet Ageing(AgeingAnalysisDto dto)

@@ -61,6 +61,7 @@ function filterTree(nodes: AccountNode[], keyword: string): AccountNode[] {
     return nodes.map(hit).filter((node): node is AccountNode => node !== null)
 }
 
+/** 收集全部有下级的编码，用于默认展开整棵树。 */
 function collectKeys(nodes: AccountNode[], keys: string[] = []): string[] {
     for (const node of nodes) {
         if (node.children.length > 0) {
@@ -69,16 +70,6 @@ function collectKeys(nodes: AccountNode[], keys: string[] = []): string[] {
         }
     }
     return keys
-}
-
-/** 从根到指定编码的祖先链路，用于展开到当前科目。 */
-function ancestorKeys(nodes: AccountNode[], code: string, trail: string[] = []): string[] {
-    for (const node of nodes) {
-        if (node.key === code) return trail
-        const found = ancestorKeys(node.children, code, [...trail, node.key])
-        if (found.length > 0) return found
-    }
-    return []
 }
 
 function toTreeData(nodes: AccountNode[]): TreeDataNode[] {
@@ -96,7 +87,7 @@ function toTreeData(nodes: AccountNode[]): TreeDataNode[] {
 
 export interface QuickAccountSwitchProps {
     accounts: AccountDto[]
-    /** 当前账页有数据的科目编码；只列示这些科目（及其上级链路）。 */
+    /** 本期借/贷有发生额的科目编码；只列示这些科目（及其上级链路），不随显示开关变化。 */
     hasDataCodes?: Set<string>
     /** 当前定位的科目编码；空表示未选。 */
     value?: string
@@ -122,13 +113,13 @@ export function QuickAccountSwitch({
         return hasDataCodes ? pruneTree(built, hasDataCodes) : built
     }, [accounts, hasDataCodes])
     const filtered = useMemo(() => (keyword ? filterTree(tree, keyword) : tree), [tree, keyword])
-    const [expandedKeys, setExpandedKeys] = useState<string[]>(() => (value ? ancestorKeys(tree, value) : []))
+    const allKeys = useMemo(() => collectKeys(tree), [tree])
+    const [expandedKeys, setExpandedKeys] = useState<string[]>(allKeys)
 
-    // 搜索时展开全部命中；清空搜索后展开到当前科目。
+    // 搜索时展开全部命中，清空搜索后回到整棵树展开；科目列表到位时同样全展开。
     useEffect(() => {
-        if (keyword) setExpandedKeys(collectKeys(filtered))
-        else setExpandedKeys(value ? ancestorKeys(tree, value) : [])
-    }, [keyword, filtered, tree, value])
+        setExpandedKeys(keyword ? collectKeys(filtered) : allKeys)
+    }, [keyword, filtered, allKeys])
 
     const data = useMemo(() => toTreeData(filtered), [filtered])
 
@@ -148,7 +139,9 @@ export function QuickAccountSwitch({
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
                 {data.length === 0 ? (
-                    <div className="py-6 text-center text-[12.5px] text-(--muted-foreground)">本期暂无有数据的科目</div>
+                    <div className="py-6 text-center text-[12.5px] text-(--muted-foreground)">
+                        {keyword ? "未找到匹配科目" : "本期暂无有数据的科目"}
+                    </div>
                 ) : (
                     <Tree
                         blockNode
