@@ -125,6 +125,27 @@ namespace YunCai.Modules.Funds.Domain
             ToEntryId = toEntryId;
         }
 
+        /// <summary>
+        /// 换绑两端账户（日记账）。账户标识决定后续删除与出票的寻址目标，
+        /// 修改转账时若只重建流水而不换绑，流水会留在新账户里删不掉、凭证也按旧账户科目出票。
+        /// 约束与 <see cref="Create"/> 一致。
+        /// </summary>
+        public void ChangeJournals(Guid fromJournalId, Guid toJournalId)
+        {
+            if (fromJournalId == Guid.Empty || toJournalId == Guid.Empty)
+            {
+                throw new ArgumentException("转出与转入账户不能为空。");
+            }
+
+            if (fromJournalId == toJournalId)
+            {
+                throw new ArgumentException("转出与转入账户不能相同。");
+            }
+
+            FromJournalId = fromJournalId;
+            ToJournalId = toJournalId;
+        }
+
         /// <summary>回填生成的凭证标识。</summary>
         public void AttachVoucher(Guid voucherId) => VoucherId = voucherId;
 

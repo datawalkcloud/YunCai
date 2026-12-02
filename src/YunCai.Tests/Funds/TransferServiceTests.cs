@@ -15,7 +15,7 @@ namespace YunCai.Tests.Funds;
 
 /// <summary>
 /// 内部转账应用服务测试。依据 AGENTS.md「出纳闭环（Modules/Funds）」：
-/// 内部转账自动在两端各登记一笔流水（类别「内部转账」、往来记为对方户名）；
+/// 内部转账自动在两端各登记一笔流水（类别「内部转账」、往来单位留空，对方账户由列表名称列展示）；
 /// 停用账户只拦新流水（转账同样被拦截）；已生成凭证的转账不可改删；
 /// 转账凭证口径为「借 转入科目 / 贷 转出科目」，生成后回写转账与两端流水的关联凭证；
 /// 批量出票每笔转账独立一张凭证（转账链路无合并方式，流水合并出票属 JournalService），
@@ -132,17 +132,23 @@ public sealed class TransferServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Create_CounterpartyTakesOppositeJournalName()
+    public async Task Create_InternalTransfer_LeavesCounterpartyEmptyAndNamesBothSides()
     {
-        // 规则：往来记为对方户名——转出端流水的往来是转入账户名，转入端反之。
+        // 规则（AGENTS.md 出纳闭环）：内部转账不是对外往来，两端流水的往来单位一律留空；
+        // 「对方账户」靠转账列表的转入 / 转出日记账名展示。往来单位若被写成账户名，
+        // 会污染按往来单位汇总的资金报表与账龄分析。
         await _service.CreateAsync(_accountSet.Id, Req());
         _db.DetachAll();
 
         var fromJournal = await ReloadJournalAsync(_cashJournal.Id);
         var toJournal = await ReloadJournalAsync(_bankJournal.Id);
 
-        Assert.Equal("工行存款日记账", Assert.Single(fromJournal.Entries).Counterparty);
-        Assert.Equal("现金日记账", Assert.Single(toJournal.Entries).Counterparty);
+        Assert.Null(Assert.Single(fromJournal.Entries).Counterparty);
+        Assert.Null(Assert.Single(toJournal.Entries).Counterparty);
+
+        var listed = Assert.Single(await _service.ListAsync(_accountSet.Id));
+        Assert.Equal("现金日记账", listed.FromJournalName);
+        Assert.Equal("工行存款日记账", listed.ToJournalName);
     }
 
     [Fact]
@@ -241,7 +247,7 @@ public sealed class TransferServiceTests : IDisposable
         var fromJournal = await ReloadJournalAsync(_cashJournal.Id);
         var toJournal = await ReloadJournalAsync(_bankJournal.Id);
 
-        // 旧流水被删除、新流水重建：每端仍只有一笔，且金额与往来口径不变。
+        // 旧流水被删除、新流水重建：每端仍只有一笔，金额与类别口径不变，往来依旧留空。
         var outEntry = Assert.Single(fromJournal.Entries);
         Assert.NotEqual(oldFromEntryId, outEntry.Id);
         Assert.Equal(2500m, outEntry.Expense);
@@ -250,7 +256,7 @@ public sealed class TransferServiceTests : IDisposable
 
         var inEntry = Assert.Single(toJournal.Entries);
         Assert.Equal(2500m, inEntry.Income);
-        Assert.Equal("现金日记账", inEntry.Counterparty);
+        Assert.Null(inEntry.Counterparty);
 
         var reloaded = await ReloadTransferAsync(transfer.Id);
         Assert.Equal(outEntry.Id, reloaded!.FromEntryId);
@@ -269,9 +275,48 @@ public sealed class TransferServiceTests : IDisposable
         Assert.Empty((await ReloadJournalAsync(_bankJournal.Id)).Entries);
         var movedEntry = Assert.Single((await ReloadJournalAsync(newTo.Id)).Entries);
         Assert.Equal(1000m, movedEntry.Income);
-        Assert.Equal("现金日记账", movedEntry.Counterparty);
+        Assert.Null(movedEntry.Counterparty);
+        // 换转入账户后，列表的转入侧名称跟着指向新账户（页面靠它显示对方账户）
+        Assert.Equal("建行存款日记账", Assert.Single(await _service.ListAsync(_accountSet.Id)).ToJournalName);
         // 转出端流水不受影响。
         Assert.Single((await ReloadJournalAsync(_cashJournal.Id)).Entries);
+    }
+
+    [Fact]
+    public async Task Update_SwitchesJournal_ThenDeleteRemovesEntryFromNewJournal()
+    {
+        // 换过账户的转账在删除时必须清掉「新」账户里的那笔流水：删除按 transfer 上记的账户定位，
+        // 若编辑没把账户 id 同步过去，旧账户里已无此流水、新账户里那条就成了幽灵流水——
+        // 转账记录没了，日记账却仍按它增减余额。
+        var transfer = await SeedTransferAsync();
+        var newTo = AddJournal(JournalType.BankDeposit, "建行存款日记账", _bankAccount.Id);
+        await _service.UpdateAsync(_accountSet.Id, transfer.Id, Req(to: newTo.Id));
+        _db.DetachAll();
+
+        Assert.True(await _service.DeleteAsync(_accountSet.Id, transfer.Id));
+        _db.DetachAll();
+
+        Assert.Empty((await ReloadJournalAsync(newTo.Id)).Entries);
+        Assert.Empty((await ReloadJournalAsync(_cashJournal.Id)).Entries);
+    }
+
+    [Fact]
+    public async Task Update_SwitchesJournal_ThenGenerateVoucher_UsesNewAccount()
+    {
+        // 换过转入账户再补生成凭证，科目必须跟着新账户走：沿用旧账户科目会把资金
+        // 记到不再参与的账户上，与日记账、银行对账单三方对不平。
+        var transfer = await SeedTransferAsync();
+        var otherAccount = _db.AddAccount(_accountSet, "1012", "其他货币资金");
+        var newTo = AddJournal(JournalType.BankDeposit, "建行存款日记账", otherAccount.Id);
+        await _service.UpdateAsync(_accountSet.Id, transfer.Id, Req(to: newTo.Id));
+        _db.DetachAll();
+
+        var voucherId = await _service.GenerateVoucherAsync(_accountSet.Id, transfer.Id, "张三", null);
+        _db.DetachAll();
+
+        var voucher = await ReloadVoucherAsync(voucherId);
+        Assert.Contains(voucher.Entries, e => e.AccountId == otherAccount.Id && e.Debit == 1000m && e.Credit == 0m);
+        Assert.DoesNotContain(voucher.Entries, e => e.AccountId == _bankAccount.Id);
     }
 
     [Fact]
