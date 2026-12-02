@@ -32,7 +32,8 @@ namespace YunCai.Modules.Vouchers.Application
             var templates = await _templateRepository.GetAllAsync(accountSetId, cancellationToken);
             var accountsById = await LoadAccountsByIdAsync(accountSetId, cancellationToken);
             return templates
-                .OrderBy(t => t.Name)
+                // 按码位序而非宿主区域性：模板名多是中文，Windows 的拼音序与容器/Linux 的码位序不同，会让列表顺序随部署环境漂移。
+                .OrderBy(t => t.Name, StringComparer.Ordinal)
                 .Select(t => ToDto(t, accountsById))
                 .ToList();
         }

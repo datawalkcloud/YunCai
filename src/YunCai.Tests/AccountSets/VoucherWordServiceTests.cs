@@ -74,7 +74,8 @@ public sealed class VoucherWordServiceTests : IDisposable
         var words = await _service.ListAsync(_accountSet.Id);
         Assert.Equal("付", words[0].Word);
         // 制单下拉读的是账套上的串，默认字必须排在最前，否则两边显示顺序不一致。
-        Assert.Equal("付,记,收,转", _accountSet.VoucherWords);
+        // 其余按码位序（收 U+6536 < 记 U+8BB0 < 转 U+8F6C），不随宿主中文拼音序漂移。
+        Assert.Equal("付,收,记,转", _accountSet.VoucherWords);
     }
 
     [Fact]
