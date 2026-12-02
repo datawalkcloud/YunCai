@@ -202,37 +202,46 @@ namespace YunCai.Modules.Ledgers.Application
 
         private static LedgerExportSheet AssistCombine(AssistCombineDto dto)
         {
-            // 次维度档案逐一对应「借方 / 贷方」两列，列名带编码避免重名档案互相覆盖。
-            var columns = new List<string> { $"主{dto.AssistTypeText}编码", $"主{dto.AssistTypeText}名称" };
-            foreach (var column in dto.Columns)
+            // 一行一个「主档案 × 次档案」组合，勾选显示科目时前面多出科目两列；列顺序与页面表格一致。
+            var columns = new List<string>();
+            if (dto.ShowAccount)
             {
-                var title = $"{column.Code} {column.Name}";
-                columns.Add($"{title}-借方");
-                columns.Add($"{title}-贷方");
+                columns.AddRange(new[] { "科目编码", "科目名称" });
             }
 
-            columns.Add("合计-借方");
-            columns.Add("合计-贷方");
-
-            var rows = new List<IReadOnlyList<object?>>();
-            foreach (var group in dto.Groups)
+            columns.AddRange(new[]
             {
-                var cells = new List<object?> { group.Code, group.Name };
-                for (var i = 0; i < dto.Columns.Count; i++)
+                $"{dto.AssistTypeText}编码", $"{dto.AssistTypeText}名称",
+                $"{dto.SecondaryAssistTypeText}编码", $"{dto.SecondaryAssistTypeText}名称",
+                "期初余额-借方", "期初余额-贷方", "本期发生-借方", "本期发生-贷方", "期末余额-借方", "期末余额-贷方",
+            });
+
+            var rows = dto.Rows
+                .Select(row =>
                 {
-                    cells.Add(i < group.Cells.Count ? group.Cells[i].Debit : 0m);
-                    cells.Add(i < group.Cells.Count ? group.Cells[i].Credit : 0m);
-                }
+                    var cells = new List<object?>();
+                    if (dto.ShowAccount)
+                    {
+                        cells.Add(row.AccountCode);
+                        cells.Add(row.AccountName);
+                    }
 
-                cells.Add(group.TotalDebit);
-                cells.Add(group.TotalCredit);
-                rows.Add(cells);
-            }
+                    cells.AddRange(new object?[]
+                    {
+                        row.PrimaryCode, row.PrimaryName, row.SecondaryCode, row.SecondaryName,
+                        row.OpeningDebit, row.OpeningCredit, row.PeriodDebit, row.PeriodCredit, row.EndingDebit, row.EndingCredit,
+                    });
 
-            var total = new List<object?> { "合计", null };
-            total.AddRange(Enumerable.Repeat<object?>(0m, dto.Columns.Count * 2));
-            total.Add(dto.TotalDebit);
-            total.Add(dto.TotalCredit);
+                    return (IReadOnlyList<object?>)cells;
+                })
+                .ToList();
+
+            var total = new List<object?> { "合计" };
+            total.AddRange(Enumerable.Repeat<object?>(null, columns.Count - 7));
+            total.AddRange(new object?[]
+            {
+                dto.TotalOpeningDebit, dto.TotalOpeningCredit, dto.TotalPeriodDebit, dto.TotalPeriodCredit, dto.TotalEndingDebit, dto.TotalEndingCredit,
+            });
             rows.Add(total);
 
             return Sheet(LedgerExportKind.AssistCombine, dto.Meta, columns, rows,

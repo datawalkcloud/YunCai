@@ -49,6 +49,23 @@ public sealed class LedgerPdfRenderTests
         File.WriteAllBytes(Path.Combine(dir, $"{kind}.png"), png);
     }
 
+    /// <summary>
+    /// 总账「期初余额」行：借 / 贷两栏是本年累计发生额（红字原样保留，故可为负），
+    /// 方向与余额仍取首个期间行的期初净额，不被累计发生额顶掉。
+    /// </summary>
+    [Fact]
+    public static void General_OpeningRow_UsesCumulativeFlowsButNetBalance()
+    {
+        var sheet = SheetOf("general");
+        var row = sheet.Rows.First(r =>
+            r.Cells.Count > 1 && (string?)r.Cells[3].Value == "期初余额");
+
+        Assert.Equal(200m, row.Cells[4].Value);
+        Assert.Equal(-100m, row.Cells[5].Value);
+        Assert.Equal("平", row.Cells[6].Value);
+        Assert.Equal(0m, row.Cells[7].Value);
+    }
+
     private static PrintSheet SheetOf(string kind) => kind switch
     {
         "subsidiary-long" => LedgerPdfProjector.Project(
@@ -133,6 +150,9 @@ public sealed class LedgerPdfRenderTests
                         Name = "库存现金",
                         TotalDebit = 300m,
                         TotalCredit = 0m,
+                        // 期初余额行按本年累计发生额列示（红字保留），方向/余额仍取净额
+                        OpeningDebit = 200m,
+                        OpeningCredit = -100m,
                         Rows =
                         [
                             new GeneralLedgerRowDto { PeriodText = "2026-01", OpeningDebit = 0m, Debit = 100m, EndingDebit = 100m, Direction = "借" },

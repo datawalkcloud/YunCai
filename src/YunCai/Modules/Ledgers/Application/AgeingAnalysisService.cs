@@ -30,7 +30,7 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>未核销余额合计（绝对值）。</summary>
         public decimal Total { get; init; }
 
-        /// <summary>七个固定档的金额与占比。</summary>
+        /// <summary>各账龄档的金额与占比，档数随查询条件的档位设置变化。</summary>
         public IReadOnlyList<AgeingBucketDto> Buckets { get; init; } = [];
     }
 
@@ -59,7 +59,7 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>账龄截止日（取查询区间末日）。</summary>
         public required string AsOfDate { get; init; }
 
-        /// <summary>固定档位文案，供表头与合计行使用。</summary>
+        /// <summary>档位文案，供表头与合计行使用。</summary>
         public IReadOnlyList<string> BucketLabels { get; init; } = [];
 
         /// <summary>口径说明，前端原样显示在页脚。</summary>
@@ -84,16 +84,34 @@ namespace YunCai.Modules.Ledgers.Application
     /// </summary>
     public sealed class AgeingAnalysisService
     {
-        private static readonly (string Label, int MaxDays)[] Buckets =
-        [
-            ("30 天以内", 30),
-            ("31-60 天", 60),
-            ("61-90 天", 90),
-            ("91-180 天", 180),
-            ("181-360 天", 360),
-            ("361-1080 天", 1080),
-            ("1080 天以上", int.MaxValue),
-        ];
+        /// <summary>默认档位上限天数（主流代账软件口径：30/60/90/180/360/1080，另加「以上」档）。</summary>
+        private static readonly int[] DefaultAgeingDays = [30, 60, 90, 180, 360, 1080];
+
+        /// <summary>
+        /// 由档位上限天数推导档位文案与边界：首档「N 天以内」、中间档「上界-本界天」、末档「N 天以上」。
+        /// 天数递增正整数、最多 12 档，否则直接拒绝——档位错乱会让每一笔余额归错档。
+        /// </summary>
+        private static (string Label, int MaxDays)[] BuildBuckets(IReadOnlyList<int>? days)
+        {
+            var thresholds = days is { Count: > 0 } ? days.ToArray() : DefaultAgeingDays;
+            if (thresholds.Length > 12
+                || thresholds.Any(t => t <= 0)
+                || !thresholds.SequenceEqual(thresholds.OrderBy(t => t))
+                || thresholds.Distinct().Count() != thresholds.Length)
+            {
+                throw new LedgerException("账龄档位需要是递增的正整数天数，最多 12 档。");
+            }
+
+            var buckets = new (string Label, int MaxDays)[thresholds.Length + 1];
+            buckets[0] = ($"{thresholds[0]}天以内", thresholds[0]);
+            for (var i = 1; i < thresholds.Length; i++)
+            {
+                buckets[i] = ($"{thresholds[i - 1]}-{thresholds[i]}天", thresholds[i]);
+            }
+
+            buckets[^1] = ($"{thresholds[^1]}天以上", int.MaxValue);
+            return buckets;
+        }
 
         private readonly LedgerDataSetFactory _factory;
 
@@ -106,6 +124,7 @@ namespace YunCai.Modules.Ledgers.Application
         public async Task<AgeingAnalysisDto> GetAsync(Guid accountSetId, LedgerQueryOptions options, CancellationToken cancellationToken = default)
         {
             var type = options.AssistType ?? throw new LedgerException("账龄分析需要按辅助核算维度统计，请先选择类别。");
+            var buckets = BuildBuckets(options.AgeingDays);
 
             // 账龄只看截至期末的余额构成，无需把区间扩展到年初。
             var dataSet = await _factory.LoadAsync(accountSetId, options, cancellationToken);
@@ -149,7 +168,7 @@ namespace YunCai.Modules.Ledgers.Application
                         continue;
                     }
 
-                    var amounts = AllocateBuckets(dataSet.EndDate, endingNet, facts);
+                    var amounts = AllocateBuckets(buckets, dataSet.EndDate, endingNet, facts);
                     var magnitude = Math.Abs(endingNet);
                     total += magnitude;
 
@@ -162,7 +181,7 @@ namespace YunCai.Modules.Ledgers.Application
                         Buckets = amounts
                             .Select((amount, index) => new AgeingBucketDto
                             {
-                                Label = Buckets[index].Label,
+                                Label = buckets[index].Label,
                                 Amount = amount,
                                 Ratio = magnitude == 0m ? 0m : Math.Round(amount / magnitude, 4),
                             })
@@ -186,7 +205,7 @@ namespace YunCai.Modules.Ledgers.Application
                 Meta = LedgerMetaDto.From(dataSet),
                 AssistTypeText = AssistTypeText.Of(type),
                 AsOfDate = dataSet.EndDate.ToString("yyyy-MM-dd"),
-                BucketLabels = Buckets.Select(b => b.Label).ToList(),
+                BucketLabels = buckets.Select(b => b.Label).ToList(),
                 Note = "按先进后出法估算账龄（余额推龄），未做单据核销；期初结转余额计入最长档。",
                 Accounts = accounts,
                 Total = total,
@@ -194,9 +213,9 @@ namespace YunCai.Modules.Ledgers.Application
         }
 
         /// <summary>把期末净额按分录从晚到早倒序消耗，剩余的净额落在哪笔就归入哪笔的档位。</summary>
-        private static decimal[] AllocateBuckets(DateOnly asOfDate, decimal endingNet, IReadOnlyList<LedgerFact> facts)
+        private static decimal[] AllocateBuckets((string Label, int MaxDays)[] buckets, DateOnly asOfDate, decimal endingNet, IReadOnlyList<LedgerFact> facts)
         {
-            var amounts = new decimal[Buckets.Length];
+            var amounts = new decimal[buckets.Length];
             var sign = Math.Sign(endingNet);
             var remaining = Math.Abs(endingNet);
 
@@ -215,30 +234,30 @@ namespace YunCai.Modules.Ledgers.Application
 
                 var taken = Math.Min(Math.Abs(fact.NetDebit), remaining);
                 var days = asOfDate.DayNumber - fact.Date.DayNumber;
-                amounts[BucketIndexOf(days)] += taken;
+                amounts[BucketIndexOf(buckets, days)] += taken;
                 remaining -= taken;
             }
 
             // 倒序消耗不完的余额早于区间起点，属于期初结转，计入最长档。
             if (remaining > 0m)
             {
-                amounts[Buckets.Length - 1] += remaining;
+                amounts[buckets.Length - 1] += remaining;
             }
 
             return amounts;
         }
 
-        private static int BucketIndexOf(int days)
+        private static int BucketIndexOf((string Label, int MaxDays)[] buckets, int days)
         {
-            for (var i = 0; i < Buckets.Length; i++)
+            for (var i = 0; i < buckets.Length; i++)
             {
-                if (days <= Buckets[i].MaxDays)
+                if (days <= buckets[i].MaxDays)
                 {
                     return i;
                 }
             }
 
-            return Buckets.Length - 1;
+            return buckets.Length - 1;
         }
     }
 }

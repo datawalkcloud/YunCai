@@ -90,6 +90,12 @@ namespace YunCai.Modules.Reports.Application
             var ytdByLine = AccumulateAssist(accountSet.Standard, vouchers, itemsById, cashAccountIds, yearStart, monthEnd);
             var lastYearByLine = AccumulateAssist(accountSet.Standard, vouchers, itemsById, cashAccountIds, lastYearStart, lastYearEnd);
 
+            // 未指定现金流项目的现金收付不计入主表（与主流代账软件口径一致），因此净增加额/期末余额
+            // 改按现金科目余额倒推（期末-期初），避免只勾了部分凭证时三段净额与余额对不上。
+            var periodClosing = CashOpening(accounts, vouchers, cashAccountIds, monthEnd.AddDays(1));
+            var yearClosing = CashOpening(accounts, vouchers, cashAccountIds, monthEnd.AddDays(1));
+            var lastYearClosing = CashOpening(accounts, vouchers, cashAccountIds, lastYearEnd.AddDays(1));
+
             var lines = BuildLines(
                 periodByLine,
                 ytdByLine,
@@ -97,7 +103,10 @@ namespace YunCai.Modules.Reports.Application
                 CashOpening(accounts, vouchers, cashAccountIds, yearStart),
                 accountSet.Standard,
                 lastYearByLine,
-                CashOpening(accounts, vouchers, cashAccountIds, lastYearStart));
+                CashOpening(accounts, vouchers, cashAccountIds, lastYearStart),
+                closingCashOverride: accountSet.Standard == AccountingStandard.SmallBusiness ? periodClosing : null,
+                yearClosingCashOverride: accountSet.Standard == AccountingStandard.SmallBusiness ? yearClosing : null,
+                lastYearClosingCashOverride: accountSet.Standard == AccountingStandard.SmallBusiness ? lastYearClosing : null);
 
             return new CashFlowDto
             {
@@ -467,7 +476,9 @@ namespace YunCai.Modules.Reports.Application
             }
         }
 
-        /// <summary>由明细行汇总小计、净额、期初期末，输出完整标准行集；lastYearByLine 为上年同期累计。</summary>
+        /// <summary>由明细行汇总小计、净额、期初期末，输出完整标准行集；lastYearByLine 为上年同期累计。
+        /// closingCashOverride 等三个参数供辅助核算法使用：未指定现金流项目的收付不计入主表时，
+        /// 小企业准则的净增加额/期末余额仍按现金科目余额列示（期末-期初），与主流代账软件一致。</summary>
         private List<CashFlowLineDto> BuildLines(
             Dictionary<int, decimal> periodByLine,
             Dictionary<int, decimal> ytdByLine,
@@ -475,11 +486,14 @@ namespace YunCai.Modules.Reports.Application
             decimal yearOpeningCash,
             AccountingStandard standard,
             Dictionary<int, decimal>? lastYearByLine = null,
-            decimal lastYearOpeningCash = 0m)
+            decimal lastYearOpeningCash = 0m,
+            decimal? closingCashOverride = null,
+            decimal? yearClosingCashOverride = null,
+            decimal? lastYearClosingCashOverride = null)
         {
             var smallBusiness = standard == AccountingStandard.SmallBusiness;
 
-            void Fill(Dictionary<int, decimal> byLine, decimal openingCash)
+            void Fill(Dictionary<int, decimal> byLine, decimal openingCash, decimal? closingOverride)
             {
                 if (smallBusiness)
                 {
@@ -492,9 +506,18 @@ namespace YunCai.Modules.Reports.Application
                     }
 
                     var smallNet = byLine.GetValueOrDefault(7) + byLine.GetValueOrDefault(13) + byLine.GetValueOrDefault(19);
-                    byLine[CashFlowSmallBusinessRows.NetIncreaseLine] = smallNet;
                     byLine[CashFlowSmallBusinessRows.OpeningCashLine] = openingCash;
-                    byLine[CashFlowSmallBusinessRows.EndingCashLine] = openingCash + smallNet;
+                    if (closingOverride is { } closing)
+                    {
+                        byLine[CashFlowSmallBusinessRows.NetIncreaseLine] = closing - openingCash;
+                        byLine[CashFlowSmallBusinessRows.EndingCashLine] = closing;
+                    }
+                    else
+                    {
+                        byLine[CashFlowSmallBusinessRows.NetIncreaseLine] = smallNet;
+                        byLine[CashFlowSmallBusinessRows.EndingCashLine] = openingCash + smallNet;
+                    }
+
                     return;
                 }
 
@@ -512,11 +535,11 @@ namespace YunCai.Modules.Reports.Application
                 byLine[35] = openingCash + net;
             }
 
-            Fill(periodByLine, periodOpeningCash);
-            Fill(ytdByLine, yearOpeningCash);
+            Fill(periodByLine, periodOpeningCash, closingCashOverride);
+            Fill(ytdByLine, yearOpeningCash, yearClosingCashOverride);
             if (lastYearByLine != null)
             {
-                Fill(lastYearByLine, lastYearOpeningCash);
+                Fill(lastYearByLine, lastYearOpeningCash, lastYearClosingCashOverride);
             }
 
             var definitions = smallBusiness ? CashFlowSmallBusinessRows.All : CashFlowStandardRows.All;

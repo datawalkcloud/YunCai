@@ -20,6 +20,13 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>起始日之前的已过账分录按「科目 × 辅助核算档案」累计净额（借 - 贷），由数据库端聚合。</summary>
         Task<IReadOnlyDictionary<BalanceKey, decimal>> GetOpeningNetByAssistAsync(Guid accountSetId, DateOnly beforeDate, CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// 起始日之前的已过账分录按「科目 × 主档案 × 次档案」累计净额（借 - 贷），由数据库端聚合。
+        /// 核算项目组合表的期初专用：<see cref="GetOpeningNetByAssistAsync"/> 的键只有单维度档案，交叉不出组合期初。
+        /// </summary>
+        Task<IReadOnlyDictionary<AssistPairKey, decimal>> GetOpeningNetByAssistPairAsync(
+            Guid accountSetId, AssistType primaryType, AssistType secondaryType, DateOnly beforeDate, CancellationToken cancellationToken = default);
+
         /// <summary>指定区间内未过账（草稿）的凭证张数，供账页页头提示。</summary>
         Task<int> CountUnpostedAsync(Guid accountSetId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default);
 

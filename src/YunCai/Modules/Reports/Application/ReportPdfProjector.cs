@@ -576,8 +576,9 @@ namespace YunCai.Modules.Reports.Application
             {
                 if (row.Level == 1)
                 {
-                    current += row.Current;
-                    total += row.Total;
+                    // 净发生额 ≤ 0 已在后端置空（对标主流代账软件），总计只累加正数列示值
+                    current += row.Current ?? 0m;
+                    total += row.Total ?? 0m;
                 }
 
                 rows.Add(new PrintRow(
@@ -593,12 +594,12 @@ namespace YunCai.Modules.Reports.Application
             [
                 PrintCell.Blank,
                 new PrintCell("总计", Css: PdfCss.Strong),
-                new PrintCell(PdfText.AmountAlways(current)),
-                new PrintCell(PdfText.AmountAlways(total)),
+                new PrintCell(current > 0m ? PdfText.AmountAlways(current) : null),
+                new PrintCell(total > 0m ? PdfText.AmountAlways(total) : null),
             ], PdfCss.Strong));
 
             return Sheet("费用明细表", context, dto.PeriodText, columns, rows,
-                notes: ["成本类与损益类（借方向）科目；上级行由下级汇总。"]);
+                notes: ["成本类与损益类（借方向）科目；上级行由下级汇总；净发生额≤0（红字冲减）不列示。"]);
         }
 
         /* ---------- 纳税统计表 ---------- */
@@ -711,7 +712,8 @@ namespace YunCai.Modules.Reports.Application
         private static PrintRow TaxRow(string label, int seq, decimal yearToDate, decimal current, bool strong)
         {
             // 列位固定：金额落在「本年累计-金额」与「本期-金额」，同比列必须显式留空补齐，不能靠补白。
-            object Money(decimal value) => strong ? PdfText.AmountAlways(value) : value;
+            // 金额为 0 留白（对标主流代账软件），合计行也不例外。
+            static object Money(decimal value) => value == 0m ? (decimal?)null : value;
 
             return new PrintRow(new List<PrintCell>
             {

@@ -61,7 +61,8 @@ namespace YunCai.Modules.Ledgers.Application
 
     /// <summary>
     /// 序时账应用服务：把已过账分录按查询条件的排序方式逐笔流水列出，并带出凭证头的制单人、审核人与附件数。
-    /// 科目条件、级次与摘要关键字在这里过滤（合计随之变化，因为序时账本身就是流水账）。
+    /// 科目条件、级次、是否只列明细与摘要关键字只决定**哪些凭证出现**，命中的凭证整张列示（含记在非明细科目上的分录），
+    /// 否则一张凭证会被拆掉一笔、借贷合计不再平衡。
     /// </summary>
     public sealed class VoucherJournalService
     {
@@ -102,11 +103,6 @@ namespace YunCai.Modules.Ledgers.Application
                 var isFirstRow = true;
                 foreach (var entry in dataSet.FactsOfVoucher(fact.VoucherId))
                 {
-                    if (!listedAccountIds.Contains(entry.AccountId))
-                    {
-                        continue;
-                    }
-
                     totalDebit += entry.Debit;
                     totalCredit += entry.Credit;
                     rows.Add(new VoucherJournalRowDto

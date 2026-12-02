@@ -14,6 +14,15 @@ namespace YunCai.Modules.Reports.Application
 
         /// <summary>上年同期累计金额（上年 1 月 1 日至上年同月末的发生净额）。</summary>
         public decimal LastYear { get; init; }
+
+        /// <summary>
+        /// 本期金额的取数公式文本（按科目逐行，形如「营业外收入(发生额, 0.01)」，多科目换行分隔）；
+        /// 该期间无发生额时为 null。合计行的公式由前端按行次表达式生成。
+        /// </summary>
+        public string? FormulaCurrent { get; init; }
+
+        /// <summary>本年累计金额的取数公式文本；口径同 <see cref="FormulaCurrent"/>。</summary>
+        public string? FormulaYearToDate { get; init; }
     }
 
     /// <summary>利润表：选定会计期间及各标准行次的本期金额与本年累计金额。</summary>

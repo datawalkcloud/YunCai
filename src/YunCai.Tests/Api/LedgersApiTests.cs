@@ -211,6 +211,19 @@ public sealed class LedgersApiTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task Journal_AccountFilter_ListsWholeVoucherNotOnlyMatchingEntries()
+    {
+        // 序时账是凭证流水：科目条件只决定哪些凭证出现，命中后整张列示，否则借贷合计不再自平
+        var journal = await GetAsync<JsonElement>(Ledgers("/journal?startDate=2026-01-01&endDate=2026-01-31&accountFrom=1001&accountTo=1001"));
+        var codes = journal.GetProperty("rows").EnumerateArray()
+            .Select(r => r.GetProperty("accountCode").GetString()).ToList();
+
+        Assert.Contains("1001", codes);
+        Assert.Contains("112201", codes);
+        Assert.Equal(journal.GetProperty("totalDebit").GetDecimal(), journal.GetProperty("totalCredit").GetDecimal());
+    }
+
+    [Fact]
     public async Task UnpostedDraftIsReportedInMetaAndExcludedFromRows()
     {
         // 再制一张不过账的草稿：账页不列它，但 meta 要把未过账张数透出给页面提示
@@ -283,14 +296,69 @@ public sealed class LedgersApiTests : IAsyncLifetime, IDisposable
         Assert.Equal("客户", combine.AssistTypeText);
         Assert.Equal("供应商", combine.SecondaryAssistTypeText);
         // 唯一同时挂客户与供应商的分录：甲公司 × 乙工厂 = 1000 借方
-        var group = Assert.Single(combine.Groups);
-        Assert.Equal(1000m, group.TotalDebit);
-        Assert.Equal(0m, group.TotalCredit);
-        var cell = Assert.Single(group.Cells, c => c.Name.Contains("乙工厂"));
-        Assert.Equal(1000m, cell.Debit);
+        var pair = Assert.Single(combine.Rows);
+        Assert.Equal(0, pair.Kind);
+        Assert.Contains("甲公司", pair.PrimaryName);
+        Assert.Contains("乙工厂", pair.SecondaryName);
+        Assert.Equal(0m, pair.OpeningDebit);
+        Assert.Equal(1000m, pair.PeriodDebit);
+        Assert.Equal(0m, pair.PeriodCredit);
+        Assert.Equal(1000m, pair.EndingDebit);
+        // 不拆科目时行上不带科目列，勾选后才带出
+        Assert.False(combine.ShowAccount);
+        Assert.Null(pair.AccountCode);
         // 只有同时挂主、次两类档案的分录才进组合表：贷方那笔没挂供应商，因此不进表
-        Assert.Equal(1000m, combine.TotalDebit);
-        Assert.Equal(0m, combine.TotalCredit);
+        Assert.Equal(1000m, combine.TotalPeriodDebit);
+        Assert.Equal(0m, combine.TotalPeriodCredit);
+        Assert.Equal(1000m, combine.TotalEndingDebit);
+    }
+
+    [Fact]
+    public async Task AssistCombine_CarriesOpeningFromPriorEntriesAndHonorsToggles()
+    {
+        var baseUrl = $"/assist-combine?assistType={(int)AssistType.Customer}&secondaryAssistType={(int)AssistType.Vendor}";
+
+        // 区间起点落在 2 月：1 月那笔「甲公司 × 乙工厂」变成期初余额，本期无发生额也照样出行
+        var feb = await GetAsync<AssistCombine>(Ledgers($"{baseUrl}&startDate=2026-02-01&endDate=2026-02-28"));
+        var row = Assert.Single(feb.Rows);
+        Assert.Equal(1000m, row.OpeningDebit);
+        Assert.Equal(0m, row.PeriodDebit);
+        Assert.Equal(1000m, row.EndingDebit);
+        Assert.Equal(1000m, feb.TotalOpeningDebit);
+
+        // 「显示科目」：明细行按科目再拆一层，带出挂档案的科目
+        var byAccount = await GetAsync<AssistCombine>(
+            Ledgers($"{baseUrl}&startDate=2026-01-01&endDate=2026-02-28&showAccount=true"));
+        var detail = Assert.Single(byAccount.Rows);
+        Assert.True(byAccount.ShowAccount);
+        Assert.Equal("112201", detail.AccountCode);
+        Assert.Equal("应收账款—甲", detail.AccountName);
+
+        // 「显示主辅助类别合计」：每个主档案之后追加一行合计，次档案名称列写「合计」
+        var withTotal = await GetAsync<AssistCombine>(
+            Ledgers($"{baseUrl}&startDate=2026-01-01&endDate=2026-02-28&showPrimaryTotal=true"));
+        Assert.Equal(2, withTotal.Rows.Length);
+        Assert.Equal(0, withTotal.Rows[0].Kind);
+        var primaryTotal = withTotal.Rows[1];
+        Assert.Equal(1, primaryTotal.Kind);
+        Assert.Equal("合计", primaryTotal.SecondaryName);
+        Assert.Equal(1000m, primaryTotal.PeriodDebit);
+        // 合计行只是明细行的汇总，表脚总计仍只按明细行累加，不重复计入
+        Assert.Equal(1000m, withTotal.TotalPeriodDebit);
+    }
+
+    [Fact]
+    public async Task AssistCombinePdf_RendersSheetWithBothTogglesOn()
+    {
+        // 组合表的打印版式后补：勾选两个开关后仍要出横版 PDF，而不是「暂不支持打印」
+        var response = await _client.GetAsync(
+            Ledgers($"/assist-combine/pdf?assistType={(int)AssistType.Customer}&secondaryAssistType={(int)AssistType.Vendor}"
+                + "&startDate=2026-01-01&endDate=2026-02-28&showAccount=true&showPrimaryTotal=true"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+        Assert.True(bytes.Length > 1_000, $"组合表打印稿体积异常偏小：{bytes.Length} 字节");
     }
 
     [Fact]
@@ -311,6 +379,35 @@ public sealed class LedgersApiTests : IAsyncLifetime, IDisposable
         Assert.Equal(7, ageing.BucketLabels.Length);
         Assert.False(string.IsNullOrWhiteSpace(ageing.Note));
         Assert.Equal("2026-02-28", ageing.AsOfDate);
+    }
+
+    [Fact]
+    public async Task Ageing_CustomDaysViaQuery_ChangeBucketHeaders()
+    {
+        // 「账龄设置」把档位天数以逗号串传进来，表头档数随之变化
+        var ageing = await GetAsync<Ageing>(
+            Ledgers($"/ageing?assistType={(int)AssistType.Customer}&startDate=2026-01-01&endDate=2026-02-28&ageingDays=10,20"));
+        Assert.Equal(["10天以内", "10-20天", "20天以上"], ageing.BucketLabels);
+    }
+
+    [Fact]
+    public async Task AgeingExport_CustomDaysBindsSameCondition()
+    {
+        var response = await _client.GetAsync(
+            Ledgers($"/ageing/export?assistType={(int)AssistType.Customer}&startDate=2026-01-01&endDate=2026-02-28&ageingDays=10,20"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal(new byte[] { 0x50, 0x4B }, bytes[..2]);
+    }
+
+    [Fact]
+    public async Task Ageing_NonNumericDaysReturnsChineseMessage()
+    {
+        var response = await _client.GetAsync(
+            Ledgers($"/ageing?assistType={(int)AssistType.Customer}&startDate=2026-01-01&endDate=2026-02-28&ageingDays=30,abc"));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("不是整数天数", body);
     }
 
     [Theory]
@@ -433,11 +530,17 @@ public sealed class LedgersApiTests : IAsyncLifetime, IDisposable
 
     private sealed record AssistSubsidiary(LedgerMeta Meta, string AssistTypeText, AssistSubsidiaryAccount[] Accounts);
 
-    private sealed record CombineCell(string Code, string Name, decimal Debit, decimal Credit);
+    private sealed record CombineRow(
+        int Kind, string? AccountCode, string? AccountName,
+        string PrimaryCode, string PrimaryName, string? SecondaryCode, string? SecondaryName,
+        decimal OpeningDebit, decimal OpeningCredit, decimal PeriodDebit, decimal PeriodCredit,
+        decimal EndingDebit, decimal EndingCredit);
 
-    private sealed record CombineGroup(string Code, string Name, CombineCell[] Cells, decimal TotalDebit, decimal TotalCredit);
-
-    private sealed record AssistCombine(LedgerMeta Meta, string AssistTypeText, string SecondaryAssistTypeText, CombineGroup[] Groups, decimal TotalDebit, decimal TotalCredit);
+    private sealed record AssistCombine(
+        LedgerMeta Meta, string AssistTypeText, string SecondaryAssistTypeText,
+        bool ShowAccount, bool ShowPrimaryTotal, CombineRow[] Rows,
+        decimal TotalOpeningDebit, decimal TotalOpeningCredit, decimal TotalPeriodDebit, decimal TotalPeriodCredit,
+        decimal TotalEndingDebit, decimal TotalEndingCredit);
 
     private sealed record Column(string Code, string Name);
 

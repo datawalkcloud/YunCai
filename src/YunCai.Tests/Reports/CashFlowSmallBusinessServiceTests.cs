@@ -153,4 +153,36 @@ public sealed class CashFlowSmallBusinessServiceTests : IDisposable
         Assert.Equal(-500m, Current(dto, 19));
         Assert.Equal(-500m, Current(dto, 20));
     }
+
+    [Fact]
+    public async Task GetAssistAsync_PartialDesignation_NetIncreaseFollowsCashBalance()
+    {
+        // 主流代账软件口径：辅助核算法下未指定现金流项目的现金收付不进主表，
+        // 净增加额/期末余额仍按现金科目余额倒推（期末-期初），而不是指定项目的净额。
+        var bank = AddAccount("1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit, 1000m);
+        var expense = AddAccount("6602", "管理费用", AccountCategory.ProfitAndLoss);
+        var otherIncome = AddAccount("6301", "营业外收入", AccountCategory.ProfitAndLoss, BalanceDirection.Credit);
+        var other = AssistItem.Create(_accountSet.Id, AssistType.CashFlow, "02", "收到其他与经营活动有关的现金");
+        _db.Context.AssistItems.Add(other);
+        _db.Context.SaveChanges();
+
+        // 未指定：300 元办公费付现不进主表，但会改变现金余额。
+        PostVoucher(1, new DateOnly(2026, 6, 2), (expense.Id, 300m, 0m), (bank.Id, 0m, 300m));
+        // 指定行 2：100 元其他经营流入。
+        var designated = Voucher.Create(_accountSet.Id, "记", 2, new DateOnly(2026, 6, 3), "测试制单人");
+        designated.AddEntry("收到补助", bank.Id, 100m, 0m,
+            [new AssistRef(AssistType.CashFlow, other.Id)]);
+        designated.AddEntry("营业外收入", otherIncome.Id, 0m, 100m);
+        designated.Post();
+        _db.Context.Vouchers.Add(designated);
+        _db.Context.SaveChanges();
+
+        var dto = await _service.GetAssistAsync(_accountSet.Id, 2026, 6);
+
+        Assert.Equal(100m, Current(dto, 2));
+        Assert.Equal(100m, Current(dto, 7));
+        Assert.Equal(1000m, Current(dto, 21)); // 期初
+        Assert.Equal(-200m, Current(dto, 20)); // 净增加额 = 期末 800 - 期初 1000，而非指定的净额 100
+        Assert.Equal(800m, Current(dto, 22));  // 期末为现金科目实际余额
+    }
 }

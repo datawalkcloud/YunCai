@@ -142,6 +142,59 @@ public sealed class TrialBalanceServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetAsync_UsedEarlierThisYear_ListedAsBlankRowInLaterMonth()
+    {
+        // 一月挂上、二月冲回：管理费用本年用过但本期（三月）分文未动、余额为零
+        _h.AddVoucher(new DateOnly(2026, 1, 10), VoucherStatus.Posted,
+            _h.Entry("一月办公费", _expense.Id, 100m, 0m), _h.Entry("一月办公费", _cash.Id, 0m, 100m));
+        _h.AddVoucher(new DateOnly(2026, 2, 10), VoucherStatus.Posted,
+            _h.Entry("二月冲回", _cash.Id, 100m, 0m), _h.Entry("二月冲回", _expense.Id, 0m, 100m));
+        _h.AddVoucher(new DateOnly(2026, 3, 10), VoucherStatus.Posted,
+            _h.Entry("三月收现", _cash.Id, 10m, 0m), _h.Entry("三月收现", _revenue.Id, 0m, 10m));
+
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31));
+        var expense = Row(dto, "6602");
+
+        // 主流代账软件口径：本年用过的科目即使本期空发生也要占一行，不能整行消失
+        Assert.Equal(0m, expense.OpeningDebit);
+        Assert.Equal(0m, expense.PeriodDebit);
+        Assert.Equal(0m, expense.PeriodCredit);
+        Assert.Equal(0m, expense.EndingDebit);
+    }
+
+    [Fact]
+    public async Task GetAsync_ClosedOutExpense_KeepsBothSidesOfPeriodActivity()
+    {
+        // 生产同款：计提所得税 借 6602 / 贷 2101，期末结转 借 3103 / 贷 6602，科目余额归零但发生额两侧都在
+        var profit = _h.AddAccount("3103", "本年利润", AccountCategory.Equity, BalanceDirection.Credit);
+        _h.AddVoucher(new DateOnly(2026, 10, 10), VoucherStatus.Posted,
+            _h.Entry("计提所得税", _expense.Id, 2.09m, 0m), _h.Entry("计提所得税", _payable.Id, 0m, 2.09m));
+        _h.AddVoucher(new DateOnly(2026, 10, 31), VoucherStatus.Posted,
+            _h.Entry("期末结转损益", profit.Id, 2.09m, 0m), _h.Entry("期末结转损益", _expense.Id, 0m, 2.09m));
+
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31));
+        var expense = Row(dto, "6602");
+
+        // 发生额两栏按借贷分别累计，不因净额为零而只出一栏
+        Assert.Equal(2.09m, expense.PeriodDebit);
+        Assert.Equal(2.09m, expense.PeriodCredit);
+        Assert.Equal(0m, expense.EndingDebit);
+        Assert.Equal(0m, expense.EndingCredit);
+
+        var roots = dto.Rows.Where(r => r.ParentCode is null).ToList();
+        Assert.Equal(roots.Sum(r => r.PeriodDebit), roots.Sum(r => r.PeriodCredit));
+
+        // 「余额为0不显示」按字面裁掉这类科目，发生额合计随之少计——默认不勾，勾了要能裁掉
+        var hidden = await _service.GetAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = new DateOnly(2026, 10, 1),
+            EndDate = new DateOnly(2026, 10, 31),
+            HideZeroBalance = true,
+        });
+        Assert.DoesNotContain("6602", hidden.Rows.Select(r => r.Code));
+    }
+
+    [Fact]
     public async Task GetAsync_RowsOrderedByAccountCode()
     {
         // 用构造函数未占用的号段（1001/2101/6001/6602 已建），且每个都带期初——
