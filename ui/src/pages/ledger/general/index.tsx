@@ -363,7 +363,8 @@ export default function GeneralLedgerPage() {
                 rowClassName={(line) => (line.kind === "group" ? "cursor-pointer bg-muted/60 font-medium" : "")}
                 onRow={(line) => (line.kind === "group" ? { onClick: () => toggleGroup(line.code) } : {})}
                 pagination={{
-                    pageSize: 20,
+                    // 非受控：传 pageSize 常量会被 antd 的 mergeProps 覆盖内部状态，切换每页条数无效。
+                    defaultPageSize: 20,
                     showSizeChanger: true,
                     pageSizeOptions: [20, 50, 100],
                     showTotal: (total, range) => `显示 ${range[0]} 到 ${range[1]}，共 ${total} 条记录`,
