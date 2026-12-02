@@ -92,7 +92,7 @@ namespace YunCai.Modules.FixedAssets.Application
                 emptyText: "还没有期初资产，请先在「资产初始化」录入期初卡片。");
         }
 
-        /// <summary>折旧摊销明细表：期间列取所选会计期间，减值准备按页面口径单列（模型暂未启用，恒为 0）。</summary>
+        /// <summary>折旧摊销明细表：期间列取所选会计期间。减值准备列暂不输出（模型未启用，恒为 0）。</summary>
         public static PrintSheet DepreciationLedger(
             IReadOnlyList<DepreciationLedgerRowDto> rows, int period, PrintContext context)
         {
@@ -102,22 +102,21 @@ namespace YunCai.Modules.FixedAssets.Application
                 new("资产编号", Width: "8%", Align: PdfAlign.Center),
                 new("资产类别", Width: "9%"),
                 new("资产属性", Width: "7%", Align: PdfAlign.Center),
-                new("资产名称", Width: "12%"),
+                new("资产名称", Width: "14%"),
                 new("规格型号", Width: "8%"),
                 new("使用部门", Width: "7%"),
                 new("资产原值", Width: "9%", Align: PdfAlign.Right),
                 new("本期折旧", Width: "9%", Align: PdfAlign.Right),
                 new("本年累计折旧", Width: "9%", Align: PdfAlign.Right),
                 new("累计折旧", Width: "9%", Align: PdfAlign.Right),
-                new("减值准备", Width: "6%", Align: PdfAlign.Right),
-                new("资产净值", Width: "8%", Align: PdfAlign.Right),
+                new("资产净值", Width: "10%", Align: PdfAlign.Right),
             };
 
             var periodText = PeriodTextOf(period);
             var body = rows
                 .Select(r => new PrintRow(CellList(
                     periodText, r.AssetCode, r.CategoryName, r.AttrText, r.AssetName, r.Model, r.Dept,
-                    r.OriginValue, r.PeriodDepreciation, r.YearAccumulated, r.TotalAccumulated, r.Impairment, r.NetValue)))
+                    r.OriginValue, r.PeriodDepreciation, r.YearAccumulated, r.TotalAccumulated, r.NetValue)))
                 .ToList();
 
             if (body.Count > 0)
@@ -129,7 +128,6 @@ namespace YunCai.Modules.FixedAssets.Application
                     new(PdfText.AmountAlways(rows.Sum(r => r.PeriodDepreciation)), Align: PdfAlign.Right, Css: PdfCss.Strong),
                     new(PdfText.AmountAlways(rows.Sum(r => r.YearAccumulated)), Align: PdfAlign.Right, Css: PdfCss.Strong),
                     new(PdfText.AmountAlways(rows.Sum(r => r.TotalAccumulated)), Align: PdfAlign.Right, Css: PdfCss.Strong),
-                    new(PdfText.AmountAlways(rows.Sum(r => r.Impairment)), Align: PdfAlign.Right, Css: PdfCss.Strong),
                     new(PdfText.AmountAlways(rows.Sum(r => r.NetValue)), Align: PdfAlign.Right, Css: PdfCss.Strong),
                 ]));
             }

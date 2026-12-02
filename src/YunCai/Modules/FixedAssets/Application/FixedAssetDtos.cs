@@ -210,7 +210,10 @@ namespace YunCai.Modules.FixedAssets.Application
 
         public decimal DepClosing { get; init; }
 
-        /// <summary>减值准备四列（模型暂未启用，恒为 0）。</summary>
+        /// <summary>
+        /// 减值准备四列（模型暂未启用，恒为 0）。
+        /// 列表与导出已不再输出这几列，字段保留只为 API 契约向后兼容，启用减值时改成真实取数。
+        /// </summary>
         public decimal ImpairOpening => 0m;
 
         public decimal ImpairIncrease => 0m;

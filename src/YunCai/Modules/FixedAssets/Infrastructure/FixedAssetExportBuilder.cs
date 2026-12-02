@@ -61,7 +61,6 @@ namespace YunCai.Modules.FixedAssets.Infrastructure
                 ["本期折旧"] = r.PeriodDepreciation,
                 ["本年累计折旧"] = r.YearAccumulated,
                 ["累计折旧"] = r.TotalAccumulated,
-                ["减值准备"] = r.Impairment,
                 ["资产净值"] = r.NetValue,
             }).ToList();
 
@@ -78,7 +77,6 @@ namespace YunCai.Modules.FixedAssets.Infrastructure
                 ["本期折旧"] = rows.Sum(r => r.PeriodDepreciation),
                 ["本年累计折旧"] = rows.Sum(r => r.YearAccumulated),
                 ["累计折旧"] = rows.Sum(r => r.TotalAccumulated),
-                ["减值准备"] = 0m,
                 ["资产净值"] = rows.Sum(r => r.NetValue),
             });
 
@@ -99,10 +97,6 @@ namespace YunCai.Modules.FixedAssets.Infrastructure
                 ["累计折旧-本期增加"] = r.DepIncrease,
                 ["累计折旧-本期减少"] = r.DepDecrease,
                 ["累计折旧-期末"] = r.DepClosing,
-                ["减值准备-期初"] = r.ImpairOpening,
-                ["减值准备-本期增加"] = r.ImpairIncrease,
-                ["减值准备-本期减少"] = r.ImpairDecrease,
-                ["减值准备-期末"] = r.ImpairClosing,
                 ["净值-期初"] = r.NetOpening,
                 ["净值-本期增加"] = r.NetIncrease,
                 ["净值-本期减少"] = r.NetDecrease,
@@ -120,10 +114,6 @@ namespace YunCai.Modules.FixedAssets.Infrastructure
                 ["累计折旧-本期增加"] = rows.Sum(r => r.DepIncrease),
                 ["累计折旧-本期减少"] = rows.Sum(r => r.DepDecrease),
                 ["累计折旧-期末"] = rows.Sum(r => r.DepClosing),
-                ["减值准备-期初"] = 0m,
-                ["减值准备-本期增加"] = 0m,
-                ["减值准备-本期减少"] = 0m,
-                ["减值准备-期末"] = 0m,
                 ["净值-期初"] = rows.Sum(r => r.NetOpening),
                 ["净值-本期增加"] = rows.Sum(r => r.NetIncrease),
                 ["净值-本期减少"] = rows.Sum(r => r.NetDecrease),
