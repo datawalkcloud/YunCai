@@ -99,7 +99,7 @@ namespace YunCai.Modules.Reports.Application
         /// <summary>期间显示文本，形如 2026年09月。</summary>
         public string PeriodText { get; init; } = null!;
 
-        /// <summary>项目列头（仅列示本年有损益发生的项目；无数据时为空，前端提示「暂无项目信息」）。</summary>
+        /// <summary>项目列头（取「项目」档案中启用中的末级项目，无发生额也列；档案为空时为空列表，前端引导新增项目）。</summary>
         public IReadOnlyList<IncomeProjectColumnDto> Projects { get; init; } = [];
 
         /// <summary>项目行（含合计行 营业利润/利润总额/净利润）。</summary>

@@ -142,6 +142,13 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
         /// </summary>
         public static int MapSmallBusinessLine(Account account, bool isCashInflow)
         {
+            var prefix = Prefix(account.Code);
+            if (isCashInflow && ((account.Category == AccountCategory.Asset && prefix is ("1131" or "1132"))
+                                || (account.Category == AccountCategory.ProfitAndLoss && prefix is ("4601" or "5111" or "6111"))))
+            {
+                return 9; // 收到投资股利或利息，包含此前已计提的应收股利及应收利息。
+            }
+
             if (IsInterestAccount(account))
             {
                 return isCashInflow ? 2 : 17; // 收到其他经营 / 偿还借款利息
@@ -180,7 +187,7 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
             var p = Prefix(account.Code);
             return account.Category switch
             {
-                AccountCategory.ProfitAndLoss => p is "6603" or "5503" || account.Name.Contains("利息"),
+                AccountCategory.ProfitAndLoss => account.Code is "6603" or "5503" || account.Name.Contains("利息"),
                 AccountCategory.Liability => p is "2231" || account.Name.Contains("利息"),
                 _ => false,
             };

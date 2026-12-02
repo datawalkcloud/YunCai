@@ -29,6 +29,15 @@ public sealed class CashFlowClassifierTests
     private static Account Acc(string code, string name)
         => Acc(code, name, AccountCategory.Asset, BalanceDirection.Debit);
 
+    [Fact]
+    public void MapSmallBusinessLine_DistinguishesInvestmentReceiptsFromBankFees()
+    {
+        Assert.Equal(9, CashFlowClassifier.MapSmallBusinessLine(Acc("5111", "投资收益", AccountCategory.ProfitAndLoss), true));
+        Assert.Equal(9, CashFlowClassifier.MapSmallBusinessLine(Acc("1131", "应收股利"), true));
+        Assert.Equal(2, CashFlowClassifier.MapSmallBusinessLine(Acc("560302", "利息", AccountCategory.ProfitAndLoss), true));
+        Assert.Equal(6, CashFlowClassifier.MapSmallBusinessLine(Acc("660303", "手续费", AccountCategory.ProfitAndLoss), false));
+    }
+
     /// <summary>
     /// 断言归类结果落在预期的主表行次，并顺带核对该行次的活动段落与流入/流出性质，
     /// 使失败信息能直接指出「哪一行/哪个活动」归错了。

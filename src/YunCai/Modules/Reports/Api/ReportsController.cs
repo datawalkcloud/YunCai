@@ -83,7 +83,7 @@ namespace YunCai.Modules.Reports.Api
         /// 其余报表为 .xlsx。kind 取值：trial-balance / balance-sheet / income-statement / income-quarter /
         /// cash-flow / cash-flow-quarter / department-income / project-income / expense-detail / equity-change /
         /// tax / financial-summary；year/month/quarter 为可选期间参数，省略时取最近有凭证期间；
-        /// 现金流量表月报可用 <c>method</c>=assist 切换为辅助核算法（省略即直接法自动归类）。
+        /// 现金流量表月报可用 <c>method</c>=formula / assist 选择公式法或辅助核算法（省略即标准表）。
         /// </summary>
         [HttpGet("export")]
         public async Task<IActionResult> Export(
@@ -614,7 +614,7 @@ namespace YunCai.Modules.Reports.Api
             }
         }
 
-        /// <summary>读取现金流量表 35 行的生效取数公式（自定义优先，否则默认公式）。</summary>
+        /// <summary>按账套会计准则读取现金流量表的生效取数公式（自定义优先，否则默认公式）。</summary>
         [HttpGet("cash-flow-formulas")]
         public async Task<ActionResult<CashFlowFormulaSettingsDto>> GetCashFlowFormulas(
             Guid accountSetId,

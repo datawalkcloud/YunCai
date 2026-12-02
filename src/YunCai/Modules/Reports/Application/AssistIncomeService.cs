@@ -70,8 +70,16 @@ namespace YunCai.Modules.Reports.Application
         {
             var data = await LoadAsync(accountSetId, cancellationToken);
             var (resolvedYear, resolvedMonth) = ReportPeriodResolver.Resolve(data.AccountSet, data.PostedVouchers, year, month);
-            var (currentByProject, ytdByProject, projectIds) = AccumulateByAssist(
+            var (currentByProject, ytdByProject, usedProjectIds) = AccumulateByAssist(
                 data, AssistType.Project, resolvedYear, resolvedMonth);
+
+            // 列头取「项目」档案里启用中的末级项目，当期没有发生额也列（金额为 0）；
+            // 再并入期间实际引用到的档案（含已停用但有历史发生额的），避免合计漏掉它们的金额。
+            var projectIds = usedProjectIds
+                .Union(data.AssistItemsById.Values
+                    .Where(a => a.Type == AssistType.Project && a.IsLeaf && a.IsEnabled)
+                    .Select(a => a.Id))
+                .ToList();
 
             // 项目列按编码排序，与金额列下标保持一致。
             var orderedProjectIds = projectIds
@@ -221,7 +229,7 @@ namespace YunCai.Modules.Reports.Application
                     return 0m;
                 }
 
-                return source.GetValueOrDefault(itemIds[index]).GetValueOrDefault(line);
+                return source.GetValueOrDefault(itemIds[index])?.GetValueOrDefault(line) ?? 0m;
             }
 
             IncomeDimensionAmountDto Round(decimal current, decimal yearToDate) =>

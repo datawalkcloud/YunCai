@@ -16,26 +16,29 @@ namespace YunCai.Modules.Reports.Application
         IReadOnlyList<CashFlowXlsRow> SupplementRows);
 
     /// <summary>
-    /// 现金流量表导出服务：月报（直接法 / 辅助核算法）与季报统一产出主流代账软件样式的 .xls——
+    /// 现金流量表导出服务：月报与季报统一产出主流代账软件样式的 .xls——
     /// 标题、表格编号、编制单位抬头合并居中，表体细边框，行次零值与金额零值显示空白、负数红字。
     /// </summary>
     public sealed class CashFlowXlsExportService
     {
         private readonly IAccountSetRepository _accountSetRepository;
         private readonly CashFlowService _cashFlowService;
+        private readonly CashFlowFormulaService _cashFlowFormulaService;
         private readonly CashFlowSupplementService _cashFlowSupplementService;
 
         public CashFlowXlsExportService(
             IAccountSetRepository accountSetRepository,
             CashFlowService cashFlowService,
+            CashFlowFormulaService cashFlowFormulaService,
             CashFlowSupplementService cashFlowSupplementService)
         {
             _accountSetRepository = accountSetRepository;
             _cashFlowService = cashFlowService;
+            _cashFlowFormulaService = cashFlowFormulaService;
             _cashFlowSupplementService = cashFlowSupplementService;
         }
 
-        /// <summary>生成导出文件字节与文件名。method=assist 时月报按辅助核算法取数，其余走直接法。</summary>
+        /// <summary>按页面选择的口径导出，未指定口径时导出标准表。</summary>
         public async Task<(byte[] Content, string FileName)> ExportAsync(
             Guid accountSetId,
             bool quarter,
@@ -62,14 +65,16 @@ namespace YunCai.Modules.Reports.Application
             }
             else
             {
-                var dto = method == "assist"
-                    ? await _cashFlowService.GetAssistAsync(accountSetId, year, month, cancellationToken)
-                    : await _cashFlowService.GetPeriodAsync(accountSetId, year, month, cancellationToken);
+                var dto = method switch
+                {
+                    "formula" => await _cashFlowFormulaService.GetPeriodAsync(accountSetId, year, month, cancellationToken),
+                    "assist" => await _cashFlowService.GetAssistAsync(accountSetId, year, month, cancellationToken),
+                    _ => await _cashFlowService.GetPeriodAsync(accountSetId, year, month, cancellationToken),
+                };
                 period = dto.PeriodText ?? "";
 
-                // 补充资料（间接法）只随一般企业直接法月报导出；辅助核算法口径下其勾稽差额无意义。
                 CashFlowSupplementDto? supplement = null;
-                if (!smallBusiness && method != "assist")
+                if (!smallBusiness && string.IsNullOrWhiteSpace(method))
                 {
                     supplement = await _cashFlowSupplementService.GetPeriodAsync(accountSetId, year, month, cancellationToken);
                 }

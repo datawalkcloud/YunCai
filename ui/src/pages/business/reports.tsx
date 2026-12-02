@@ -62,7 +62,7 @@ import {
     type FinancialSummaryRowDto,
 } from "@/apis-gen";
 import { FORM_CONTROL_W } from "@/components/page/styles";
-import { invalidateAssistItems } from "@/components/assist/assist-store";
+import { invalidateAssistItems, useAssistItems } from "@/components/assist/assist-store";
 import { ASSIST_CODE_MAX_LENGTH, assistExpectedCodeLength } from "@/components/assist/constants";
 
 /* ---------- 共用 ---------- */
@@ -627,15 +627,13 @@ function CashFlowPage({
     const { token } = useAuth();
     const accountSetId = useCurrentAccountSetId() ?? "";
     const currentSet = useCurrentAccountSet();
-    /** 小企业会计准则（会小企03表）：22 行、无补充资料，直接法取数；公式法/辅助核算法仅对一般企业开放。 */
+    /** 小企业会计准则采用会小企03表 22 行版式。 */
     const smallBusiness = currentSet?.standard === 2;
-    /** 公式法 / 辅助核算法切换（仅一般企业月报）：前者按凭证对手方科目自动归类并可由取数公式调整，
-     *  后者按凭证现金分录上挂的「现金流」辅助项目归集。 */
     const [method, setMethod] = useState<"formula" | "assist">("formula");
     const [showLastYear, setShowLastYear] = useState(false);
-    // 月报与标准表请求同一端点 /reports/cash-flow（后端未提供独立标准口径），季报走 /reports/cash-flow-quarter。
-    // 直接法走 /reports/cash-flow（公式法仅一般企业：/reports/cash-flow-formula，默认公式与自动归类逐行一致），
-    // 辅助核算法走 /reports/cash-flow-assist——小企业准则同样可切换（与主流代账软件「凭证指定现金流量项目」口径一致）。
+    const hasMethod = variant === "month" || (variant === "standard" && smallBusiness);
+    const activeMethod = hasMethod ? method : variant;
+    const usesFormula = activeMethod === "formula";
     const { data, loading, error, reload } = useReportData<CashFlowDto | CashFlowQuarterDto>(
         period,
         "现金流量表加载失败",
@@ -646,14 +644,14 @@ function CashFlowPage({
                       year: period.year,
                       quarter: quarterOf(period),
                   })
-            : method === "assist"
+            : activeMethod === "assist"
               ? (api, accountSetId) =>
                     api.accountsetsAccountSetIdReportsCashFlowAssistGet({
                         accountSetId,
                         year: period.year,
                         month: period.month,
                     })
-              : smallBusiness || variant === "standard"
+              : !usesFormula
                 ? (api, accountSetId) =>
                       api.accountsetsAccountSetIdReportsCashFlowGet({
                           accountSetId,
@@ -666,7 +664,7 @@ function CashFlowPage({
                           year: period.year,
                           month: period.month,
                       }),
-        variant === "quarter" ? "quarter" : method,
+        activeMethod,
     );
 
     // 补充资料只有标准表现才取数（它是间接法调节表，与公式法无关）。
@@ -826,7 +824,7 @@ function CashFlowPage({
         return {
             ...item(label, seq, cell(seq, "yearToDate"), cell(seq, "current"), { indent: true }, cell(seq, "lastYear")),
             formula:
-                !smallBusiness && variant === "month" && method === "formula" && std != null
+                usesFormula && std != null
                     ? formulaByLine.get(std) ?? ""
                     : undefined,
         };
@@ -911,7 +909,7 @@ function CashFlowPage({
             ? [{ key: "ly", title: "上年累计金额", align: "right", width: "160px", neg: true } as Col]
             : []),
         { key: "cur", title: variant === "quarter" ? "本季金额" : "本期金额", align: "right", width: "140px", neg: true },
-        ...(method === "formula" && variant === "month" && !smallBusiness
+        ...(usesFormula
             ? [
                   {
                       key: "formula",
@@ -1057,21 +1055,16 @@ function CashFlowPage({
             },
         },
     ];
-    /**
-     * 打印：三张现金流量表页面对应同一 kind，把页面上的取数口径带给后端——
-     * 一般企业月报传公式法/辅助核算法；小企业准则选辅助核算法时传 assist（直接法省略，后端即自动归类）。
-     * 标准表直接法不传 method 由后端附补充资料；季报走 cash-flow-quarter。
-     */
-    const methodParam =
-        variant === "quarter"
-            ? {}
-            : smallBusiness
-              ? method === "assist"
-                  ? { method }
-                  : {}
-              : variant === "month"
-                ? { method }
-                : {};
+    const methodParam = hasMethod ? { method } : {};
+    const cashDifferences = smallBusiness && usesFormula && !loading && !error
+        ? (["current", "yearToDate", ...(showLastYear ? ["lastYear"] as const : [])] as const)
+              .map((key) => {
+                  const difference = (byLine.get(22)?.[key] ?? 0) - (byLine.get(21)?.[key] ?? 0) - (byLine.get(20)?.[key] ?? 0);
+                  const label = { current: "本期", yearToDate: "本年累计", lastYear: "上年累计" }[key];
+                  return { difference: Math.round(difference * 100) / 100, label };
+              })
+              .filter(({ difference }) => Math.abs(difference) > 0.01)
+        : [];
     const printCashFlow = () => {
         if (variant === "quarter") {
             void prn.run("cash-flow-quarter", { year: period.year, quarter: quarterOf(period), showLastYear });
@@ -1093,39 +1086,31 @@ function CashFlowPage({
                         {/* antd 输入框自带 width:100%，Tailwind 的 w-[90px] 压不过，宽度只能走内联样式 */}
                         {variant === "standard" && <FakeSelect text="月报" style={{ width: 90 }} />}
                         <PeriodStepper {...stepper} />
-                        {/* 取数口径：一般企业月报为公式法/辅助核算法；小企业准则（月报与标准表）为自动归类/辅助核算法 */}
-                        {variant !== "quarter" && (variant === "month" || smallBusiness) && (
+                        {hasMethod && (
                             <Select
                                 value={method}
                                 onChange={(v) => setMethod(v === "assist" ? "assist" : "formula")}
-                                options={
-                                    smallBusiness
-                                        ? [
-                                              { value: "formula", label: "自动归类" },
-                                              { value: "assist", label: "辅助核算法" },
-                                          ]
-                                        : [
-                                              { value: "formula", label: "公式法" },
-                                              { value: "assist", label: "辅助核算法" },
-                                          ]
-                                }
+                                options={[
+                                    { value: "formula", label: "公式法" },
+                                    { value: "assist", label: "辅助核算法" },
+                                ]}
                             />
                         )}
-                        {variant === "month" && !smallBusiness && (
+                        {hasMethod && (
                             <HelpButton
                                 title="现金流量表口径说明"
                                 items={[
                                     "现金科目：一级编码 1001 库存现金、1002 银行存款、1012 其他货币资金；只统计已过账凭证。",
-                                    "每张凭证的现金净收付按金额比例分摊到对手方科目，再由对手方科目归类到会企03表主表行次。",
-                                    "公式法按预置归类规则自动取数，可逐行编辑公式；辅助核算法按现金流辅助核算项目取数。",
+                                    "公式法逐行计算。默认明细按凭证对手方科目取数，可在「编辑公式」中调整。",
+                                    "辅助核算法按现金流辅助核算项目取数。",
                                     "增值税进项 / 销项随货款归入购买商品、销售商品行；「支付的各项税费」只反映实际缴纳税款。",
                                     smallBusiness
-                                        ? "小企业会计准则采用会小企03表 22 行版式，筹资流出按偿还本金、利息、分配利润拆分。"
-                                        : "主表之外另附补充资料（间接法），经营活动净额与主表口径对齐。",
+                                        ? "会小企03表默认从现金科目取期初和期末余额，现金净增加额由经营、投资和筹资活动净额汇总。"
+                                        : "会企03表按经营、投资和筹资活动列示现金流量。",
                                 ]}
                             />
                         )}
-                        {variant === "standard" && (
+                        {variant === "standard" && !smallBusiness && (
                             <HelpButton
                                 label="报表说明"
                                 title="标准现金流量表（会企03表）说明"
@@ -1147,10 +1132,10 @@ function CashFlowPage({
                             onChange={setShowLastYear}
                         />
                         {variant !== "quarter" && <Btn onClick={() => void opening.show()}>期初</Btn>}
-                        {variant === "month" && !smallBusiness && (
+                        {hasMethod && usesFormula && (
                             <Btn onClick={() => void workpaper.show()}>报表底稿</Btn>
                         )}
-                        {variant === "month" && !smallBusiness && method === "formula" && (
+                        {usesFormula && (
                             <Btn onClick={() => void formulaSettings.show()}>编辑公式</Btn>
                         )}
                         {variant === "standard" && <WipBtn>现金流量调整</WipBtn>}
@@ -1182,15 +1167,9 @@ function CashFlowPage({
                     </>
                 }
             />
-            {variant === "month" && (
-                <div className="px-4 pb-2 text-[12.5px] text-(--muted-foreground)">
-                    {smallBusiness
-                        ? "小企业会计准则（会小企03表）：22 行直接法版式；现金科目=1001/1002/1012，筹资流出按本金/利息/分配利润拆分。"
-                        : method === "formula"
-                          ? "公式法：按凭证对手方科目自动归类到主表行次，可逐行编辑取数公式；归类明细见「报表底稿」。"
-                          : "辅助核算法：按现金分录上挂的「现金流」辅助项目归集到主表行次（项目编码前两位即行号），未挂项目的现金收付不计入。"}
-                </div>
-            )}
+            {cashDifferences.map(({ label, difference }) => (
+                <ErrorTip key={label} text={`${label}现金余额变动与现金净增加额相差 ${nf(difference)} 元，请核对取数公式和报表底稿。`} />
+            ))}
             {loading && <LoadTip />}
             {error && <ErrorTip text={error} />}
             {variant === "standard" && !smallBusiness && supplementError && <ErrorTip text={supplementError} />}
@@ -1241,7 +1220,7 @@ function CashFlowPage({
                     />
                     <div className="mt-3 text-[12.5px] leading-5 text-(--muted-foreground)">
                         口径：现金科目取 1001 库存现金 / 1002 银行存款 / 1012 其他货币资金；每张凭证的现金净收付按非现金分录金额比例分摊到对手方科目，
-                        再按对手方科目归类到标准主表行次（仅统计已过账凭证）；底稿小计与主表「经营活动产生的现金流量净额」同源。
+                        再按对手方科目归类到主表行次（仅统计已过账凭证），供核对公式中的 AUTO() 取数。
                     </div>
                 </Dialog>
             )}
@@ -1265,8 +1244,7 @@ function CashFlowPage({
                         empty={<EmptyTip text={opening.loading ? "加载中…" : "暂无现金科目余额"} />}
                     />
                     <div className="mt-3 text-[12.5px] leading-5 text-(--muted-foreground)">
-                        口径：期初余额为期间起始日前的累计余额（含科目启用期初），期末余额为期初加本期净增加额；
-                        合计分别对应主表「期初现金及现金等价物余额」「期末现金及现金等价物余额」两行。
+                        期初余额取期间起始日前的现金科目余额（含启用期初），期末余额取截至期末的现金科目余额。
                     </div>
                 </Dialog>
             )}
@@ -1288,9 +1266,9 @@ function CashFlowPage({
                     }
                 >
                     <div className="mb-2 text-[12.5px] leading-5 text-(--muted-foreground)">
-                        支持四则运算与括号、行次引用 R1-R35（只能引用更小的行次）、科目发生额 JF/DF、科目余额 QC/QM、
-                        现金流辅助项目 XJS/XJF/XJ，以及 AUTO()（系统按凭证对手方科目归类）。默认公式逐行复刻系统归类结果，
-                        恢复默认的行保存后删除自定义覆盖。
+                        支持四则运算与括号、行次引用 R1–R{smallBusiness ? 22 : 35}（只能引用更小的行次）、科目发生额 JF/DF、
+                        科目余额 QC/QM、现金流辅助项目 XJS/XJF/XJ，以及 AUTO()（系统按凭证对手方科目归类）。
+                        恢复默认的行保存后使用系统公式。
                     </div>
                     {formulaSettings.loading && <LoadTip />}
                     {formulaSettings.error && <ErrorTip text={formulaSettings.error} />}
@@ -1576,6 +1554,11 @@ export function ProjectIncome() {
 
     const projects = data?.projects ?? [];
     const rows = data?.rows ?? [];
+    const {
+        items: projectArchive,
+        loading: archiveLoading,
+        reload: reloadArchive,
+    } = useAssistItems(accountSetId, 5, token);
     // 接口按「项目」维度逐行拆解收入与成本费用（与部门利润表同一套行归集）：
     // 明细项目行 + 营业利润/利润总额/净利润计算行，每行含各项目金额与合计列。
     // 按账套会计标准切换版式：小企业会计准则用会小企02表 13 行，其余沿用会企02表 32 行模板铺满，
@@ -1591,7 +1574,8 @@ export function ProjectIncome() {
         [rows, projects.length, currentSet?.standard],
     );
 
-    const showTip = projects.length === 0 && !loading && !error && !tipClosed;
+    // 引导只看「项目」档案：报表列来自已过账凭证引用的项目，拿它判定会让新建成功后仍反复弹窗。
+    const showTip = projectArchive.length === 0 && !archiveLoading && !loading && !error && !tipClosed;
 
     /** 取「项目」类别下一个建议编码（失败不阻塞，允许手填）。 */
     const fetchNextCode = useCallback(
@@ -1712,6 +1696,7 @@ export function ProjectIncome() {
                 },
             });
             invalidateAssistItems(accountSetId, 5);
+            await reloadArchive(true);
             setTipClosed(true);
             // 报表列来自已过账凭证上引用的项目：新档案要等制单选用后才会出现在表头。
             setToast("项目已新增，凭证中选择该项目后即可在此查看损益");
