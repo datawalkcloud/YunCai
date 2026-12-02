@@ -165,8 +165,9 @@ public sealed class AssetSalaryInvoicePdfApiTests : IDisposable
                 months = 120,
                 residualRate = 5m,
             });
-        Assert.True(category.IsSuccessStatusCode, await category.Content.ReadAsStringAsync());
-        var categoryId = (await category.Content.ReadFromJsonAsync<IdStub>()).Id;
+        var categoryBody = await category.Content.ReadAsStringAsync();
+        Assert.True(category.IsSuccessStatusCode, categoryBody);
+        var categoryId = (await category.Content.ReadFromJsonAsync<IdStub>())!.Id;
 
         foreach (var (code, assetName, origin, initial) in new[]
                  {
@@ -213,8 +214,9 @@ public sealed class AssetSalaryInvoicePdfApiTests : IDisposable
         var response = await _h.Client.PostAsJsonAsync(
             $"{ApiHarness.ResourcePath(accountSetId, "salary")}/employees",
             new { code, name, gender = 1, idType = 1, dept, status = 1 });
-        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
-        return (await response.Content.ReadFromJsonAsync<IdStub>()).Id;
+        var failureBody = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, failureBody);
+        return (await response.Content.ReadFromJsonAsync<IdStub>())!.Id;
     }
 
     private async Task SaveBillAsync(Guid accountSetId, int period, Guid employeeId, decimal gross)

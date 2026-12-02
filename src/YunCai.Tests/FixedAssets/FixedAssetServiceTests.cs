@@ -99,6 +99,17 @@ public sealed class FixedAssetServiceTests : IDisposable
     private Task<FixedAsset> LoadAssetAsync(Guid id)
         => _db.Context.FixedAssets.AsNoTracking().SingleAsync(a => a.Id == id);
 
+    /// <summary>
+    /// 折旧留痕直查变更表：变更记录接口按设计只展示新增 / 原值调整 / 资产清理
+    /// （每月计提看「折旧摊销明细表」，不在变更页重复列出），走接口断言拿不到计提记录。
+    /// </summary>
+    private List<FixedAssetChange> DepreciationChanges(Guid? assetId = null) =>
+        _db.Context.FixedAssetChanges.AsNoTracking()
+            .Where(c => c.AccountSetId == _accountSet.Id
+                && c.Kind == FixedAssetChangeKind.Depreciation
+                && (assetId == null || c.AssetId == assetId))
+            .ToList();
+
     /// <summary>直写一张凭证（不经过凭证服务，供「已生成凭证不可删」用例使用）。</summary>
     private Voucher SeedVoucher(int number)
     {
@@ -335,11 +346,13 @@ public sealed class FixedAssetServiceTests : IDisposable
 
         Assert.NotNull(dto);
         Assert.Equal(15000m, dto!.OriginValue);
-        var change = Assert.Single(await _service.GetChangesAsync(_accountSet.Id));
-        Assert.Equal("原值调整", change.KindText);
+        var change = Assert.Single(
+            await _service.GetChangesAsync(_accountSet.Id), c => c.KindText == "原值调整");
         Assert.Equal("12000.00", change.Before);
         Assert.Equal("15000.00", change.After);
         Assert.Equal(3000m, change.Amount);
+        // 建卡自身留一条「新增」：变更记录页应恰好是「新增 + 原值调整」两条，多写即重复留痕
+        Assert.Equal(2, (await _service.GetChangesAsync(_accountSet.Id)).Count);
     }
 
     [Fact]
@@ -360,7 +373,9 @@ public sealed class FixedAssetServiceTests : IDisposable
         _db.DetachAll();
 
         Assert.Equal("ThinkPad 笔记本", dto!.Name);
-        Assert.Empty(await _service.GetChangesAsync(_accountSet.Id));
+        // 变更表里只剩建卡那条「新增」：改名 / 改使用日期不得再产生原值或折旧调整
+        var change = Assert.Single(await _service.GetChangesAsync(_accountSet.Id));
+        Assert.Equal("新增", change.KindText);
     }
 
     [Fact]
@@ -421,8 +436,8 @@ public sealed class FixedAssetServiceTests : IDisposable
         Assert.Equal("已清理", dto!.StatusText);
         Assert.Equal(new DateOnly(2026, 2, 10), dto.ClearedDate);
         Assert.Equal(FixedAssetStatus.Cleared, (await LoadAssetAsync(asset.Id)).Status);
-        var change = Assert.Single(await _service.GetChangesAsync(_accountSet.Id));
-        Assert.Equal("资产清理", change.KindText);
+        var change = Assert.Single(
+            await _service.GetChangesAsync(_accountSet.Id), c => c.KindText == "资产清理");
         Assert.Equal("使用中", change.Before);
         Assert.Equal("已清理", change.After);
         Assert.Equal("2026-02", change.Period);
@@ -545,12 +560,14 @@ public sealed class FixedAssetServiceTests : IDisposable
         var stored = await LoadAssetAsync(asset.Id);
         Assert.Equal(1000m, stored.AccumulatedDepreciation);
         Assert.Equal(202601, stored.LastDepreciatedPeriod);
-        var change = Assert.Single(await _service.GetChangesAsync(_accountSet.Id));
-        Assert.Equal("每月计提", change.KindText);
-        Assert.Equal("0.00", change.Before);
-        Assert.Equal("1000.00", change.After);
-        Assert.Equal(1000m, change.Amount);
-        Assert.Equal("2026-01", change.Period);
+        var booked = Assert.Single(DepreciationChanges(asset.Id));
+        Assert.Equal("0.00", booked.Before);
+        Assert.Equal("1000.00", booked.After);
+        Assert.Equal(1000m, booked.Amount);
+        Assert.Equal(202601, booked.Period);
+        // 变更记录接口按设计不列计提（计提过程看「折旧摊销明细表」），漏过滤会让变更页重复计数
+        Assert.DoesNotContain("每月计提",
+            (await _service.GetChangesAsync(_accountSet.Id)).Select(c => c.KindText));
     }
 
     [Fact]
@@ -567,7 +584,10 @@ public sealed class FixedAssetServiceTests : IDisposable
         var stored = await LoadAssetAsync(asset.Id);
         Assert.Equal(2000m, stored.AccumulatedDepreciation);
         Assert.Equal(202602, stored.LastDepreciatedPeriod);
-        Assert.Equal(2, (await _service.GetChangesAsync(_accountSet.Id)).Count);
+        var booked = DepreciationChanges(asset.Id);
+        Assert.Equal(2, booked.Count);
+        Assert.Equal(new[] { 202601, 202602 }, booked.Select(c => c.Period).Order().ToArray());
+        Assert.Equal(2000m, booked.Sum(c => c.Amount));
     }
 
     [Fact]
@@ -602,7 +622,7 @@ public sealed class FixedAssetServiceTests : IDisposable
 
         var stored = await LoadAssetAsync(asset.Id);
         Assert.Equal(10000m, stored.AccumulatedDepreciation);
-        var changes = await _service.GetChangesAsync(_accountSet.Id, asset.Id);
+        var changes = DepreciationChanges(asset.Id);
         Assert.Equal(4, changes.Count);
         Assert.Equal(10000m, changes.Sum(c => c.Amount));
         Assert.Contains(changes, c => c.Amount == 0.01m && c.After == "10000.00");
@@ -743,10 +763,10 @@ public sealed class FixedAssetServiceTests : IDisposable
         Assert.Equal(2, voucher.Entries.Count);
         Assert.Contains(voucher.Entries, e => e.AccountId == _expenseAccount.Id && e.Debit == 3000m && e.Credit == 0m && e.Summary == "2026-01 计提折旧");
         Assert.Contains(voucher.Entries, e => e.AccountId == _accumulatedAccount.Id && e.Debit == 0m && e.Credit == 3000m);
-        var changes = await _service.GetChangesAsync(_accountSet.Id);
-        Assert.Equal(2, changes.Count);
-        Assert.All(changes, c => Assert.Equal(voucher.Id, c.VoucherId));
-        Assert.All(changes, c => Assert.Equal("记-1", c.VoucherText));
+        var booked = DepreciationChanges();
+        Assert.Equal(2, booked.Count);
+        // 每张计提记录都回填同一凭证，漏回填会让「撤销折旧凭证」找不到关联而重复计提
+        Assert.All(booked, c => Assert.Equal(voucher.Id, c.VoucherId));
     }
 
     [Fact]
