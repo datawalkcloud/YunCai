@@ -153,7 +153,8 @@ export function TaxTaskCenterPage() {
                     loading={loading}
                     scroll={{ x: 1120 }}
                     pagination={{
-                        pageSize: 20,
+                        // 非受控：固定 pageSize 会覆盖内部状态，切换每页条数无效。
+                        defaultPageSize: 20,
                         showSizeChanger: true,
                         showTotal: (total) => `共 ${total} 条记录`,
                     }}

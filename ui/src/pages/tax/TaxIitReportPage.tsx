@@ -457,7 +457,8 @@ export function TaxIitReportPage() {
                         fixed: true,
                     }}
                     pagination={{
-                        pageSize: 20,
+                        // 非受控：固定 pageSize 会覆盖内部状态，切换每页条数无效。
+                        defaultPageSize: 20,
                         pageSizeOptions: [20, 50, 100],
                         showSizeChanger: true,
                         showTotal: (total, [from, to]) =>

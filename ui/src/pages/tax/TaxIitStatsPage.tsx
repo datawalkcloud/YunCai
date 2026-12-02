@@ -308,7 +308,8 @@ export function TaxIitStatsPage() {
                             loading={loading}
                             scroll={{ x: 1660 }}
                             pagination={{
-                                pageSize: 20,
+                                // 非受控：固定 pageSize 会覆盖内部状态，切换每页条数无效。
+                                defaultPageSize: 20,
                                 showSizeChanger: true,
                                 showTotal: (total) => `共 ${total} 条记录`,
                             }}
@@ -384,7 +385,8 @@ export function TaxIitStatsPage() {
                             loading={payLoading}
                             scroll={{ x: 1660 }}
                             pagination={{
-                                pageSize: 20,
+                                // 非受控：固定 pageSize 会覆盖内部状态，切换每页条数无效。
+                                defaultPageSize: 20,
                                 showSizeChanger: true,
                                 showTotal: (total) => `共 ${total} 条记录`,
                             }}

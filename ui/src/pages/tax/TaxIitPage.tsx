@@ -144,9 +144,9 @@ function toBureauRow(remote: TaxIitPersonnelRow): IitRow {
     };
 }
 
-/** 两个页签的表格共用一套分页文案。 */
+/** 两个页签的表格共用一套分页配置。非受控：固定 pageSize 会覆盖内部状态，切换每页条数无效。 */
 const TABLE_PAGINATION = {
-    pageSize: 20,
+    defaultPageSize: 20,
     pageSizeOptions: [20, 50, 100],
     showSizeChanger: true,
     showQuickJumper: true,
