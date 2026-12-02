@@ -187,8 +187,7 @@ public sealed class LedgerPdfRenderTests
                 Code = "6602",
                 Name = "管理费用",
                 Path = "6602 管理费用",
-                TotalDebit = 920m,
-                TotalCredit = 0m,
+                ColumnDirection = "借方",
                 Columns =
                 [
                     new MultiColumnHeaderDto { Code = "660201", Name = "办公费" },
@@ -196,8 +195,8 @@ public sealed class LedgerPdfRenderTests
                 ],
                 Rows =
                 [
-                    new MultiColumnRowDto { Date = "2026-01-08", VoucherNo = "记-1", Summary = "购买办公用品", Debits = [120m, 0m], Direction = "借", Balance = 120m },
-                    new MultiColumnRowDto { Kind = SubsidiaryRowKind.MonthTotal, Summary = "本月合计", Debits = [120m, 800m], Credits = [0m, 0m], Direction = "借", Balance = 920m },
+                    new MultiColumnRowDto { Date = "2026-01-08", VoucherNo = "记-1", Summary = "购买办公用品", Debit = 120m, Amounts = [120m, 0m], Direction = "借", Balance = 120m },
+                    new MultiColumnRowDto { Kind = SubsidiaryRowKind.MonthTotal, Summary = "本月合计", Debit = 920m, Amounts = [120m, 800m], Direction = "借", Balance = 920m },
                 ],
             }),
 

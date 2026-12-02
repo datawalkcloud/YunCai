@@ -79,6 +79,12 @@ namespace YunCai.Modules.Ledgers.Application
 
         /// <summary>各科目的明细账段（按科目编码排序，空段已按显示开关剔除）。</summary>
         public IReadOnlyList<SubsidiaryLedgerAccountDto> Accounts { get; init; } = [];
+
+        /// <summary>
+        /// 查询区间内「有数据」的科目编码（本期借/贷任一方向有发生额，或期末余额不为零），
+        /// 不受「余额为0不显示」等显示开关影响，供页面右侧科目树裁剪：表体被隐藏的科目仍留在树上可点选。
+        /// </summary>
+        public IReadOnlyList<string> ActiveAccountCodes { get; init; } = [];
     }
 
     /// <summary>
@@ -129,10 +135,40 @@ namespace YunCai.Modules.Ledgers.Application
                 accounts.Add(fallback);
             }
 
+            // 右侧科目树的裁剪口径：本期借贷任一方向有发生额，或期末余额不为零；与显示开关无关，
+            // 保证表体被开关隐藏、但账上确有往来的科目仍能在树上点进来。
+            // dataSet 从本年 1 月起装载，故「期初 + 全部发生净额」即截止 rangeEnd 的期末余额。
+            var activeCodes = new SortedSet<string>(StringComparer.Ordinal);
+            var netByAccount = new Dictionary<Guid, decimal>();
+            var hasPeriodActivity = new HashSet<Guid>();
+            foreach (var fact in dataSet.Facts)
+            {
+                netByAccount[fact.AccountId] = netByAccount.GetValueOrDefault(fact.AccountId) + fact.NetDebit;
+                if (fact.Date >= rangeStart && fact.Date <= rangeEnd && (fact.Debit != 0m || fact.Credit != 0m))
+                {
+                    hasPeriodActivity.Add(fact.AccountId);
+                }
+            }
+
+            foreach (var (accountId, net) in netByAccount)
+            {
+                var ending = dataSet.OpeningByAccount.GetValueOrDefault(accountId) + net;
+                if (!hasPeriodActivity.Contains(accountId) && ending == 0m)
+                {
+                    continue;
+                }
+
+                if (dataSet.AccountsById.GetValueOrDefault(accountId)?.Code is { } code)
+                {
+                    activeCodes.Add(code);
+                }
+            }
+
             return new SubsidiaryLedgerDto
             {
                 Meta = LedgerMetaDto.From(dataSet, rangeStart, rangeEnd),
                 Accounts = accounts,
+                ActiveAccountCodes = activeCodes.ToArray(),
             };
         }
 

@@ -46,6 +46,12 @@ export interface SubsidiaryLedgerDto {
      * @memberof SubsidiaryLedgerDto
      */
     accounts?: Array<SubsidiaryLedgerAccountDto>;
+    /**
+     * 
+     * @type {Array<string>}
+     * @memberof SubsidiaryLedgerDto
+     */
+    activeAccountCodes?: Array<string>;
 }
 
 /**
@@ -68,6 +74,7 @@ export function SubsidiaryLedgerDtoFromJSONTyped(json: any, ignoreDiscriminator:
         
         'meta': LedgerMetaDtoFromJSON(json['meta']),
         'accounts': json['accounts'] == null ? undefined : ((json['accounts'] as Array<any>).map(SubsidiaryLedgerAccountDtoFromJSON)),
+        'activeAccountCodes': json['activeAccountCodes'] == null ? undefined : json['activeAccountCodes'],
     };
 }
 
@@ -84,6 +91,7 @@ export function SubsidiaryLedgerDtoToJSONTyped(value?: SubsidiaryLedgerDto | nul
         
         'meta': LedgerMetaDtoToJSON(value['meta']),
         'accounts': value['accounts'] == null ? undefined : ((value['accounts'] as Array<any>).map(SubsidiaryLedgerAccountDtoToJSON)),
+        'activeAccountCodes': value['activeAccountCodes'],
     };
 }
 

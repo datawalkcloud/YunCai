@@ -7,8 +7,9 @@ using Xunit;
 namespace YunCai.Tests.Ledgers;
 
 /// <summary>
-/// 多栏账口径测试。它与明细账同构：行序列按自然月推进（期初 → 逐笔 → 每月「本月合计」「本年累计」），
-/// 期初行借贷两栏是本年初至查询起始月之前的累计发生额、方向/余额取真实期初净额；
+/// 多栏账口径测试。它与明细账同构：行序列按自然月推进（期初 → 逐笔 → 每月「本月合计」「本年累计」「期末余额」），
+/// 期初行借贷与各栏是本年初至查询起始月之前的累计发生额、方向/余额取真实期初净额；
+/// 每个栏目只出一列带符号金额（按主科目方向取号，红字为负），与主流代账软件导出一致；
 /// 另验证未指定科目时按「有下级、借方方向、本年有发生额」挑默认费用科目，让页面一打开就有账。
 /// </summary>
 public sealed class MultiColumnLedgerServiceTests : IDisposable
@@ -59,8 +60,11 @@ public sealed class MultiColumnLedgerServiceTests : IDisposable
         var dto = await GetAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 31));
 
         Assert.Equal("6602", dto.Code);
+        Assert.Equal("借方", dto.ColumnDirection);
         Assert.Equal(["660201", "660202"], dto.Columns.Select(c => c.Code).ToArray());
-        Assert.Equal(300m, dto.TotalDebit);
+        var entry = Assert.Single(dto.Rows, row => row.Kind == SubsidiaryRowKind.Entry);
+        Assert.Equal(300m, entry.Debit);
+        Assert.Equal([300m, 0m], entry.Amounts.ToArray());
     }
 
     [Fact]
@@ -86,12 +90,12 @@ public sealed class MultiColumnLedgerServiceTests : IDisposable
         var opening = Assert.Single(dto.Rows, row => row.Kind == SubsidiaryRowKind.Opening);
 
         Assert.Equal("2026-03-01", opening.Date);
-        Assert.Equal([100m, 40m], opening.Debits.ToArray());
-        Assert.Equal([0m, 0m], opening.Credits.ToArray());
+        Assert.Equal([100m, 40m], opening.Amounts.ToArray());
+        Assert.Equal(140m, opening.Debit);
+        Assert.Equal(0m, opening.Credit);
         Assert.Equal("借", opening.Direction);
         Assert.Equal(140m, opening.Balance);
-        // 三月无发生额：区间总计为零，但期初与本年累计照列
-        Assert.Equal(0m, dto.TotalDebit);
+        // 三月无发生额：逐笔行为零，但期初与本年累计照列
         Assert.DoesNotContain(dto.Rows, row => row.Kind == SubsidiaryRowKind.Entry);
     }
 
@@ -103,24 +107,29 @@ public sealed class MultiColumnLedgerServiceTests : IDisposable
 
         var dto = await GetAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31), _expense.Id);
 
-        // 行序列按自然月连续：一、二、三月各有「本月合计」「本年累计」，二月与三月的本月合计为零
+        // 行序列按自然月连续：一、二、三月各有「本月合计」「本年累计」「期末余额」，二月与三月的本月合计为零
         var monthTotals = TotalsOf(dto, SubsidiaryRowKind.MonthTotal);
         var yearTotals = TotalsOf(dto, SubsidiaryRowKind.YearTotal);
+        var endingRows = TotalsOf(dto, SubsidiaryRowKind.EndingBalance);
         Assert.Equal(3, monthTotals.Count);
         Assert.Equal(3, yearTotals.Count);
+        Assert.Equal(3, endingRows.Count);
         Assert.Equal("2026-01-31,2026-02-28,2026-03-31", string.Join(",", monthTotals.Select(row => row.Date)));
-        Assert.Equal([100m, 0m], monthTotals[0].Debits.ToArray());
-        Assert.Equal([0m, 0m], monthTotals[1].Debits.ToArray());
-        Assert.Equal([100m, 0m], yearTotals[2].Debits.ToArray());
+        Assert.Equal([100m, 0m], monthTotals[0].Amounts.ToArray());
+        Assert.Equal([0m, 0m], monthTotals[1].Amounts.ToArray());
+        Assert.Equal([100m, 0m], yearTotals[2].Amounts.ToArray());
         // 合计行带滚到的余额方向，供打印与页面末行核对
         Assert.Equal("借", monthTotals[1].Direction);
         Assert.Equal(100m, yearTotals[2].Balance);
+        // 期末余额行只填方向与余额，各栏留空
+        Assert.Equal([0m, 0m], endingRows[2].Amounts.ToArray());
+        Assert.Equal(100m, endingRows[2].Balance);
     }
 
     [Fact]
-    public async Task GetAsync_ReversalInLaterMonth_KeepsGrossActivityInBothColumns()
+    public async Task GetAsync_ReversalInLaterMonth_ColumnCarriesSignedAmount()
     {
-        // 一月挂 100、二月冲回：期初行是截至一月底的真实余额，本年累计借贷两栏各自毛累计（红字保留）
+        // 一月挂 100、二月从贷方冲回：栏目按主科目方向取号，冲回直接出负数；本年累计归零但借贷两栏保留毛发生额
         _h.AddVoucher(new DateOnly(2026, 1, 10), VoucherStatus.Posted,
             _h.Entry("一月办公费", _office.Id, 100m, 0m), _h.Entry("一月办公费", _cash.Id, 0m, 100m));
         _h.AddVoucher(new DateOnly(2026, 2, 10), VoucherStatus.Posted,
@@ -128,17 +137,22 @@ public sealed class MultiColumnLedgerServiceTests : IDisposable
 
         var dto = await GetAsync(new DateOnly(2026, 2, 1), new DateOnly(2026, 2, 28), _expense.Id);
         var opening = Assert.Single(dto.Rows, row => row.Kind == SubsidiaryRowKind.Opening);
+        var entry = Assert.Single(dto.Rows, row => row.Kind == SubsidiaryRowKind.Entry);
         var monthTotal = TotalsOf(dto, SubsidiaryRowKind.MonthTotal).Single();
         var yearTotal = TotalsOf(dto, SubsidiaryRowKind.YearTotal).Single();
 
-        Assert.Equal([100m, 0m], opening.Debits.ToArray());
+        Assert.Equal([100m, 0m], opening.Amounts.ToArray());
         Assert.Equal("借", opening.Direction);
         Assert.Equal(100m, opening.Balance);
         // 冲回登记在贷方，逐笔滚到零
+        Assert.Equal([-100m, 0m], entry.Amounts.ToArray());
+        Assert.Equal(0m, entry.Debit);
+        Assert.Equal(100m, entry.Credit);
         Assert.Equal("平", monthTotal.Direction);
         Assert.Equal(0m, monthTotal.Balance);
-        Assert.Equal([100m, 0m], yearTotal.Debits.ToArray());
-        Assert.Equal([100m, 0m], yearTotal.Credits.ToArray());
+        Assert.Equal([0m, 0m], yearTotal.Amounts.ToArray());
+        Assert.Equal(100m, yearTotal.Debit);
+        Assert.Equal(100m, yearTotal.Credit);
     }
 
     [Fact]
@@ -152,7 +166,7 @@ public sealed class MultiColumnLedgerServiceTests : IDisposable
 
         Assert.Equal(["660201", "660202", "6602"], dto.Columns.Select(c => c.Code).ToArray());
         var entry = Assert.Single(dto.Rows, row => row.Kind == SubsidiaryRowKind.Entry);
-        Assert.Equal([0m, 0m, 60m], entry.Debits.ToArray());
+        Assert.Equal([0m, 0m, 60m], entry.Amounts.ToArray());
     }
 
     [Fact]
@@ -165,7 +179,8 @@ public sealed class MultiColumnLedgerServiceTests : IDisposable
 
         Assert.Equal(["1001"], dto.Columns.Select(c => c.Code).ToArray());
         var entry = Assert.Single(dto.Rows, row => row.Kind == SubsidiaryRowKind.Entry);
-        Assert.Equal([100m], entry.Debits.ToArray());
+        Assert.Equal([100m], entry.Amounts.ToArray());
+        Assert.Equal(100m, entry.Debit);
         Assert.Equal("借", entry.Direction);
         Assert.Equal(100m, entry.Balance);
     }

@@ -10,8 +10,9 @@ Name | Type
 `date` | string
 `voucherNo` | string
 `summary` | string
-`debits` | Array&lt;number&gt;
-`credits` | Array&lt;number&gt;
+`debit` | number
+`credit` | number
+`amounts` | Array&lt;number&gt;
 `direction` | string
 `balance` | number
 
@@ -26,8 +27,9 @@ const example = {
   "date": null,
   "voucherNo": null,
   "summary": null,
-  "debits": null,
-  "credits": null,
+  "debit": null,
+  "credit": null,
+  "amounts": null,
   "direction": null,
   "balance": null,
 } satisfies MultiColumnRowDto

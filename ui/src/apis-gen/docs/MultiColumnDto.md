@@ -10,10 +10,9 @@ Name | Type
 `code` | string
 `name` | string
 `path` | string
+`columnDirection` | string
 `columns` | [Array&lt;MultiColumnHeaderDto&gt;](MultiColumnHeaderDto.md)
 `rows` | [Array&lt;MultiColumnRowDto&gt;](MultiColumnRowDto.md)
-`totalDebit` | number
-`totalCredit` | number
 
 ## Example
 
@@ -26,10 +25,9 @@ const example = {
   "code": null,
   "name": null,
   "path": null,
+  "columnDirection": null,
   "columns": null,
   "rows": null,
-  "totalDebit": null,
-  "totalCredit": null,
 } satisfies MultiColumnDto
 
 console.log(example)

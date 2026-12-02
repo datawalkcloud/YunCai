@@ -106,4 +106,48 @@ public sealed class SubsidiaryLedgerServiceTests : IDisposable
 
         Assert.Equal(["222111"], dto.Accounts.Select(a => a.Code).ToArray());
     }
+
+    [Fact]
+    public async Task GetAsync_ActiveAccountCodes_KeepsAccountsHiddenByDisplaySwitches()
+    {
+        // 本月借贷对冲、期末归零：勾了「余额为0不显示」表体整段不列，右侧科目树仍要能点进来
+        _h.AddVoucher(new DateOnly(2026, 10, 12), VoucherStatus.Posted,
+            _h.Entry("支付", _cash.Id, 100m, 0m),
+            _h.Entry("支付", _bankDetail.Id, 0m, 100m));
+        _h.AddVoucher(new DateOnly(2026, 10, 26), VoucherStatus.Posted,
+            _h.Entry("收回", _cash.Id, 0m, 100m),
+            _h.Entry("收回", _bankDetail.Id, 100m, 0m));
+
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = new DateOnly(2026, 10, 1),
+            EndDate = new DateOnly(2026, 10, 31),
+            HideZeroBalance = true,
+        });
+
+        Assert.Empty(dto.Accounts);
+        Assert.Equal(["1001", "1002001"], dto.ActiveAccountCodes.ToArray());
+    }
+
+    [Fact]
+    public async Task GetAsync_ActiveAccountCodes_CountsOpeningBalanceButNotSettledHistory()
+    {
+        // 有期初挂账、本期未动：树上要留着
+        var receivable = _h.AddAccount("1122", "应收账款", AccountCategory.Asset, BalanceDirection.Debit, 500m);
+        // 9 月挂账当月结清、10 月分文未动：既无发生额也无余额，不该出现
+        _h.AddVoucher(new DateOnly(2026, 9, 10), VoucherStatus.Posted,
+            _h.Entry("九月挂账", _taxDetail.Id, 0m, 50m),
+            _h.Entry("九月挂账", receivable.Id, 50m, 0m));
+        _h.AddVoucher(new DateOnly(2026, 9, 25), VoucherStatus.Posted,
+            _h.Entry("九月结清", _taxDetail.Id, 50m, 0m),
+            _h.Entry("九月结清", receivable.Id, 0m, 50m));
+
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = new DateOnly(2026, 10, 1),
+            EndDate = new DateOnly(2026, 10, 31),
+        });
+
+        Assert.Equal(["1122"], dto.ActiveAccountCodes.ToArray());
+    }
 }
