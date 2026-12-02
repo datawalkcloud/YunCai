@@ -126,19 +126,26 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
             using var _ = document;
             var root = document.RootElement;
-            if (!root.TryGetProperty("tables", out var tablesElement) || tablesElement.ValueKind != JsonValueKind.Object)
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("tables", out var tablesElement) || tablesElement.ValueKind != JsonValueKind.Object)
             {
                 throw new ReinitException("备份文件缺少数据表内容，请确认是本系统导出的备份数据包。");
             }
 
-            if (!root.TryGetProperty("accountSetId", out var backupIdElement) || backupIdElement.GetString() != accountSetId.ToString())
+            // 手改过的或别的工具产出的包里 accountSetId 可能不是字符串，直接 GetString() 会把解析异常甩成 500。
+            if (!root.TryGetProperty("accountSetId", out var backupIdElement)
+                || backupIdElement.ValueKind != JsonValueKind.String
+                || backupIdElement.GetString() != accountSetId.ToString())
             {
                 throw new ReinitException("备份文件属于其他账套，不能恢复到当前账套。");
             }
 
-            var backedUpAt = root.TryGetProperty("createdAt", out var createdAtElement) && createdAtElement.ValueKind == JsonValueKind.String
-                ? createdAtElement.GetDateTime()
-                : (DateTime?)null;
+            DateTime? backedUpAt = null;
+            if (root.TryGetProperty("createdAt", out var createdAtElement) && createdAtElement.ValueKind == JsonValueKind.String
+                && createdAtElement.TryGetDateTime(out var createdAt))
+            {
+                backedUpAt = createdAt;
+            }
 
             await _context.Database.OpenConnectionAsync(cancellationToken);
             try
@@ -211,11 +218,11 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 }
 
                 // 3. 恢复账套结账进度。
-                if (tablesElement.TryGetProperty("account_sets", out var setsElement) && setsElement.GetArrayLength() > 0)
+                if (tablesElement.TryGetProperty("account_sets", out var setsElement) && setsElement.ValueKind == JsonValueKind.Array
+                    && setsElement.GetArrayLength() > 0 && setsElement[0].ValueKind == JsonValueKind.Object)
                 {
-                    var set = setsElement[0];
-                    var carried = set.TryGetProperty("carried_period", out var c) ? c.GetInt32() : 0;
-                    var closed = set.TryGetProperty("closed_period", out var cl) ? cl.GetInt32() : 0;
+                    var carried = ReadPeriod(setsElement[0], "carried_period");
+                    var closed = ReadPeriod(setsElement[0], "closed_period");
                     await using var update = new NpgsqlCommand(
                         "UPDATE \"account_sets\" SET \"carried_period\" = @c, \"closed_period\" = @cl WHERE \"id\" = @id", conn, (NpgsqlTransaction)tx);
                     update.Parameters.AddWithValue("c", carried);
@@ -294,6 +301,12 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             "boolean" => "::boolean",
             _ => "",
         };
+
+        /// <summary>会计期间（yyyyMM）只有整数形态才可信，null、字符串等异常值按 0（未结转/未结账）处理，不能让解析异常打断恢复。</summary>
+        private static int ReadPeriod(JsonElement row, string property)
+            => row.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var period)
+                ? period
+                : 0;
 
         /// <summary>JSON 值 → 数据库参数（null 之外一律转文本，靠显式 cast 落到目标类型）。</summary>
         private static object? ToDbValue(JsonElement? element)

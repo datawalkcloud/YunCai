@@ -101,14 +101,14 @@ namespace YunCai.Modules.Reports.Application
 
             var live = vouchers.Where(v => v.DeletedAt is null).OrderBy(v => v.Date).ThenBy(v => v.Number).ToList();
 
-            var opening = new Dictionary<Guid, decimal>();
+            // 归档覆盖建账至今整本账：期初取科目建档期初，发生额取全部凭证累计，
+            // 不能再把发生额垫进期初，否则期末等于发生额翻倍。
             var debit = new Dictionary<Guid, decimal>();
             var credit = new Dictionary<Guid, decimal>();
             foreach (var voucher in live)
             {
                 foreach (var entry in voucher.Entries)
                 {
-                    opening[entry.AccountId] = opening.GetValueOrDefault(entry.AccountId) + entry.Debit - entry.Credit;
                     debit[entry.AccountId] = debit.GetValueOrDefault(entry.AccountId) + entry.Debit;
                     credit[entry.AccountId] = credit.GetValueOrDefault(entry.AccountId) + entry.Credit;
                 }
@@ -116,7 +116,7 @@ namespace YunCai.Modules.Reports.Application
 
             var balances = accounts.Where(a => a.IsLeaf).Select(a =>
             {
-                var open = a.OpeningBalance + opening.GetValueOrDefault(a.Id);
+                var open = a.OpeningBalance;
                 var d = debit.GetValueOrDefault(a.Id);
                 var c = credit.GetValueOrDefault(a.Id);
                 return new ArchivePdfBuilder.BalanceRow(a.Code, a.Name, CategoryText(a.Category), open, d, c, open + d - c);

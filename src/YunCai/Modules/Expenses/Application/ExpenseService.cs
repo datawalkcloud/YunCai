@@ -73,7 +73,7 @@ namespace YunCai.Modules.Expenses.Application
             var bill = BuildBill(accountSetId, request);
             if (billNo.Length == 0)
             {
-                bill.AssignBillNo(await GenerateBillNoAsync(accountSetId, cancellationToken));
+                bill.AssignBillNo(await GenerateBillNoAsync(accountSetId, [], cancellationToken));
             }
 
             await _expenseRepository.AddBillAsync(bill, cancellationToken);
@@ -336,6 +336,9 @@ namespace YunCai.Modules.Expenses.Application
             var existing = (await _expenseRepository.GetBillsAsync(accountSetId, cancellationToken))
                 .ToDictionary(b => b.BillNo, b => b.Id, StringComparer.Ordinal);
 
+            // 本批新建的单据要到循环结束才落库，只查库会把同批的编号当成没用过。
+            var staged = new Dictionary<string, ExpenseBill>(StringComparer.Ordinal);
+
             var failures = new List<ExpenseImportFailureDto>();
             var imported = 0;
             var updated = 0;
@@ -370,6 +373,13 @@ namespace YunCai.Modules.Expenses.Application
                         : null;
                     if (tracked is null)
                     {
+                        if (billNo.Length > 0 && staged.TryGetValue(billNo, out var pending))
+                        {
+                            pending.Update(billDate, row.Reason ?? string.Empty, row.ExpenseType ?? string.Empty, row.Payee, row.SettleMethod, amount, deductibleTax);
+                            updated++;
+                            continue;
+                        }
+
                         var bill = ExpenseBill.Create(
                             accountSetId,
                             billNo.Length > 0 ? billNo : null,
@@ -382,10 +392,11 @@ namespace YunCai.Modules.Expenses.Application
                             deductibleTax);
                         if (billNo.Length == 0)
                         {
-                            bill.AssignBillNo(await GenerateBillNoAsync(accountSetId, cancellationToken));
+                            bill.AssignBillNo(await GenerateBillNoAsync(accountSetId, staged.Keys, cancellationToken));
                         }
 
                         await _expenseRepository.AddBillAsync(bill, cancellationToken);
+                        staged[bill.BillNo] = bill;
                         imported++;
                     }
                     else
@@ -408,11 +419,15 @@ namespace YunCai.Modules.Expenses.Application
             return new ExpenseImportResultDto { Imported = imported, Updated = updated, Failures = failures };
         }
 
-        /// <summary>按「FY-序号」生成下一个可用单据编号。</summary>
-        private async Task<string> GenerateBillNoAsync(Guid accountSetId, CancellationToken cancellationToken)
+        /// <summary>按「FY-序号」生成下一个可用单据编号，库中已有与本批已占用的编号一并排除。</summary>
+        private async Task<string> GenerateBillNoAsync(Guid accountSetId, IReadOnlyCollection<string> batchUsed, CancellationToken cancellationToken)
         {
             var bills = await _expenseRepository.GetBillsAsync(accountSetId, cancellationToken);
             var used = bills.Select(b => b.BillNo).ToHashSet(StringComparer.Ordinal);
+            foreach (var billNo in batchUsed)
+            {
+                used.Add(billNo);
+            }
             for (var i = 1; i < 100000; i++)
             {
                 var candidate = $"FY-{i:D4}";
