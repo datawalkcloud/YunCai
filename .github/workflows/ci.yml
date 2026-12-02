@@ -95,7 +95,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: 安装 dotnet-ef
-        run: dotnet tool install --global dotnet-ef
+        run: |
+          dotnet tool install --global dotnet-ef
+          # setup-dotnet 不会把全局工具目录加进 PATH，下一步直接调 dotnet ef 会报「找不到命令」
+          echo "$HOME/.dotnet/tools" >> $GITHUB_PATH
       - name: 应用全部迁移
         run: dotnet ef database update --project src/YunCai/YunCai.csproj
         env:
