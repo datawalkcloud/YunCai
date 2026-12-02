@@ -410,7 +410,7 @@ namespace YunCai.Modules.Reports.Application
         }
 
         /// <summary>对手方科目归类：小企业准则归 22 行（会小企03表），其余归 35 行（会企03表）。</summary>
-        private static int ClassifyLine(AccountingStandard standard, Account account, bool inflow)
+        internal static int ClassifyLine(AccountingStandard standard, Account account, bool inflow)
         {
             return standard == AccountingStandard.SmallBusiness
                 ? CashFlowClassifier.MapSmallBusinessLine(account, inflow)

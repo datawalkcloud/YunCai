@@ -19,7 +19,7 @@ namespace YunCai.Modules.Reports.Application
         public bool IsCustomized { get; init; }
     }
 
-    /// <summary>现金流量表取数公式配置（35 个标准行次）。</summary>
+    /// <summary>按账套会计准则列出的现金流量表取数公式。</summary>
     public sealed class CashFlowFormulaSettingsDto
     {
         public IReadOnlyList<CashFlowFormulaDto> Lines { get; init; } = [];

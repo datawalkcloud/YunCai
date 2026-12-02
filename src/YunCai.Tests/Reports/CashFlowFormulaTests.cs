@@ -11,6 +11,7 @@ using YunCai.Modules.Reports.Infrastructure;
 using YunCai.Modules.Vouchers.Domain;
 using YunCai.Modules.Vouchers.Infrastructure;
 using YunCai.Tests.Support;
+using NPOI.HSSF.UserModel;
 using Xunit;
 
 namespace YunCai.Tests.Reports;
@@ -266,6 +267,59 @@ public sealed class CashFlowFormulaTests : IDisposable
     }
 
     // —— 自定义公式 ——
+
+    [Fact]
+    public async Task SmallBusinessFormula_ReconcilesOctoberAndExportsCustomizedRows()
+    {
+        var smallBusiness = _db.AddAccountSet("小企业公式测试账套", standard: AccountingStandard.SmallBusiness);
+        var bank = Account.CreateRoot(smallBusiness.Id, "1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit);
+        bank.SetOpeningBalance(20101.82m);
+        var finance = Account.CreateRoot(smallBusiness.Id, "5603", "财务费用-存款利息", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
+        var payable = Account.CreateRoot(smallBusiness.Id, "2202", "应付账款", AccountCategory.Liability, BalanceDirection.Credit);
+        _db.Context.Accounts.AddRange(bank, finance, payable);
+        var voucher = Voucher.Create(smallBusiness.Id, "记", 1, new DateOnly(2026, 9, 20), "测试制单人");
+        voucher.AddEntry("收到存款利息", bank.Id, 8.36m, 0m);
+        voucher.AddEntry("收到存款利息", finance.Id, 0m, 8.36m);
+        voucher.Post();
+        var purchase = Voucher.Create(smallBusiness.Id, "记", 2, new DateOnly(2026, 9, 21), "测试制单人");
+        purchase.AddEntry("付货款", payable.Id, 100m, 0m);
+        purchase.AddEntry("付货款", bank.Id, 0m, 100m);
+        purchase.Post();
+        _db.Context.Vouchers.AddRange(voucher, purchase);
+        var repository = new CashFlowFormulaRepository(_db.Context);
+        await repository.AddAsync(CashFlowFormula.Create(smallBusiness.Id, 3, "999", DateTime.UtcNow));
+        await repository.SaveChangesAsync();
+        _db.DetachAll();
+
+        var dto = await _formulaService.GetPeriodAsync(smallBusiness.Id, 2026, 10);
+        Assert.Equal(Enumerable.Range(1, 22), dto.Lines.Select(l => l.Line));
+        Assert.Equal(8.36m, YearToDate(dto, 2));
+        Assert.Equal(100m, YearToDate(dto, 3));
+        Assert.Equal(-91.64m, YearToDate(dto, 7));
+        Assert.Equal(-91.64m, YearToDate(dto, 20));
+        Assert.Equal(20101.82m, YearToDate(dto, 21));
+        Assert.Equal(20010.18m, YearToDate(dto, 22));
+        Assert.Equal(0m, Current(dto, 20));
+        Assert.Equal(20010.18m, Current(dto, 21));
+        Assert.Equal(20010.18m, Current(dto, 22));
+
+        var settings = await _formulaService.SaveAsync(smallBusiness.Id, new SaveCashFlowFormulasRequest
+        {
+            Formulas = [new SaveCashFlowFormulaItem { Line = 3, Expression = "AUTO()+1" }],
+        });
+        Assert.True(settings.Lines.Single(l => l.Line == 3).IsCustomized);
+
+        var accountSetRepository = new AccountSetRepository(_db.Context);
+        var supplement = new CashFlowSupplementService(accountSetRepository, new AccountRepository(_db.Context),
+            new VoucherRepository(_db.Context), _directService);
+        var exporter = new CashFlowXlsExportService(accountSetRepository, _directService, _formulaService, supplement);
+        var (content, _) = await exporter.ExportAsync(smallBusiness.Id, false, 2026, 10, null, "formula");
+        using var workbook = new HSSFWorkbook(new MemoryStream(content));
+        var sheet = workbook.GetSheetAt(0);
+        var purchaseRow = Enumerable.Range(0, sheet.LastRowNum + 1).Select(sheet.GetRow)
+            .Single(row => row?.GetCell(0)?.StringCellValue.Trim() == "购买原材料、商品、接受劳务支付的现金");
+        Assert.Equal(101d, purchaseRow.GetCell(2).NumericCellValue);
+    }
 
     [Fact]
     public async Task SaveAsync_CustomFormula_TakesEffectAndResetRestoresDefault()

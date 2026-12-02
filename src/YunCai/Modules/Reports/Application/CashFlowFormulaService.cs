@@ -33,11 +33,11 @@ namespace YunCai.Modules.Reports.Application
             _formulaRepository = formulaRepository;
         }
 
-        /// <summary>读取 35 行的生效公式（自定义优先，否则默认公式）。</summary>
+        /// <summary>按账套会计准则读取生效公式（自定义优先，否则默认公式）。</summary>
         public async Task<CashFlowFormulaSettingsDto> GetSettingsAsync(Guid accountSetId, CancellationToken cancellationToken = default)
         {
-            await RequireAccountSetAsync(accountSetId, cancellationToken);
-            return await BuildSettingsAsync(accountSetId, cancellationToken);
+            var accountSet = await RequireAccountSetAsync(accountSetId, cancellationToken);
+            return await BuildSettingsAsync(accountSet, cancellationToken);
         }
 
         /// <summary>
@@ -48,14 +48,16 @@ namespace YunCai.Modules.Reports.Application
             SaveCashFlowFormulasRequest request,
             CancellationToken cancellationToken = default)
         {
-            await RequireAccountSetAsync(accountSetId, cancellationToken);
+            var accountSet = await RequireAccountSetAsync(accountSetId, cancellationToken);
+            var (rows, _, offset) = GetTemplate(accountSet.Standard);
+            var validLines = rows.Select(row => row.Line).ToHashSet();
 
             var items = request?.Formulas ?? [];
             var seen = new HashSet<int>();
             var normalized = new List<(int Line, string Expression)>();
             foreach (var item in items)
             {
-                if (!CashFlowStandardRows.ByLine.ContainsKey(item.Line))
+                if (!validLines.Contains(item.Line))
                 {
                     throw new ReportException($"现金流量表不存在行次 {item.Line}。");
                 }
@@ -73,7 +75,7 @@ namespace YunCai.Modules.Reports.Application
 
                 if (expression.Length > 0)
                 {
-                    Validate(expression, item.Line);
+                    Parse(expression, item.Line);
                 }
 
                 normalized.Add((item.Line, expression));
@@ -84,9 +86,10 @@ namespace YunCai.Modules.Reports.Application
             var now = DateTime.UtcNow;
             foreach (var (line, expression) in normalized)
             {
+                var storageLine = line + offset;
                 if (expression.Length == 0)
                 {
-                    if (byLine.TryGetValue(line, out var stale))
+                    if (byLine.TryGetValue(storageLine, out var stale))
                     {
                         _formulaRepository.Remove(stale);
                     }
@@ -94,18 +97,18 @@ namespace YunCai.Modules.Reports.Application
                     continue;
                 }
 
-                if (byLine.TryGetValue(line, out var current))
+                if (byLine.TryGetValue(storageLine, out var current))
                 {
                     current.Update(expression, now);
                 }
                 else
                 {
-                    await _formulaRepository.AddAsync(CashFlowFormula.Create(accountSetId, line, expression, now), cancellationToken);
+                    await _formulaRepository.AddAsync(CashFlowFormula.Create(accountSetId, storageLine, expression, now), cancellationToken);
                 }
             }
 
             await _formulaRepository.SaveChangesAsync(cancellationToken);
-            return await BuildSettingsAsync(accountSetId, cancellationToken);
+            return await BuildSettingsAsync(accountSet, cancellationToken);
         }
 
         /// <summary>
@@ -126,26 +129,35 @@ namespace YunCai.Modules.Reports.Application
 
             var (resolvedYear, resolvedMonth) = ReportPeriodResolver.Resolve(accountSet, vouchers, year, month);
             var monthStart = new DateOnly(resolvedYear, resolvedMonth, 1);
-            var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+            var monthEnd = new DateOnly(resolvedYear, resolvedMonth, DateTime.DaysInMonth(resolvedYear, resolvedMonth));
             var yearStart = new DateOnly(resolvedYear, 1, 1);
             var lastYearStart = new DateOnly(resolvedYear - 1, 1, 1);
             var lastYearEnd = new DateOnly(resolvedYear - 1, resolvedMonth, 1).AddMonths(1).AddDays(-1);
 
             var stored = await _formulaRepository.GetAllAsync(accountSetId, cancellationToken);
-            var expressions = MergeExpressions(stored);
-            var formulas = ParseAll(expressions);
+            var (rows, defaults, offset) = GetTemplate(accountSet.Standard);
+            var expressions = defaults.ToDictionary(pair => pair.Key, pair => pair.Value);
+            foreach (var formula in stored)
+            {
+                var line = formula.Line - offset;
+                if (defaults.ContainsKey(line))
+                {
+                    expressions[line] = formula.Expression;
+                }
+            }
+            var formulas = rows.ToDictionary(row => row.Line, row => Parse(expressions[row.Line], row.Line));
             var assistItems = await _assistItemRepository.GetByTypeAsync(accountSetId, AssistType.CashFlow, cancellationToken);
 
-            var current = EvaluateWindow(accounts, vouchers, assistItems, formulas, monthStart, monthEnd);
-            var yearToDate = EvaluateWindow(accounts, vouchers, assistItems, formulas, yearStart, monthEnd);
-            var lastYear = EvaluateWindow(accounts, vouchers, assistItems, formulas, lastYearStart, lastYearEnd);
+            var current = EvaluateWindow(accountSet.Standard, accounts, vouchers, assistItems, formulas, monthStart, monthEnd);
+            var yearToDate = EvaluateWindow(accountSet.Standard, accounts, vouchers, assistItems, formulas, yearStart, monthEnd);
+            var lastYear = EvaluateWindow(accountSet.Standard, accounts, vouchers, assistItems, formulas, lastYearStart, lastYearEnd);
 
             return new CashFlowDto
             {
                 Year = resolvedYear,
                 Month = resolvedMonth,
                 PeriodText = $"{resolvedYear:D4}年{resolvedMonth:D2}月",
-                Lines = CashFlowStandardRows.All.Select(def => new CashFlowLineDto
+                Lines = rows.Select(def => new CashFlowLineDto
                 {
                     Line = def.Line,
                     Name = def.Name,
@@ -165,64 +177,38 @@ namespace YunCai.Modules.Reports.Application
                    ?? throw new ReportException("指定的账套不存在。");
         }
 
-        private async Task<CashFlowFormulaSettingsDto> BuildSettingsAsync(Guid accountSetId, CancellationToken cancellationToken)
+        private async Task<CashFlowFormulaSettingsDto> BuildSettingsAsync(AccountSet accountSet, CancellationToken cancellationToken)
         {
-            var stored = await _formulaRepository.GetAllAsync(accountSetId, cancellationToken);
+            var (rows, defaults, offset) = GetTemplate(accountSet.Standard);
+            var stored = await _formulaRepository.GetAllAsync(accountSet.Id, cancellationToken);
             var byLine = stored.ToDictionary(f => f.Line);
             return new CashFlowFormulaSettingsDto
             {
-                Lines = CashFlowStandardRows.All.Select(def => new CashFlowFormulaDto
+                Lines = rows.Select(def => new CashFlowFormulaDto
                 {
                     Line = def.Line,
                     Name = def.Name,
-                    Expression = byLine.TryGetValue(def.Line, out var custom)
+                    Expression = byLine.TryGetValue(def.Line + offset, out var custom)
                         ? custom.Expression
-                        : CashFlowFormulaDefaults.For(def.Line),
-                    DefaultExpression = CashFlowFormulaDefaults.For(def.Line),
-                    IsCustomized = byLine.ContainsKey(def.Line),
+                        : defaults[def.Line],
+                    DefaultExpression = defaults[def.Line],
+                    IsCustomized = custom is not null,
                 }).ToList(),
             };
         }
 
-        /// <summary>默认公式打底，再用账套自定义公式按行覆盖。</summary>
-        private static Dictionary<int, string> MergeExpressions(IReadOnlyList<CashFlowFormula> stored)
-        {
-            var merged = CashFlowFormulaDefaults.All.ToDictionary(kv => kv.Key, kv => kv.Value);
-            foreach (var formula in stored)
-            {
-                merged[formula.Line] = formula.Expression;
-            }
+        private static (IReadOnlyList<CashFlowRowDef> Rows, IReadOnlyDictionary<int, string> Defaults, int Offset)
+            GetTemplate(AccountingStandard standard) => standard == AccountingStandard.SmallBusiness
+                ? (CashFlowSmallBusinessRows.All, CashFlowFormulaDefaults.SmallBusiness, CashFlowFormula.SmallBusinessLineOffset)
+                : (CashFlowStandardRows.All, CashFlowFormulaDefaults.All, 0);
 
-            return merged;
-        }
-
-        private static Dictionary<int, CashFlowFormulaNode> ParseAll(IReadOnlyDictionary<int, string> expressions)
-        {
-            var formulas = new Dictionary<int, CashFlowFormulaNode>(expressions.Count);
-            foreach (var (line, expression) in expressions)
-            {
-                try
-                {
-                    var node = CashFlowFormulaParser.Parse(expression);
-                    CashFlowFormulaParser.EnsureRowOrder(node, line);
-                    formulas[line] = node;
-                }
-                catch (ReportException ex)
-                {
-                    var name = CashFlowStandardRows.ByLine.TryGetValue(line, out var def) ? def.Name : $"行次 {line}";
-                    throw new ReportException($"第 {line} 行「{name}」取数公式无效：{ex.Message}");
-                }
-            }
-
-            return formulas;
-        }
-
-        private static void Validate(string expression, int line)
+        private static CashFlowFormulaNode Parse(string expression, int line)
         {
             try
             {
                 var node = CashFlowFormulaParser.Parse(expression);
                 CashFlowFormulaParser.EnsureRowOrder(node, line);
+                return node;
             }
             catch (ReportException ex)
             {
@@ -231,6 +217,7 @@ namespace YunCai.Modules.Reports.Application
         }
 
         private static Dictionary<int, decimal> EvaluateWindow(
+            AccountingStandard standard,
             IReadOnlyList<Account> accounts,
             IReadOnlyList<Voucher> vouchers,
             IReadOnlyList<AssistItem> assistItems,
@@ -238,7 +225,7 @@ namespace YunCai.Modules.Reports.Application
             DateOnly start,
             DateOnly end)
         {
-            var data = CashFlowFormulaData.Build(accounts, vouchers, assistItems, start, end);
+            var data = CashFlowFormulaData.Build(standard, accounts, vouchers, assistItems, start, end);
             return CashFlowFormulaEvaluator.Evaluate(formulas, data);
         }
 

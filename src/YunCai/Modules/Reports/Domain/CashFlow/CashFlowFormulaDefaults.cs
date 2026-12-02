@@ -45,6 +45,18 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
             [35] = "R34+R33+R32",
         };
 
+        public static readonly IReadOnlyDictionary<int, string> SmallBusiness = CashFlowSmallBusinessRows.All
+            .ToDictionary(row => row.Line, row => row.Line switch
+            {
+                7 => "R1+R2-R3-R4-R5-R6",
+                13 => "R8+R9+R10-R11-R12",
+                19 => "R14+R15-R16-R17-R18",
+                20 => "R7+R13+R19",
+                21 => """QC("1001")+QC("1002")+QC("1012")""",
+                22 => """QM("1001")+QM("1002")+QM("1012")""",
+                _ => "AUTO()",
+            });
+
         /// <summary>全部行次的默认公式。</summary>
         public static IReadOnlyDictionary<int, string> All => Formulas;
 

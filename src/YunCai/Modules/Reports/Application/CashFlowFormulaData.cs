@@ -1,3 +1,4 @@
+using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Assist.Domain;
 using YunCai.Modules.Reports.Domain.CashFlow;
@@ -39,6 +40,7 @@ namespace YunCai.Modules.Reports.Application
 
         /// <summary>按时间窗口汇总取数数据（仅传入已过账凭证）。</summary>
         public static CashFlowFormulaData Build(
+            AccountingStandard standard,
             IReadOnlyList<Account> accounts,
             IReadOnlyList<Voucher> postedVouchers,
             IReadOnlyList<AssistItem> cashFlowItems,
@@ -123,7 +125,7 @@ namespace YunCai.Modules.Reports.Application
                         return;
                     }
 
-                    var line = CashFlowClassifier.MapLine(account, inflow);
+                    var line = CashFlowService.ClassifyLine(standard, account, inflow);
                     autoByLine[line] = autoByLine.GetValueOrDefault(line) + amount;
                 });
             }
