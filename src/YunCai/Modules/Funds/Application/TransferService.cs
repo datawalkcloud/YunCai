@@ -107,6 +107,7 @@ namespace YunCai.Modules.Funds.Application
             try
             {
                 transfer.Update(request.Date, request.Summary, request.Amount, request.Remark);
+                transfer.ChangeJournals(request.FromJournalId, request.ToJournalId);
             }
             catch (ArgumentException ex)
             {
