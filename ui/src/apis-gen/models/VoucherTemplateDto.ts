@@ -41,6 +41,12 @@ export interface VoucherTemplateDto {
     name?: string;
     /**
      * 
+     * @type {number}
+     * @memberof VoucherTemplateDto
+     */
+    type?: number;
+    /**
+     * 
      * @type {string}
      * @memberof VoucherTemplateDto
      */
@@ -72,6 +78,7 @@ export function VoucherTemplateDtoFromJSONTyped(json: any, ignoreDiscriminator: 
         
         'id': json['id'] == null ? undefined : json['id'],
         'name': json['name'] == null ? undefined : json['name'],
+        'type': json['type'] == null ? undefined : json['type'],
         'typeText': json['typeText'] == null ? undefined : json['typeText'],
         'lines': json['lines'] == null ? undefined : ((json['lines'] as Array<any>).map(VoucherTemplateLineDtoFromJSON)),
     };
@@ -90,6 +97,7 @@ export function VoucherTemplateDtoToJSONTyped(value?: VoucherTemplateDto | null,
         
         'id': value['id'],
         'name': value['name'],
+        'type': value['type'],
         'typeText': value['typeText'],
         'lines': value['lines'] == null ? undefined : ((value['lines'] as Array<any>).map(VoucherTemplateLineDtoToJSON)),
     };

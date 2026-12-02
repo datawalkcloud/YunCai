@@ -70,7 +70,8 @@ namespace YunCai.Modules.AccountSets.Application
             // 预置功能之前建的账套整套科目都没有该标记，删完就空了，按账套准则从 preset_accounts 重种；
             // 收支类别与默认现金账户同样在清空之列，一并恢复。两个 Seeder 遇到已有数据会自己跳过。
             await Accounting.Application.AccountPresetSeeder.SeedAsync(
-                accountSet.Id, accountSet.Standard, _presetAccountRepository, _accountRepository, cancellationToken);
+                accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme,
+                _presetAccountRepository, _accountRepository, cancellationToken);
             await Funds.Application.FundPresetSeeder.SeedAsync(
                 accountSet.Id, _entryCategoryRepository, _journalRepository, _accountRepository, cancellationToken);
 

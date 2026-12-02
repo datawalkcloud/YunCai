@@ -17,6 +17,7 @@ Name | Type
 `isEnabled` | boolean
 `contact` | string
 `remark` | string
+`extraAttributes` | [Array&lt;AssistAttributeItem&gt;](AssistAttributeItem.md)
 
 ## Example
 
@@ -36,6 +37,7 @@ const example = {
   "isEnabled": null,
   "contact": null,
   "remark": null,
+  "extraAttributes": null,
 } satisfies AssistItemDto
 
 console.log(example)

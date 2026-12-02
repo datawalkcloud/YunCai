@@ -130,9 +130,6 @@ namespace YunCai.Modules.AccountSets.Domain
         /// </summary>
         public string EnabledAssistTypes { get; private set; } = string.Empty;
 
-        /// <summary>所属行业（如「商业」「工业」），仅作为账套属性记录，不影响取数。</summary>
-        public string? Industry { get; private set; }
-
         /// <summary>是否启用固定资产模块。</summary>
         public bool AssetsModuleEnabled { get; private set; } = true;
 
@@ -193,8 +190,7 @@ namespace YunCai.Modules.AccountSets.Domain
             string baseCurrency,
             int startYear,
             int startMonth,
-            string accountCodingScheme = DefaultCodingScheme,
-            string? industry = null)
+            string accountCodingScheme = DefaultCodingScheme)
         {
             Guard(name, companyName, baseCurrency, startYear, startMonth);
             // 四种准则都可建账，各自的默认科目表在 preset_accounts 里按准则预置。
@@ -215,7 +211,6 @@ namespace YunCai.Modules.AccountSets.Domain
                 startYear,
                 startMonth,
                 accountCodingScheme);
-            accountSet.Industry = NullIfBlank(industry);
 
             // 默认税率按纳税人性质预置：一般纳税人 13%，小规模纳税人 3%；所得税默认 25%。
             accountSet.VatRate = taxpayerType == TaxpayerType.SmallScale ? 3m : 13m;
@@ -239,8 +234,7 @@ namespace YunCai.Modules.AccountSets.Domain
             string companyName,
             AccountingStandard standard,
             TaxpayerType taxpayerType,
-            string baseCurrency,
-            string? industry = null)
+            string baseCurrency)
         {
             if (string.IsNullOrWhiteSpace(companyName))
             {
@@ -258,7 +252,6 @@ namespace YunCai.Modules.AccountSets.Domain
             Standard = standard;
             TaxpayerType = taxpayerType;
             BaseCurrency = baseCurrency.Trim();
-            Industry = NullIfBlank(industry);
         }
 
         /// <summary>
@@ -402,7 +395,7 @@ namespace YunCai.Modules.AccountSets.Domain
         /// <summary>解析后的凭证字列表。</summary>
         public IReadOnlyList<string> VoucherWordList() => ParseVoucherWords(VoucherWords);
 
-        /// <summary>解析后的已启用辅助核算类别列表（按 <see cref="AssistTypeText.All"/> 顺序去重）。</summary>
+        /// <summary>解析后的已启用辅助核算类别列表（按编号顺序去重，含自定义类别）。</summary>
         public IReadOnlyList<AssistType> EnabledAssistTypeList() => ParseAssistTypes(EnabledAssistTypes);
 
         /// <summary>设置已启用的辅助核算类别。传入空集合表示整个账套关闭辅助核算。</summary>
@@ -410,13 +403,13 @@ namespace YunCai.Modules.AccountSets.Domain
         {
             ArgumentNullException.ThrowIfNull(types);
 
-            var distinct = types.Where(t => Enum.IsDefined(t)).Distinct()
+            var distinct = types.Where(t => (int)t > 0).Distinct()
                 .OrderBy(t => (int)t)
                 .ToList();
             EnabledAssistTypes = string.Join(',', distinct.Select(t => (int)t));
         }
 
-        /// <summary>解析逗号串形式的辅助核算类别，忽略无法识别的值并保持声明顺序。</summary>
+        /// <summary>解析逗号串形式的辅助核算类别，忽略非正整数并保持编号顺序。</summary>
         public static List<AssistType> ParseAssistTypes(string? value)
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -426,8 +419,8 @@ namespace YunCai.Modules.AccountSets.Domain
 
             return value
                 .Split(new[] { ',', '，', '、', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(part => Enum.TryParse<AssistType>(part, out var parsed) ? parsed : (AssistType?)null)
-                .Where(t => t is not null && Enum.IsDefined(t.Value))
+                .Select(part => int.TryParse(part, out var number) && number > 0 ? (AssistType?)number : null)
+                .Where(t => t is not null)
                 .Select(t => t!.Value)
                 .Distinct()
                 .OrderBy(t => (int)t)

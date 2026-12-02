@@ -20,46 +20,39 @@ namespace YunCai.Modules.Assist.Application
     /// </summary>
     public sealed class AssistItemService
     {
+        /// <summary>单个科目最多挂的辅助核算维度数（与前端 account-attribute-fields 一致）。</summary>
+        private const int MaxAssistTypesPerAccount = 5;
+
         private readonly IAccountSetRepository _accountSetRepository;
         private readonly IAccountRepository _accountRepository;
         private readonly IAssistItemRepository _assistItemRepository;
+        private readonly AssistCategoryService _categoryService;
 
         public AssistItemService(
             IAccountSetRepository accountSetRepository,
             IAccountRepository accountRepository,
-            IAssistItemRepository assistItemRepository)
+            IAssistItemRepository assistItemRepository,
+            AssistCategoryService categoryService)
         {
             _accountSetRepository = accountSetRepository;
             _accountRepository = accountRepository;
             _assistItemRepository = assistItemRepository;
+            _categoryService = categoryService;
         }
 
-        /// <summary>获取七个辅助核算类别的概览：中文名、本账套是否启用、该类别下的档案数。</summary>
-        public async Task<IReadOnlyList<AssistCategoryStatDto>> GetCategoriesAsync(Guid accountSetId, CancellationToken cancellationToken = default)
-        {
-            var accountSet = await LoadAccountSet(accountSetId, cancellationToken);
-            var counts = await _assistItemRepository.CountByTypeAsync(accountSetId, cancellationToken);
-            var enabled = accountSet.EnabledAssistTypeList();
-
-            return AssistTypeText.All
-                .Select(type => new AssistCategoryStatDto
-                {
-                    Type = type,
-                    TypeText = AssistTypeText.Of(type),
-                    IsEnabled = enabled.Contains(type),
-                    ItemCount = counts.GetValueOrDefault(type),
-                })
-                .ToList();
-        }
+        /// <summary>获取本账套全部辅助核算类别（含自定义类别、列定义、启用状态与档案数）。</summary>
+        public async Task<IReadOnlyList<AssistCategoryDto>> GetCategoriesAsync(Guid accountSetId, CancellationToken cancellationToken = default)
+            => await _categoryService.GetListAsync(accountSetId, cancellationToken);
 
         /// <summary>获取指定类别的全部档案（按编码排序，含非末级与已停用者，前端自行组树）。</summary>
         public async Task<IReadOnlyList<AssistItemDto>> GetAllAsync(Guid accountSetId, AssistType type, CancellationToken cancellationToken = default)
         {
             await LoadAccountSet(accountSetId, cancellationToken);
-            EnsureTypeDefined(type);
+            await EnsureTypeDefinedAsync(accountSetId, type, cancellationToken);
 
+            var typeText = await _categoryService.GetNameAsync(accountSetId, (int)type, cancellationToken);
             var items = await _assistItemRepository.GetByTypeAsync(accountSetId, type, cancellationToken);
-            return items.Select(AssistItemDto.FromDomain).ToList();
+            return items.Select(i => AssistItemDto.FromDomain(i, typeText)).ToList();
         }
 
         /// <summary>
@@ -69,13 +62,14 @@ namespace YunCai.Modules.Assist.Application
         public async Task<IReadOnlyList<AssistItemDto>> GetChildrenAsync(Guid accountSetId, AssistType type, Guid? parentId, CancellationToken cancellationToken = default)
         {
             await LoadAccountSet(accountSetId, cancellationToken);
-            EnsureTypeDefined(type);
+            await EnsureTypeDefinedAsync(accountSetId, type, cancellationToken);
             await EnsureParentUsable(accountSetId, type, parentId, cancellationToken);
 
+            var typeText = await _categoryService.GetNameAsync(accountSetId, (int)type, cancellationToken);
             var items = await _assistItemRepository.GetByTypeAsync(accountSetId, type, cancellationToken);
             return items
                 .Where(i => i.ParentId == parentId)
-                .Select(AssistItemDto.FromDomain)
+                .Select(i => AssistItemDto.FromDomain(i, typeText))
                 .ToList();
         }
 
@@ -86,12 +80,13 @@ namespace YunCai.Modules.Assist.Application
         public async Task<string> NextCodeAsync(Guid accountSetId, AssistType type, Guid? parentId, CancellationToken cancellationToken = default)
         {
             var accountSet = await LoadAccountSet(accountSetId, cancellationToken);
-            EnsureTypeDefined(type);
+            await EnsureTypeDefinedAsync(accountSetId, type, cancellationToken);
             EnsureCategoryEnabled(accountSet, type);
 
+            var hierarchical = await _categoryService.IsHierarchicalAsync(accountSetId, (int)type, cancellationToken);
             var parent = await EnsureParentUsable(accountSetId, type, parentId, cancellationToken);
             var items = await _assistItemRepository.GetByTypeAsync(accountSetId, type, cancellationToken);
-            return AssistCodingScheme.NextCode(type, parent?.Code, items.Select(i => i.Code));
+            return AssistCodingScheme.NextCode(hierarchical, parent?.Code, items.Select(i => i.Code));
         }
 
         /// <summary>
@@ -101,7 +96,7 @@ namespace YunCai.Modules.Assist.Application
         public async Task<AssistItemDto> CreateAsync(Guid accountSetId, CreateAssistItemRequest request, CancellationToken cancellationToken = default)
         {
             var accountSet = await LoadAccountSet(accountSetId, cancellationToken);
-            EnsureTypeDefined(request.Type);
+            await EnsureTypeDefinedAsync(accountSetId, request.Type, cancellationToken);
             EnsureCategoryEnabled(accountSet, request.Type);
 
             var code = request.Code?.Trim() ?? string.Empty;
@@ -116,10 +111,11 @@ namespace YunCai.Modules.Assist.Application
                 throw new AssistanceException($"档案编码不能超过 {AssistItem.MaxCodeLength} 个字符。");
             }
 
-            var typeText = AssistTypeText.Of(request.Type);
+            var typeText = await _categoryService.GetNameAsync(accountSetId, (int)request.Type, cancellationToken);
+            var hierarchical = await _categoryService.IsHierarchicalAsync(accountSetId, (int)request.Type, cancellationToken);
             var parent = await EnsureParentUsable(accountSetId, request.Type, request.ParentId, cancellationToken);
             var newLevel = parent is null ? 1 : parent.Level + 1;
-            var expectedLength = AssistCodingScheme.CodeLengthFor(request.Type, newLevel);
+            var expectedLength = AssistCodingScheme.CodeLengthFor(hierarchical, newLevel);
             if (code.Length != expectedLength)
             {
                 throw new AssistanceException(
@@ -147,6 +143,7 @@ namespace YunCai.Modules.Assist.Application
 
             item.SetContact(request.Contact);
             item.SetRemark(request.Remark);
+            item.SetExtraAttributes(request.ExtraAttributes?.ToDictionary(x => x.Key, x => x.Value));
 
             // 经上级 AddChild 创建的子级同样需要登记；仓储对已追踪实体不会重复添加。
             await _assistItemRepository.AddAsync(item, cancellationToken);
@@ -179,6 +176,11 @@ namespace YunCai.Modules.Assist.Application
                 if (request.Remark is not null)
                 {
                     item.SetRemark(request.Remark);
+                }
+
+                if (request.ExtraAttributes is not null)
+                {
+                    item.SetExtraAttributes(request.ExtraAttributes?.ToDictionary(x => x.Key, x => x.Value));
                 }
             }
             catch (ArgumentException ex)
@@ -251,7 +253,7 @@ namespace YunCai.Modules.Assist.Application
             var accountSet = await LoadAccountSet(accountSetId, cancellationToken);
             foreach (var type in types)
             {
-                EnsureTypeDefined(type);
+                await EnsureTypeDefinedAsync(accountSetId, type, cancellationToken);
             }
 
             var wanted = types.Distinct().ToList();
@@ -299,13 +301,18 @@ namespace YunCai.Modules.Assist.Application
             var wanted = new Dictionary<AssistType, bool>();
             foreach (var setting in settings)
             {
-                EnsureTypeDefined(setting.Type);
+                await EnsureTypeDefinedAsync(accountSetId, setting.Type, cancellationToken);
                 if (!enabled.Contains(setting.Type))
                 {
                     throw new AssistanceException($"账套未启用「{AssistTypeText.Of(setting.Type)}」辅助核算，请先在账套设置中开启该类别。");
                 }
 
                 wanted[setting.Type] = setting.IsRequired;
+            }
+
+            if (wanted.Count > MaxAssistTypesPerAccount)
+            {
+                throw new AssistanceException($"您最多只能设置{MaxAssistTypesPerAccount}个辅助核算类别。");
             }
 
             // account_assist_types 上有 (account_id, type) 唯一索引，而一次 SaveChanges 内新增先于删除执行，
@@ -328,10 +335,11 @@ namespace YunCai.Modules.Assist.Application
             return accountSet ?? throw new AssistanceException("指定的账套不存在。");
         }
 
-        /// <summary>校验类别取值合法（七类内置维度之外的值一律拒绝）。</summary>
-        private static void EnsureTypeDefined(AssistType type)
+        /// <summary>校验类别属于本账套（内置或自定义），不再只认编译期枚举。</summary>
+        private async Task EnsureTypeDefinedAsync(Guid accountSetId, AssistType type, CancellationToken cancellationToken)
         {
-            if (!Enum.IsDefined(type))
+            var categories = await _categoryService.EnsureSeededAsync(accountSetId, cancellationToken);
+            if (!categories.Any(c => c.Type == (int)type))
             {
                 throw new AssistanceException("辅助核算类别无效。");
             }
@@ -364,7 +372,8 @@ namespace YunCai.Modules.Assist.Application
                 return null;
             }
 
-            if (!AssistCodingScheme.IsHierarchical(type))
+            var hierarchical = await _categoryService.IsHierarchicalAsync(accountSetId, (int)type, cancellationToken);
+            if (!hierarchical)
             {
                 throw new AssistanceException($"「{AssistTypeText.Of(type)}」类档案不支持层级，不能有上级档案。");
             }

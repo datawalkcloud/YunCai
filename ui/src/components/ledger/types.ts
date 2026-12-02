@@ -1,6 +1,4 @@
 /** 账簿页共用的条件模型、枚举文案与路由清单。 */
-import dayjs from "dayjs"
-
 import { ASSIST_TYPES as ASSIST_TYPE_META, assistLabel } from "@/components/assist/constants"
 
 /**
@@ -46,6 +44,12 @@ export interface LedgerConditions {
     assistItemId?: string
     /** 多栏账的主科目 id。 */
     accountId?: string
+    /** 组合表：明细行上带出科目编码与名称。 */
+    showAccount?: boolean
+    /** 组合表：每个主档案之后追加一行该主档案的合计。 */
+    showPrimaryTotal?: boolean
+    /** 账龄分析的档位上限天数（递增正整数），如 [30, 60, 90]；未设即后端默认档。 */
+    ageingDays?: number[]
 }
 
 /** 排序方式，与后端 LedgerSortBy 一致。 */
@@ -70,6 +74,13 @@ export const ROW_KIND = {
     opening: 1,
     monthTotal: 2,
     yearTotal: 3,
+    endingBalance: 4,
+} as const
+
+/** 组合表行种类，与后端 AssistCombineRowKind 一致。 */
+export const COMBINE_ROW_KIND = {
+    detail: 0,
+    primaryTotal: 1,
 } as const
 
 /** 账页开关的取值范围。 */
@@ -81,6 +92,8 @@ export type LedgerSwitch =
     | "hideNoActivity"
     | "hideTotalsNoActivity"
     | "includeIdleAccounts"
+    | "showAccount"
+    | "showPrimaryTotal"
 
 export const SWITCH_LABELS: Record<LedgerSwitch, string> = {
     showAssist: "显示辅助核算",
@@ -90,6 +103,8 @@ export const SWITCH_LABELS: Record<LedgerSwitch, string> = {
     hideNoActivity: "无发生额且余额为0不显示",
     hideTotalsNoActivity: "无发生额不显示本期合计、本年累计",
     includeIdleAccounts: "包含无发生额科目",
+    showAccount: "显示科目",
+    showPrimaryTotal: "显示主辅助类别合计",
 }
 
 /** 科目余额的默认开关（各页可按需覆盖）。 */
@@ -103,12 +118,4 @@ export const DEFAULT_SWITCHES: readonly LedgerSwitch[] = [
 /** 把条件里的日期字符串转成生成客户端要求的 Date。 */
 export function asDate(value?: string): Date | undefined {
     return value ? new Date(value) : undefined
-}
-
-/** 账簿页缺省期间：自然当月，后端会把起止日各归一到月初/月末。 */
-export function currentMonthPeriod(): Pick<LedgerConditions, "startDate" | "endDate"> {
-    return {
-        startDate: dayjs().startOf("month").format("YYYY-MM-DD"),
-        endDate: dayjs().endOf("month").format("YYYY-MM-DD"),
-    }
 }

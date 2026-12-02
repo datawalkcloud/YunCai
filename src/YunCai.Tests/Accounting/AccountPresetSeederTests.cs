@@ -78,10 +78,11 @@ public sealed class AccountPresetSeederTests : IDisposable
     [Fact]
     public async Task Seed_EnterpriseAccountSet_CreatesEnterpriseChart()
     {
-        var accountSet = _db.AddAccountSet("企业账套", standard: AccountingStandard.Enterprise);
+        // 企业准则预置清单是 4-3-2 九位体系，账套方案须与其一致，编码才不会被逐段压缩。
+        var accountSet = _db.AddAccountSet("企业账套", "4-3-2-2", standard: AccountingStandard.Enterprise);
 
         var created = await AccountPresetSeeder.SeedAsync(
-            accountSet.Id, accountSet.Standard, _presets, _accounts);
+            accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme, _presets, _accounts);
 
         Assert.Equal(257, created);
         _db.DetachAll();
@@ -112,7 +113,7 @@ public sealed class AccountPresetSeederTests : IDisposable
         var accountSet = _db.AddAccountSet("小企业账套", "4-2-2", standard: AccountingStandard.SmallBusiness);
 
         var created = await AccountPresetSeeder.SeedAsync(
-            accountSet.Id, accountSet.Standard, _presets, _accounts);
+            accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme, _presets, _accounts);
 
         Assert.Equal(210, created);
         _db.DetachAll();
@@ -139,7 +140,7 @@ public sealed class AccountPresetSeederTests : IDisposable
     {
         var accountSet = _db.AddAccountSet("小企业账套", "4-2-2", standard: AccountingStandard.SmallBusiness);
 
-        await AccountPresetSeeder.SeedAsync(accountSet.Id, accountSet.Standard, _presets, _accounts);
+        await AccountPresetSeeder.SeedAsync(accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme, _presets, _accounts);
         _db.DetachAll();
 
         var all = await _accounts.GetAllAsync(accountSet.Id);
@@ -164,7 +165,7 @@ public sealed class AccountPresetSeederTests : IDisposable
         var accountSet = _db.AddAccountSet("新准则账套", standard: AccountingStandard.NewEnterprise2006);
 
         var created = await AccountPresetSeeder.SeedAsync(
-            accountSet.Id, accountSet.Standard, _presets, _accounts);
+            accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme, _presets, _accounts);
 
         Assert.Equal(273, created);
         _db.DetachAll();
@@ -205,7 +206,7 @@ public sealed class AccountPresetSeederTests : IDisposable
         var accountSet = _db.AddAccountSet("民非账套", standard: AccountingStandard.NonProfit);
 
         var created = await AccountPresetSeeder.SeedAsync(
-            accountSet.Id, accountSet.Standard, _presets, _accounts);
+            accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme, _presets, _accounts);
 
         Assert.Equal(84, created);
         _db.DetachAll();
@@ -241,7 +242,7 @@ public sealed class AccountPresetSeederTests : IDisposable
         var accountSetId = Guid.NewGuid();
 
         var created = await AccountPresetSeeder.SeedAsync(
-            accountSetId, (AccountingStandard)99, _presets, _accounts);
+            accountSetId, (AccountingStandard)99, "4-2-2", _presets, _accounts);
 
         Assert.Equal(0, created);
         Assert.Empty(await _accounts.GetAllAsync(accountSetId));
@@ -254,7 +255,7 @@ public sealed class AccountPresetSeederTests : IDisposable
         _db.AddAccount(accountSet, "1001", "库存现金");
 
         var created = await AccountPresetSeeder.SeedAsync(
-            accountSet.Id, accountSet.Standard, _presets, _accounts);
+            accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme, _presets, _accounts);
 
         Assert.Equal(0, created);
         Assert.Single(await _accounts.GetAllAsync(accountSet.Id));
@@ -265,7 +266,7 @@ public sealed class AccountPresetSeederTests : IDisposable
     {
         var accountSet = _db.AddAccountSet("企业账套", standard: AccountingStandard.Enterprise);
 
-        await AccountPresetSeeder.SeedAsync(accountSet.Id, accountSet.Standard, _presets, _accounts);
+        await AccountPresetSeeder.SeedAsync(accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme, _presets, _accounts);
         _db.DetachAll();
 
         // 层级关系靠父子导航属性建立，落库后必须能从库里读回完整的树。

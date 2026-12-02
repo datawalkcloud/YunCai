@@ -78,7 +78,8 @@ public sealed class ReinitServiceTests : IDisposable
     {
         var accountSet = _db.AddAccountSet("新账套", standard: AccountingStandard.Enterprise);
         await AccountPresetSeeder.SeedAsync(
-            accountSet.Id, accountSet.Standard, new PresetAccountRepository(_db.Context), _accounts);
+            accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme,
+            new PresetAccountRepository(_db.Context), _accounts);
 
         // 用户自己加的科目：清空后不保留；预置科目留下但期初余额清零。
         var manual = Account.CreateRoot(accountSet.Id, "1091", "自定义科目", AccountCategory.Asset, BalanceDirection.Debit);
@@ -117,7 +118,8 @@ public sealed class ReinitServiceTests : IDisposable
     {
         var accountSet = _db.AddAccountSet("口令不对", standard: AccountingStandard.Enterprise);
         await AccountPresetSeeder.SeedAsync(
-            accountSet.Id, accountSet.Standard, new PresetAccountRepository(_db.Context), _accounts);
+            accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme,
+            new PresetAccountRepository(_db.Context), _accounts);
         _db.DetachAll();
 
         await Assert.ThrowsAsync<ReinitException>(() => _service.WipeAsync(accountSet.Id, "别的名字", "u1", "测试员"));

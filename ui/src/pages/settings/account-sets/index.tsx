@@ -33,7 +33,6 @@ import {
 } from "./account-set-form"
 import {
     FORM_TABS,
-    defaultCodingScheme,
     emptyForm,
     formFromDto,
     standardLabel,
@@ -110,10 +109,6 @@ export default function AccountSetsPage() {
     /** 改单个字段，对应原控件的 onChange；已有错误时即时重算。 */
     function setFormValue<K extends keyof AccountSetForm>(key: K, value: AccountSetForm[K]) {
         const next: AccountSetForm = { ...formValues, [key]: value }
-        // 新建态换准则时，没手动改过的编码方案跟着默认科目表的位数走（企业九位、其余八位）。
-        if (key === "standard" && !editing && formValues.codingScheme === defaultCodingScheme(formValues.standard)) {
-            next.codingScheme = defaultCodingScheme(value as number)
-        }
         setFormValues(next)
         if (Object.keys(formErrors).length > 0) setFormErrors(validateAccountSet(next, !!editing))
     }
@@ -213,7 +208,6 @@ export default function AccountSetsPage() {
                         taxpayerType: values.taxpayer,
                         baseCurrency: values.currency.trim() || "人民币",
                         accountCodingScheme: values.codingScheme?.trim() || undefined,
-                        industry: values.industry ?? "",
                         assetsModuleEnabled: values.assetsEnabled,
                         fundsModuleEnabled: values.fundsEnabled,
                         balanceAssistScope: values.balanceAssistScope,

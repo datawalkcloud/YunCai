@@ -220,6 +220,7 @@ builder.Services.AddScoped<YunCai.Modules.Funds.Application.TransferImportServic
 builder.Services.AddScoped<YunCai.Modules.Funds.Application.BillImportService>();
 builder.Services.AddScoped<YunCai.Modules.Funds.Application.FundReportService>();
 builder.Services.AddScoped<YunCai.Modules.Assist.Application.AssistItemService>();
+builder.Services.AddScoped<YunCai.Modules.Assist.Application.AssistCategoryService>();
 builder.Services.AddScoped<YunCai.Modules.Accounting.Application.AccountAssistGuard>();
 builder.Services.AddScoped<YunCai.Modules.Ledgers.Application.ILedgerSource, YunCai.Modules.Ledgers.Infrastructure.LedgerSource>();
 builder.Services.AddScoped<YunCai.Modules.Ledgers.Application.LedgerDataSetFactory>();
@@ -233,6 +234,7 @@ builder.Services.AddScoped<YunCai.Modules.Ledgers.Application.AgeingAnalysisServ
 builder.Services.AddScoped<YunCai.Modules.Reports.Application.TrialBalanceService>();
 builder.Services.AddScoped<YunCai.Modules.Reports.Application.BalanceSheetService>();
 builder.Services.AddScoped<YunCai.Modules.Reports.Application.BalanceSheetXlsExportService>();
+builder.Services.AddScoped<YunCai.Modules.Reports.Application.CashFlowXlsExportService>();
 builder.Services.AddScoped<YunCai.Modules.Reports.Application.BalanceSheetPdfExportService>();
 builder.Services.AddScoped<YunCai.Modules.Reports.Application.CashJournalService>();
 builder.Services.AddScoped<YunCai.Modules.Reports.Application.IncomeStatementService>();

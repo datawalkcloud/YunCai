@@ -9,6 +9,7 @@ Name | Type
 `name` | string
 `contact` | string
 `remark` | string
+`extraAttributes` | [Array&lt;AssistAttributeItem&gt;](AssistAttributeItem.md)
 
 ## Example
 
@@ -20,6 +21,7 @@ const example = {
   "name": null,
   "contact": null,
   "remark": null,
+  "extraAttributes": null,
 } satisfies UpdateAssistItemRequest
 
 console.log(example)

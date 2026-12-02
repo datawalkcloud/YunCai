@@ -1,4 +1,6 @@
 using MiniExcelLibs;
+using NPOI.SS.UserModel;
+using NPOI.XSSF.UserModel;
 using YunCai.Modules.Accounting.Application;
 using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Accounting.Infrastructure;
@@ -56,6 +58,55 @@ public sealed class AccountImportReaderTests : IDisposable
     {
         using var stream = new MemoryStream(xlsx);
         return [.. new XlsxAccountImportReader().Read(stream)];
+    }
+
+    /// <summary>造一张 xlsx：前面带标题行，表头用外部写法（编码/名称/借贷方向），末尾附合计行。</summary>
+    private static byte[] TitledKingdeeWorkbook()
+    {
+        using var workbook = new XSSFWorkbook();
+        var sheet = workbook.CreateSheet("科目");
+
+        var title = sheet.CreateRow(0);
+        title.CreateCell(0).SetCellValue("杭州数从科技有限公司 科目表");
+
+        var header = sheet.CreateRow(1);
+        var headerNames = new[] { "编码", "名称", "科目类别", "借贷方向", "状态" };
+        for (var c = 0; c < headerNames.Length; c++)
+        {
+            header.CreateCell(c).SetCellValue(headerNames[c]);
+        }
+
+        var data = new[]
+        {
+            new[] { "1122", "应收账款", "流动资产", "借", "启用" },
+            new[] { "2202", "应付账款", "流动负债", "贷", "启用" },
+            new[] { "", "合计", "", "", "" },
+        };
+        for (var r = 0; r < data.Length; r++)
+        {
+            var row = sheet.CreateRow(r + 2);
+            for (var c = 0; c < data[r].Length; c++)
+            {
+                row.CreateCell(c).SetCellValue(data[r][c]);
+            }
+        }
+
+        using var stream = new MemoryStream();
+        workbook.Write(stream, leaveOpen: true);
+        return stream.ToArray();
+    }
+
+    [Fact]
+    public void Read_TitledExportWithAliases_LocatesHeaderAndSkipsTotals()
+    {
+        var rows = Read(TitledKingdeeWorkbook());
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal("1122", rows[0].Code);
+        Assert.Equal("应收账款", rows[0].Name);
+        Assert.Equal("流动资产", rows[0].Category);
+        Assert.Equal("借", rows[0].Direction);
+        Assert.True(rows[0].IsEnabled);
     }
 
     [Fact]

@@ -45,6 +45,8 @@ export default function VoucherJournalPage() {
     const query = useLedgerQuery({
         accountSetId,
         token,
+        // 导出与打印沿用已提交条件，这里显式落默认值，避免它们回落到后端「只列明细」。
+        initial: { showOnlyLeaf: false },
         fallbackError: "加载序时账失败，请重试。",
         fetch: ({ accountSetId: id, conditions }) =>
             new LedgersApi(apiConfig(token)).accountsetsAccountSetIdLedgersJournalGet({
@@ -55,7 +57,7 @@ export default function VoucherJournalPage() {
                 accountTo: conditions.accountTo,
                 summaryKeyword: conditions.summaryKeyword,
                 sortBy: conditions.sortBy ?? SORT_BY.voucherNumber,
-                showOnlyLeaf: conditions.showOnlyLeaf ?? true,
+                showOnlyLeaf: conditions.showOnlyLeaf ?? false,
             }),
     })
 

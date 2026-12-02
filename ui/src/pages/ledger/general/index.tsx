@@ -47,6 +47,11 @@ function formatPeriod(periodText?: string): string {
     return year && month ? `${year}年${Number(month)}月` : ""
 }
 
+/** 余额方向：净额（借 - 贷）为正记借、为负记贷、为零记平。 */
+function directionOfNet(net: number): string {
+    return net > 0 ? "借" : net < 0 ? "贷" : "平"
+}
+
 /** 组装一个科目的分组头与三行汇总。 */
 function buildLines(
     account: GeneralLedgerAccountDto,
@@ -62,12 +67,13 @@ function buildLines(
     const last = rows[rows.length - 1]
     if (!first || !last || collapsed) return [group]
 
-    const openingDebit = first.openingDebit ?? 0
-    const openingCredit = first.openingCredit ?? 0
     const endingDebit = last.endingDebit ?? 0
     const endingCredit = last.endingCredit ?? 0
     const period = formatPeriod(last.periodText)
     const ending = { direction: last.direction ?? "", balance: endingDebit || endingCredit }
+    // 期初行的方向与余额取真实期初净额（借 - 贷），与借 / 贷两栏的累计发生额是两回事。
+    const openingNetDebit = first.openingDebit ?? 0
+    const openingNetCredit = first.openingCredit ?? 0
     const data = (key: string, label: string, debit?: number, credit?: number, direction = "", balance?: number): Line => ({
         rowKey: `${code}-${key}`,
         kind: "data",
@@ -84,10 +90,10 @@ function buildLines(
     const opening = data(
         "opening",
         "期初余额",
-        openingDebit,
-        openingCredit,
-        openingDebit > 0 ? "借" : openingCredit > 0 ? "贷" : "平",
-        openingDebit || openingCredit,
+        account.openingDebit ?? 0,
+        account.openingCredit ?? 0,
+        directionOfNet(openingNetDebit - openingNetCredit),
+        openingNetDebit || openingNetCredit,
     )
 
     // 无发生额时不输出「本期合计 / 本年累计」两行，只保留期初余额。

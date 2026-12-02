@@ -9,10 +9,15 @@ Name | Type
 `meta` | [LedgerMetaDto](LedgerMetaDto.md)
 `assistTypeText` | string
 `secondaryAssistTypeText` | string
-`columns` | [Array&lt;AssistCombineCellDto&gt;](AssistCombineCellDto.md)
-`groups` | [Array&lt;AssistCombineGroupDto&gt;](AssistCombineGroupDto.md)
-`totalDebit` | number
-`totalCredit` | number
+`showAccount` | boolean
+`showPrimaryTotal` | boolean
+`rows` | [Array&lt;AssistCombineRowDto&gt;](AssistCombineRowDto.md)
+`totalOpeningDebit` | number
+`totalOpeningCredit` | number
+`totalPeriodDebit` | number
+`totalPeriodCredit` | number
+`totalEndingDebit` | number
+`totalEndingCredit` | number
 
 ## Example
 
@@ -24,10 +29,15 @@ const example = {
   "meta": null,
   "assistTypeText": null,
   "secondaryAssistTypeText": null,
-  "columns": null,
-  "groups": null,
-  "totalDebit": null,
-  "totalCredit": null,
+  "showAccount": null,
+  "showPrimaryTotal": null,
+  "rows": null,
+  "totalOpeningDebit": null,
+  "totalOpeningCredit": null,
+  "totalPeriodDebit": null,
+  "totalPeriodCredit": null,
+  "totalEndingDebit": null,
+  "totalEndingCredit": null,
 } satisfies AssistCombineDto
 
 console.log(example)

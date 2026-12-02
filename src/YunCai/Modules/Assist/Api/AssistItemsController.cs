@@ -24,7 +24,7 @@ namespace YunCai.Modules.Assist.Api
 
         /// <summary>获取七个辅助核算类别的概览：中文名、本账套是否启用、该类别下的档案数。</summary>
         [HttpGet("categories")]
-        public async Task<ActionResult<IReadOnlyList<AssistCategoryStatDto>>> GetCategories(Guid accountSetId, CancellationToken cancellationToken)
+        public async Task<ActionResult<IReadOnlyList<AssistCategoryDto>>> GetCategories(Guid accountSetId, CancellationToken cancellationToken)
         {
             try
             {

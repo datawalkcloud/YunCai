@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { PrinterOutlined } from "@ant-design/icons"
 import { Button, Alert, Table } from "antd";
 import type { TableColumnsType, TableColumnType } from "antd"
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
+import { useDefaultAccountingPeriod } from "@/accountSets/useCurrentAccountSet"
 import { useAuth } from "@/auth/AuthContext"
 import { ReportsApi, type TrialBalanceRowDto } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
@@ -15,19 +16,22 @@ import { LedgerTable } from "@/components/ledger/LedgerTable"
 import { SectionCard } from "@/components/page/section"
 import { TrialBalanceFilter } from "@/components/ledger/TrialBalanceFilter"
 import { useAccounts } from "@/components/ledger/useLedgerOptions"
-import { currentMonthPeriod, type LedgerConditions } from "@/components/ledger/types"
+import type { LedgerConditions } from "@/components/ledger/types"
 import { setPath } from "@/accountSets/url-id"
 
-/** 科目余额表进入页面时的默认查询条件：查当月，其余不做任何裁剪。 */
-function defaultConditions(): LedgerConditions {
+/** 科目余额表进入页面时的默认查询条件：查账套当前会计期间，其余不做任何裁剪。 */
+function defaultConditions(base?: { startDate?: string; endDate?: string }): LedgerConditions {
     return {
-        ...currentMonthPeriod(),
+        startDate: base?.startDate,
+        endDate: base?.endDate,
         accountFrom: undefined,
         accountTo: undefined,
         minLevel: 1,
         maxLevel: undefined,
         showAssist: false,
-        hideZeroBalance: true,
+        // 默认不裁剪：结转后余额归零、但本期有发生额的科目（如所得税费用）一旦隐藏，
+        // 本期发生额合计就会少计，与账簿对不上。
+        hideZeroBalance: false,
         hideNoActivity: false,
     }
 }
@@ -83,8 +87,18 @@ export default function TrialBalancePage() {
 
     const allAccounts = useAccounts(accountSetId, token)
 
-    const [committed, setCommitted] = useState<LedgerConditions>(defaultConditions)
-    const [draft, setDraft] = useState<LedgerConditions>(defaultConditions)
+    // 默认期间取账套当前会计期间；账套信息异步加载，就绪前先兜底自然当月，就绪后跟随修正。
+    const basePeriod = useDefaultAccountingPeriod()
+    const baseRange = useMemo(
+        () => ({ startDate: basePeriod.startDate, endDate: basePeriod.endDate }),
+        [basePeriod.startDate, basePeriod.endDate],
+    )
+    const userTouchedRange = useRef(false)
+    const appliedRangeRef = useRef(baseRange)
+    const prevSetIdRef = useRef(accountSetId)
+
+    const [committed, setCommitted] = useState<LedgerConditions>(() => defaultConditions(baseRange))
+    const [draft, setDraft] = useState<LedgerConditions>(() => defaultConditions(baseRange))
     const [rows, setRows] = useState<TrialBalanceRowDto[]>([])
     const [periodText, setPeriodText] = useState("")
     const [loading, setLoading] = useState(false)
@@ -93,6 +107,22 @@ export default function TrialBalancePage() {
     const [expandedKeys, setExpandedKeys] = useState<string[]>([])
     const [printing, setPrinting] = useState(false)
     const [printError, setPrintError] = useState<string | null>(null)
+
+    // 账套当前会计期间就绪或切换账套后：期间仍是代填的默认值时跟随更新并重查；
+    // 用户手动改过期间则不再覆盖。
+    useEffect(() => {
+        if (!accountSetId) return
+        if (prevSetIdRef.current !== accountSetId) {
+            prevSetIdRef.current = accountSetId
+            userTouchedRange.current = false
+        }
+        if (userTouchedRange.current) return
+        const applied = appliedRangeRef.current
+        if (applied.startDate === baseRange.startDate && applied.endDate === baseRange.endDate) return
+        appliedRangeRef.current = baseRange
+        setDraft((d) => ({ ...d, startDate: baseRange.startDate, endDate: baseRange.endDate }))
+        setCommitted((c) => ({ ...c, startDate: baseRange.startDate, endDate: baseRange.endDate }))
+    }, [accountSetId, baseRange])
 
     // 提交条件变化时重查；draft 只用于面板内编辑，不影响取数。
     useEffect(() => {
@@ -249,12 +279,20 @@ export default function TrialBalancePage() {
             <SectionCard bodyClassName="flex flex-col gap-4">
                 <TrialBalanceFilter
                     value={draft}
-                    onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
+                    onChange={(patch) => {
+                        if (patch.startDate !== undefined || patch.endDate !== undefined) {
+                            userTouchedRange.current = true
+                        }
+                        setDraft((d) => ({ ...d, ...patch }))
+                    }}
                     onQuery={() => setCommitted(draft)}
                     onCancel={() => setDraft(committed)}
                     onReset={() => {
-                        setDraft(defaultConditions())
-                        setCommitted(defaultConditions())
+                        const seed = defaultConditions(baseRange)
+                        userTouchedRange.current = false
+                        appliedRangeRef.current = baseRange
+                        setDraft(seed)
+                        setCommitted(seed)
                     }}
                     accounts={allAccounts}
                     periodText={periodText}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router"
 import { DownloadOutlined, PrinterOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Button, Table, Tooltip } from "antd"
+import { Button, Popover, Table, Tooltip } from "antd"
 import type { TableColumnsType } from "antd"
 
 import { useAccountSets, useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
@@ -34,6 +34,8 @@ interface StatementLine {
     kind: RowKind
     /** 缩进层级，来自行次模板定义。 */
     indent?: number
+    /** 金额取数公式（按列口径）；合计行为行次表达式，明细行来自后端科目构成。 */
+    formula?: { current?: string; ytd?: string }
 }
 
 /** 会企02表明细行定义：名称与报表行次；金额由后端按行次填入。 */
@@ -101,15 +103,26 @@ const EPS_ITEMS: LineDef[] = [
     def("(二) 稀释每股收益", 32, { indent: 1 }),
 ]
 
-/** 行次 → 金额（本期/本年累计）。缺失的行次视为 0。 */
-type AmountMap = Map<number, { current: number; yearToDate: number }>
+/** 行次 → 金额与取数公式（本期/本年累计）。缺失的行次视为 0。 */
+type AmountMap = Map<number, { current: number; yearToDate: number; formulaCurrent?: string; formulaYearToDate?: string }>
 
 function amountOf(map: AmountMap, line: number) {
     return map.get(line) ?? { current: 0, yearToDate: 0 }
 }
 
+/** 合计行的行次表达式（如「第1行-第2行+第9行」），本期/本年累计口径相同。 */
+function lineExpr(first: string, rest: Array<{ line: number; subtract?: boolean }>): string {
+    return rest.reduce(
+        (expr, d) => `${expr}${d.subtract ? "-" : "+"}第${d.line}行`,
+        `第${first}行`,
+    )
+}
+
 function toItems(defs: LineDef[], map: AmountMap): StatementLine[] {
-    return defs.map((d): StatementLine => ({ ...d, ...amountOf(map, d.line), kind: "item" }))
+    return defs.map((d): StatementLine => {
+        const { current, yearToDate, formulaCurrent, formulaYearToDate } = amountOf(map, d.line)
+        return { ...d, current, yearToDate, kind: "item", formula: { current: formulaCurrent, ytd: formulaYearToDate } }
+    })
 }
 
 /** 按减项标记求净合计（减项取负）。 */
@@ -128,6 +141,61 @@ function fmt(value: number, force = false): string {
     })
 }
 
+/** 金额单元格：负数标红；有取数公式时悬浮出现等号图标，点击弹出公式明细（对标柠檬云）。 */
+function AmountCell({ value, formula, force }: { value: number; formula?: string; force?: boolean }) {
+    const [open, setOpen] = useState(false)
+    const amount = <span className={value < 0 ? "text-(--danger)" : undefined}>{fmt(value, force)}</span>
+    if (!formula) return amount
+
+    return (
+        <span className="group inline-flex items-center gap-1">
+            {amount}
+            {/* 外层拦住冒泡：点等号只开公式弹层，不触发行点击的下钻。 */}
+            <span className="inline-flex items-center" onClick={(e) => e.stopPropagation()}>
+                <Popover
+                    open={open}
+                    onOpenChange={setOpen}
+                    trigger={["click"]}
+                    placement="topLeft"
+                    content={
+                        <div className="max-w-[360px] text-[12.5px] leading-5 whitespace-pre-wrap">
+                            <div>公式：</div>
+                            <div>{formula}</div>
+                        </div>
+                    }
+                >
+                    <span
+                        className={[
+                            "inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full bg-(--brand) text-white transition-opacity",
+                            open ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+                        ].join(" ")}
+                    >
+                        <span className="text-[10px] leading-none font-bold">=</span>
+                    </span>
+                </Popover>
+            </span>
+        </span>
+    )
+}
+
+/** 明细行：透传后端取数公式；合计行用行次表达式。 */
+function itemRow(
+    label: string,
+    line: number,
+    data: ReturnType<typeof amountOf>,
+    indent = 1,
+): StatementLine {
+    return {
+        label,
+        line,
+        current: data.current,
+        yearToDate: data.yearToDate,
+        kind: "item",
+        indent,
+        formula: { current: data.formulaCurrent, ytd: data.formulaYearToDate },
+    }
+}
+
 /**
  * 小企业会计准则（会小企02表）利润表行序列：仅营业收入、营业成本、税金及附加、三项费用、
  * 投资收益与营业外收支、所得税、净利润；不含「其中」子项、资产减值损失、公允价值变动收益、
@@ -137,38 +205,51 @@ function fmt(value: number, force = false): string {
 function buildSmallBusinessRows(map: AmountMap): StatementLine[] {
     const get = (line: number) => amountOf(map, line)
     const rev = get(1)
-    const cost = get(2)
-    const tax = get(3)
-    const sell = get(4)
-    const admin = get(5)
-    const fin = get(6)
     const invest = get(9)
-    const opCur = rev.current - cost.current - tax.current - sell.current - admin.current - fin.current + invest.current
-    const opYtd = rev.yearToDate - cost.yearToDate - tax.yearToDate - sell.yearToDate - admin.yearToDate - fin.yearToDate + invest.yearToDate
-
     const nonOpInc = get(12)
     const nonOpExp = get(14)
+    const taxExpense = get(17)
+    const opCur = rev.current - get(2).current - get(3).current - get(4).current - get(5).current - get(6).current + invest.current
+    const opYtd = rev.yearToDate - get(2).yearToDate - get(3).yearToDate - get(4).yearToDate - get(5).yearToDate - get(6).yearToDate + invest.yearToDate
     const profitCur = opCur + nonOpInc.current - nonOpExp.current
     const profitYtd = opYtd + nonOpInc.yearToDate - nonOpExp.yearToDate
-
-    const taxExpense = get(17)
     const netCur = profitCur - taxExpense.current
     const netYtd = profitYtd - taxExpense.yearToDate
 
+    // 金额按会企02行次取数（投资收益 9、营业外收支 12/14、所得税 17）；悬浮公式用小企业表的展示行次（1-13）。
+    const opExpr = lineExpr("1", [
+        { line: 2, subtract: true },
+        { line: 3, subtract: true },
+        { line: 4, subtract: true },
+        { line: 5, subtract: true },
+        { line: 6, subtract: true },
+        { line: 7 },
+    ])
+    const profitExpr = lineExpr("8", [{ line: 9 }, { line: 10, subtract: true }])
+    const netExpr = lineExpr("11", [{ line: 12, subtract: true }])
+    const total = (label: string, line: number, current: number, yearToDate: number, expr: string): StatementLine => ({
+        label,
+        line,
+        current,
+        yearToDate,
+        kind: "total",
+        formula: { current: expr, ytd: expr },
+    })
+
     return [
-        { label: "一、营业收入", line: 1, ...rev, kind: "item" },
-        { label: "减：营业成本", line: 2, ...cost, kind: "item", indent: 1 },
-        { label: "税金及附加", line: 3, ...tax, kind: "item", indent: 1 },
-        { label: "销售费用", line: 4, ...sell, kind: "item", indent: 1 },
-        { label: "管理费用", line: 5, ...admin, kind: "item", indent: 1 },
-        { label: "财务费用", line: 6, ...fin, kind: "item", indent: 1 },
-        { label: "加：投资收益（损失以“-”号填列）", line: 7, ...invest, kind: "item", indent: 1 },
-        { label: "二、营业利润（亏损以“－”号填列）", line: 8, current: opCur, yearToDate: opYtd, kind: "total" },
-        { label: "加：营业外收入", line: 9, ...nonOpInc, kind: "item", indent: 1 },
-        { label: "减：营业外支出", line: 10, ...nonOpExp, kind: "item", indent: 1 },
-        { label: "三、利润总额（亏损总额以“－”号填列）", line: 11, current: profitCur, yearToDate: profitYtd, kind: "total" },
-        { label: "减：所得税费用", line: 12, ...taxExpense, kind: "item", indent: 1 },
-        { label: "四、净利润（净亏损以“－”号填列）", line: 13, current: netCur, yearToDate: netYtd, kind: "total" },
+        itemRow("一、营业收入", 1, rev, 0),
+        itemRow("减：营业成本", 2, get(2)),
+        itemRow("税金及附加", 3, get(3)),
+        itemRow("销售费用", 4, get(4)),
+        itemRow("管理费用", 5, get(5)),
+        itemRow("财务费用", 6, get(6)),
+        itemRow("加：投资收益（损失以“-”号填列）", 7, invest),
+        total("二、营业利润（亏损以“－”号填列）", 8, opCur, opYtd, opExpr),
+        itemRow("加：营业外收入", 9, nonOpInc),
+        itemRow("减：营业外支出", 10, nonOpExp),
+        total("三、利润总额（亏损总额以“－”号填列）", 11, profitCur, profitYtd, profitExpr),
+        itemRow("减：所得税费用", 12, taxExpense),
+        total("四、净利润（净亏损以“－”号填列）", 13, netCur, netYtd, netExpr),
     ]
 }
 
@@ -184,10 +265,11 @@ function buildEnterpriseRows(map: AmountMap): StatementLine[] {
         current: operatingProfit.current + netSum(PROFIT_ADJUST_SUM_ITEMS, map, "current"),
         yearToDate: operatingProfit.yearToDate + netSum(PROFIT_ADJUST_SUM_ITEMS, map, "yearToDate"),
     }
-    const tax = { ...TAX_ITEM, ...amountOf(map, TAX_ITEM.line), kind: "item" as const }
+    const taxData = amountOf(map, TAX_ITEM.line)
+    const tax = itemRow(TAX_ITEM.label, TAX_ITEM.line, taxData, TAX_ITEM.indent)
     const net = {
-        current: totalProfit.current - amountOf(map, TAX_ITEM.line).current,
-        yearToDate: totalProfit.yearToDate - amountOf(map, TAX_ITEM.line).yearToDate,
+        current: totalProfit.current - taxData.current,
+        yearToDate: totalProfit.yearToDate - taxData.yearToDate,
     }
     const otherComprehensive = netSum(OTHER_COMPREHENSIVE_ITEMS.filter((d) => d.line === 19), map, "current")
     const otherComprehensiveYtd = netSum(OTHER_COMPREHENSIVE_ITEMS.filter((d) => d.line === 19), map, "yearToDate")
@@ -196,15 +278,34 @@ function buildEnterpriseRows(map: AmountMap): StatementLine[] {
         yearToDate: net.yearToDate + otherComprehensiveYtd,
     }
 
+    // 合计行公式用行次表达式：营业利润 = 1-2-…-6-7+8+9；利润总额 = 11+12-14；净利润 = 16-17；综合收益 = 18+19。
+    const opExpr = lineExpr(
+        "1",
+        OPERATING_SUM_ITEMS.slice(1).map((d) => ({ line: d.line, subtract: d.subtract })),
+    )
+    const profitExpr = lineExpr(
+        "11",
+        PROFIT_ADJUST_SUM_ITEMS.map((d) => ({ line: d.line, subtract: d.subtract })),
+    )
+    const netExpr = lineExpr("16", [{ line: TAX_ITEM.line, subtract: true }])
+    const total = (label: string, line: number, data: { current: number; yearToDate: number }, expr: string): StatementLine => ({
+        label,
+        line,
+        current: data.current,
+        yearToDate: data.yearToDate,
+        kind: "total",
+        formula: { current: expr, ytd: expr },
+    })
+
     return [
         ...operating,
-        { label: "二、营业利润（亏损以“－”号填列）", line: 11, ...operatingProfit, kind: "total" },
+        total("二、营业利润（亏损以“－”号填列）", 11, operatingProfit, opExpr),
         ...adjust,
-        { label: "三、利润总额（亏损总额以“－”号填列）", line: 16, ...totalProfit, kind: "total" },
+        total("三、利润总额（亏损总额以“－”号填列）", 16, totalProfit, profitExpr),
         tax,
-        { label: "四、净利润（净亏损以“－”号填列）", line: 18, ...net, kind: "total" },
+        total("四、净利润（净亏损以“－”号填列）", 18, net, netExpr),
         ...toItems(OTHER_COMPREHENSIVE_ITEMS, map),
-        { label: "六、综合收益总额", line: 29, ...comprehensive, kind: "total" },
+        total("六、综合收益总额", 29, comprehensive, lineExpr("18", [{ line: 19 }])),
         ...toItems(EPS_ITEMS, map),
     ]
 }
@@ -265,14 +366,14 @@ function buildColumns(isDrillable: (row: StatementLine) => boolean): TableColumn
             title: "本年累计金额",
             width: 160,
             ...AMOUNT_COL,
-            render: (_, row) => fmt(row.yearToDate, row.kind === "total"),
+            render: (_, row) => <AmountCell value={row.yearToDate} formula={row.formula?.ytd} force={row.kind === "total"} />,
             onCell: (row) => ({ className: cellCls(row) }),
         },
         {
             title: "本期金额",
             width: 160,
             ...AMOUNT_COL,
-            render: (_, row) => fmt(row.current, row.kind === "total"),
+            render: (_, row) => <AmountCell value={row.current} formula={row.formula?.current} force={row.kind === "total"} />,
             onCell: (row) => ({ className: cellCls(row) }),
         },
     ]
@@ -330,7 +431,12 @@ export default function IncomeStatementPage() {
         const map: AmountMap = new Map()
         for (const l of lines) {
             if (l.line != null) {
-                map.set(l.line, { current: l.current ?? 0, yearToDate: l.yearToDate ?? 0 })
+                map.set(l.line, {
+                    current: l.current ?? 0,
+                    yearToDate: l.yearToDate ?? 0,
+                    formulaCurrent: l.formulaCurrent ?? undefined,
+                    formulaYearToDate: l.formulaYearToDate ?? undefined,
+                })
             }
         }
         return buildRows(map, currentSet?.standard)

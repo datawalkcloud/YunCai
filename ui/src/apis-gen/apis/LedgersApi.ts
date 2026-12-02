@@ -54,6 +54,7 @@ export interface AccountsetsAccountSetIdLedgersAgeingGetRequest {
     accountFrom?: string;
     accountTo?: string;
     assistItemId?: string;
+    ageingDays?: string;
 }
 
 export interface AccountsetsAccountSetIdLedgersAssistBalanceGetRequest {
@@ -77,6 +78,8 @@ export interface AccountsetsAccountSetIdLedgersAssistCombineGetRequest {
     endDate?: Date;
     accountFrom?: string;
     accountTo?: string;
+    showAccount?: boolean;
+    showPrimaryTotal?: boolean;
 }
 
 export interface AccountsetsAccountSetIdLedgersAssistSubsidiaryGetRequest {
@@ -138,10 +141,13 @@ export interface AccountsetsAccountSetIdLedgersKindExportGetRequest {
     hideNoActivity?: boolean;
     hideTotalsNoActivity?: boolean;
     includeIdleAccounts?: boolean;
+    showAccount?: boolean;
+    showPrimaryTotal?: boolean;
     assistType?: number;
     secondaryAssistType?: number;
     assistItemId?: string;
     accountId?: string;
+    ageingDays?: string;
 }
 
 export interface AccountsetsAccountSetIdLedgersKindPdfGetRequest {
@@ -162,10 +168,13 @@ export interface AccountsetsAccountSetIdLedgersKindPdfGetRequest {
     hideNoActivity?: boolean;
     hideTotalsNoActivity?: boolean;
     includeIdleAccounts?: boolean;
+    showAccount?: boolean;
+    showPrimaryTotal?: boolean;
     assistType?: number;
     secondaryAssistType?: number;
     assistItemId?: string;
     accountId?: string;
+    ageingDays?: string;
 }
 
 export interface AccountsetsAccountSetIdLedgersMultiColumnGetRequest {
@@ -221,6 +230,7 @@ export interface LedgersApiInterface {
      * @param {string} [accountFrom] 
      * @param {string} [accountTo] 
      * @param {string} [assistItemId] 
+     * @param {string} [ageingDays] 
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
      */
@@ -235,6 +245,7 @@ export interface LedgersApiInterface {
      * @param {string} [accountFrom] 
      * @param {string} [accountTo] 
      * @param {string} [assistItemId] 
+     * @param {string} [ageingDays] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
@@ -293,6 +304,8 @@ export interface LedgersApiInterface {
      * @param {Date} [endDate] 
      * @param {string} [accountFrom] 
      * @param {string} [accountTo] 
+     * @param {boolean} [showAccount] 
+     * @param {boolean} [showPrimaryTotal] 
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
      */
@@ -307,6 +320,8 @@ export interface LedgersApiInterface {
      * @param {Date} [endDate] 
      * @param {string} [accountFrom] 
      * @param {string} [accountTo] 
+     * @param {boolean} [showAccount] 
+     * @param {boolean} [showPrimaryTotal] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
@@ -457,10 +472,13 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [hideTotalsNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
+     * @param {boolean} [showAccount] 
+     * @param {boolean} [showPrimaryTotal] 
      * @param {number} [assistType] 
      * @param {number} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
+     * @param {string} [ageingDays] 
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
      */
@@ -485,10 +503,13 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [hideTotalsNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
+     * @param {boolean} [showAccount] 
+     * @param {boolean} [showPrimaryTotal] 
      * @param {number} [assistType] 
      * @param {number} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
+     * @param {string} [ageingDays] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
@@ -518,10 +539,13 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [hideTotalsNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
+     * @param {boolean} [showAccount] 
+     * @param {boolean} [showPrimaryTotal] 
      * @param {number} [assistType] 
      * @param {number} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
+     * @param {string} [ageingDays] 
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
      */
@@ -546,10 +570,13 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [hideTotalsNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
+     * @param {boolean} [showAccount] 
+     * @param {boolean} [showPrimaryTotal] 
      * @param {number} [assistType] 
      * @param {number} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
+     * @param {string} [ageingDays] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
@@ -717,6 +744,10 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
             queryParameters['assistItemId'] = requestParameters['assistItemId'];
         }
 
+        if (requestParameters['ageingDays'] != null) {
+            queryParameters['ageingDays'] = requestParameters['ageingDays'];
+        }
+
         const headerParameters: runtime.HTTPHeaders = {};
 
 
@@ -861,6 +892,14 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
 
         if (requestParameters['accountTo'] != null) {
             queryParameters['accountTo'] = requestParameters['accountTo'];
+        }
+
+        if (requestParameters['showAccount'] != null) {
+            queryParameters['showAccount'] = requestParameters['showAccount'];
+        }
+
+        if (requestParameters['showPrimaryTotal'] != null) {
+            queryParameters['showPrimaryTotal'] = requestParameters['showPrimaryTotal'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};
@@ -1218,6 +1257,14 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
             queryParameters['IncludeIdleAccounts'] = requestParameters['includeIdleAccounts'];
         }
 
+        if (requestParameters['showAccount'] != null) {
+            queryParameters['ShowAccount'] = requestParameters['showAccount'];
+        }
+
+        if (requestParameters['showPrimaryTotal'] != null) {
+            queryParameters['ShowPrimaryTotal'] = requestParameters['showPrimaryTotal'];
+        }
+
         if (requestParameters['assistType'] != null) {
             queryParameters['AssistType'] = requestParameters['assistType'];
         }
@@ -1232,6 +1279,10 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
 
         if (requestParameters['accountId'] != null) {
             queryParameters['AccountId'] = requestParameters['accountId'];
+        }
+
+        if (requestParameters['ageingDays'] != null) {
+            queryParameters['AgeingDays'] = requestParameters['ageingDays'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};
@@ -1344,6 +1395,14 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
             queryParameters['IncludeIdleAccounts'] = requestParameters['includeIdleAccounts'];
         }
 
+        if (requestParameters['showAccount'] != null) {
+            queryParameters['ShowAccount'] = requestParameters['showAccount'];
+        }
+
+        if (requestParameters['showPrimaryTotal'] != null) {
+            queryParameters['ShowPrimaryTotal'] = requestParameters['showPrimaryTotal'];
+        }
+
         if (requestParameters['assistType'] != null) {
             queryParameters['AssistType'] = requestParameters['assistType'];
         }
@@ -1358,6 +1417,10 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
 
         if (requestParameters['accountId'] != null) {
             queryParameters['AccountId'] = requestParameters['accountId'];
+        }
+
+        if (requestParameters['ageingDays'] != null) {
+            queryParameters['AgeingDays'] = requestParameters['ageingDays'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};

@@ -124,11 +124,6 @@ namespace YunCai.Migrations
                         .HasDefaultValue(25m)
                         .HasColumnName("income_tax_rate");
 
-                    b.Property<string>("Industry")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
-                        .HasColumnName("industry");
-
                     b.Property<bool>("IsCurrent")
                         .HasColumnType("boolean")
                         .HasColumnName("is_current");
@@ -9470,6 +9465,92 @@ namespace YunCai.Migrations
                     b.ToTable("archive_items", (string)null);
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Assist.Domain.AssistCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<bool>("BuiltIn")
+                        .HasColumnType("boolean")
+                        .HasColumnName("built_in");
+
+                    b.Property<bool>("Hierarchical")
+                        .HasColumnType("boolean")
+                        .HasColumnName("hierarchical");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "SortOrder");
+
+                    b.HasIndex("AccountSetId", "Type")
+                        .IsUnique();
+
+                    b.ToTable("assist_categories", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Assist.Domain.AssistColumn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<bool>("IsPreset")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_preset");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("label");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId", "Key")
+                        .IsUnique();
+
+                    b.HasIndex("CategoryId", "SortOrder");
+
+                    b.ToTable("assist_columns", (string)null);
+                });
+
             modelBuilder.Entity("YunCai.Modules.Assist.Domain.AssistItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -9490,6 +9571,13 @@ namespace YunCai.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("contact");
+
+                    b.Property<string>("ExtraAttributes")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extra_attributes")
+                        .HasDefaultValueSql("'{}'::jsonb");
 
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("boolean")
@@ -11549,6 +11637,24 @@ namespace YunCai.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Assist.Domain.AssistCategory", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Assist.Domain.AssistColumn", b =>
+                {
+                    b.HasOne("YunCai.Modules.Assist.Domain.AssistCategory", null)
+                        .WithMany("Columns")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("YunCai.Modules.Assist.Domain.AssistItem", b =>
                 {
                     b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
@@ -11854,6 +11960,11 @@ namespace YunCai.Migrations
                     b.Navigation("Children");
 
                     b.Navigation("Currencies");
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Assist.Domain.AssistCategory", b =>
+                {
+                    b.Navigation("Columns");
                 });
 
             modelBuilder.Entity("YunCai.Modules.Assist.Domain.AssistItem", b =>

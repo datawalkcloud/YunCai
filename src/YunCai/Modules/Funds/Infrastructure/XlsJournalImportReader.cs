@@ -1,5 +1,6 @@
 using System.Globalization;
 using YunCai.Modules.Funds.Application;
+using YunCai.Shared.Infrastructure.Excel;
 using NPOI.SS.UserModel;
 
 namespace YunCai.Modules.Funds.Infrastructure
@@ -18,6 +19,33 @@ namespace YunCai.Modules.Funds.Infrastructure
         private const string ColExpense = "支出";
 
         private static readonly string[] RequiredColumns = [ColDate, ColSummary];
+
+        /// <summary>
+        /// 导出文件里的列名可能比导入模板更具体（银行账户页导出的「收支类别/往来单位/收入(借方)/支出(贷方)」），
+        /// 统一归一到导入模板的列名，避免自己导出的文件回传时被判缺列。
+        /// </summary>
+        private static readonly Dictionary<string, string> ColumnAliases = new(StringComparer.Ordinal)
+        {
+            ["收支类别"] = ColCategory,
+            ["往来单位"] = ColCounterparty,
+            ["收入(借方)"] = ColIncome,
+            ["收入（借方）"] = ColIncome,
+            ["支出(贷方)"] = ColExpense,
+            ["支出（贷方）"] = ColExpense,
+        };
+
+        /// <summary>账页附带的汇总行，不是可导入的交易流水。</summary>
+        private static readonly HashSet<string> NonDataSummaries = new(StringComparer.Ordinal)
+        {
+            "初始化余额", "期初余额", "合计", "小计", "总计", "本页合计", "本日合计",
+        };
+
+        /// <summary>表头定位锚点：日期 + 摘要，避免把标题行当表头。</summary>
+        private static readonly string[][] HeaderAnchors =
+        [
+            [ColDate],
+            [ColSummary],
+        ];
 
         public IReadOnlyList<ImportedJournalRow> Read(Stream stream)
         {
@@ -38,19 +66,28 @@ namespace YunCai.Modules.Funds.Infrastructure
                 throw new JournalImportException("文件中未找到任何工作表。");
             }
 
-            var headerRow = sheet.GetRow(sheet.FirstRowNum);
-            if (headerRow is null)
+            // 系统导出的银行/现金账页前两行是标题与账户期间说明，真正的字段表头在第 3 行；
+            // 导入模板则是第一行表头。在前若干行里找同时含「日期」「摘要」的一行，两种格式都认。
+            var headerRowIndex = XlsImportHeaderLocator.FindRow(sheet, HeaderAnchors);
+            if (headerRowIndex is null)
             {
                 throw new JournalImportException("文件缺少表头行，请使用系统导出的日记账模板。");
             }
 
+            var headerRow = sheet.GetRow(headerRowIndex.Value)!;
             var columnIndex = new Dictionary<string, int>(StringComparer.Ordinal);
             for (var c = headerRow.FirstCellNum; c < headerRow.LastCellNum; c++)
             {
                 var name = GetCellString(headerRow.GetCell(c));
-                if (!string.IsNullOrEmpty(name) && !columnIndex.ContainsKey(name))
+                if (string.IsNullOrEmpty(name))
                 {
-                    columnIndex[name] = c;
+                    continue;
+                }
+
+                var canonical = ColumnAliases.TryGetValue(name, out var alias) ? alias : name;
+                if (!columnIndex.ContainsKey(canonical))
+                {
+                    columnIndex[canonical] = c;
                 }
             }
 
@@ -66,7 +103,7 @@ namespace YunCai.Modules.Funds.Infrastructure
             var result = new List<ImportedJournalRow>();
             var dataRowIndex = 0;
 
-            for (var r = sheet.FirstRowNum + 1; r <= sheet.LastRowNum; r++)
+            for (var r = headerRowIndex.Value + 1; r <= sheet.LastRowNum; r++)
             {
                 var row = sheet.GetRow(r);
                 if (row is null)
@@ -78,8 +115,10 @@ namespace YunCai.Modules.Funds.Infrastructure
                 var income = GetDecimal(row, columnIndex, ColIncome);
                 var expense = GetDecimal(row, columnIndex, ColExpense);
 
-                // 摘要为空且无金额的行视为空行跳过（避免尾部空行报错）。
-                if (string.IsNullOrWhiteSpace(summary) && income == 0m && expense == 0m)
+                // 空行，以及账页附带的初始化余额/合计行，都不是可导入的交易流水。
+                var normalizedSummary = summary?.Trim() ?? string.Empty;
+                if (NonDataSummaries.Contains(normalizedSummary)
+                    || (normalizedSummary.Length == 0 && income == 0m && expense == 0m))
                 {
                     continue;
                 }

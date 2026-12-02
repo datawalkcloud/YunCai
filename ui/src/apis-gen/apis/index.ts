@@ -3,6 +3,7 @@
 export * from './AccountSetsApi';
 export * from './AccountsApi';
 export * from './ArchivesApi';
+export * from './AssistCategoriesApi';
 export * from './AssistItemsApi';
 export * from './AuditApi';
 export * from './AuthApi';
@@ -10,6 +11,7 @@ export * from './BackupApi';
 export * from './BillsApi';
 export * from './BudgetApi';
 export * from './ClosingApi';
+export * from './ContactApi';
 export * from './CurrenciesApi';
 export * from './CustomReportsApi';
 export * from './EntryCategoriesApi';

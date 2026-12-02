@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import type { TableColumnsType } from "antd"
 import { useSearchParams } from "react-router"
@@ -81,8 +81,6 @@ function MultiColumnLedger({
         accountSetId,
         token,
         initial,
-        // 后端 accountId 是必填 Guid，未选科目就请求会 400。
-        canQuery: (c) => Boolean(c.accountId),
         fallbackError: "加载多栏账失败，请重试。",
         fetch: ({ accountSetId: id, conditions }) =>
             new LedgersApi(apiConfig(token)).accountsetsAccountSetIdLedgersMultiColumnGet({
@@ -97,9 +95,23 @@ function MultiColumnLedger({
     const lookup = useVoucherLookup(accountSetId, token)
     const [voucherId, setVoucherId] = useState<string | null>(null)
 
-    const selectedAccount = accounts.find((account) => account.id === query.committed.accountId)
-
     const dto = query.data
+    // 面板未选科目时，标题取后端返回的默认科目，与实际账页一致
+    const selectedAccount =
+        accounts.find((account) => account.id === query.conditions.accountId)
+        ?? (dto ? accounts.find((account) => account.code === dto.code) : undefined)
+
+    // 未选科目时后端给的是默认科目（本年有发生额的第一个费用类上级科目），把它的编码回填到查询条件，
+    // 让科目选择器与标题和实际账页一致；用户已自行选择的科目不受影响。
+    const defaultCode = dto?.code
+    const patch = query.patch
+    const committedAccountId = query.committed.accountId
+    useEffect(() => {
+        if (!defaultCode || committedAccountId) return
+        const id = accounts.find((account) => account.code === defaultCode)?.id
+        if (id) patch({ accountId: id })
+    }, [defaultCode, committedAccountId, accounts, patch])
+
     // 空数组取模块级常量，保证列定义的 memo 依赖在数据未就绪时也是稳定引用。
     const columns = dto?.columns ?? EMPTY_COLUMNS
     const tableColumns = useMemo(() => buildColumns(columns), [columns])
@@ -165,7 +177,7 @@ function MultiColumnLedger({
                 <LedgerTable<MultiRow>
                     columns={buildColumns([])}
                     data={[]}
-                    emptyText="请先选择科目。"
+                    emptyText="暂无数据。"
                     rowKey={(row) => row.rowKey}
                 />
             ) : dto ? (

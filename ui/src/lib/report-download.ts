@@ -1,9 +1,9 @@
-/** 报表导出下载：带认证头拉取 .xlsx 二进制并触发浏览器保存。 */
+/** 报表导出下载：带认证头拉取导出二进制并触发浏览器保存。method 仅现金流量表使用（辅助核算法）。 */
 export async function downloadReportExport(
     token: string,
     accountSetId: string,
     kind: string,
-    params: { year?: number; month?: number; quarter?: number },
+    params: { year?: number; month?: number; quarter?: number; method?: string },
 ): Promise<void> {
     const qs = new URLSearchParams({ kind });
     if (params.year) {
@@ -14,6 +14,9 @@ export async function downloadReportExport(
     }
     if (params.quarter) {
         qs.set("quarter", String(params.quarter));
+    }
+    if (params.method) {
+        qs.set("method", params.method);
     }
 
     const res = await fetch(`/api/accountsets/${accountSetId}/reports/export?${qs.toString()}`, {

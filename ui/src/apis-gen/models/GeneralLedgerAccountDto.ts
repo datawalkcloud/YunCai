@@ -53,6 +53,18 @@ export interface GeneralLedgerAccountDto {
     totalCredit?: number;
     /**
      * 
+     * @type {number}
+     * @memberof GeneralLedgerAccountDto
+     */
+    openingDebit?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof GeneralLedgerAccountDto
+     */
+    openingCredit?: number;
+    /**
+     * 
      * @type {Array<GeneralLedgerRowDto>}
      * @memberof GeneralLedgerAccountDto
      */
@@ -80,6 +92,8 @@ export function GeneralLedgerAccountDtoFromJSONTyped(json: any, ignoreDiscrimina
         'name': json['name'] == null ? undefined : json['name'],
         'totalDebit': json['totalDebit'] == null ? undefined : json['totalDebit'],
         'totalCredit': json['totalCredit'] == null ? undefined : json['totalCredit'],
+        'openingDebit': json['openingDebit'] == null ? undefined : json['openingDebit'],
+        'openingCredit': json['openingCredit'] == null ? undefined : json['openingCredit'],
         'rows': json['rows'] == null ? undefined : ((json['rows'] as Array<any>).map(GeneralLedgerRowDtoFromJSON)),
     };
 }
@@ -99,6 +113,8 @@ export function GeneralLedgerAccountDtoToJSONTyped(value?: GeneralLedgerAccountD
         'name': value['name'],
         'totalDebit': value['totalDebit'],
         'totalCredit': value['totalCredit'],
+        'openingDebit': value['openingDebit'],
+        'openingCredit': value['openingCredit'],
         'rows': value['rows'] == null ? undefined : ((value['rows'] as Array<any>).map(GeneralLedgerRowDtoToJSON)),
     };
 }

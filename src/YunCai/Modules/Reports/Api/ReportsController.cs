@@ -3,6 +3,7 @@ using YunCai.Modules.Ledgers.Application;
 using YunCai.Modules.Reports.Application;
 using YunCai.Modules.Reports.Domain;
 using YunCai.Modules.Reports.Infrastructure;
+using YunCai.Modules.Vouchers.Domain;
 using YunCai.SharedKernel.Infrastructure.Excel;
 using YunCai.SharedKernel.Infrastructure.Pdf;
 using Microsoft.AspNetCore.Authorization;
@@ -33,7 +34,9 @@ namespace YunCai.Modules.Reports.Api
         private readonly ReportExportService _reportExportService;
         private readonly BalanceSheetXlsExportService _balanceSheetXlsExportService;
         private readonly BalanceSheetPdfExportService _balanceSheetPdfExportService;
+        private readonly CashFlowXlsExportService _cashFlowXlsExportService;
         private readonly IAccountSetRepository _accountSetRepository;
+        private readonly IVoucherRepository _voucherRepository;
 
         public ReportsController(
             TrialBalanceService trialBalanceService,
@@ -51,7 +54,9 @@ namespace YunCai.Modules.Reports.Api
             ReportExportService reportExportService,
             BalanceSheetXlsExportService balanceSheetXlsExportService,
             BalanceSheetPdfExportService balanceSheetPdfExportService,
-            IAccountSetRepository accountSetRepository)
+            CashFlowXlsExportService cashFlowXlsExportService,
+            IAccountSetRepository accountSetRepository,
+            IVoucherRepository voucherRepository)
         {
             _trialBalanceService = trialBalanceService;
             _balanceSheetService = balanceSheetService;
@@ -68,14 +73,17 @@ namespace YunCai.Modules.Reports.Api
             _reportExportService = reportExportService;
             _balanceSheetXlsExportService = balanceSheetXlsExportService;
             _balanceSheetPdfExportService = balanceSheetPdfExportService;
+            _cashFlowXlsExportService = cashFlowXlsExportService;
             _accountSetRepository = accountSetRepository;
+            _voucherRepository = voucherRepository;
         }
 
         /// <summary>
-        /// 导出报表。资产负债表按账套会计标准导出两栏版式的 .xls（会企01表 / 会小企01表）；
+        /// 导出报表。资产负债表与现金流量表（月报/季报）按账套会计标准导出专用版式 .xls（柠檬云样式）；
         /// 其余报表为 .xlsx。kind 取值：trial-balance / balance-sheet / income-statement / income-quarter /
         /// cash-flow / cash-flow-quarter / department-income / project-income / expense-detail / equity-change /
-        /// tax / financial-summary；year/month/quarter 为可选期间参数，省略时取最近有凭证期间。
+        /// tax / financial-summary；year/month/quarter 为可选期间参数，省略时取最近有凭证期间；
+        /// 现金流量表月报可用 <c>method</c>=assist 切换为辅助核算法（省略即直接法自动归类）。
         /// </summary>
         [HttpGet("export")]
         public async Task<IActionResult> Export(
@@ -84,6 +92,7 @@ namespace YunCai.Modules.Reports.Api
             [FromQuery] int? year,
             [FromQuery] int? month,
             [FromQuery] int? quarter,
+            [FromQuery] string? method,
             CancellationToken cancellationToken)
         {
             if (!ReportExportKindText.TryParse(kind ?? string.Empty, out var exportKind))
@@ -98,6 +107,19 @@ namespace YunCai.Modules.Reports.Api
                     var (content, fileName) = await _balanceSheetXlsExportService.ExportAsync(
                         accountSetId, year, month, cancellationToken);
                     return File(content, BalanceSheetXlsBuilder.ContentType, fileName);
+                }
+
+                if (exportKind is ReportExportKind.CashFlow or ReportExportKind.CashFlowQuarter)
+                {
+                    var (xls, xlsName) = await _cashFlowXlsExportService.ExportAsync(
+                        accountSetId,
+                        quarter: exportKind == ReportExportKind.CashFlowQuarter,
+                        year,
+                        month,
+                        quarter,
+                        method,
+                        cancellationToken);
+                    return File(xls, CashFlowXlsBuilder.ContentType, xlsName);
                 }
 
                 var book = await _reportExportService.ExportAsync(accountSetId, exportKind, year, month, quarter, cancellationToken);
@@ -222,6 +244,22 @@ namespace YunCai.Modules.Reports.Api
             "assist" => await _cashFlowService.GetAssistAsync(accountSetId, year, month, cancellationToken),
             _ => await _cashFlowService.GetPeriodAsync(accountSetId, year, month, cancellationToken),
         };
+
+        /// <summary>
+        /// 报表默认期间：最近有凭证的月份，无凭证时回退账套启用期间。
+        /// 供报表页初始化期间步进器，避免默认落在没有数据的期间。
+        /// </summary>
+        [HttpGet("period")]
+        public async Task<ActionResult<ReportPeriodDto>> GetPeriod(Guid accountSetId, CancellationToken cancellationToken)
+        {
+            var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
+                             ?? throw new ReportException("指定的账套不存在。");
+            var vouchers = (await _voucherRepository.GetAllAsync(accountSetId, cancellationToken))
+                .Where(v => v.Status == VoucherStatus.Posted)
+                .ToList();
+            var (year, month) = ReportPeriodResolver.Resolve(accountSet, vouchers, null, null);
+            return new ReportPeriodDto { Year = year, Month = month };
+        }
 
         /// <summary>
         /// 科目余额表。可选 startDate/endDate 指定日期范围（含起止日，格式 yyyy-MM-dd）；省略时取全部已过账凭证。

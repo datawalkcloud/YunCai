@@ -4,7 +4,7 @@ import {
     AccountsApi,
     AssistItemsApi,
     type AccountAssistTypeDto,
-    type AssistCategoryStatDto,
+    type AssistCategoryDto,
     type AssistItemDto,
 } from "@/apis-gen"
 import { apiConfig } from "@/lib/api-client"
@@ -236,7 +236,7 @@ export function useAssistItems(accountSetId: string, type: number | null, token?
 
 /** 账套下七个类别的概览（启用状态 + 档案数），供档案页与科目设置弹窗共用。 */
 export function useAssistCategories(accountSetId: string, token?: string | null) {
-    const [categories, setCategories] = useState<AssistCategoryStatDto[]>([])
+    const [categories, setCategories] = useState<AssistCategoryDto[]>([])
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
 

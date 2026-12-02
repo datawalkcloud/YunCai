@@ -8,6 +8,7 @@ Name | Type
 ------------ | -------------
 `id` | string
 `name` | string
+`type` | number
 `typeText` | string
 `lines` | [Array&lt;VoucherTemplateLineDto&gt;](VoucherTemplateLineDto.md)
 
@@ -20,6 +21,7 @@ import type { VoucherTemplateDto } from ''
 const example = {
   "id": null,
   "name": null,
+  "type": null,
   "typeText": null,
   "lines": null,
 } satisfies VoucherTemplateDto

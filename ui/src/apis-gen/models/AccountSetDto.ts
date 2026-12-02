@@ -153,12 +153,6 @@ export interface AccountSetDto {
     taxLoginPasswordSet?: boolean;
     /**
      * 
-     * @type {string}
-     * @memberof AccountSetDto
-     */
-    industry?: string | null;
-    /**
-     * 
      * @type {boolean}
      * @memberof AccountSetDto
      */
@@ -288,7 +282,6 @@ export function AccountSetDtoFromJSONTyped(json: any, ignoreDiscriminator: boole
         'taxIdentityType': json['taxIdentityType'] == null ? undefined : json['taxIdentityType'],
         'taxLoginAccount': json['taxLoginAccount'] == null ? undefined : json['taxLoginAccount'],
         'taxLoginPasswordSet': json['taxLoginPasswordSet'] == null ? undefined : json['taxLoginPasswordSet'],
-        'industry': json['industry'] == null ? undefined : json['industry'],
         'assetsModuleEnabled': json['assetsModuleEnabled'] == null ? undefined : json['assetsModuleEnabled'],
         'fundsModuleEnabled': json['fundsModuleEnabled'] == null ? undefined : json['fundsModuleEnabled'],
         'voucherAuditRequired': json['voucherAuditRequired'] == null ? undefined : json['voucherAuditRequired'],
@@ -340,7 +333,6 @@ export function AccountSetDtoToJSONTyped(value?: AccountSetDto | null, ignoreDis
         'taxIdentityType': value['taxIdentityType'],
         'taxLoginAccount': value['taxLoginAccount'],
         'taxLoginPasswordSet': value['taxLoginPasswordSet'],
-        'industry': value['industry'],
         'assetsModuleEnabled': value['assetsModuleEnabled'],
         'fundsModuleEnabled': value['fundsModuleEnabled'],
         'voucherAuditRequired': value['voucherAuditRequired'],

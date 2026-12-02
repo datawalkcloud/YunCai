@@ -1104,6 +1104,21 @@ export default function VoucherSheet({
                 assists: {},
             })),
         )
+        // 模板行科目可能是非末级/停用（不在末级候选里），补禁用项保住回显；制单时改选末级即可。
+        setStaleAccounts((prev) => {
+            const known = new Set(accounts.map((a) => a.id ?? ""))
+            const next = [...prev]
+            for (const line of template.lines ?? []) {
+                const aid = line.accountId
+                if (!aid || known.has(aid) || next.some((o) => o.value === aid)) continue
+                next.push({
+                    value: aid,
+                    label: `${line.accountCode ?? ""} ${line.accountName ?? ""}`.trim() + "（当前不可选）",
+                    disabled: true,
+                })
+            }
+            return next
+        })
         setActiveRow(0)
         setTemplateLoadOpen(false)
         message.success(`已引入模板「${template.name}」`)

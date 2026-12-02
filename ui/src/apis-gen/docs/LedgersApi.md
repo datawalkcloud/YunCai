@@ -20,7 +20,7 @@ All URIs are relative to *http://localhost:5271*
 
 ## accountsetsAccountSetIdLedgersAgeingGet
 
-> AgeingAnalysisDto accountsetsAccountSetIdLedgersAgeingGet(accountSetId, assistType, startDate, endDate, accountFrom, accountTo, assistItemId)
+> AgeingAnalysisDto accountsetsAccountSetIdLedgersAgeingGet(accountSetId, assistType, startDate, endDate, accountFrom, accountTo, assistItemId, ageingDays)
 
 
 
@@ -52,6 +52,8 @@ async function example() {
     accountTo: accountTo_example,
     // string (optional)
     assistItemId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string (optional)
+    ageingDays: ageingDays_example,
   } satisfies AccountsetsAccountSetIdLedgersAgeingGetRequest;
 
   try {
@@ -78,6 +80,7 @@ example().catch(console.error);
 | **accountFrom** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **accountTo** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **assistItemId** | `string` |  | [Optional] [Defaults to `undefined`] |
+| **ageingDays** | `string` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 
@@ -195,7 +198,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersAssistCombineGet
 
-> AssistCombineDto accountsetsAccountSetIdLedgersAssistCombineGet(accountSetId, assistType, secondaryAssistType, startDate, endDate, accountFrom, accountTo)
+> AssistCombineDto accountsetsAccountSetIdLedgersAssistCombineGet(accountSetId, assistType, secondaryAssistType, startDate, endDate, accountFrom, accountTo, showAccount, showPrimaryTotal)
 
 
 
@@ -227,6 +230,10 @@ async function example() {
     accountFrom: accountFrom_example,
     // string (optional)
     accountTo: accountTo_example,
+    // boolean (optional)
+    showAccount: true,
+    // boolean (optional)
+    showPrimaryTotal: true,
   } satisfies AccountsetsAccountSetIdLedgersAssistCombineGetRequest;
 
   try {
@@ -253,6 +260,8 @@ example().catch(console.error);
 | **endDate** | `Date` |  | [Optional] [Defaults to `undefined`] |
 | **accountFrom** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **accountTo** | `string` |  | [Optional] [Defaults to `undefined`] |
+| **showAccount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showPrimaryTotal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 
@@ -560,7 +569,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersKindExportGet
 
-> accountsetsAccountSetIdLedgersKindExportGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, assistType, secondaryAssistType, assistItemId, accountId)
+> accountsetsAccountSetIdLedgersKindExportGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showAccount, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, ageingDays)
 
 
 
@@ -612,6 +621,10 @@ async function example() {
     hideTotalsNoActivity: true,
     // boolean (optional)
     includeIdleAccounts: true,
+    // boolean (optional)
+    showAccount: true,
+    // boolean (optional)
+    showPrimaryTotal: true,
     // number (optional)
     assistType: 56,
     // number (optional)
@@ -620,6 +633,8 @@ async function example() {
     assistItemId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
     // string (optional)
     accountId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string (optional)
+    ageingDays: ageingDays_example,
   } satisfies AccountsetsAccountSetIdLedgersKindExportGetRequest;
 
   try {
@@ -656,10 +671,13 @@ example().catch(console.error);
 | **hideNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **hideTotalsNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **includeIdleAccounts** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showAccount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showPrimaryTotal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **assistType** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **secondaryAssistType** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **assistItemId** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
+| **ageingDays** | `string` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 
@@ -685,7 +703,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersKindPdfGet
 
-> accountsetsAccountSetIdLedgersKindPdfGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, assistType, secondaryAssistType, assistItemId, accountId)
+> accountsetsAccountSetIdLedgersKindPdfGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showAccount, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, ageingDays)
 
 
 
@@ -737,6 +755,10 @@ async function example() {
     hideTotalsNoActivity: true,
     // boolean (optional)
     includeIdleAccounts: true,
+    // boolean (optional)
+    showAccount: true,
+    // boolean (optional)
+    showPrimaryTotal: true,
     // number (optional)
     assistType: 56,
     // number (optional)
@@ -745,6 +767,8 @@ async function example() {
     assistItemId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
     // string (optional)
     accountId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string (optional)
+    ageingDays: ageingDays_example,
   } satisfies AccountsetsAccountSetIdLedgersKindPdfGetRequest;
 
   try {
@@ -781,10 +805,13 @@ example().catch(console.error);
 | **hideNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **hideTotalsNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **includeIdleAccounts** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showAccount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showPrimaryTotal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **assistType** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **secondaryAssistType** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **assistItemId** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
+| **ageingDays** | `string` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 

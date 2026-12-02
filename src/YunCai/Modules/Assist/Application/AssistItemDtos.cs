@@ -3,6 +3,13 @@ using YunCai.Modules.Assist.Domain;
 
 namespace YunCai.Modules.Assist.Application
 {
+    /// <summary>档案自定义列的一项值（键为列标识）。用列表而非字典，避免 OpenAPI 生成器输出无效 TS。</summary>
+    public sealed class AssistAttributeItem
+    {
+        public string Key { get; init; } = null!;
+        public string Value { get; init; } = null!;
+    }
+
     /// <summary>辅助核算档案 DTO（核算项目）。</summary>
     public sealed class AssistItemDto
     {
@@ -39,11 +46,15 @@ namespace YunCai.Modules.Assist.Application
         /// <summary>备注，可为空。</summary>
         public string? Remark { get; init; }
 
-        public static AssistItemDto FromDomain(AssistItem item) => new()
+        /// <summary>自定义列的值（列键 → 值）。</summary>
+        public IReadOnlyList<AssistAttributeItem> ExtraAttributes { get; init; } = Array.Empty<AssistAttributeItem>();
+
+        /// <summary>typeText 由调用方按账套类别元数据传入；未传时回落到内置枚举文案。</summary>
+        public static AssistItemDto FromDomain(AssistItem item, string? typeText = null) => new()
         {
             Id = item.Id,
             Type = item.Type,
-            TypeText = AssistTypeText.Of(item.Type),
+            TypeText = typeText ?? AssistTypeText.Of(item.Type),
             Code = item.Code,
             Name = item.Name,
             ParentId = item.ParentId,
@@ -52,6 +63,7 @@ namespace YunCai.Modules.Assist.Application
             IsEnabled = item.IsEnabled,
             Contact = item.Contact,
             Remark = item.Remark,
+            ExtraAttributes = item.ExtraAttributes.Select(kv => new AssistAttributeItem { Key = kv.Key, Value = kv.Value }).ToList(),
         };
     }
 
@@ -75,6 +87,9 @@ namespace YunCai.Modules.Assist.Application
 
         /// <summary>备注，可为空。</summary>
         public string? Remark { get; init; }
+
+        /// <summary>自定义列的值（列键 → 值）。</summary>
+        public IReadOnlyList<AssistAttributeItem>? ExtraAttributes { get; init; }
     }
 
     /// <summary>
@@ -91,6 +106,9 @@ namespace YunCai.Modules.Assist.Application
 
         /// <summary>备注；传 null 表示不修改，传空串表示清除。</summary>
         public string? Remark { get; init; }
+
+        /// <summary>自定义列的值；传 null 表示不修改。</summary>
+        public IReadOnlyList<AssistAttributeItem>? ExtraAttributes { get; init; }
     }
 
     /// <summary>启用/停用档案请求。</summary>

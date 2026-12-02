@@ -129,12 +129,6 @@ export interface UpdateAccountSetRequest {
     taxLoginPassword?: string | null;
     /**
      * 
-     * @type {string}
-     * @memberof UpdateAccountSetRequest
-     */
-    industry?: string | null;
-    /**
-     * 
      * @type {boolean}
      * @memberof UpdateAccountSetRequest
      */
@@ -230,7 +224,6 @@ export function UpdateAccountSetRequestFromJSONTyped(json: any, ignoreDiscrimina
         'taxIdentityType': json['taxIdentityType'] == null ? undefined : json['taxIdentityType'],
         'taxLoginAccount': json['taxLoginAccount'] == null ? undefined : json['taxLoginAccount'],
         'taxLoginPassword': json['taxLoginPassword'] == null ? undefined : json['taxLoginPassword'],
-        'industry': json['industry'] == null ? undefined : json['industry'],
         'assetsModuleEnabled': json['assetsModuleEnabled'] == null ? undefined : json['assetsModuleEnabled'],
         'fundsModuleEnabled': json['fundsModuleEnabled'] == null ? undefined : json['fundsModuleEnabled'],
         'voucherAuditRequired': json['voucherAuditRequired'] == null ? undefined : json['voucherAuditRequired'],
@@ -273,7 +266,6 @@ export function UpdateAccountSetRequestToJSONTyped(value?: UpdateAccountSetReque
         'taxIdentityType': value['taxIdentityType'],
         'taxLoginAccount': value['taxLoginAccount'],
         'taxLoginPassword': value['taxLoginPassword'],
-        'industry': value['industry'],
         'assetsModuleEnabled': value['assetsModuleEnabled'],
         'fundsModuleEnabled': value['fundsModuleEnabled'],
         'voucherAuditRequired': value['voucherAuditRequired'],

@@ -17,7 +17,7 @@ All URIs are relative to *http://localhost:5271*
 
 ## accountsetsAccountSetIdAssistItemsCategoriesGet
 
-> Array&lt;AssistCategoryStatDto&gt; accountsetsAccountSetIdAssistItemsCategoriesGet(accountSetId)
+> Array&lt;AssistCategoryDto&gt; accountsetsAccountSetIdAssistItemsCategoriesGet(accountSetId)
 
 
 
@@ -60,7 +60,7 @@ example().catch(console.error);
 
 ### Return type
 
-[**Array&lt;AssistCategoryStatDto&gt;**](AssistCategoryStatDto.md)
+[**Array&lt;AssistCategoryDto&gt;**](AssistCategoryDto.md)
 
 ### Authorization
 

@@ -154,8 +154,7 @@ namespace YunCai.Modules.AccountSets.Api
                     request.BaseCurrency,
                     request.StartYear,
                     request.StartMonth,
-                    request.AccountCodingScheme ?? AccountSet.NewAccountSetCodingScheme,
-                    request.Industry);
+                    request.AccountCodingScheme ?? AccountSet.NewAccountSetCodingScheme);
             }
             catch (ArgumentException ex)
             {
@@ -190,7 +189,8 @@ namespace YunCai.Modules.AccountSets.Api
             if (request.Preset)
             {
                 await Accounting.Application.AccountPresetSeeder.SeedAsync(
-                    accountSet.Id, accountSet.Standard, _presetAccountRepository, _accountRepository, cancellationToken);
+                    accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme,
+                    _presetAccountRepository, _accountRepository, cancellationToken);
 
                 // 建账预置（资金）：19 条收支类别 + 001 现金账户
                 await Funds.Application.FundPresetSeeder.SeedAsync(
@@ -221,7 +221,6 @@ namespace YunCai.Modules.AccountSets.Api
             // 记录编码方案是否发生变更。
             var schemeChanged = request.AccountCodingScheme is not null
                 && !string.Equals(request.AccountCodingScheme, accountSet.AccountCodingScheme, StringComparison.Ordinal);
-            var newCodingScheme = request.AccountCodingScheme;
 
             try
             {
@@ -230,8 +229,7 @@ namespace YunCai.Modules.AccountSets.Api
                     request.CompanyName,
                     request.Standard,
                     request.TaxpayerType,
-                    request.BaseCurrency,
-                    request.Industry ?? accountSet.Industry);
+                    request.BaseCurrency);
                 accountSet.UpdateFunctionParams(
                     request.AssetsModuleEnabled ?? accountSet.AssetsModuleEnabled,
                     request.FundsModuleEnabled ?? accountSet.FundsModuleEnabled,
@@ -270,9 +268,9 @@ namespace YunCai.Modules.AccountSets.Api
                 {
                     accountSet.SetVoucherWords(request.VoucherWords);
                 }
-                if (newCodingScheme is not null)
+                if (request.AccountCodingScheme is not null)
                 {
-                    accountSet.SetCodingScheme(newCodingScheme);
+                    accountSet.SetCodingScheme(request.AccountCodingScheme);
                 }
             }
             catch (ArgumentException ex)
@@ -280,15 +278,16 @@ namespace YunCai.Modules.AccountSets.Api
                 return BadRequest(new { message = ex.Message });
             }
 
-            // 编码方案变更时，按新方案重建所有科目编码（凭证通过ID关联，不受编码变更影响）。
-            if (schemeChanged)
+            // 编码方案变更，或历史账套的科目编码位数与当前方案不符（早期建账直接套用预置清单的 4-2-2）时，
+            // 都按方案重建所有科目编码（凭证通过 ID 关联，不受编码变更影响）。
+            if (schemeChanged || await HasCodeSchemeMismatchAsync(id, accountSet.AccountCodingScheme, cancellationToken))
             {
                 var existingAccounts = await _context.Accounts
                     .Where(a => a.AccountSetId == id)
                     .OrderBy(a => a.Level)
                     .ToListAsync(cancellationToken);
 
-                var newScheme = AccountSet.ParseCodingScheme(newCodingScheme!);
+                var newScheme = AccountSet.ParseCodingScheme(accountSet.AccountCodingScheme);
 
                 // 保存旧编码与新编码的映射，用于子级提取自身片段。
                 var oldCodeById = existingAccounts.ToDictionary(a => a.Id, a => a.Code);
@@ -472,6 +471,23 @@ namespace YunCai.Modules.AccountSets.Api
             }
 
             return NoContent();
+        }
+
+        /// <summary>
+        /// 检查账套下是否存在编码位数与当前方案不符的科目；只检查方案覆盖的级次，
+        /// 超出级次的明细科目仍沿用自身片段位数。用于历史账套保存时自动校正早期按预置清单写入的旧编码。
+        /// </summary>
+        private async Task<bool> HasCodeSchemeMismatchAsync(
+            Guid accountSetId, string codingScheme, CancellationToken cancellationToken)
+        {
+            var scheme = AccountSet.ParseCodingScheme(codingScheme);
+            var accounts = await _context.Accounts
+                .Where(a => a.AccountSetId == accountSetId)
+                .Select(a => new { a.Code, a.Level })
+                .ToListAsync(cancellationToken);
+
+            return accounts.Any(a => a.Level >= 1 && a.Level <= scheme.Length
+                && a.Code.Length != scheme.Take(a.Level).Sum());
         }
     }
 }

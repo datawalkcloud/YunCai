@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-import { AccountsApi, type AccountDto, type AssistCategoryStatDto, type AssistItemDto } from "@/apis-gen"
+import { AccountsApi, type AccountDto, type AssistCategoryDto, type AssistItemDto } from "@/apis-gen"
 import { apiConfig } from "@/lib/api-client"
 import {
     useAssistCategories as useCachedAssistCategories,
@@ -38,7 +38,7 @@ export function useAccounts(accountSetId: string, token?: string | null): Accoun
 export function useAssistCategories(
     accountSetId: string,
     token?: string | null,
-): AssistCategoryStatDto[] {
+): AssistCategoryDto[] {
     return useCachedAssistCategories(accountSetId, token).categories
 }
 
