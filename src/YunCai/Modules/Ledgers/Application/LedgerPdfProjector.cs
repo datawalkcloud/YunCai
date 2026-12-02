@@ -35,6 +35,7 @@ namespace YunCai.Modules.Ledgers.Application
             LedgerExportKind.MultiColumn => MultiColumn((MultiColumnDto)page),
             LedgerExportKind.AssistBalance => AssistBalance((AssistBalanceDto)page),
             LedgerExportKind.AssistSubsidiary => AssistSubsidiary((AssistSubsidiaryDto)page, options),
+            LedgerExportKind.AssistCombine => AssistCombine((AssistCombineDto)page),
             _ => throw new LedgerException("该账页暂不支持打印。"),
         };
 
@@ -121,9 +122,10 @@ namespace YunCai.Modules.Ledgers.Application
                 var endingBalance = last.EndingDebit != 0m ? last.EndingDebit : last.EndingCredit;
                 var period = PeriodOf(last.PeriodText);
 
+                // 借 / 贷两栏是本年 1 月至起始期之前的累计发生额（红字保留），方向与余额仍取真实期初净额。
                 rows.Add(new PrintRow(CellList(account.Code, account.Name, period, "期初余额",
-                    first.OpeningDebit, first.OpeningCredit,
-                    first.OpeningDebit > 0m ? "借" : first.OpeningCredit > 0m ? "贷" : "平",
+                    account.OpeningDebit, account.OpeningCredit,
+                    LedgerDirectionText.Of(first.OpeningDebit - first.OpeningCredit),
                     first.OpeningDebit != 0m ? first.OpeningDebit : first.OpeningCredit)));
 
                 // 区间内无发生额时不出合计行，与页面「隐藏无发生额」口径一致。
@@ -297,6 +299,54 @@ namespace YunCai.Modules.Ledgers.Application
 
             return Sheet("核算项目明细账", dto.Meta, columns, rows,
                 subject: dto.AssistTypeText, subjectLabel: "类别");
+        }
+
+        /// <summary>
+        /// 核算项目组合表：主、次档案编码与名称（勾选显示科目时前面多出科目两列）+ 期初 / 本期 / 期末三组借贷列，
+        /// 每个主档案的合计行与末行全表合计加粗。
+        /// </summary>
+        private static PrintSheet AssistCombine(AssistCombineDto dto)
+        {
+            var columns = new List<PrintColumn>();
+            if (dto.ShowAccount)
+            {
+                columns.Add(new PrintColumn("科目编码", null, "9%", PdfAlign.Center));
+                columns.Add(new PrintColumn("科目名称", null, "13%"));
+            }
+
+            columns.Add(new PrintColumn($"{dto.AssistTypeText}编码", null, "9%", PdfAlign.Center));
+            columns.Add(new PrintColumn($"{dto.AssistTypeText}名称", null, "14%"));
+            columns.Add(new PrintColumn($"{dto.SecondaryAssistTypeText}编码", null, "9%", PdfAlign.Center));
+            columns.Add(new PrintColumn($"{dto.SecondaryAssistTypeText}名称", null, "13%"));
+            foreach (var group in new[] { "期初余额", "本期发生额", "期末余额" })
+            {
+                columns.Add(new PrintColumn("借方", group, "9%", PdfAlign.Right));
+                columns.Add(new PrintColumn("贷方", group, "9%", PdfAlign.Right));
+            }
+
+            var rows = dto.Rows
+                .Select(row => new PrintRow(CellList(
+                    dto.ShowAccount ? row.AccountCode : null,
+                    dto.ShowAccount ? row.AccountName : null,
+                    row.PrimaryCode, row.PrimaryName, row.SecondaryCode, row.SecondaryName,
+                    row.OpeningDebit, row.OpeningCredit, row.PeriodDebit, row.PeriodCredit, row.EndingDebit, row.EndingCredit),
+                    row.Kind == AssistCombineRowKind.PrimaryTotal ? PdfCss.Strong : ""))
+                .ToList();
+
+            var total = new List<PrintCell>
+            {
+                new("合计", ColSpan: dto.ShowAccount ? 6 : 4, Css: PdfCss.Strong),
+                new(dto.TotalOpeningDebit, Align: PdfAlign.Right),
+                new(dto.TotalOpeningCredit, Align: PdfAlign.Right),
+                new(dto.TotalPeriodDebit, Align: PdfAlign.Right),
+                new(dto.TotalPeriodCredit, Align: PdfAlign.Right),
+                new(dto.TotalEndingDebit, Align: PdfAlign.Right),
+                new(dto.TotalEndingCredit, Align: PdfAlign.Right),
+            };
+            rows.Add(new PrintRow(total, PdfCss.Strong));
+
+            return Sheet("核算项目组合表", dto.Meta, columns, rows, landscape: true,
+                subject: $"{dto.AssistTypeText} × {dto.SecondaryAssistTypeText}", subjectLabel: "维度");
         }
 
         private static List<PrintColumn> BalanceColumns(string assistTypeText) =>

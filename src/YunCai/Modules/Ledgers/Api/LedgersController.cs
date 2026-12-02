@@ -167,7 +167,8 @@ namespace YunCai.Modules.Ledgers.Api
                 AccountTo = accountTo,
                 SummaryKeyword = summaryKeyword,
                 SortBy = sortBy ?? LedgerSortBy.VoucherNumber,
-                ShowOnlyLeaf = showOnlyLeaf ?? true,
+                // 序时账默认列全部分录：分录记在非明细科目上时也要出现（与柠檬云一致），需要收窄再由开关显式打开。
+                ShowOnlyLeaf = showOnlyLeaf ?? false,
             };
 
             try
@@ -281,7 +282,8 @@ namespace YunCai.Modules.Ledgers.Api
         }
 
         /// <summary>
-        /// 核算项目组合表。主、次两个辅助核算类别交叉列示区间内借贷发生额，每个主档案一组。
+        /// 核算项目组合表。一行一个「主档案 × 次档案」组合，列期初余额 / 本期发生额 / 期末余额的借贷两栏；
+        /// <c>showAccount</c> 把行再按科目拆一层，<c>showPrimaryTotal</c> 在每个主档案后追加合计行。
         /// </summary>
         [HttpGet("assist-combine")]
         public async Task<ActionResult<AssistCombineDto>> GetAssistCombine(
@@ -292,6 +294,8 @@ namespace YunCai.Modules.Ledgers.Api
             [FromQuery] DateOnly? endDate,
             [FromQuery] string? accountFrom,
             [FromQuery] string? accountTo,
+            [FromQuery] bool? showAccount,
+            [FromQuery] bool? showPrimaryTotal,
             CancellationToken cancellationToken)
         {
             var options = new LedgerQueryOptions
@@ -302,6 +306,8 @@ namespace YunCai.Modules.Ledgers.Api
                 AccountTo = accountTo,
                 AssistType = assistType,
                 SecondaryAssistType = secondaryAssistType,
+                ShowAccount = showAccount ?? false,
+                ShowPrimaryTotal = showPrimaryTotal ?? false,
             };
 
             try
@@ -316,12 +322,12 @@ namespace YunCai.Modules.Ledgers.Api
 
         /// <summary>
         /// 多栏账。选定一个科目（如管理费用），把其下级科目展开成栏逐笔登记；
-        /// 主科目本身为明细科目时退化为单栏。
+        /// 主科目本身为明细科目时退化为单栏；未指定科目时取本年有发生额的第一个费用类上级科目。
         /// </summary>
         [HttpGet("multi-column")]
         public async Task<ActionResult<MultiColumnDto>> GetMultiColumn(
             Guid accountSetId,
-            [FromQuery] Guid accountId,
+            [FromQuery] Guid? accountId,
             [FromQuery] DateOnly? startDate,
             [FromQuery] DateOnly? endDate,
             [FromQuery] string? summaryKeyword,
@@ -346,7 +352,8 @@ namespace YunCai.Modules.Ledgers.Api
         }
 
         /// <summary>
-        /// 账龄分析表。按「科目 × 档案」的期末未核销余额，从最晚分录向前倒序消耗后归入固定七档；
+        /// 账龄分析表。按「科目 × 档案」的期末未核销余额，从最晚分录向前倒序消耗后归入账龄档；
+        /// 档位上限天数由 <c>ageingDays</c>（逗号分隔）指定，省略即默认档。
         /// 一期未做单据核销，返回的 note 需在页脚原样提示。
         /// </summary>
         [HttpGet("ageing")]
@@ -358,20 +365,23 @@ namespace YunCai.Modules.Ledgers.Api
             [FromQuery] string? accountFrom,
             [FromQuery] string? accountTo,
             [FromQuery] Guid? assistItemId,
+            [FromQuery] string? ageingDays,
             CancellationToken cancellationToken)
         {
-            var options = new LedgerQueryOptions
-            {
-                StartDate = startDate,
-                EndDate = endDate,
-                AccountFrom = accountFrom,
-                AccountTo = accountTo,
-                AssistType = assistType,
-                AssistItemId = assistItemId,
-            };
-
             try
             {
+                // 档位天数在 try 内解析：串不合法属于用户输入问题，要按 400 透出中文，不能冒成 500
+                var options = new LedgerQueryOptions
+                {
+                    StartDate = startDate,
+                    EndDate = endDate,
+                    AccountFrom = accountFrom,
+                    AccountTo = accountTo,
+                    AssistType = assistType,
+                    AssistItemId = assistItemId,
+                    AgeingDays = LedgerPageQuery.ParseAgeingDays(ageingDays),
+                };
+
                 return Ok(await _ageingAnalysisService.GetAsync(accountSetId, options, cancellationToken));
             }
             catch (LedgerException ex)

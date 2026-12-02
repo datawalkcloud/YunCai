@@ -45,6 +45,12 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>区间内贷方合计。</summary>
         public decimal TotalCredit { get; init; }
 
+        /// <summary>期初余额行（借方）：本年 1 月至起始期之前的累计发生额，红字冲销原样保留。</summary>
+        public decimal OpeningDebit { get; init; }
+
+        /// <summary>期初余额行（贷方）：本年 1 月至起始期之前的累计发生额，红字冲销原样保留。</summary>
+        public decimal OpeningCredit { get; init; }
+
         /// <summary>期间行（每月一行，含无发生额的月份，期初期末延续滚动）。</summary>
         public IReadOnlyList<GeneralLedgerRowDto> Rows { get; init; } = [];
     }
@@ -81,10 +87,14 @@ namespace YunCai.Modules.Ledgers.Application
             // 区间内的月份序列（含无发生额的月份），按自然月逐月滚动。
             var periods = EnumeratePeriods(dataSet.StartPeriod, dataSet.EndPeriod);
 
+            // 「期初余额」行按年初至起始期之前的累计发生额列示（结转后余额已轧平的科目也能看出年内动过账）。
+            var priorFlows = await PriorYearFlowsAsync(accountSetId, dataSet, cancellationToken);
+
             var accounts = new List<GeneralLedgerAccountDto>();
             foreach (var account in dataSet.SelectAccounts())
             {
                 var subtreeIds = dataSet.SubtreeAccountIds(account);
+                var (openingDebit, openingCredit) = priorFlows(subtreeIds);
                 var openingNet = subtreeIds.Sum(id => dataSet.OpeningByAccount.GetValueOrDefault(id));
                 var periodActivity = subtreeIds
                     .SelectMany(id => factsByAccount[id])
@@ -138,6 +148,8 @@ namespace YunCai.Modules.Ledgers.Application
                     Name = account.Name,
                     TotalDebit = totalDebit,
                     TotalCredit = totalCredit,
+                    OpeningDebit = openingDebit,
+                    OpeningCredit = openingCredit,
                     Rows = rows,
                 });
             }
@@ -146,6 +158,35 @@ namespace YunCai.Modules.Ledgers.Application
             {
                 Meta = LedgerMetaDto.From(dataSet),
                 Accounts = accounts,
+            };
+        }
+
+        /// <summary>
+        /// 取「本年 1 月 1 日至起始期之前」的发生额：总账的期初余额行要按累计借/贷列示（红字冲销保留），
+        /// 而主查询窗口可能只覆盖起始期一个月，故另装一次年窗口数据（同请求内由工厂缓存复用）。
+        /// </summary>
+        private async Task<Func<IReadOnlyList<Guid>, (decimal Debit, decimal Credit)>> PriorYearFlowsAsync(
+            Guid accountSetId, LedgerDataSet dataSet, CancellationToken cancellationToken)
+        {
+            var yearStart = new DateOnly(dataSet.StartDate.Year, 1, 1);
+            var dayBeforeStart = dataSet.StartDate.AddDays(-1);
+            if (dayBeforeStart < yearStart)
+            {
+                return _ => (0m, 0m);
+            }
+
+            var yearSet = await _factory.LoadAsync(
+                accountSetId,
+                dataSet.Options with { StartDate = yearStart, EndDate = dayBeforeStart },
+                cancellationToken);
+            var priorPeriod = dataSet.StartPeriod;
+
+            return subtreeIds =>
+            {
+                var facts = subtreeIds.SelectMany(id => yearSet.FactsByAccount[id])
+                    .Where(f => f.Period < priorPeriod)
+                    .ToList();
+                return (facts.Sum(f => f.Debit), facts.Sum(f => f.Credit));
             };
         }
 

@@ -9,6 +9,7 @@ namespace YunCai.Modules.Reports.Application
     /// 费用明细表应用服务：对成本类与损益类（借方向）科目统计本期（选定月份）
     /// 与本年累计（年初至选定月末）的借-贷净发生额，非叶级次由下级科目汇总，供前端按层级展开。
     /// 含「本年利润」科目的结转凭证剔除，与利润表口径一致；收入方向行次（如营业外收入）不列示。
+    /// 展示口径对标柠檬云：净发生额 ≤ 0（红字冲减等）显示空白，且所得税费用不列入本表。
     /// </summary>
     public sealed class ExpenseDetailService
     {
@@ -124,6 +125,8 @@ namespace YunCai.Modules.Reports.Application
             foreach (var account in accounts
                          .Where(a => a.Category is AccountCategory.Cost or AccountCategory.ProfitAndLoss
                                      && a.Direction == BalanceDirection.Debit
+                                     // 所得税费用不列入费用明细表（对标柠檬云：该表只覆盖期间费用等借方向费用科目）
+                                     && IncomeLineMapper.MapLine(a.Code, a.Direction) != 17
                                      && !IncomeLineMapper.IsRevenueLine(IncomeLineMapper.MapLine(a.Code, a.Direction)))
                          .OrderBy(a => a.Code, StringComparer.Ordinal))
             {
@@ -142,8 +145,10 @@ namespace YunCai.Modules.Reports.Application
                     Level = account.Level,
                     ParentId = account.ParentId,
                     HasChildren = !account.IsLeaf,
-                    Current = current,
-                    Total = total,
+                    // 对标柠檬云费用明细表：净发生额 ≤ 0（如利息收入红字借方冲减财务费用）不列示，显示为空白；
+                    // 行是否展示仍按带符号净额判断，保证有红字冲减的科目仍出现在表里（数值留空）。
+                    Current = current > 0m ? current : null,
+                    Total = total > 0m ? total : null,
                 });
             }
 

@@ -21,11 +21,17 @@ namespace YunCai.Modules.Reports.Application
         /// <summary>是否有下级科目（非叶行金额由下级汇总）。</summary>
         public bool HasChildren { get; init; }
 
-        /// <summary>本期金额（选定月份借-贷净发生额）。</summary>
-        public decimal Current { get; init; }
+        /// <summary>
+        /// 本期金额（选定月份借-贷净发生额）。
+        /// 对标柠檬云费用明细表：净发生额 ≤ 0（红字冲减、贷方发生导致）时不列示，输出 null（页面与导出显示空白）。
+        /// </summary>
+        public decimal? Current { get; init; }
 
-        /// <summary>合计（本年累计借-贷净发生额）。</summary>
-        public decimal Total { get; init; }
+        /// <summary>
+        /// 合计（本年累计借-贷净发生额）。
+        /// 对标柠檬云费用明细表：净发生额 ≤ 0 时不列示，输出 null。
+        /// </summary>
+        public decimal? Total { get; init; }
     }
 
     /// <summary>费用明细表：成本类与损益类（借方向）科目按期间的本期发生与本年累计。</summary>

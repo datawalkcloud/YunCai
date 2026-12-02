@@ -1,3 +1,4 @@
+using System.Globalization;
 using YunCai.Modules.Reports.Domain;
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Accounting.Domain;
@@ -77,7 +78,7 @@ namespace YunCai.Modules.Reports.Application
             DateOnly periodStart,
             DateOnly periodEndExclusive)
         {
-            var current = AccumulateLineNets(
+            var (current, currentSources) = AccumulateLineNets(
                 vouchers, accountsById, new DateOnly(year, 1, 1), periodStart, periodEndExclusive);
 
             var months = (periodEndExclusive.Year - periodStart.Year) * 12 + periodEndExclusive.Month - periodStart.Month;
@@ -87,7 +88,7 @@ namespace YunCai.Modules.Reports.Application
                 accountsById,
                 lastYearStart,
                 periodStart.AddYears(-1),
-                periodStart.AddYears(-1).AddMonths(months));
+                periodStart.AddYears(-1).AddMonths(months)).Lines;
 
             return current.Keys
                 .Union(lastYear.Keys)
@@ -98,6 +99,8 @@ namespace YunCai.Modules.Reports.Application
                     Current = current.TryGetValue(line, out var cur) ? cur.current : 0m,
                     YearToDate = current.TryGetValue(line, out var ytd) ? ytd.ytd : 0m,
                     LastYear = lastYear.TryGetValue(line, out var ly) ? ly.ytd : 0m,
+                    FormulaCurrent = FormatFormula(currentSources, line, yearToDate: false),
+                    FormulaYearToDate = FormatFormula(currentSources, line, yearToDate: true),
                 })
                 .ToList();
         }
@@ -128,7 +131,7 @@ namespace YunCai.Modules.Reports.Application
             DateOnly periodStart,
             DateOnly periodEndExclusive)
         {
-            var lines = AccumulateLineNets(vouchers, accountsById, yearStart, periodStart, periodEndExclusive);
+            var (lines, _) = AccumulateLineNets(vouchers, accountsById, yearStart, periodStart, periodEndExclusive);
             decimal Sum(bool yearToDate) => lines
                 .Where(kv => !IncomeLineMapper.IsSubItemLine(kv.Key))
                 .Sum(kv => (yearToDate ? kv.Value.ytd : kv.Value.current) * (IncomeLineMapper.IsRevenueLine(kv.Key) ? 1m : -1m));
@@ -136,12 +139,16 @@ namespace YunCai.Modules.Reports.Application
             return (Sum(false), Sum(true));
         }
 
+        /// <summary>行内单科目来源：科目名 + 已换算为行方向的本期/本年累计金额。</summary>
+        private sealed record LineSource(string Code, string Name, decimal Current, decimal Ytd);
+
         /// <summary>
         /// 逐科目累计借-贷净发生额并按报表行次归集（值已换算为该行的正常方向）。
         /// 本年窗口为 [yearStart, currentEnd)；本期窗口为 [currentStart, currentEnd)；
         /// 含「本年利润」科目的结转凭证剔除，保留结转前损益发生额。
+        /// 同时返回每个行次的科目构成，供前端悬浮展示取数公式。
         /// </summary>
-        private static Dictionary<int, (decimal current, decimal ytd)> AccumulateLineNets(
+        private static (Dictionary<int, (decimal current, decimal ytd)> Lines, Dictionary<int, List<LineSource>> Sources) AccumulateLineNets(
             IReadOnlyList<Voucher> vouchers,
             Dictionary<Guid, Account> accountsById,
             DateOnly yearStart,
@@ -153,6 +160,7 @@ namespace YunCai.Modules.Reports.Application
 
             var currentByLine = new Dictionary<int, decimal>();
             var ytdByLine = new Dictionary<int, decimal>();
+            var sourcesByLine = new Dictionary<int, List<LineSource>>();
             var accountIds = new HashSet<Guid>(currentNet.Keys);
             accountIds.UnionWith(ytdNet.Keys);
 
@@ -166,14 +174,18 @@ namespace YunCai.Modules.Reports.Application
 
                 var line = IncomeLineMapper.MapLine(account.Code, account.Direction);
                 var signed = IncomeLineMapper.IsRevenueLine(line) ? -1m : 1m; // 收入类行取贷-借，费用类行取借-贷。
-                currentByLine[line] = currentByLine.GetValueOrDefault(line) + currentNet.GetValueOrDefault(accountId) * signed;
-                ytdByLine[line] = ytdByLine.GetValueOrDefault(line) + ytdNet.GetValueOrDefault(accountId) * signed;
+                var curSigned = currentNet.GetValueOrDefault(accountId) * signed;
+                var ytdSigned = ytdNet.GetValueOrDefault(accountId) * signed;
+                currentByLine[line] = currentByLine.GetValueOrDefault(line) + curSigned;
+                ytdByLine[line] = ytdByLine.GetValueOrDefault(line) + ytdSigned;
+                AddSource(sourcesByLine, line, account, curSigned, ytdSigned);
 
                 // 「其中」子项单独归集，不参与合计：利息费用、政府补助
                 if (IncomeLineMapper.SubLine(account) is { } subLine)
                 {
-                    currentByLine[subLine] = currentByLine.GetValueOrDefault(subLine) + currentNet.GetValueOrDefault(accountId) * signed;
-                    ytdByLine[subLine] = ytdByLine.GetValueOrDefault(subLine) + ytdNet.GetValueOrDefault(accountId) * signed;
+                    currentByLine[subLine] = currentByLine.GetValueOrDefault(subLine) + curSigned;
+                    ytdByLine[subLine] = ytdByLine.GetValueOrDefault(subLine) + ytdSigned;
+                    AddSource(sourcesByLine, subLine, account, curSigned, ytdSigned);
                 }
             }
 
@@ -183,7 +195,42 @@ namespace YunCai.Modules.Reports.Application
                 result[line] = (currentByLine.GetValueOrDefault(line), ytdByLine.GetValueOrDefault(line));
             }
 
-            return result;
+            return (result, sourcesByLine);
+        }
+
+        private static void AddSource(
+            Dictionary<int, List<LineSource>> sourcesByLine, int line, Account account, decimal current, decimal ytd)
+        {
+            if (!sourcesByLine.TryGetValue(line, out var list))
+            {
+                list = new List<LineSource>();
+                sourcesByLine[line] = list;
+            }
+
+            list.Add(new LineSource(account.Code, account.Name, current, ytd));
+        }
+
+        /// <summary>
+        /// 行次取数公式文本：该行各科目按编码排序，逐行「科目名(发生额, 金额)」；
+        /// 指定窗口内全部为零时返回 null（悬浮不展示公式）。
+        /// </summary>
+        private static string? FormatFormula(Dictionary<int, List<LineSource>> sourcesByLine, int line, bool yearToDate)
+        {
+            if (!sourcesByLine.TryGetValue(line, out var sources))
+            {
+                return null;
+            }
+
+            var rows = sources
+                .OrderBy(s => s.Code, StringComparer.Ordinal)
+                .Select(s =>
+                {
+                    var v = yearToDate ? s.Ytd : s.Current;
+                    return v != 0m ? $"{s.Name}(发生额, {v.ToString("0.##", CultureInfo.InvariantCulture)})" : null;
+                })
+                .Where(text => text != null)
+                .ToList();
+            return rows.Count > 0 ? string.Join("\n", rows) : null;
         }
 
         /// <summary>

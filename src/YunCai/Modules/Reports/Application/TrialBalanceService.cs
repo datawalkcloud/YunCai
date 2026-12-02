@@ -12,9 +12,10 @@ namespace YunCai.Modules.Reports.Application
     /// 期末 = 期初 + 本期净额。因每张凭证借贷平衡且期初经试算平衡校验，合计恒满足试算平衡。
     /// </para>
     /// <para>
-    /// 输出按科目层级铺开：有余额或发生额的科目连同其全部上级一并列出，上级行金额为整棵子树合计
-    /// （与总账 <see cref="LedgerDataSet.GetAccountBalance"/> 同口径）；<see cref="TrialBalanceRowDto.Level"/>
-    /// 与 <see cref="TrialBalanceRowDto.ParentCode"/> 供前端挂成树。合计只累加一级科目，避免上下级重复。
+    /// 输出按科目层级铺开：本期有余额或发生额、或本年早些月份用过（本期为空行）的科目连同其全部上级一并列出，
+    /// 上级行金额为整棵子树合计（与总账 <see cref="LedgerDataSet.GetAccountBalance"/> 同口径）；
+    /// <see cref="TrialBalanceRowDto.Level"/> 与 <see cref="TrialBalanceRowDto.ParentCode"/> 供前端挂成树。
+    /// 合计只累加一级科目，避免上下级重复。
     /// </para>
     /// </summary>
     public sealed class TrialBalanceService
@@ -51,21 +52,31 @@ namespace YunCai.Modules.Reports.Application
 
             // 先找出自身有余额或发生额的科目，再沿上级链补齐祖先——上级行要有下级合计才成树，
             // 否则明细科目在表上会凭空出现、看不出挂在哪个一级科目下。
+            // 本年早些月份用过、本期没动的科目同样进表（金额为空行），与柠檬云口径一致：
+            // 只看本期会让这些科目在月度余额表上整行消失，本年累计用过的科目必须看得见。
             var visible = new HashSet<Guid>();
-            foreach (var pair in dataSet.Balances.ByAccount)
+            void MarkVisible(Guid accountId)
             {
-                if (pair.Value.IsEmpty)
-                {
-                    continue;
-                }
-
-                var current = dataSet.AccountsById.GetValueOrDefault(pair.Key);
+                var current = dataSet.AccountsById.GetValueOrDefault(accountId);
                 while (current is not null && visible.Add(current.Id))
                 {
                     current = current.ParentId is { } parentId
                         ? dataSet.AccountsById.GetValueOrDefault(parentId)
                         : null;
                 }
+            }
+
+            foreach (var pair in dataSet.Balances.ByAccount)
+            {
+                if (!pair.Value.IsEmpty)
+                {
+                    MarkVisible(pair.Key);
+                }
+            }
+
+            foreach (var accountId in await YearToDateActiveAccountIdsAsync(accountSetId, dataSet, cancellationToken))
+            {
+                MarkVisible(accountId);
             }
 
             var allRows = new List<TrialBalanceRowDto>(visible.Count);
@@ -117,6 +128,27 @@ namespace YunCai.Modules.Reports.Application
                 PeriodText = dataSet.PeriodText,
                 Rows = rows,
             };
+        }
+
+        /// <summary>
+        /// 起始期之前、本年之内登记过已过账分录的科目。查整年时起始期即年初，无需另装窗口。
+        /// </summary>
+        private async Task<IReadOnlyCollection<Guid>> YearToDateActiveAccountIdsAsync(
+            Guid accountSetId, LedgerDataSet dataSet, CancellationToken cancellationToken)
+        {
+            var yearStart = new DateOnly(dataSet.StartDate.Year, 1, 1);
+            var dayBeforeStart = dataSet.StartDate.AddDays(-1);
+            if (dayBeforeStart < yearStart)
+            {
+                return [];
+            }
+
+            var priorSet = await _ledgerDataSetFactory.LoadAsync(
+                accountSetId,
+                dataSet.Options with { StartDate = yearStart, EndDate = dayBeforeStart },
+                cancellationToken);
+
+            return priorSet.Facts.Select(fact => fact.AccountId).Distinct().ToList();
         }
 
         /// <summary>科目余额表的行级显示裁剪：级次区间、编码区间、余额为 0、无发生额且余额为 0。</summary>

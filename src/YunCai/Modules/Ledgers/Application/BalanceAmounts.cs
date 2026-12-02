@@ -10,6 +10,12 @@ namespace YunCai.Modules.Ledgers.Application
     public readonly record struct BalanceKey(Guid AccountId, AssistType? AssistType, Guid? AssistItemId);
 
     /// <summary>
+    /// 组合表（主 × 次两个辅助核算维度）的聚合主键。
+    /// <see cref="BalanceKey"/> 只登记单维度档案，给不出「客户 × 项目」这类组合的期初，故单列一个键。
+    /// </summary>
+    public readonly record struct AssistPairKey(Guid AccountId, Guid PrimaryItemId, Guid SecondaryItemId);
+
+    /// <summary>
     /// 一个聚合键在选定期间内的余额三要素。内部一律使用「净额 = 借 - 贷」口径，
     /// 只在输出层（DTO）按正负拆回借/贷两栏。
     /// </summary>

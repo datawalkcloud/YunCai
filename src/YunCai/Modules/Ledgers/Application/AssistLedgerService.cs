@@ -104,64 +104,97 @@ namespace YunCai.Modules.Ledgers.Application
         public IReadOnlyList<AssistSubsidiaryAccountDto> Accounts { get; init; } = [];
     }
 
-    /// <summary>核算项目组合表的一个次维度单元格（列头只需编码名称，金额为零时不填充）。</summary>
-    public sealed class AssistCombineCellDto
+    /// <summary>核算项目组合表的行种类。</summary>
+    public enum AssistCombineRowKind
     {
-        /// <summary>档案编码。</summary>
-        public required string Code { get; init; }
+        /// <summary>「主档案 × 次档案」（勾选显示科目时再按科目拆行）明细行。</summary>
+        Detail = 0,
 
-        /// <summary>档案名称。</summary>
-        public required string Name { get; init; }
-
-        /// <summary>借方合计。</summary>
-        public decimal Debit { get; init; }
-
-        /// <summary>贷方合计。</summary>
-        public decimal Credit { get; init; }
+        /// <summary>某个主档案的合计行，仅在勾选「显示主辅助类别合计」时出现。</summary>
+        PrimaryTotal = 1,
     }
 
-    /// <summary>核算项目组合表的一个主维度分组。</summary>
-    public sealed class AssistCombineGroupDto
+    /// <summary>核算项目组合表的一行：期初余额、本期发生额、期末余额各按借贷两栏列示。</summary>
+    public sealed class AssistCombineRowDto
     {
-        /// <summary>主档案编码。</summary>
-        public required string Code { get; init; }
+        /// <summary>行种类。</summary>
+        public AssistCombineRowKind Kind { get; init; }
+
+        /// <summary>科目编码（未勾选「显示科目」时为空）。</summary>
+        public string? AccountCode { get; init; }
+
+        /// <summary>科目名称（未勾选「显示科目」时为空）。</summary>
+        public string? AccountName { get; init; }
+
+        /// <summary>主档案编码。合计行同样填所属主档案，便于页面归组。</summary>
+        public required string PrimaryCode { get; init; }
 
         /// <summary>主档案名称。</summary>
-        public required string Name { get; init; }
+        public required string PrimaryName { get; init; }
 
-        /// <summary>次维度各档案的发生额，与表头列顺序一致。</summary>
-        public IReadOnlyList<AssistCombineCellDto> Cells { get; init; } = [];
+        /// <summary>次档案编码；合计行为空。</summary>
+        public string? SecondaryCode { get; init; }
 
-        /// <summary>该主档案的借方小计。</summary>
-        public decimal TotalDebit { get; init; }
+        /// <summary>次档案名称；合计行显示「合计」。</summary>
+        public string? SecondaryName { get; init; }
 
-        /// <summary>该主档案的贷方小计。</summary>
-        public decimal TotalCredit { get; init; }
+        /// <summary>期初余额（借方）。</summary>
+        public decimal OpeningDebit { get; init; }
+
+        /// <summary>期初余额（贷方）。</summary>
+        public decimal OpeningCredit { get; init; }
+
+        /// <summary>本期借方发生额。</summary>
+        public decimal PeriodDebit { get; init; }
+
+        /// <summary>本期贷方发生额。</summary>
+        public decimal PeriodCredit { get; init; }
+
+        /// <summary>期末余额（借方）。</summary>
+        public decimal EndingDebit { get; init; }
+
+        /// <summary>期末余额（贷方）。</summary>
+        public decimal EndingCredit { get; init; }
     }
 
-    /// <summary>核算项目组合表：主维度 × 次维度交叉的发生额。</summary>
+    /// <summary>核算项目组合表：主维度 × 次维度（可选再按科目拆一层）的期初 / 本期 / 期末。</summary>
     public sealed class AssistCombineDto
     {
         /// <summary>页头公共信息。</summary>
         public required LedgerMetaDto Meta { get; init; }
 
-        /// <summary>主维度中文名。</summary>
+        /// <summary>主维度中文名，如「客户」。</summary>
         public required string AssistTypeText { get; init; }
 
-        /// <summary>次维度中文名。</summary>
+        /// <summary>次维度中文名，如「项目」。</summary>
         public required string SecondaryAssistTypeText { get; init; }
 
-        /// <summary>次维度列头（区间内出现过的档案，按编码排序）。</summary>
-        public IReadOnlyList<AssistCombineCellDto> Columns { get; init; } = [];
+        /// <summary>本次是否按科目拆行（回显查询开关，前端据此决定要不要出科目两列）。</summary>
+        public bool ShowAccount { get; init; }
 
-        /// <summary>主维度分组行。</summary>
-        public IReadOnlyList<AssistCombineGroupDto> Groups { get; init; } = [];
+        /// <summary>本次是否列出主档案合计行。</summary>
+        public bool ShowPrimaryTotal { get; init; }
 
-        /// <summary>借方总计。</summary>
-        public decimal TotalDebit { get; init; }
+        /// <summary>明细行（按「主档案编码 → 次档案编码 → 科目编码」排序），每个主档案之后可跟一条合计行。</summary>
+        public IReadOnlyList<AssistCombineRowDto> Rows { get; init; } = [];
 
-        /// <summary>贷方总计。</summary>
-        public decimal TotalCredit { get; init; }
+        /// <summary>期初余额借方总计（明细行借贷栏直接相加，与页面脚注一致）。</summary>
+        public decimal TotalOpeningDebit { get; init; }
+
+        /// <summary>期初余额贷方总计。</summary>
+        public decimal TotalOpeningCredit { get; init; }
+
+        /// <summary>本期借方发生额总计。</summary>
+        public decimal TotalPeriodDebit { get; init; }
+
+        /// <summary>本期贷方发生额总计。</summary>
+        public decimal TotalPeriodCredit { get; init; }
+
+        /// <summary>期末余额借方总计。</summary>
+        public decimal TotalEndingDebit { get; init; }
+
+        /// <summary>期末余额贷方总计。</summary>
+        public decimal TotalEndingCredit { get; init; }
     }
 
     /// <summary>
@@ -169,17 +202,19 @@ namespace YunCai.Modules.Ledgers.Application
     /// <para>
     /// 档案行按凭证分录上登记的档案归集：一条分录在同一类别下挂多个档案时，各档案分别计一次全额，
     /// 因此「档案合计 = 科目金额」只在单档案分录上成立，多选档案的分录会同时出现在多行——
-    /// 这与「核算项目余额表」的口径一致。
+    /// 这与「核算项目余额表」的口径一致。组合表同理：一条分录主、次两维各挂多个档案时按笛卡尔组合展开。
     /// </para>
     /// 明细账的逐笔行、期初与本月/本年合计复用明细账的构造器，保证两张账页的余额口径完全相同。
     /// </summary>
     public sealed class AssistLedgerService
     {
         private readonly LedgerDataSetFactory _factory;
+        private readonly ILedgerSource _source;
 
-        public AssistLedgerService(LedgerDataSetFactory factory)
+        public AssistLedgerService(LedgerDataSetFactory factory, ILedgerSource source)
         {
             _factory = factory;
+            _source = source;
         }
 
         /// <summary>生成核算项目余额表。</summary>
@@ -337,7 +372,10 @@ namespace YunCai.Modules.Ledgers.Application
             };
         }
 
-        /// <summary>生成核算项目组合表（主维度 × 次维度交叉发生额）。</summary>
+        /// <summary>
+        /// 生成核算项目组合表：一行一个「主档案 × 次档案」组合（勾选「显示科目」时再按科目拆一层），
+        /// 列出期初余额、本期发生额、期末余额的借贷两栏。
+        /// </summary>
         public async Task<AssistCombineDto> GetCombineAsync(Guid accountSetId, LedgerQueryOptions options, CancellationToken cancellationToken = default)
         {
             var primary = RequireType(options);
@@ -347,8 +385,8 @@ namespace YunCai.Modules.Ledgers.Application
             var dataSet = await _factory.LoadAsync(accountSetId, options, cancellationToken);
             var listedIds = dataSet.SelectAccounts().SelectMany(a => dataSet.SubtreeAccountIds(a)).ToHashSet();
 
-            // (主档案, 次档案) → 借贷合计；同一分录两侧的档案做笛卡尔组合。
-            var pairs = new Dictionary<(Guid Primary, Guid Secondary), (decimal Debit, decimal Credit)>();
+            // 本期发生额：区间内分录按「科目 × 主档案 × 次档案」累计毛借贷（红字保留，不按净额抵消）。
+            var periodByPair = new Dictionary<AssistPairKey, (decimal Debit, decimal Credit)>();
             foreach (var fact in dataSet.Facts)
             {
                 if (!listedIds.Contains(fact.AccountId))
@@ -367,40 +405,104 @@ namespace YunCai.Modules.Ledgers.Application
                 {
                     foreach (var s in secondaries)
                     {
-                        var current = pairs.GetValueOrDefault((p, s));
-                        pairs[(p, s)] = (current.Debit + fact.Debit, current.Credit + fact.Credit);
+                        var key = new AssistPairKey(fact.AccountId, p, s);
+                        var current = periodByPair.GetValueOrDefault(key);
+                        periodByPair[key] = (current.Debit + fact.Debit, current.Credit + fact.Credit);
                     }
                 }
             }
 
-            var orderedSecondaries = OrderItems(dataSet, pairs.Keys.Select(k => k.Secondary).Distinct()).ToList();
-            var groups = new List<AssistCombineGroupDto>();
-            foreach (var primaryItem in OrderItems(dataSet, pairs.Keys.Select(k => k.Primary).Distinct()))
+            // 期初只有「借 - 贷」净额（与核算项目余额表同口径），借贷两栏在输出层按正负拆回。
+            // 启用期初余额不带档案维度，因此手工录入的期初在本表里落不到具体档案对上。
+            var openingByPair = new Dictionary<AssistPairKey, decimal>();
+            foreach (var (key, net) in await _source.GetOpeningNetByAssistPairAsync(accountSetId, primary, secondary, dataSet.StartDate, cancellationToken))
             {
-                var cells = orderedSecondaries
-                    .Select(s => (s, Value: pairs.GetValueOrDefault((primaryItem.Id, s.Id))))
-                    .Where(x => x.Value.Debit != 0m || x.Value.Credit != 0m)
-                    .Select(x => new AssistCombineCellDto
-                    {
-                        Code = x.s.Code,
-                        Name = x.s.Name,
-                        Debit = x.Value.Debit,
-                        Credit = x.Value.Credit,
-                    })
-                    .ToList();
+                if (net != 0m && listedIds.Contains(key.AccountId))
+                {
+                    openingByPair[key] = net;
+                }
+            }
 
-                if (cells.Count == 0)
+            // 不拆科目时把同组合下各科目并成一行（聚合键的科目置空）；只过期初、本期无发生额的对也要出行。
+            var showAccount = options.ShowAccount;
+            var merged = new Dictionary<(Guid Primary, Guid Secondary, Guid Account), (decimal Opening, decimal Debit, decimal Credit)>();
+            foreach (var key in periodByPair.Keys.Concat(openingByPair.Keys).Distinct())
+            {
+                var period = periodByPair.GetValueOrDefault(key);
+                var bucket = (key.PrimaryItemId, key.SecondaryItemId, showAccount ? key.AccountId : Guid.Empty);
+                var current = merged.GetValueOrDefault(bucket);
+                merged[bucket] = (
+                    current.Opening + openingByPair.GetValueOrDefault(key),
+                    current.Debit + period.Debit,
+                    current.Credit + period.Credit);
+            }
+
+            var ordered = merged
+                .OrderBy(x => ItemCode(dataSet, x.Key.Primary))
+                .ThenBy(x => ItemCode(dataSet, x.Key.Secondary))
+                .ThenBy(x => showAccount ? AccountCode(dataSet, x.Key.Account) : string.Empty, StringComparer.Ordinal)
+                .ToList();
+
+            var rows = new List<AssistCombineRowDto>();
+            decimal openingDebit = 0m, openingCredit = 0m, periodDebit = 0m, periodCredit = 0m, endingDebit = 0m, endingCredit = 0m;
+            var index = 0;
+            while (index < ordered.Count)
+            {
+                var primaryId = ordered[index].Key.Primary;
+                decimal groupOpening = 0m, groupDebit = 0m, groupCredit = 0m;
+                for (; index < ordered.Count && ordered[index].Key.Primary == primaryId; index++)
+                {
+                    var (opening, debit, credit) = ordered[index].Value;
+                    var openingSplit = BalanceAmounts.SplitBySign(opening);
+                    // 一条分录在主维度挂多个档案时会计入多个组合，合计与明细行同源，故按显示值累加。
+                    var endingSplit = BalanceAmounts.SplitBySign(opening + debit - credit);
+                    rows.Add(new AssistCombineRowDto
+                    {
+                        Kind = AssistCombineRowKind.Detail,
+                        AccountCode = showAccount ? AccountCode(dataSet, ordered[index].Key.Account) : null,
+                        AccountName = showAccount ? AccountName(dataSet, ordered[index].Key.Account) : null,
+                        PrimaryCode = ItemCode(dataSet, primaryId),
+                        PrimaryName = ItemName(dataSet, primaryId),
+                        SecondaryCode = ItemCode(dataSet, ordered[index].Key.Secondary),
+                        SecondaryName = ItemName(dataSet, ordered[index].Key.Secondary),
+                        OpeningDebit = openingSplit.Debit,
+                        OpeningCredit = openingSplit.Credit,
+                        PeriodDebit = debit,
+                        PeriodCredit = credit,
+                        EndingDebit = endingSplit.Debit,
+                        EndingCredit = endingSplit.Credit,
+                    });
+
+                    openingDebit += openingSplit.Debit;
+                    openingCredit += openingSplit.Credit;
+                    periodDebit += debit;
+                    periodCredit += credit;
+                    endingDebit += endingSplit.Debit;
+                    endingCredit += endingSplit.Credit;
+                    groupOpening += opening;
+                    groupDebit += debit;
+                    groupCredit += credit;
+                }
+
+                if (!options.ShowPrimaryTotal)
                 {
                     continue;
                 }
 
-                groups.Add(new AssistCombineGroupDto
+                var groupOpeningSplit = BalanceAmounts.SplitBySign(groupOpening);
+                var groupEndingSplit = BalanceAmounts.SplitBySign(groupOpening + groupDebit - groupCredit);
+                rows.Add(new AssistCombineRowDto
                 {
-                    Code = primaryItem.Code,
-                    Name = primaryItem.Name,
-                    Cells = cells,
-                    TotalDebit = cells.Sum(c => c.Debit),
-                    TotalCredit = cells.Sum(c => c.Credit),
+                    Kind = AssistCombineRowKind.PrimaryTotal,
+                    PrimaryCode = ItemCode(dataSet, primaryId),
+                    PrimaryName = ItemName(dataSet, primaryId),
+                    SecondaryName = "合计",
+                    OpeningDebit = groupOpeningSplit.Debit,
+                    OpeningCredit = groupOpeningSplit.Credit,
+                    PeriodDebit = groupDebit,
+                    PeriodCredit = groupCredit,
+                    EndingDebit = groupEndingSplit.Debit,
+                    EndingCredit = groupEndingSplit.Credit,
                 });
             }
 
@@ -409,15 +511,33 @@ namespace YunCai.Modules.Ledgers.Application
                 Meta = LedgerMetaDto.From(dataSet),
                 AssistTypeText = AssistTypeText.Of(primary),
                 SecondaryAssistTypeText = AssistTypeText.Of(secondary),
-                Columns = orderedSecondaries.Select(i => new AssistCombineCellDto { Code = i.Code, Name = i.Name }).ToList(),
-                Groups = groups,
-                TotalDebit = groups.Sum(g => g.TotalDebit),
-                TotalCredit = groups.Sum(g => g.TotalCredit),
+                ShowAccount = showAccount,
+                ShowPrimaryTotal = options.ShowPrimaryTotal,
+                Rows = rows,
+                TotalOpeningDebit = openingDebit,
+                TotalOpeningCredit = openingCredit,
+                TotalPeriodDebit = periodDebit,
+                TotalPeriodCredit = periodCredit,
+                TotalEndingDebit = endingDebit,
+                TotalEndingCredit = endingCredit,
             };
         }
 
         private static AssistType RequireType(LedgerQueryOptions options)
             => options.AssistType ?? throw new LedgerException("请先选择辅助核算类别。");
+
+        /// <summary>档案编码；档案已删除时取空串，排序时落在最后。</summary>
+        private static string ItemCode(LedgerDataSet dataSet, Guid itemId)
+            => dataSet.AssistItemsById.GetValueOrDefault(itemId)?.Code ?? "\uffff";
+
+        private static string ItemName(LedgerDataSet dataSet, Guid itemId)
+            => dataSet.AssistItemsById.GetValueOrDefault(itemId)?.Name ?? string.Empty;
+
+        private static string AccountCode(LedgerDataSet dataSet, Guid accountId)
+            => dataSet.AccountsById.GetValueOrDefault(accountId)?.Code ?? "\uffff";
+
+        private static string AccountName(LedgerDataSet dataSet, Guid accountId)
+            => dataSet.AccountsById.GetValueOrDefault(accountId)?.Name ?? string.Empty;
 
         private static BalanceAmounts SumBalance(LedgerDataSet dataSet, AssistType type, Guid itemId, IReadOnlyList<Guid> accountIds)
         {

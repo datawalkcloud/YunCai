@@ -16,6 +16,9 @@ namespace YunCai.Modules.Ledgers.Application
 
         /// <summary>本年累计。</summary>
         YearTotal = 3,
+
+        /// <summary>期末余额行（只填方向与余额，多栏账收尾用）。</summary>
+        EndingBalance = 4,
     }
 
     /// <summary>明细账的一行。</summary>
@@ -108,45 +111,22 @@ namespace YunCai.Modules.Ledgers.Application
                 cancellationToken);
 
             var keyword = options.SummaryKeyword?.Trim();
-            var factsByAccount = dataSet.FactsByAccount;
             var accounts = new List<SubsidiaryLedgerAccountDto>();
 
             foreach (var account in dataSet.SelectAccounts())
             {
-                // 非明细科目取其全部下级科目的事实合并列示（明细账允许按上级科目查）。
-                var facts = OrderFacts(dataSet.SubtreeAccountIds(account).SelectMany(id => factsByAccount[id]));
-                var priorNet = facts.Where(f => f.Date < rangeStart).Sum(f => f.NetDebit);
-                var inRange = facts.Where(f => f.Date >= rangeStart).ToList();
-                var periodDebit = inRange.Sum(f => f.Debit);
-                var periodCredit = inRange.Sum(f => f.Credit);
-
-                // 期初 = 本年 1 月 1 日的期初（含启用期初与各下级）+ 查询起始月之前的累计净额。
-                var openingNet = dataSet.SubtreeAccountIds(account).Sum(id => dataSet.OpeningByAccount.GetValueOrDefault(id)) + priorNet;
-                var endingNet = openingNet + periodDebit - periodCredit;
-
-                if (options.HideZeroBalance && endingNet == 0m)
+                if (BuildSection(dataSet, account, rangeStart, rangeEnd, keyword, options) is { } section)
                 {
-                    continue;
+                    accounts.Add(section);
                 }
+            }
 
-                if (options.HideNoActivity && periodDebit == 0m && periodCredit == 0m && endingNet == 0m)
-                {
-                    continue;
-                }
-
-                if (inRange.Count == 0 && openingNet == 0m && !options.IncludeIdleAccounts)
-                {
-                    continue;
-                }
-
-                accounts.Add(new SubsidiaryLedgerAccountDto
-                {
-                    Code = account.Code,
-                    Name = account.Name,
-                    TotalDebit = periodDebit,
-                    TotalCredit = periodCredit,
-                    Rows = BuildRows(dataSet, facts, rangeStart, rangeEnd, openingNet, keyword, options.ShowCounterAccount, options.HideTotalsNoActivity),
-                });
+            // 条件点名了一条编码（总账下钻、左侧科目树点选），而分录直接挂在该上级自身、下级全是空段时，
+            // 「只显示明细科目」挑出的下级会被整段裁掉，页面于是空白——回退列该科目自己的合并明细。
+            if (accounts.Count == 0 && NamedParentAccount(dataSet, options) is { } named
+                && BuildSection(dataSet, named, rangeStart, rangeEnd, keyword, options) is { } fallback)
+            {
+                accounts.Add(fallback);
             }
 
             return new SubsidiaryLedgerDto
@@ -154,6 +134,71 @@ namespace YunCai.Modules.Ledgers.Application
                 Meta = LedgerMetaDto.From(dataSet, rangeStart, rangeEnd),
                 Accounts = accounts,
             };
+        }
+
+        /// <summary>
+        /// 一个科目的明细账段：取其全部下级（含自身直接挂账）的事实合并列示，
+        /// 并按显示开关决定是否整段不列（返回 null）。
+        /// </summary>
+        private static SubsidiaryLedgerAccountDto? BuildSection(
+            LedgerDataSet dataSet,
+            Account account,
+            DateOnly rangeStart,
+            DateOnly rangeEnd,
+            string? keyword,
+            LedgerQueryOptions options)
+        {
+            var factsByAccount = dataSet.FactsByAccount;
+            var facts = OrderFacts(dataSet.SubtreeAccountIds(account).SelectMany(id => factsByAccount[id]));
+            var priorNet = facts.Where(f => f.Date < rangeStart).Sum(f => f.NetDebit);
+            var inRange = facts.Where(f => f.Date >= rangeStart).ToList();
+            var periodDebit = inRange.Sum(f => f.Debit);
+            var periodCredit = inRange.Sum(f => f.Credit);
+
+            // 期初 = 本年 1 月 1 日的期初（含启用期初与各下级）+ 查询起始月之前的累计净额。
+            var openingNet = dataSet.SubtreeAccountIds(account).Sum(id => dataSet.OpeningByAccount.GetValueOrDefault(id)) + priorNet;
+            var endingNet = openingNet + periodDebit - periodCredit;
+
+            if (options.HideZeroBalance && endingNet == 0m)
+            {
+                return null;
+            }
+
+            if (options.HideNoActivity && periodDebit == 0m && periodCredit == 0m && endingNet == 0m)
+            {
+                return null;
+            }
+
+            if (inRange.Count == 0 && openingNet == 0m && !options.IncludeIdleAccounts)
+            {
+                return null;
+            }
+
+            return new SubsidiaryLedgerAccountDto
+            {
+                Code = account.Code,
+                Name = account.Name,
+                TotalDebit = periodDebit,
+                TotalCredit = periodCredit,
+                Rows = BuildRows(dataSet, facts, rangeStart, rangeEnd, openingNet, keyword, options.ShowCounterAccount, options.HideTotalsNoActivity),
+            };
+        }
+
+        /// <summary>
+        /// 条件点名的那条上级科目（起始与终止填同一条编码、不含区间或逗号，且它不是明细科目）；
+        /// 其余情形返回 null，交给常规的「只显示明细科目」挑选。
+        /// </summary>
+        private static Account? NamedParentAccount(LedgerDataSet dataSet, LedgerQueryOptions options)
+        {
+            var from = options.AccountFrom?.Trim();
+            var to = options.AccountTo?.Trim();
+            if (string.IsNullOrEmpty(from) || !string.Equals(from, to, StringComparison.Ordinal)
+                || from.Contains('-') || from.Contains(','))
+            {
+                return null;
+            }
+
+            return dataSet.Accounts.FirstOrDefault(account => account.Code == from && !account.IsLeaf);
         }
 
         /// <summary>

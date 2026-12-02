@@ -120,6 +120,37 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                 r => r.Net);
         }
 
+        public async Task<IReadOnlyDictionary<AssistPairKey, decimal>> GetOpeningNetByAssistPairAsync(
+            Guid accountSetId, AssistType primaryType, AssistType secondaryType, DateOnly beforeDate, CancellationToken cancellationToken = default)
+        {
+            // 同一分录在主、次两个维度各挂多个档案时按笛卡尔组合展开，与组合表逐笔的发生额口径一致。
+            // 聚合直接对实体做 GroupBy：先投影成记录类型再分组，EF 无法翻译。
+            var rows = await (
+                from primary in _context.VoucherEntryAssists.AsNoTracking()
+                from secondary in _context.VoucherEntryAssists.AsNoTracking()
+                where primary.Type == primaryType
+                      && secondary.Type == secondaryType
+                      && primary.VoucherEntryId == secondary.VoucherEntryId
+                join entry in _context.VoucherEntries.AsNoTracking() on primary.VoucherEntryId equals entry.Id
+                join voucher in _context.Vouchers.AsNoTracking() on entry.VoucherId equals voucher.Id
+                where voucher.AccountSetId == accountSetId
+                      && voucher.Status == VoucherStatus.Posted
+                      && voucher.Date < beforeDate
+                group entry by new { AccountId = entry.AccountId, Primary = primary.AssistItemId, Secondary = secondary.AssistItemId } into grouped
+                select new
+                {
+                    grouped.Key.AccountId,
+                    grouped.Key.Primary,
+                    grouped.Key.Secondary,
+                    Net = grouped.Sum(e => e.Debit) - grouped.Sum(e => e.Credit),
+                })
+                .ToListAsync(cancellationToken);
+
+            return rows.ToDictionary(
+                r => new AssistPairKey(r.AccountId, r.Primary, r.Secondary),
+                r => r.Net);
+        }
+
         public async Task<int> CountUnpostedAsync(
             Guid accountSetId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default)
         {

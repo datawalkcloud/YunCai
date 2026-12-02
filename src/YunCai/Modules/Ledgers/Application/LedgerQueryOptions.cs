@@ -82,6 +82,12 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>无发生额的月份不输出「本月合计」「本年累计」两行。明细账专用。</summary>
         public bool HideTotalsNoActivity { get; init; }
 
+        /// <summary>核算项目组合表：在明细行上带出科目编码与名称（每个「科目 × 档案对」一行）。</summary>
+        public bool ShowAccount { get; init; }
+
+        /// <summary>核算项目组合表：每个主档案之后追加一行该主档案的合计。</summary>
+        public bool ShowPrimaryTotal { get; init; }
+
         /// <summary>
         /// 数量金额式。依赖尚未实现的数量核算，一期恒为假，仅保留字段以免日后重写九张账页的条件模型。
         /// </summary>
@@ -98,6 +104,12 @@ namespace YunCai.Modules.Ledgers.Application
 
         /// <summary>多栏账的单科目（其直接下级科目展开成栏）。</summary>
         public Guid? SingleAccountId { get; init; }
+
+        /// <summary>
+        /// 账龄分析的档位上限天数（递增正整数，如 30/60/90/180/360/1080）；为空取默认档。
+        /// 档数由本列表决定，末档恒为「最后一档以上」。
+        /// </summary>
+        public IReadOnlyList<int>? AgeingDays { get; init; }
 
         /// <summary>
         /// 合并成 <see cref="AccountCodeSelector"/> 可解析的条件串。
@@ -141,12 +153,12 @@ namespace YunCai.Modules.Ledgers.Application
                 return "数量金额式尚未启用，请先在科目上设置计量单位。";
             }
 
-            if (AssistType is { } type && !Enum.IsDefined(type))
+            if (AssistType is { } type && (int)type <= 0)
             {
                 return "辅助核算类别不合法。";
             }
 
-            if (SecondaryAssistType is { } secondary && !Enum.IsDefined(secondary))
+            if (SecondaryAssistType is { } secondary && (int)secondary <= 0)
             {
                 return "次辅助核算类别不合法。";
             }

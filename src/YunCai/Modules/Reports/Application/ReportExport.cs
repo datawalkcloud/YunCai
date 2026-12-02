@@ -460,7 +460,7 @@ namespace YunCai.Modules.Reports.Application
 
             var top = (dto.Rows ?? []).Where(r => r.Level == 1).ToList();
             rows.Add(new object?[] { "", "总计", top.Sum(r => r.Current), top.Sum(r => r.Total) });
-            return Wrap("费用明细表", dto.PeriodText ?? "", setName, columns, rows, "成本类与损益类（借方向）科目；非叶级次由下级汇总");
+            return Wrap("费用明细表", dto.PeriodText ?? "", setName, columns, rows, "成本类与损益类（借方向）科目；非叶级次由下级汇总；净发生额≤0（红字冲减）不列示");
         }
 
         private async Task<FlatWorkbook> EquityChangeAsync(Guid accountSetId, string setName, int? year, AccountingStandard standard, CancellationToken ct)
@@ -478,14 +478,16 @@ namespace YunCai.Modules.Reports.Application
         {
             var dto = await _taxStatisticsService.GetAsync(accountSetId, year, month, ct);
             var columns = new[] { "科目编码", "税费项目", "本期计提净额", "本期已缴", "本期同比", "累计计提净额", "累计已缴", "累计同比" };
+            // 对标柠檬云：金额为 0 的单元格留白，只展示有数的行。
+            static object? Money(decimal value) => value == 0m ? null : value;
             var rows = (dto.Rows ?? [])
                 .Select(r => (IReadOnlyList<object?>)new object?[]
                 {
-                    r.Code, r.Name, r.CurrentAmount, r.CurrentPaidAmount, FormatPct(r.CurrentYoyPercent),
-                    r.YearToDateAmount, r.YearToDatePaidAmount, FormatPct(r.YearToDateYoyPercent),
+                    r.Code, r.Name, Money(r.CurrentAmount), Money(r.CurrentPaidAmount), FormatPct(r.CurrentYoyPercent),
+                    Money(r.YearToDateAmount), Money(r.YearToDatePaidAmount), FormatPct(r.YearToDateYoyPercent),
                 })
                 .ToList();
-            return Wrap("纳税统计表", dto.PeriodText ?? "", setName, columns, rows, "应交税费类科目；计提净额=贷方发生-借方缴纳；同比相对上年同期");
+            return Wrap("纳税统计表", dto.PeriodText ?? "", setName, columns, rows, "应交税费类科目；计提净额=贷方发生-借方缴纳；同比相对上年同期；0 不列示");
         }
 
         private async Task<FlatWorkbook> FinancialSummaryAsync(Guid accountSetId, string setName, int? year, int? month, CancellationToken ct)

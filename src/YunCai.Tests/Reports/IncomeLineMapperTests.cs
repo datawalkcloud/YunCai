@@ -121,7 +121,7 @@ public sealed class IncomeLineMapperTests : IDisposable
     [InlineData("5001", BalanceDirection.Credit, 1)] // 旧准则主营业务收入 → 营业收入
     [InlineData("5401", BalanceDirection.Debit, 2)]  // 旧准则主营业务成本 → 营业成本
     [InlineData("5201", BalanceDirection.Credit, 1)] // 旧准则其他业务收入 → 营业收入
-    [InlineData("5301", BalanceDirection.Debit, 2)]  // 旧准则财务费用 → 按方向兜底并入营业成本
+    [InlineData("5302", BalanceDirection.Debit, 2)]  // 旧准则未映射科目（5302 财务费用）→ 按方向兜底并入营业成本
     public void MapLine_OldStandardCodes_FallbackByBalanceDirection(string code, BalanceDirection direction, int expectedLine)
     {
         // 旧准则（2001 版）损益类用 5xxx 编码，不在 6xxx 表内：按余额方向兜底，
@@ -236,12 +236,13 @@ public sealed class IncomeLineMapperTests : IDisposable
     [Fact]
     public async Task GetAsync_OldStandardUnmappedExpense_NetProfitStillComplete()
     {
-        // 旧准则 5301 财务费用按方向兜底并入营业成本行（行次不精细），
+        // 旧准则未映射的 5302 财务费用按方向兜底并入营业成本行（行次不精细；注意 5301 营业外收入
+        // 在 mapper 中显式映射到行 12，不能拿来当未映射样例），
         // 但符号正确，所以净利润 = 1000 −（600 + 50）= 350，不因兜底行次而失真——这是该兜底规则的目的。
         var bank = AddAccount("1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit);
         var revenue = AddAccount("5001", "主营业务收入", AccountCategory.ProfitAndLoss, BalanceDirection.Credit);
         var cost = AddAccount("5401", "主营业务成本", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
-        var finance = AddAccount("5301", "财务费用", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
+        var finance = AddAccount("5302", "财务费用", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
 
         PostVoucher(1, new DateOnly(2026, 2, 10), (bank.Id, 1000m, 0m), (revenue.Id, 0m, 1000m));
         PostVoucher(2, new DateOnly(2026, 2, 11), (cost.Id, 600m, 0m), (bank.Id, 0m, 600m));
