@@ -98,6 +98,10 @@ jobs:
         # 仓库根 dotnet-tools.json 把工具钉在 10.0.10，与 Microsoft.EntityFrameworkCore.Design 同版本；
         # 装全局最新版反而让 dotnet ef 解析不到命令（runner 的 ~/.dotnet/tools 不在 DOTNET_ROOT 体系里）。
         run: dotnet tool restore
+      - name: 还原依赖
+        # dotnet ef 走 MSBuild 的 design-time，没有 obj/project.assets.json 会直接报
+        # "Assets file ... not found. Run a NuGet package restore"；其他 job 是靠 build/test 顺带还原的。
+        run: dotnet restore src/YunCai/YunCai.csproj
       - name: 应用全部迁移
         run: dotnet ef database update --project src/YunCai/YunCai.csproj
         env:
