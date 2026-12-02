@@ -13,6 +13,9 @@ namespace YunCai.Modules.Assist.Application
     /// </summary>
     public sealed class AssistCategoryService
     {
+        /// <summary>自定义列键前缀，列键在类别内唯一（档案的扩展属性按该键存取）。</summary>
+        private const string CustomKeyPrefix = "custom_";
+
         private readonly AppDbContext _db;
 
         public AssistCategoryService(AppDbContext db) => _db = db;
@@ -150,11 +153,22 @@ namespace YunCai.Modules.Assist.Application
                 column.SetEnabled(submitted.IsEnabled);
             }
 
-            var customIndex = category.Columns.Count(c => !c.IsPreset);
+            // 自定义列键按「现存最大编号 + 1」推号：列数会被删除过的列拉低，用它推号会撞回仍在用的键，
+            // 而 (category_id, key) 上有唯一索引，撞号直接让整次保存抛 DbUpdateException。
+            var customIndex = 0;
+            foreach (var key in category.Columns.Where(c => !c.IsPreset).Select(c => c.Key))
+            {
+                if (key.StartsWith(CustomKeyPrefix, StringComparison.Ordinal)
+                    && int.TryParse(key.AsSpan(CustomKeyPrefix.Length), out var number)
+                    && number > customIndex)
+                {
+                    customIndex = number;
+                }
+            }
             foreach (var item in request.Columns.Where(x => x.Id is null))
             {
                 customIndex++;
-                category.AddColumn($"custom_{customIndex}", item.Label, false, item.IsEnabled, item.SortOrder);
+                category.AddColumn($"{CustomKeyPrefix}{customIndex}", item.Label, false, item.IsEnabled, item.SortOrder);
             }
             category.ReorderColumns(request.Columns.Where(x => x.Id is not null).Select(x => x.Id!.Value).ToList());
             await _db.SaveChangesAsync(cancellationToken);
