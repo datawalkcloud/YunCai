@@ -16,6 +16,8 @@ concurrency:
 jobs:
   # 税局服务镜像里带 Chromium，体积是主站的好几倍，而这块代码基本不动。
   # 只在本次发布真的碰过税局相关代码时重建，其余版本沿用上一个税局镜像的 tag。
+  # 路径要和 Dockerfile 的 gateway-build 对齐：只含 TaxGateway 与其唯一依赖 Contracts。
+  # 主站的 Modules/Tax 只是跨进程转发层，进的是 api 镜像，列进来会让每次改转发参数都白重建一次 Chromium。
   changes:
     name: 判断税局代码是否变更
     runs-on: ubuntu-latest
@@ -53,7 +55,6 @@ jobs:
             tax:
               - 'src/YunCai.TaxGateway/**'
               - 'src/YunCai.TaxGateway.Contracts/**'
-              - 'src/YunCai/Modules/Tax/**'
               - 'Dockerfile'
 
       - name: 结论
