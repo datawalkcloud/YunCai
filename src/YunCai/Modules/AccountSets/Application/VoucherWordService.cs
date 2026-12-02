@@ -43,7 +43,7 @@ namespace YunCai.Modules.AccountSets.Application
 
             return words
                 .OrderByDescending(w => w.IsDefault)
-                .ThenBy(w => w.Word)
+                .ThenBy(w => w.Word, StringComparer.Ordinal)
                 .Select(VoucherWordDto.FromDomain)
                 .ToList();
         }
@@ -150,8 +150,9 @@ namespace YunCai.Modules.AccountSets.Application
             CancellationToken cancellationToken)
         {
             var joined = string.Join(',', words
+                // 与 ListAsync 同口径：中文凭证字按码位序排，否则账套逗号串的顺序随宿主区域性变化。
                 .OrderByDescending(w => w.IsDefault)
-                .ThenBy(w => w.Word)
+                .ThenBy(w => w.Word, StringComparer.Ordinal)
                 .Select(w => w.Word));
             if (joined.Length == 0 || string.Equals(accountSet.VoucherWords, joined, StringComparison.Ordinal))
             {

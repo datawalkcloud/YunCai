@@ -220,10 +220,11 @@ public sealed class VoucherTemplateServiceTests : IDisposable
 
         var list = await _service.ListAsync(set.Id);
 
-        Assert.Equal(["甲模板", "乙模板"], list.Select(t => t.Name).ToArray());
+        // 模板名按码位序（乙 U+4E59 在 甲 U+7532 前）：宿主区域性换成中文拼音序时顺序会翻，钉死才不随部署环境漂
+        Assert.Equal(["乙模板", "甲模板"], list.Select(t => t.Name).ToArray());
         // 行号决定顺序，不是插入顺序：否则套模板后分录前后颠倒
-        Assert.Equal(["第二行", "第一行"], list[1].Lines.Select(l => l.Summary).ToArray());
-        Assert.Equal([1, 2], list[1].Lines.Select(l => l.LineNumber).ToArray());
+        Assert.Equal(["第二行", "第一行"], list[0].Lines.Select(l => l.Summary).ToArray());
+        Assert.Equal([1, 2], list[0].Lines.Select(l => l.LineNumber).ToArray());
     }
 
     [Fact]
@@ -440,7 +441,7 @@ public sealed class VoucherTemplateServiceTests : IDisposable
 
         Assert.Equal(2, result.Imported);
         Assert.Equal(1, result.Skipped);
-        Assert.Equal(["甲", "乙"], (await _service.ListAsync(set.Id)).Select(t => t.Name).ToArray());
+        Assert.Equal(["乙", "甲"], (await _service.ListAsync(set.Id)).Select(t => t.Name).ToArray());
     }
 
     [Fact]
@@ -608,9 +609,9 @@ public sealed class VoucherTemplateServiceTests : IDisposable
         // 首行列名就是导入侧的表头映射，改任意一列都会让用户手里的旧模板对不上号
         Assert.Equal(ImportColumns, rows[0]);
         Assert.Equal(
-            [("采购入库", "日常支出", "购入材料", "1403", "借"),
-             ("差旅报销", "日常支出", "支付差旅费", "1403", "借"),
-             ("差旅报销", "日常支出", "冲暂支", "1403", "贷")],
+            [("差旅报销", "日常支出", "支付差旅费", "1403", "借"),
+             ("差旅报销", "日常支出", "冲暂支", "1403", "贷"),
+             ("采购入库", "日常支出", "购入材料", "1403", "借")],
             rows.Skip(1).Select(r => (r[0], r[1], r[2], r[3], r[4])).ToArray());
     }
 
