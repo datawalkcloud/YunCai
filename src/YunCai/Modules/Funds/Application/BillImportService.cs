@@ -213,11 +213,14 @@ namespace YunCai.Modules.Funds.Application
                         continue;
                     }
 
-                    var billNo = GetString(row, index, ColBillNo);
-                    if (string.IsNullOrWhiteSpace(billNo))
+                    // 整行空白（表尾带格式的占位行）不算数据行；有内容但缺票据号的行必须留下，
+                    // 由导入循环逐行告警，否则用户在结果里看不到这一行被丢掉了。
+                    if (IsEmptyRow(row))
                     {
                         continue;
                     }
+
+                    var billNo = GetString(row, index, ColBillNo);
 
                     var transferableText = GetString(row, index, ColTransferable);
                     rows.Add(new ImportRow
@@ -246,6 +249,20 @@ namespace YunCai.Modules.Funds.Application
 
                 return rows;
             }
+        }
+
+        /// <summary>行内所有单元格都是空白视为占位空行（NPOI 对带格式的空行仍会返回 IRow）。</summary>
+        private static bool IsEmptyRow(IRow row)
+        {
+            for (var c = row.FirstCellNum; c < row.LastCellNum; c++)
+            {
+                if (!string.IsNullOrWhiteSpace(row.GetCell(c)?.ToString()))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static int ParseKind(string text) => text.Trim() switch
