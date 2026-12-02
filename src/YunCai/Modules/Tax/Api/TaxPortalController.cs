@@ -6,6 +6,7 @@ using YunCai.Modules.Tax.Application;
 using YunCai.Modules.Tax.Domain;
 using YunCai.Modules.Tax.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 
 namespace YunCai.Modules.Tax.Api
@@ -26,6 +27,7 @@ namespace YunCai.Modules.Tax.Api
         private readonly TaxTaskStore _tasks;
         private readonly TaxIitFetchJobRunner _iitJobs;
         private readonly TaxInvoiceSyncJobRunner _invoiceJobs;
+        private readonly IWebHostEnvironment _environment;
 
         public TaxPortalController(
             IAccountSetRepository accountSets,
@@ -34,7 +36,8 @@ namespace YunCai.Modules.Tax.Api
             IitReportService iitReport,
             TaxTaskStore tasks,
             TaxIitFetchJobRunner iitJobs,
-            TaxInvoiceSyncJobRunner invoiceJobs)
+            TaxInvoiceSyncJobRunner invoiceJobs,
+            IWebHostEnvironment environment)
         {
             _accountSets = accountSets;
             _credentials = credentials;
@@ -43,7 +46,13 @@ namespace YunCai.Modules.Tax.Api
             _tasks = tasks;
             _iitJobs = iitJobs;
             _invoiceJobs = invoiceJobs;
+            _environment = environment;
         }
+
+        /// <summary>
+        /// 摸底用的诊断端点只在开发环境开放：它们会把税局页面结构与原始报文回传调用方，线上不应可调。
+        /// </summary>
+        private bool DiagnosticDisabled => !_environment.IsDevelopment();
 
         /// <summary>用账套里保存的税局资料发起服务端登录；返回会话后前端轮询状态。</summary>
         [HttpPost("{accountSetId:guid}/login")]
@@ -172,6 +181,11 @@ namespace YunCai.Modules.Tax.Api
             [FromBody] ExploreRequest request,
             CancellationToken cancellationToken)
         {
+            if (DiagnosticDisabled)
+            {
+                return NotFound();
+            }
+
             return Ok(await _portal.ExploreAsync(
                 CurrentKey(accountSetId, request?.Kind ?? TaxPortalKind.Enterprise), request, cancellationToken));
         }
@@ -186,8 +200,14 @@ namespace YunCai.Modules.Tax.Api
             [FromBody] InvoiceQueryProbeRequest request,
             CancellationToken cancellationToken)
         {
+            if (DiagnosticDisabled)
+            {
+                return NotFound();
+            }
+
             var start = request?.StartDate is { } s ? DateOnly.FromDateTime(s) : DateOnly.FromDateTime(DateTime.Today.AddMonths(-1));
             var end = request?.EndDate is { } e ? DateOnly.FromDateTime(e) : DateOnly.FromDateTime(DateTime.Today);
+
             return Ok(await _portal.DebugInvoiceQueryAsync(
                 CurrentKey(accountSetId),
                 start,
@@ -206,6 +226,11 @@ namespace YunCai.Modules.Tax.Api
             [FromBody] IitPlainProbeRequest? request,
             CancellationToken cancellationToken)
         {
+            if (DiagnosticDisabled)
+            {
+                return NotFound();
+            }
+
             var accountSet = await _accountSets.GetByIdAsync(accountSetId, cancellationToken);
             if (accountSet is null)
             {
@@ -272,6 +297,11 @@ namespace YunCai.Modules.Tax.Api
             Guid accountSetId,
             CancellationToken cancellationToken)
         {
+            if (DiagnosticDisabled)
+            {
+                return NotFound();
+            }
+
             return Ok(await _portal.ProbeUndeclaredAsync(CurrentKey(accountSetId), cancellationToken));
         }
 
