@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要重新构建的版本 tag（如 v1.1.0，须已存在）'
+        description: '要补发/重发的版本 tag（如 v1.1.0，须已存在）；tax 仍按指纹决定是否重建'
         required: true
 
 concurrency:
@@ -14,80 +14,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 税局服务镜像里带 Chromium，体积是主站的好几倍，而这块代码基本不动。
-  # 只在本次发布真的碰过税局相关代码时重建，其余版本沿用上一个税局镜像的 tag。
-  # 路径要和 Dockerfile 的 gateway-build 对齐：只含 TaxGateway 与其唯一依赖 Contracts。
-  # 主站的 Modules/Tax 只是跨进程转发层，进的是 api 镜像，列进来会让每次改转发参数都白重建一次 Chromium。
-  changes:
-    name: 判断税局代码是否变更
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    outputs:
-      tax: ${{ steps.decide.outputs.tax }}
-      prev-version: ${{ steps.prev.outputs.prev_version }}
-      prev-versions: ${{ steps.prev.outputs.prev_versions }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-          fetch-depth: 0
-
-      - name: 找出上一个发布 tag
-        id: prev
-        env:
-          CURRENT: ${{ inputs.tag || github.ref_name }}
-        run: |
-          # 按创建时间顺序走到当前 tag 为止，最后看到的那个就是上一个发布版本；
-          # 首次发布时为空，下面的 filter 步骤随之跳过，tax 镜像照常重建。
-          prev=$(git tag --sort=creatordate | awk -v cur="$CURRENT" '$1==cur{exit} {last=$1} END{print last}')
-          echo "上一个 tag：${prev:-（无，视为首次发布）}"
-          echo "tag=$prev" >> "$GITHUB_OUTPUT"
-          echo "prev_version=${prev#v}" >> "$GITHUB_OUTPUT"
-
-          # 上一个 tag 不一定有税局镜像（那次发布可能构建失败或被取消），所以再给一份
-          # 由新到旧的历史版本 tag，供「沿用上一个税局镜像」逐个探测，取第一个真有镜像的。
-          cands=""
-          n=0
-          for t in $(git tag --sort=-creatordate); do
-            if [ "$t" = "$CURRENT" ]; then continue; fi
-            printf '%s' "$t" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || continue
-            cands="$cands ${t#v}"
-            n=$((n + 1))
-            if [ "$n" -ge 10 ]; then break; fi
-          done
-          echo "候选版本 tag：${cands:-（无）}"
-          echo "prev_versions=${cands# }" >> "$GITHUB_OUTPUT"
-
-      - name: 比对税局相关路径
-        id: filter
-        if: steps.prev.outputs.tag != ''
-        uses: dorny/paths-filter@v3
-        with:
-          base: ${{ steps.prev.outputs.tag }}
-          filters: |
-            tax:
-              - 'src/YunCai.TaxGateway/**'
-              - 'src/YunCai.TaxGateway.Contracts/**'
-              - 'Dockerfile'
-
-      - name: 结论
-        id: decide
-        env:
-          TAX_CHANGED: ${{ steps.filter.outputs.tax }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          # 手动触发（补发某个旧 tag）时不跳过，避免目标版本压根没有税局镜像。
-          if [ "$EVENT" != "push" ] || [ "$TAX_CHANGED" != "false" ]; then
-            echo "tax=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "tax=false" >> "$GITHUB_OUTPUT"
-          fi
-
+  # 三个镜像各跑一份。tax 带 Playwright + 无头 Chromium，体积是主站的好几倍，
+  # 用「内容指纹 tag」在 ACR 里复用：税局代码没动就只做远端转 tag，不构建、不装浏览器。
   image:
     name: 构建 ${{ matrix.image }}
-    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -106,6 +36,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
+          # 需要按历史发布 tag 反算税局指纹，所以把 tag 和它们指向的提交都取下来。
+          fetch-depth: 0
 
       - name: 解析版本号
         id: version
@@ -153,6 +85,79 @@ jobs:
           pass=$(printf '%s' "$ACR_PASSWORD" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
           printf '%s' "$pass" | docker login "${{ steps.acr.outputs.registry }}" --username "$user" --password-stdin
 
+      - name: 算税局镜像指纹并查能否复用
+        id: taxreuse
+        if: matrix.image == 'yuncai-tax'
+        env:
+          REGISTRY: ${{ steps.acr.outputs.registry }}
+          NAMESPACE: ${{ steps.acr.outputs.namespace }}
+          NEW: ${{ steps.version.outputs.version }}
+        run: |
+          # 税局镜像带 Playwright + 无头 Chromium，体积是主站好几倍，能不构建就不构建。
+          # 做法是内容寻址：Dockerfile 里 gateway-build / tax-gateway 两段 + 税局服务与它唯一
+          # 依赖的源码，取 git 树对象（不是磁盘，构建产物混不进来）算一个指纹，
+          # 在 ACR 上留成 yuncai-tax:key-<hash> tag。税局这块没动，指纹就不变，
+          # 发版只多打一个 tag，一个字节都不用搬。
+          repo="$REGISTRY/$NAMESPACE/yuncai-tax"
+          fingerprint() {
+            {
+              git show "$1:Dockerfile" | awk '/^FROM /{keep=($0 ~ /AS (gateway-build|tax-gateway)$/)} keep'
+              git ls-tree -r "$1" -- src/YunCai.TaxGateway src/YunCai.TaxGateway.Contracts
+            } | sha256sum | cut -c1-12
+          }
+          key=$(fingerprint HEAD)
+          echo "税局镜像指纹：$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+          # 取空了会退化成「所有版本同一个指纹」，等于把税局镜像永久复用下去，必须当场报错。
+          for stage in gateway-build tax-gateway; do
+            if ! git show HEAD:Dockerfile | grep -q "AS $stage"; then
+              echo "::error::Dockerfile 里没找到 AS $stage 这一段，指纹算不出来；改阶段名时记得同步本 workflow。"
+              exit 1
+            fi
+          done
+          if ! git ls-tree -r HEAD --name-only -- src/YunCai.TaxGateway | grep -q .; then
+            echo "::error::src/YunCai.TaxGateway 在这个 ref 下没有文件，指纹算不出来。"
+            exit 1
+          fi
+
+          ver_hit=false
+          key_hit=false
+          if docker buildx imagetools inspect "$repo:$NEW" >/dev/null 2>&1; then ver_hit=true; fi
+          if docker buildx imagetools inspect "$repo:key-$key" >/dev/null 2>&1; then key_hit=true; fi
+          echo "版本 tag $NEW：$ver_hit；指纹 tag key-$key：$key_hit"
+          echo "key_hit=$key_hit" >> "$GITHUB_OUTPUT"
+
+          from=""
+          if [ "$key_hit" = true ]; then
+            from="$repo:key-$key"
+          elif [ "$ver_hit" = true ]; then
+            # 这个版本已经有税局镜像（比如上次发布只成了 tax 没成别的），拿它反补指纹 tag。
+            from="$repo:$NEW"
+          else
+            # 最后兜底：往回找指纹相同的发布 tag（首次上这套机制时 ACR 里还没有 key tag，
+            # 但历史版本的税局镜像内容其实一模一样），命中就照样零构建。
+            for t in $(git tag --sort=-creatordate | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -10); do
+              if [ "${t#v}" = "$NEW" ]; then continue; fi
+              if [ "$(fingerprint "$t")" != "$key" ]; then continue; fi
+              if docker buildx imagetools inspect "$repo:${t#v}" >/dev/null 2>&1; then
+                echo "历史版本 $t 的税局镜像与本次指纹一致"
+                from="$repo:${t#v}"
+                break
+              fi
+            done
+          fi
+
+          action=build
+          if [ -n "$from" ]; then action=reuse; fi
+          echo "from=$from" >> "$GITHUB_OUTPUT"
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+          if [ "$action" = reuse ]; then
+            echo "税局镜像复用 \`$from\`，跳过构建" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "税局代码或镜像定义有变化，需要重建（含装 Chromium）" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - id: meta
         uses: docker/metadata-action@v5
         with:
@@ -163,8 +168,7 @@ jobs:
             type=raw,value=${{ steps.version.outputs.version }}
 
       - name: 构建并推送
-        # 税局镜像只在税局相关代码变更时重建（带 Chromium，体积是主站好几倍）。
-        if: matrix.image != 'yuncai-tax' || needs.changes.outputs.tax == 'true'
+        if: matrix.image != 'yuncai-tax' || steps.taxreuse.outputs.action == 'build'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -178,35 +182,26 @@ jobs:
           # ACR 对 OCI attestation 的支持因版本而异，关掉更稳。
           provenance: false
 
-      - name: 沿用上一个税局镜像
-        # 跳过重建也要把新版本号推上：docker-compose.acr.yml 里 tax 用的是 ${YUNCAI_IMAGE_TAG}，
-        # 缺 tag 会让启用智能报税的部署在 pull 这一步直接失败。这里只做远端转 tag，不搬字节、不重建。
-        if: matrix.image == 'yuncai-tax' && needs.changes.outputs.tax == 'false'
+      - name: 补齐税局镜像的版本 tag 与指纹 tag
+        # docker-compose.acr.yml 里 tax 用的是 ${YUNCAI_IMAGE_TAG}，缺 tag 会让启用智能报税的
+        # 部署在 pull 这一步直接失败；指纹 tag 则是给下次发版零构建复用用的。都只做远端转 tag。
+        if: matrix.image == 'yuncai-tax'
         env:
           REGISTRY: ${{ steps.acr.outputs.registry }}
           NAMESPACE: ${{ steps.acr.outputs.namespace }}
           NEW: ${{ steps.version.outputs.version }}
-          CANDIDATES: ${{ needs.changes.outputs.prev-versions }}
+          KEY: ${{ steps.taxreuse.outputs.key }}
+          FROM: ${{ steps.taxreuse.outputs.from }}
+          KEY_HIT: ${{ steps.taxreuse.outputs.key_hit }}
         run: |
-          # 逐个版本探测（由新到旧）：上一个发布 tag 不一定真有 yuncai-tax 镜像——
-          # 那次发布可能整个 job 被取消或构建失败，直接拿它转 tag 会 "not found"。
-          src=""
-          for v in $CANDIDATES; do
-            if docker buildx imagetools inspect "$REGISTRY/$NAMESPACE/yuncai-tax:$v" >/dev/null 2>&1; then
-              src="$v"
-              break
-            fi
-            echo "yuncai-tax:$v 不存在，继续往前找"
-          done
-          if [ -z "$src" ]; then
-            echo "::error::候选版本（$CANDIDATES）里没有一个带 yuncai-tax 镜像；请用 workflow_dispatch 手动发布一次以重建税局镜像。"
-            exit 1
+          repo="$REGISTRY/$NAMESPACE/yuncai-tax"
+          if [ -n "$FROM" ] && [ "$FROM" != "$repo:$NEW" ]; then
+            echo "$FROM → $repo:$NEW"
+            docker buildx imagetools create --tag "$repo:$NEW" "$FROM"
           fi
-          if [ "$src" = "$NEW" ]; then
-            echo "yuncai-tax:$NEW 已存在，无需转 tag"
-            exit 0
+          if [ "$KEY_HIT" != true ]; then
+            echo "$repo:$NEW → $repo:key-$KEY"
+            docker buildx imagetools create --tag "$repo:key-$KEY" "$repo:$NEW"
           fi
-          echo "yuncai-tax:$src → yuncai-tax:$NEW"
-          docker buildx imagetools create --tag "$REGISTRY/$NAMESPACE/yuncai-tax:$NEW" "$REGISTRY/$NAMESPACE/yuncai-tax:$src"
-          # 转完当场核对目标 tag 真的能拉到，别留个「job 绿了但服务器 pull 失败」的坑
-          docker buildx imagetools inspect "$REGISTRY/$NAMESPACE/yuncai-tax:$NEW" >/dev/null
+          # 转完当场核对版本号 tag 真能拉到，别留「job 绿了但服务器 pull 失败」的坑
+          docker buildx imagetools inspect "$repo:$NEW" >/dev/null
