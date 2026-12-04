@@ -137,7 +137,10 @@ namespace YunCai.Modules.Ledgers.Application
                     continue;
                 }
 
-                if (totalDebit == 0m && totalCredit == 0m && openingNet == 0m && !options.IncludeIdleAccounts)
+                // 与主流代账软件口径一致：本年累计发生额非 0（含红字冲销）的科目即使区间内无发生、余额已轧平也保留，
+                // 否则总账看不到年内动过账的科目，无法与「本年累计」行对上。
+                if (totalDebit == 0m && totalCredit == 0m && openingNet == 0m
+                    && openingDebit == 0m && openingCredit == 0m && !options.IncludeIdleAccounts)
                 {
                     continue;
                 }

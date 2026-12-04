@@ -131,4 +131,23 @@ public sealed class GeneralLedgerServiceTests : IDisposable
         Assert.Equal(400m, expense.Rows[0].OpeningDebit);
         Assert.Equal(60m, expense.TotalDebit);
     }
+
+    [Fact]
+    public async Task IdleAccount_WithPriorYearFlows_IsStillListed_AsLegacySoftwareDoes()
+    {
+        // 1 月现金付 100，2 月红字冲回：2 月起科目余额轧平、之后区间内再无发生
+        _h.AddVoucher(new DateOnly(2026, 1, 10), VoucherStatus.Posted,
+            _h.Entry("办公费", _expense.Id, 100m, 0m), _h.Entry("办公费", _cash.Id, 0m, 100m));
+        _h.AddVoucher(new DateOnly(2026, 2, 10), VoucherStatus.Posted,
+            _h.Entry("红字冲回", _expense.Id, 0m, 100m), _h.Entry("红字冲回", _cash.Id, 100m, 0m));
+
+        var ledger = await GeneralAsync(3, 3);
+
+        // 本年累计非 0（含红字）的科目即使区间内无发生、余额已轧平也要列出，才能与「本年累计」行对上
+        Assert.Contains(ledger.Accounts, a => a.Code == "5602" && a.OpeningDebit == 100m && a.OpeningCredit == 100m);
+        Assert.Contains(ledger.Accounts, a => a.Code == "1001" && a.OpeningDebit == 100m && a.OpeningCredit == 100m);
+
+        // 从未动过账的科目仍不出现
+        Assert.DoesNotContain(ledger.Accounts, a => a.Code == "1002");
+    }
 }
