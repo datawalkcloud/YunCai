@@ -202,16 +202,17 @@ public sealed class CashFlowServiceTests : IDisposable
         Assert.Equal(500m, paper.Rows.Single(r => r.AccountCode == "6001").Amount);
         Assert.Equal(300m, paper.Rows.Single(r => r.AccountCode == "2202").Amount);
         Assert.Equal(-200m, paper.Rows.Single(r => r.AccountCode == "1122").Amount);
-        // 应收账款(销售收现)与收入留在第 1 行；应付账款属于往来收现，归第 3 行「收到其他」。
+        // 应收账款(销售收现)与收入留在第 1 行；应付账款属于采购往来，固定归第 5 行「购买商品」。
         Assert.Equal(1, paper.Rows.Single(r => r.AccountCode == "6001").Line);
         Assert.Equal(1, paper.Rows.Single(r => r.AccountCode == "1122").Line);
-        Assert.Equal(3, paper.Rows.Single(r => r.AccountCode == "2202").Line);
+        Assert.Equal(5, paper.Rows.Single(r => r.AccountCode == "2202").Line);
         Assert.Equal(600m, paper.InflowTotal);
 
-        // 主表勾稽：第 1 行 500−200=300、第 3 行 300，两者合计 = 现金科目净增加 = 第 33 行；期末 = 期初 1200 + 600。
+        // 主表勾稽（主流代账软件净额口径）：应收账款净额冲减销售收现 → 第 1 行 500−200=300；
+        // 应付账款净流入以负数冲减购买商品 → 第 5 行 −300；两段合计 = 现金科目净增加 = 第 33 行；期末 = 期初 1200 + 600。
         var dto = await _service.GetPeriodAsync(_accountSet.Id, 2026, 8);
         Assert.Equal(300m, Current(dto, 1));
-        Assert.Equal(300m, Current(dto, 3));
+        Assert.Equal(-300m, Current(dto, 5));
         Assert.Equal(600m, Current(dto, 33));
         Assert.Equal(1200m, Current(dto, 34));
         Assert.Equal(1800m, Current(dto, 35));

@@ -39,6 +39,18 @@ public sealed class CashFlowClassifierTests
     }
 
     /// <summary>
+    /// 小企业准则营业外收入（5301，含政府补助明细）流入不属于销售收现：
+    /// 与主流代账软件对账实测确认应并入「收到其他与经营活动有关的现金」（行2），流出红字并入行6。
+    /// </summary>
+    [Fact]
+    public void MapSmallBusinessLine_NonOperatingIncome_InflowsToOtherOperating()
+    {
+        Assert.Equal(2, CashFlowClassifier.MapSmallBusinessLine(Acc("5301", "营业外收入", AccountCategory.ProfitAndLoss, BalanceDirection.Credit), true));
+        Assert.Equal(2, CashFlowClassifier.MapSmallBusinessLine(Acc("5301002", "政府补助", AccountCategory.ProfitAndLoss, BalanceDirection.Credit), true));
+        Assert.Equal(6, CashFlowClassifier.MapSmallBusinessLine(Acc("5301", "营业外收入", AccountCategory.ProfitAndLoss, BalanceDirection.Credit), false));
+    }
+
+    /// <summary>
     /// 断言归类结果落在预期的主表行次，并顺带核对该行次的活动段落与流入/流出性质，
     /// 使失败信息能直接指出「哪一行/哪个活动」归错了。
     /// </summary>
@@ -229,16 +241,27 @@ public sealed class CashFlowClassifierTests
     [Fact]
     public void MapLine_OperatingPayable_InflowOtherOperatingOutflowPurchase()
     {
-        // 应付账款/票据、其他应付等经营性往来：流入计入收到其他与经营活动有关的现金(3)，流出计入购买商品(5)；
-        // 预收账款属于销售收现(1)，但流出仍并入购买商品(5)。
-        Assert.Equal(3, CashFlowClassifier.MapLine(Acc("2202", "应付账款", AccountCategory.Liability, BalanceDirection.Credit), true));
+        // 应付账款/应付票据（采购往来）在主流代账软件公式法口径下固定并入购买商品行(5)：
+        // 流入净额轧差后以负数列示冲减采购付现；其他应付等往来流入计入收到其他(3)，流出计入购买商品(5)；
+        // 预收账款固定并入销售收现行(1)，退款同样以负数冲减销售收现。
+        AssertLine(
+            5,
+            CashFlowSection.Operating,
+            CashFlowRowKind.Outflow,
+            CashFlowClassifier.MapLine(Acc("2202", "应付账款", AccountCategory.Liability, BalanceDirection.Credit), true));
         AssertLine(
             5,
             CashFlowSection.Operating,
             CashFlowRowKind.Outflow,
             CashFlowClassifier.MapLine(Acc("2202", "应付账款", AccountCategory.Liability, BalanceDirection.Credit), false));
-        Assert.Equal(1, CashFlowClassifier.MapLine(Acc("2203", "预收账款", AccountCategory.Liability, BalanceDirection.Credit), true));
-        Assert.Equal(5, CashFlowClassifier.MapLine(Acc("2203", "预收账款", AccountCategory.Liability, BalanceDirection.Credit), false));
+        AssertLine(
+            1,
+            CashFlowSection.Operating,
+            CashFlowRowKind.Inflow,
+            CashFlowClassifier.MapLine(Acc("2203", "预收账款", AccountCategory.Liability, BalanceDirection.Credit), true));
+        Assert.Equal(1, CashFlowClassifier.MapLine(Acc("2203", "预收账款", AccountCategory.Liability, BalanceDirection.Credit), false));
+        Assert.Equal(3, CashFlowClassifier.MapLine(Acc("2241", "其他应付款", AccountCategory.Liability, BalanceDirection.Credit), true));
+        Assert.Equal(5, CashFlowClassifier.MapLine(Acc("2241", "其他应付款", AccountCategory.Liability, BalanceDirection.Credit), false));
     }
 
     [Fact]
@@ -427,7 +450,8 @@ public sealed class CashFlowClassifierTests
 
                 // 归类结果只能落在流入或流出明细行，绝不能命中 32-35 的汇总/期初期末行，
                 // 否则小计会漏掉这笔现金，主表净增加额与现金科目实际变动对不上。
-                Assert.Equal(inflow ? CashFlowRowKind.Inflow : CashFlowRowKind.Outflow, def.Kind);
+                Assert.True(def.Kind is CashFlowRowKind.Inflow or CashFlowRowKind.Outflow,
+                    $"科目「{account.Code} {account.Name}」在 inflow={inflow} 时归到非明细行 {line}");
             }
         }
     }
@@ -478,8 +502,12 @@ public sealed class CashFlowClassifierTests
         // 小准则没有税费返还、其他经营/投资/筹资收支等行次，按性质并入最近明细行。
         Assert.Equal(2, CashFlowClassifier.MapSmallBusinessLine(
             Acc("2221", "应交税费", AccountCategory.Liability, BalanceDirection.Credit), true));
+        // 应付账款流入流出都并入会小企03表第 3 行「购买原材料、商品、接受劳务支付的现金」
+        // （流入净额轧差后以负数列示，与主流代账软件公式法一致）。
         Assert.Equal(3, CashFlowClassifier.MapSmallBusinessLine(
             Acc("2202", "应付账款", AccountCategory.Liability, BalanceDirection.Credit), false));
+        Assert.Equal(3, CashFlowClassifier.MapSmallBusinessLine(
+            Acc("2202", "应付账款", AccountCategory.Liability, BalanceDirection.Credit), true));
         Assert.Equal(4, CashFlowClassifier.MapSmallBusinessLine(
             Acc("2211", "应付职工薪酬", AccountCategory.Liability, BalanceDirection.Credit), false));
         Assert.Equal(5, CashFlowClassifier.MapSmallBusinessLine(

@@ -109,8 +109,9 @@ namespace YunCai.Modules.Reports.Application
                 }
             }
 
-            // AUTO()：与直接法主表同一套凭证分摊/归类口径。
-            var autoByLine = new Dictionary<int, decimal>();
+            // AUTO()：与直接法主表同一套凭证分摊/归类口径；经营活动对手方科目先按窗口净额轧差
+            // （主流代账软件公式法口径），投资/筹资按流入流出分列，再统一归类落行。
+            var flowsByCounterpart = new Dictionary<Guid, (decimal Inflow, decimal Outflow)>();
             foreach (var voucher in postedVouchers)
             {
                 if (voucher.Date < start || voucher.Date > end)
@@ -120,15 +121,14 @@ namespace YunCai.Modules.Reports.Application
 
                 CashFlowService.Allocate(voucher, cashAccountIds, (_, counterpart, amount, inflow) =>
                 {
-                    if (!accountsById.TryGetValue(counterpart.AccountId, out var account))
-                    {
-                        return;
-                    }
-
-                    var line = CashFlowService.ClassifyLine(standard, account, inflow);
-                    autoByLine[line] = autoByLine.GetValueOrDefault(line) + amount;
+                    var current = flowsByCounterpart.GetValueOrDefault(counterpart.AccountId);
+                    flowsByCounterpart[counterpart.AccountId] = inflow
+                        ? (current.Inflow + amount, current.Outflow)
+                        : (current.Inflow, current.Outflow + amount);
                 });
             }
+
+            var autoByLine = CashFlowService.ClassifyNet(standard, accountsById, flowsByCounterpart);
 
             return new CashFlowFormulaData(
                 accounts,

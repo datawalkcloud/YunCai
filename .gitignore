@@ -60,3 +60,6 @@ binVerify*/
 /docs/账簿对照笔记/
 /docs/报表页面REST接口协议.md
 /docs/账簿页面REST接口协议.md
+
+# 每日运营指标产物（生产库数据，不入库）
+/ops/metrics/out/

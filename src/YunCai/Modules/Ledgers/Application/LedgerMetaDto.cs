@@ -1,3 +1,5 @@
+using YunCai.Modules.Accounting.Domain;
+
 namespace YunCai.Modules.Ledgers.Application
 {
     /// <summary>
@@ -57,5 +59,16 @@ namespace YunCai.Modules.Ledgers.Application
     {
         /// <summary>按净额（借 - 贷）的正负给出余额方向文本。</summary>
         public static string Of(decimal net) => net > 0m ? "借" : net < 0m ? "贷" : "平";
+
+        /// <summary>
+        /// 明细账余额列的主流代账软件口径方向文本：余额按科目自然方向带符号列示（红字为负），
+        /// 方向列恒为科目自然方向（借方科目「借」、贷方科目「贷」），零余额列「平」。
+        /// </summary>
+        public static string OfNature(BalanceDirection nature, decimal natureSignedBalance)
+            => natureSignedBalance == 0m ? "平" : nature == BalanceDirection.Credit ? "贷" : "借";
+
+        /// <summary>净额（借 - 贷）换算成科目自然方向带符号的余额：贷方科目取相反数。</summary>
+        public static decimal NatureSigned(BalanceDirection nature, decimal net)
+            => nature == BalanceDirection.Credit ? -net : net;
     }
 }

@@ -216,6 +216,7 @@ namespace YunCai.Modules.Reports.Application
         /// <summary>
         /// 汇总明细行金额：periodByLine=期间窗口，ytdByLine=本年窗口；
         /// 期初余额分别取期间窗口起点与年初时点的现金科目余额。
+        /// 归类采用主流代账软件公式法口径：同一对手方科目先按窗口净额轧差，再归入目标行次。
         /// </summary>
         private (Dictionary<int, decimal> periodByLine, Dictionary<int, decimal> ytdByLine, decimal periodOpening, decimal yearOpening) Accumulate(
             AccountingStandard standard,
@@ -229,20 +230,18 @@ namespace YunCai.Modules.Reports.Application
             var accountsById = accounts.ToDictionary(a => a.Id, a => a);
             var cashAccountIds = CashAccountIds(accounts);
 
-            var periodByLine = new Dictionary<int, decimal>();
-            var ytdByLine = new Dictionary<int, decimal>();
+            var periodFlows = new Dictionary<Guid, (decimal Inflow, decimal Outflow)>();
+            var ytdFlows = new Dictionary<Guid, (decimal Inflow, decimal Outflow)>();
 
-            void Accumulate(Voucher voucher, Dictionary<int, decimal> target)
+            void Accumulate(Voucher voucher, Dictionary<Guid, (decimal Inflow, decimal Outflow)> target)
             {
-                Allocate(voucher, cashAccountIds, (v, counterpart, amount, inflow) =>
+                Allocate(voucher, cashAccountIds, (_, counterpart, amount, inflow) =>
                 {
-                    if (!accountsById.TryGetValue(counterpart.AccountId, out var account))
-                    {
-                        return;
-                    }
-
-                    var line = ClassifyLine(standard, account, inflow);
-                    target[line] = target.GetValueOrDefault(line) + amount;
+                    // amount 恒为正数，方向由 inflow 区分；这里先按科目累计流入/流出，稍后统一轧差归类。
+                    var current = target.GetValueOrDefault(counterpart.AccountId);
+                    target[counterpart.AccountId] = inflow
+                        ? (current.Inflow + amount, current.Outflow)
+                        : (current.Inflow, current.Outflow + amount);
                 });
             }
 
@@ -250,18 +249,70 @@ namespace YunCai.Modules.Reports.Application
             {
                 if (voucher.Date >= periodStart && voucher.Date <= periodEnd)
                 {
-                    Accumulate(voucher, periodByLine);
+                    Accumulate(voucher, periodFlows);
                 }
 
                 if (voucher.Date >= yearStart && voucher.Date <= yearEnd)
                 {
-                    Accumulate(voucher, ytdByLine);
+                    Accumulate(voucher, ytdFlows);
                 }
             }
 
-            return (periodByLine, ytdByLine,
+            return (ClassifyNet(standard, accountsById, periodFlows),
+                ClassifyNet(standard, accountsById, ytdFlows),
                 CashOpening(accounts, vouchers, cashAccountIds, periodStart),
                 CashOpening(accounts, vouchers, cashAccountIds, yearStart));
+        }
+
+        /// <summary>
+        /// 按对手方科目净额归类到标准行次（主流代账软件公式法口径）：经营活动科目（含应收/应付/预收/预付/
+        /// 存货等往来与费用损益类）先按窗口净额轧差，再按净额方向归入目标行次，方向与行次性质相反时
+        /// 以负数列示（如应付账款净流入冲减购买商品付现）；投资/筹资活动仍按流入流出分列（毛额列示），
+        /// 保证各活动小计始终等于该活动现金实际净变动。
+        /// </summary>
+        internal static Dictionary<int, decimal> ClassifyNet(
+            AccountingStandard standard,
+            IReadOnlyDictionary<Guid, Account> accountsById,
+            IReadOnlyDictionary<Guid, (decimal Inflow, decimal Outflow)> flowsByAccount)
+        {
+            var byLine = new Dictionary<int, decimal>();
+            foreach (var (accountId, flows) in flowsByAccount)
+            {
+                if (flows.Inflow == 0m && flows.Outflow == 0m
+                    || !accountsById.TryGetValue(accountId, out var account))
+                {
+                    continue;
+                }
+
+                var inflowLine = ClassifyLine(standard, account, true);
+                if (LineDef(standard, inflowLine).Section == CashFlowSection.Operating)
+                {
+                    var net = flows.Inflow - flows.Outflow;
+                    if (net == 0m)
+                    {
+                        continue;
+                    }
+
+                    var line = ClassifyLine(standard, account, net > 0m);
+                    var signed = LineDef(standard, line).Kind == CashFlowRowKind.Inflow ? net : -net;
+                    byLine[line] = byLine.GetValueOrDefault(line) + signed;
+                }
+                else
+                {
+                    if (flows.Inflow != 0m)
+                    {
+                        byLine[inflowLine] = byLine.GetValueOrDefault(inflowLine) + flows.Inflow;
+                    }
+
+                    if (flows.Outflow != 0m)
+                    {
+                        var outflowLine = ClassifyLine(standard, account, false);
+                        byLine[outflowLine] = byLine.GetValueOrDefault(outflowLine) + flows.Outflow;
+                    }
+                }
+            }
+
+            return byLine;
         }
 
         /// <summary>期初现金余额：现金科目（借方为正）在窗口起点前的净额（含启用期初）。</summary>

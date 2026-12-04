@@ -216,7 +216,7 @@ namespace YunCai.Modules.Ledgers.Application
                 Name = account.Name,
                 TotalDebit = periodDebit,
                 TotalCredit = periodCredit,
-                Rows = BuildRows(dataSet, facts, rangeStart, rangeEnd, openingNet, keyword, options.ShowCounterAccount, options.HideTotalsNoActivity),
+                Rows = BuildRows(dataSet, facts, rangeStart, rangeEnd, openingNet, keyword, options.ShowCounterAccount, options.HideTotalsNoActivity, account.Direction),
             };
         }
 
@@ -238,13 +238,15 @@ namespace YunCai.Modules.Ledgers.Application
         }
 
         /// <summary>
-        /// 把跨科目的事实子集重排成账簿顺序。逐笔余额要求严格按时间推进，
-        /// 因此明细类账页恒以日期为主键（同一天内再按凭证字、号、行号），不随查询条件的排序方式变化。
+        /// 把跨科目的事实子集重排成账簿顺序。主流代账软件明细账按凭证字号顺序列示（后补录入的
+        /// 回日期凭证排在后面的凭证号上，逐笔余额跟着凭证号推进），故同一会计期间内以
+        /// 凭证字、号、行号为主键；期间本身保持时间先后，供月份循环顺序消费，
+        /// 期初与合计余额只受累计值影响，与行序无关。
         /// </summary>
         internal static List<LedgerFact> OrderFacts(IEnumerable<LedgerFact> facts)
         {
             return facts
-                .OrderBy(f => f.Date)
+                .OrderBy(f => f.Period)
                 .ThenBy(f => f.Word, StringComparer.Ordinal)
                 .ThenBy(f => f.Number)
                 .ThenBy(f => f.LineNumber)
@@ -255,6 +257,7 @@ namespace YunCai.Modules.Ledgers.Application
         /// 明细账行序列（期初 → 逐笔 → 每月「本月合计」「本年累计」）。
         /// 区间内没有发生额的月份同样列出两组合计行，本年累计按自然年重新起算。
         /// 核算项目明细账与本账页同构，故共用此构造器：传入该口径下的全部事实与期初净额即可。
+        /// 余额列按科目自然方向带符号（主流代账软件口径：红字余额为负数），方向列恒为科目自然方向、零余额列「平」。
         /// </summary>
         internal static List<SubsidiaryLedgerRowDto> BuildRows(
             LedgerDataSet dataSet,
@@ -264,7 +267,8 @@ namespace YunCai.Modules.Ledgers.Application
             decimal openingNet,
             string? keyword,
             bool showCounterAccount,
-            bool hideTotalsNoActivity = false)
+            bool hideTotalsNoActivity = false,
+            BalanceDirection nature = BalanceDirection.Debit)
         {
             var running = openingNet;
             var year = rangeStart.Year;
@@ -289,8 +293,8 @@ namespace YunCai.Modules.Ledgers.Application
                     Summary = "期初余额",
                     Debit = yearDebit,
                     Credit = yearCredit,
-                    Direction = LedgerDirectionText.Of(openingNet),
-                    Balance = Math.Abs(openingNet),
+                    Direction = LedgerDirectionText.OfNature(nature, openingNet),
+                    Balance = LedgerDirectionText.NatureSigned(nature, openingNet),
                 },
             };
 
@@ -331,8 +335,8 @@ namespace YunCai.Modules.Ledgers.Application
                         CounterAccount = showCounterAccount ? CounterAccountOf(dataSet, fact) : null,
                         Debit = fact.Debit,
                         Credit = fact.Credit,
-                        Direction = LedgerDirectionText.Of(running),
-                        Balance = Math.Abs(running),
+                        Direction = LedgerDirectionText.OfNature(nature, running),
+                        Balance = LedgerDirectionText.NatureSigned(nature, running),
                     });
                 }
 
@@ -340,8 +344,8 @@ namespace YunCai.Modules.Ledgers.Application
                 // 无发生额时按条件跳过「本月合计」「本年累计」，避免空月份仍堆两行合计。
                 if (!hideTotalsNoActivity || monthDebit != 0m || monthCredit != 0m)
                 {
-                    rows.Add(TotalRow(SubsidiaryRowKind.MonthTotal, "本月合计", monthEnd, monthDebit, monthCredit, running));
-                    rows.Add(TotalRow(SubsidiaryRowKind.YearTotal, "本年累计", monthEnd, yearDebit, yearCredit, running));
+                    rows.Add(TotalRow(SubsidiaryRowKind.MonthTotal, "本月合计", monthEnd, monthDebit, monthCredit, running, nature));
+                    rows.Add(TotalRow(SubsidiaryRowKind.YearTotal, "本年累计", monthEnd, yearDebit, yearCredit, running, nature));
                 }
             }
 
@@ -354,7 +358,8 @@ namespace YunCai.Modules.Ledgers.Application
             DateOnly date,
             decimal debit,
             decimal credit,
-            decimal running)
+            decimal running,
+            BalanceDirection nature)
         {
             return new SubsidiaryLedgerRowDto
             {
@@ -363,8 +368,8 @@ namespace YunCai.Modules.Ledgers.Application
                 Summary = label,
                 Debit = debit,
                 Credit = credit,
-                Direction = LedgerDirectionText.Of(running),
-                Balance = Math.Abs(running),
+                Direction = LedgerDirectionText.OfNature(nature, running),
+                Balance = LedgerDirectionText.NatureSigned(nature, running),
             };
         }
 
