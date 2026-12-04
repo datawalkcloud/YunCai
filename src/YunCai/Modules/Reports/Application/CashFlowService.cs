@@ -92,6 +92,8 @@ namespace YunCai.Modules.Reports.Application
 
             // 未指定现金流项目的现金收付不计入主表（与主流代账软件口径一致），因此净增加额/期末余额
             // 改按现金科目余额倒推（期末-期初），避免只勾了部分凭证时三段净额与余额对不上。
+            // 注：主流代账软件辅助核算法未挂项目时全表为 0，云财选择按余额填列以保持与资产负债表勾稽，
+            // 该口径差异为有意保留（2026-12-04 与用户确认）。
             var periodClosing = CashOpening(accounts, vouchers, cashAccountIds, monthEnd.AddDays(1));
             var yearClosing = CashOpening(accounts, vouchers, cashAccountIds, monthEnd.AddDays(1));
             var lastYearClosing = CashOpening(accounts, vouchers, cashAccountIds, lastYearEnd.AddDays(1));
@@ -529,7 +531,7 @@ namespace YunCai.Modules.Reports.Application
 
         /// <summary>由明细行汇总小计、净额、期初期末，输出完整标准行集；lastYearByLine 为上年同期累计。
         /// closingCashOverride 等三个参数供辅助核算法使用：未指定现金流项目的收付不计入主表时，
-        /// 小企业准则的净增加额/期末余额仍按现金科目余额列示（期末-期初），与主流代账软件一致。</summary>
+        /// 小企业准则的净增加额/期末余额仍按现金科目余额列示（期末-期初），与主流代账软件不同、为云财有意保留的口径。</summary>
         private List<CashFlowLineDto> BuildLines(
             Dictionary<int, decimal> periodByLine,
             Dictionary<int, decimal> ytdByLine,

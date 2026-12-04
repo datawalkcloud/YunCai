@@ -157,8 +157,9 @@ public sealed class CashFlowSmallBusinessServiceTests : IDisposable
     [Fact]
     public async Task GetAssistAsync_PartialDesignation_NetIncreaseFollowsCashBalance()
     {
-        // 主流代账软件口径：辅助核算法下未指定现金流项目的现金收付不进主表，
-        // 净增加额/期末余额仍按现金科目余额倒推（期末-期初），而不是指定项目的净额。
+        // 云财口径（2026-12-04 与用户确认有意保留，与主流代账软件不同）：辅助核算法下未指定现金流项目的
+        // 现金收付不进主表，但净增加额/期末余额仍按现金科目余额倒推（期末-期初），
+        // 保证期末现金余额与资产负债表货币资金勾稽；主流代账软件该表未挂项目时全表为 0。
         var bank = AddAccount("1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit, 1000m);
         var expense = AddAccount("6602", "管理费用", AccountCategory.ProfitAndLoss);
         var otherIncome = AddAccount("6301", "营业外收入", AccountCategory.ProfitAndLoss, BalanceDirection.Credit);
