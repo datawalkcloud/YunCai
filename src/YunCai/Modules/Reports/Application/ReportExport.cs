@@ -194,35 +194,25 @@ namespace YunCai.Modules.Reports.Application
         private static List<IReadOnlyList<object?>> ProjectIncomeLines(
             IReadOnlyList<IncomeStatementLineDto>? lines, AccountingStandard standard)
         {
-            // 小企业会计准则（会小企02表）：只列营业收入/成本/税金及附加/三项费用/投资收益/营业外收支/所得税/净利润，
-            // 不含「其中」子项、资产减值损失、公允价值变动收益、其他综合收益与每股收益；合计行由行次公式现算。
             if (standard == AccountingStandard.SmallBusiness)
             {
-                var map = (lines ?? []).GroupBy(l => l.Line)
-                    .ToDictionary(g => g.Key, g => (Current: g.Sum(l => l.Current), YearToDate: g.Sum(l => l.YearToDate)));
-                decimal Of(int k) => map.TryGetValue(k, out var v) ? v.Current : 0m;
-                decimal Ytd(int k) => map.TryGetValue(k, out var v) ? v.YearToDate : 0m;
-                decimal Op() => Of(1) - Of(2) - Of(3) - Of(4) - Of(5) - Of(6) + Of(9);
-                decimal OpYtd() => Ytd(1) - Ytd(2) - Ytd(3) - Ytd(4) - Ytd(5) - Ytd(6) + Ytd(9);
-                decimal Profit() => Op() + Of(12) - Of(14);
-                decimal ProfitYtd() => OpYtd() + Ytd(12) - Ytd(14);
-                decimal Net() => Profit() - Of(17);
-                decimal NetYtd() => ProfitYtd() - Ytd(17);
+                var byLine = (lines ?? []).ToDictionary(line => line.Line);
                 var rows = new List<IReadOnlyList<object?>>();
-                void Row(int displayLine, string label, decimal cur, decimal ytd) => rows.Add(new object?[] { displayLine, label, cur, ytd });
-                Row(1, "一、营业收入", Of(1), Ytd(1));
-                Row(2, "减：营业成本", Of(2), Ytd(2));
-                Row(3, "税金及附加", Of(3), Ytd(3));
-                Row(4, "销售费用", Of(4), Ytd(4));
-                Row(5, "管理费用", Of(5), Ytd(5));
-                Row(6, "财务费用", Of(6), Ytd(6));
-                Row(7, "加：投资收益（损失以“-”号填列）", Of(9), Ytd(9));
-                Row(8, "二、营业利润（亏损以“-”号填列）", Op(), OpYtd());
-                Row(9, "加：营业外收入", Of(12), Ytd(12));
-                Row(10, "减：营业外支出", Of(14), Ytd(14));
-                Row(11, "三、利润总额（亏损总额以“-”号填列）", Profit(), ProfitYtd());
-                Row(12, "减：所得税费用", Of(17), Ytd(17));
-                Row(13, "四、净利润（净亏损以“-”号填列）", Net(), NetYtd());
+                foreach (var (dataLine, displayLine, label, _, total) in ReportPdfProjector.SmallBusinessIncomeStatementTemplate)
+                {
+                    decimal Amount(Func<IncomeStatementLineDto, decimal> select)
+                    {
+                        decimal Read(int key) => byLine.TryGetValue(key, out var line) ? select(line) : 0m;
+                        return total == ReportPdfProjector.IncomeTotalKind.None
+                            ? Read(dataLine)
+                            : ReportPdfProjector.IncomeTotal(Read, total, standard);
+                    }
+
+                    var current = Amount(line => line.Current);
+                    var yearToDate = Amount(line => line.YearToDate);
+                    rows.Add(new object?[] { displayLine, label, current == 0m ? null : current, yearToDate == 0m ? null : yearToDate });
+                }
+
                 return rows;
             }
 

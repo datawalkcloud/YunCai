@@ -45,7 +45,7 @@ namespace YunCai.Modules.Reports.Application
         /// <summary>「其中」子项行次（利息费用 33、政府补助 34），不参与营业利润/利润总额/净利润合计。</summary>
         public static bool IsSubItemLine(int line)
         {
-            return line is 33 or 34;
+            return line is 33 or 34 or >= 104 and <= 110 or 112 or 113 or >= 115 and <= 117 or >= 125 and <= 129;
         }
 
         /// <summary>
@@ -64,6 +64,33 @@ namespace YunCai.Modules.Reports.Application
                 return 34; // 营业外收入-其中：政府补助
             }
             return null;
+        }
+
+        /// <summary>会小企02表补充明细。取数键使用 100 加展示行次，避开原有利润表行次。</summary>
+        internal static int? SmallBusinessSubLine(int parentLine, string name)
+        {
+            return parentLine switch
+            {
+                3 when name.Contains("消费税") => 104,
+                3 when name.Contains("营业税") => 105,
+                3 when name.Contains("城建税") || name.Contains("城市维护建设税") => 106,
+                3 when name.Contains("资源税") => 107,
+                3 when name.Contains("土地增值税") => 108,
+                3 when name.Contains("土地使用税") || name.Contains("房产税")
+                    || name.Contains("车船") || name.Contains("印花税") => 109,
+                3 when name.Contains("教育费附加") || name.Contains("矿产资源补偿费") || name.Contains("排污费") => 110,
+                4 when name.Contains("商品维修费") => 112,
+                4 when name.Contains("广告") || name.Contains("业务宣传费") => 113,
+                5 when name.Contains("开办费") => 115,
+                5 when name.Contains("业务招待费") => 116,
+                5 when name.Contains("研发费用") || name.Contains("研究费用") => 117,
+                14 when name.Contains("坏账损失") => 125,
+                14 when name.Contains("长期债券投资损失") || name.Contains("长期债权投资损失") => 126,
+                14 when name.Contains("长期股权投资损失") => 127,
+                14 when name.Contains("自然灾害") || name.Contains("不可抗力") => 128,
+                14 when name.Contains("税收滞纳金") => 129,
+                _ => null,
+            };
         }
 
         /// <summary>标准行次对应的利润表项目名称（用于部门/项目利润表等按项目名输出）。</summary>

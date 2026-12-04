@@ -36,6 +36,40 @@ public sealed class ReportDrilldownTests : IDisposable
     public void Dispose() => _h.Dispose();
 
     [Fact]
+    public async Task SmallBusinessIncomeDetails_MatchMonthlyQuarterlyAndDrilldownAmounts()
+    {
+        using var h = new LedgerHarness(standard: AccountingStandard.SmallBusiness);
+        var service = new IncomeStatementService(new AccountSetRepository(h.Context),
+            new AccountRepository(h.Context), new VoucherRepository(h.Context));
+        var cash = h.AddAccount("1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit);
+        var tax = h.AddAccount("6403", "税金及附加", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
+        var stamp = h.AddChild(tax, "6403001", "印花税");
+        var income = h.AddAccount("6301", "营业外收入", AccountCategory.ProfitAndLoss, BalanceDirection.Credit);
+        var subsidy = h.AddChild(income, "6301001", "政府补助");
+
+        h.AddVoucher(new DateOnly(2026, 10, 10), VoucherStatus.Posted,
+            h.Entry("印花税", stamp.Id, 3m, 0m), h.Entry("印花税", cash.Id, 0m, 3m));
+        h.AddVoucher(new DateOnly(2026, 10, 11), VoucherStatus.Posted,
+            h.Entry("政府补助", cash.Id, 5m, 0m), h.Entry("政府补助", subsidy.Id, 0m, 5m));
+
+        var month = await service.GetAsync(h.AccountSet.Id, 2026, 10);
+        var quarter = await service.GetQuarterAsync(h.AccountSet.Id, 2026, 4);
+        foreach (var (detailLine, mainLine, amount) in new[] { (109, 3, 3m), (34, 12, 5m) })
+        {
+            Assert.Equal(amount, month.Lines!.Single(row => row.Line == mainLine).Current);
+            Assert.Equal(amount, month.Lines!.Single(row => row.Line == detailLine).Current);
+            Assert.Equal(amount, quarter.Lines!.Single(row => row.Line == detailLine).Current);
+            var drilldown = await service.GetLineDrilldownAsync(h.AccountSet.Id, 2026, 10, detailLine);
+            Assert.Equal(amount, drilldown.TotalCurrent);
+        }
+
+        var rows = ReportPdfProjector.SmallBusinessIncomeStatementTemplate;
+        Assert.Equal(Enumerable.Range(1, 32), rows.Select(row => row.DisplayLine));
+        Assert.Equal(34, rows.Single(row => row.DisplayLine == 23).DataLine);
+        Assert.Equal(ReportPdfProjector.IncomeTotalKind.Net, rows[^1].Total);
+    }
+
+    [Fact]
     public async Task BalanceSheetDrilldown_SplitsLineIntoAccountsAndAddsUp()
     {
         var cash = _h.AddAccount("1001", "库存现金", AccountCategory.Asset, BalanceDirection.Debit, opening: 1_000m);
