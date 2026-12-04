@@ -45,13 +45,39 @@ namespace YunCai.Modules.Ledgers.Application
             var key = (accountSetId, start, end, options.SortBy);
             if (_cache.TryGetValue(key, out var cached))
             {
-                return cached;
+                // 数据只取决于（账套、区间、排序），但缓存里存的 Options 会被 SelectAccounts 等
+                // 读取做「选科目」：科目编码、级次、只列明细这些条件不同的第二个查询不能复用
+                // 第一个查询的筛选结果，浅拷贝一份只换 Options（集合共享，不重复查库）。
+                return SameSelection(cached.Options, options) ? cached : CloneWith(cached, options);
             }
 
             var dataSet = await BuildDataSet(accountSet, options, start, end, cancellationToken);
             _cache[key] = dataSet;
             return dataSet;
         }
+
+        /// <summary>影响「选哪些科目」的条件是否一致（科目编码串、级次上下限、只列明细科目）。</summary>
+        private static bool SameSelection(LedgerQueryOptions a, LedgerQueryOptions b)
+            => a.AccountExpression == b.AccountExpression
+               && a.MinLevel == b.MinLevel
+               && a.MaxLevel == b.MaxLevel
+               && a.ShowOnlyLeaf == b.ShowOnlyLeaf;
+
+        /// <summary>数据集合原样共享，仅把 Options 换成新查询的条件。</summary>
+        private static LedgerDataSet CloneWith(LedgerDataSet source, LedgerQueryOptions options) => new()
+        {
+            AccountSet = source.AccountSet,
+            Options = options,
+            StartDate = source.StartDate,
+            EndDate = source.EndDate,
+            Accounts = source.Accounts,
+            AccountsById = source.AccountsById,
+            AssistItemsById = source.AssistItemsById,
+            Facts = source.Facts,
+            OpeningByAccount = source.OpeningByAccount,
+            OpeningByAccountAssist = source.OpeningByAccountAssist,
+            UnpostedVoucherCount = source.UnpostedVoucherCount,
+        };
 
         private async Task<LedgerDataSet> BuildDataSet(
             AccountSet accountSet,

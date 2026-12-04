@@ -185,4 +185,30 @@ public sealed class CashFlowSmallBusinessServiceTests : IDisposable
         Assert.Equal(-200m, Current(dto, 20)); // 净增加额 = 期末 800 - 期初 1000，而非指定的净额 100
         Assert.Equal(800m, Current(dto, 22));  // 期末为现金科目实际余额
     }
+
+    [Fact]
+    public async Task GetPeriodAsync_NetsCounterpartWithinOperatingLines_LemonFormulaParity()
+    {
+        // 柠檬云公式法口径（对齐 2026-05 实际对账数据）：
+        // ① 同一对方科目流入流出先净额轧差——管理费用-办公费 0.81 流出 + 0.81 流入（红字借方）→ 双双归零；
+        // ② 应付账款净流入（摘要投资款挂往来）以负数并入第 3 行「购买原材料、商品、接受劳务支付的现金」；
+        // ③ 各活动小计仍等于现金实际净变动（勾稽不破）。
+        var bank = AddAccount("1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit, 1000m);
+        var office = AddAccount("5602", "管理费用-办公费", AccountCategory.ProfitAndLoss);
+        var payable = AddAccount("2202", "应付账款", AccountCategory.Liability, BalanceDirection.Credit);
+
+        PostVoucher(1, new DateOnly(2026, 5, 18), (office.Id, 0.81m, 0m), (bank.Id, 0m, 0.81m));
+        PostVoucher(2, new DateOnly(2026, 5, 18), (bank.Id, 0.81m, 0m), (office.Id, -0.81m, 0m));
+        PostVoucher(3, new DateOnly(2026, 5, 19), (bank.Id, 100m, 0m), (payable.Id, 0m, 100m));
+
+        var dto = await _service.GetPeriodAsync(_accountSet.Id, 2026, 5);
+
+        Assert.Equal(0m, Current(dto, 2));
+        Assert.Equal(0m, Current(dto, 6));
+        Assert.Equal(-100m, Current(dto, 3));
+        Assert.Equal(100m, Current(dto, 7));   // 经营净额 = 0 − (−100)
+        Assert.Equal(100m, Current(dto, 20));  // 净增加额与现金实际变动 +100 一致
+        Assert.Equal(1000m, Current(dto, 21)); // 期初
+        Assert.Equal(1100m, Current(dto, 22)); // 期末 = 1000 + 100
+    }
 }

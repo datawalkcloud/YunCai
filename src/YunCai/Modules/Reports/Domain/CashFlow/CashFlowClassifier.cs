@@ -5,10 +5,12 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
     /// <summary>
     /// 现金流量归类领域服务：把现金收付的对手方科目归类到标准现金流量行次。
     /// <para>
-    /// 归类口径（直接法工作底稿的简化规则）：
+    /// 归类口径（与柠檬云公式法对齐，配合按科目净额轧差使用）：
     /// ① 权益类对手方 → 筹资活动（出资/资本公积=吸收投资，利润分配/盈余公积=分配股利利润）；
-    /// ② 负债类对手方按科目名称区分借款/税费/职工薪酬，往来类并入经营（销售收现/购买商品）；
-    /// ③ 资产类对手方中，长期资产与投资类科目归入投资活动，其余（应收预付存货等）归入经营；
+    /// ② 负债类对手方按科目名称区分借款/税费/职工薪酬；采购/销售往来（应付账款、应付票据、
+    ///    预收账款）固定并入货款行——流入方向在净额轧差后以负数列示冲减货款付现/收现；
+    /// ③ 资产类对手方中，长期资产与投资类科目归入投资活动，预付与存货固定并入购买商品行，
+    ///    应收账款/应收票据固定并入销售收现行；
     /// ④ 成本类 → 经营（购买商品）；损益类按余额方向：收入类=销售收现，费用类按
     ///    薪酬/税费/成本/其他细分到对应经营行次。
     /// 科目编码同时兼容新旧准则（旧 3xxx 权益、4xxx 成本；新 4xxx 权益、5xxx 成本）。
@@ -80,10 +82,23 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
                     {
                         return isCashInflow ? 3 : 6;   // 收到其他经营 / 支付职工
                     }
-                    // 预收类流入属于销售收现；应付/其他应付等往来流入属于收到其他经营，流出属于购买商品
+                    // 采购/销售往来（应付账款、应付票据、预收账款）在柠檬云公式法口径下固定并入
+                    // 各自的货款行：应付/票据 → 购买商品行（流入以负数冲减采购付现），
+                    // 预收 → 销售收现行（退款以负数冲减销售收现）。
+                    if (account.Name.Contains("预收"))
+                    {
+                        return 1;
+                    }
+
+                    if (account.Name.Contains("应付账款") || account.Name.Contains("应付票据"))
+                    {
+                        return 5;
+                    }
+
+                    // 其他往来（其他应付款等）：流入属于收到其他经营，流出属于购买商品。
                     if (isCashInflow)
                     {
-                        return account.Name.Contains("预收") ? 1 : 3;
+                        return 3;
                     }
                     return 5;
 
@@ -101,7 +116,17 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
                         }
                         return account.Name.Contains("投资") ? 18 : 17;     // 投资支付 / 购建长期资产
                     }
-                    // 应收/预付/存货等其他资产：流入=销售收现（应收收回），流出=购买商品（预付/购货）
+                    // 预付与存货付现固定并入购买商品行（净流入以负数冲减采购付现）；
+                    // 应收账款/应收票据的收现与退付固定并入销售收现行；
+                    // 其余（其他应收等）：流入=销售收现（应收收回），流出=购买商品（预付/购货）。
+                    if (IsInventoryPrefix(p) || account.Name.Contains("预付"))
+                    {
+                        return 5;
+                    }
+                    if (account.Name.Contains("应收账款") || account.Name.Contains("应收票据"))
+                    {
+                        return 1;
+                    }
                     return isCashInflow ? 1 : 5;
 
                 case AccountCategory.Cost:
@@ -147,6 +172,14 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
                                 || (account.Category == AccountCategory.ProfitAndLoss && prefix is ("4601" or "5111" or "6111"))))
             {
                 return 9; // 收到投资股利或利息，包含此前已计提的应收股利及应收利息。
+            }
+
+            // 小企业准则营业外收入（5301，含政府补助等明细）不是销售收现：
+            // 流入并入「收到其他与经营活动有关的现金」，流出（红字冲销）并入「支付其他」。
+            // 一般企业编码 6301 在 MapLine 已特判，小企业编码 5301 此前漏判导致流入误入「销售收现」。
+            if (account.Category == AccountCategory.ProfitAndLoss && prefix == "5301")
+            {
+                return isCashInflow ? 2 : 6;
             }
 
             if (IsInterestAccount(account))
@@ -210,6 +243,12 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
         private static string Prefix(string code)
         {
             return code.Length <= 4 ? code : code[..4];
+        }
+
+        /// <summary>存货类一级编码（1401 材料采购 … 1406 发出商品等）：采购付现的净额组成，固定并入购买商品行。</summary>
+        private static bool IsInventoryPrefix(string prefix)
+        {
+            return prefix.StartsWith("140", StringComparison.Ordinal);
         }
     }
 }

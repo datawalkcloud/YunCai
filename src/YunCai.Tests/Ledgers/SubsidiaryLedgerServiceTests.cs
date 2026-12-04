@@ -150,4 +150,63 @@ public sealed class SubsidiaryLedgerServiceTests : IDisposable
 
         Assert.Equal(["1122"], dto.ActiveAccountCodes.ToArray());
     }
+
+    [Fact]
+    public async Task GetAsync_RedLetterBalance_ShowsNatureSignedBalanceAndNatureDirection()
+    {
+        // 柠檬云 2025-11 真实业务镜像：管理费用借 3.83 后红字冲回，再红字 0.01；
+        // 柠檬云口径下余额按科目自然方向带符号（-0.01），方向列恒为自然方向「借」，零余额列「平」。
+        var expense = _h.AddAccount("6602", "管理费用", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
+        var payable = _h.AddAccount("2202", "应付账款", AccountCategory.Liability, BalanceDirection.Credit);
+        _h.AddVoucher(new DateOnly(2026, 10, 15), VoucherStatus.Posted,
+            _h.Entry("付办公费", expense.Id, 3.83m, 0m),
+            _h.Entry("付办公费", _cash.Id, 0m, 3.83m));
+        _h.AddVoucher(new DateOnly(2026, 10, 16), VoucherStatus.Posted,
+            _h.Entry("转账退款", expense.Id, -3.83m, 0m),
+            _h.Entry("转账退款", _cash.Id, 0m, -3.83m));
+        _h.AddVoucher(new DateOnly(2026, 10, 17), VoucherStatus.Posted,
+            _h.Entry("微信支付认证", expense.Id, -0.01m, 0m),
+            _h.Entry("微信支付认证", payable.Id, 0m, -0.01m));
+
+        var dto = await GetAsync("6602");
+        var section = Assert.Single(dto.Accounts);
+        var entries = section.Rows.Where(row => row.Kind == SubsidiaryRowKind.Entry).ToList();
+
+        // 逐笔余额：3.83 → 0（平）→ -0.01（借），红字余额带符号列示
+        Assert.Equal(3.83m, entries[0].Balance);
+        Assert.Equal("借", entries[0].Direction);
+        Assert.Equal(0m, entries[1].Balance);
+        Assert.Equal("平", entries[1].Direction);
+        Assert.Equal(-0.01m, entries[2].Balance);
+        Assert.Equal("借", entries[2].Direction);
+
+        // 贷方科目（应付账款）：贷方余额按自然方向列正数（柠檬云 2025-11 应付账款 100/贷 同口径）
+        var payableSection = Assert.Single((await GetAsync("2202")).Accounts);
+        Assert.Equal("2202", payableSection.Code);
+        var payableEntry = Assert.Single(payableSection.Rows, row => row.Kind == SubsidiaryRowKind.Entry);
+        Assert.Equal(-0.01m, payableEntry.Balance);
+        Assert.Equal("贷", payableEntry.Direction);
+    }
+
+    [Fact]
+    public async Task GetAsync_BackdatedVoucher_ListsInVoucherNumberOrderLikeLemon()
+    {
+        // 柠檬云 2025-11 真实业务镜像：投资款 100 凭证日期 11-04，但后补录入拿到更大的凭证号，
+        // 明细账按凭证号排列，逐笔余额跟着凭证号推进（排在 11-22 的凭证后面），不按日期重排。
+        var payable2 = _h.AddAccount("2203", "应付账款-乙", AccountCategory.Liability, BalanceDirection.Credit);
+        _h.AddVoucher(new DateOnly(2026, 10, 20), VoucherStatus.Posted,
+            _h.Entry("十月支出", _cash.Id, 5m, 0m),
+            _h.Entry("十月支出", payable2.Id, 0m, 5m));
+        _h.AddVoucher(new DateOnly(2026, 10, 10), VoucherStatus.Posted,
+            _h.Entry("补录投资款", _cash.Id, 100m, 0m),
+            _h.Entry("补录投资款", payable2.Id, 0m, 100m));
+
+        var section = Assert.Single((await GetAsync("1001")).Accounts);
+        var entries = section.Rows.Where(row => row.Kind == SubsidiaryRowKind.Entry).ToList();
+
+        // 先录入的 10-20 凭证在前（凭证号小），回日期的 10-10 凭证在后
+        Assert.Equal(["2026-10-20", "2026-10-10"], entries.Select(row => row.Date).ToArray());
+        Assert.Equal(5m, entries[0].Balance);
+        Assert.Equal(105m, entries[1].Balance);
+    }
 }
