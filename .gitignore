@@ -54,3 +54,9 @@ binVerify*/
 
 # 覆盖率采集产物
 .coverage/
+
+# 本地对账沙盒与内部对照笔记（不入库）
+/tests/
+/docs/账簿对照笔记/
+/docs/报表页面REST接口协议.md
+/docs/账簿页面REST接口协议.md
