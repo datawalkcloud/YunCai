@@ -88,14 +88,13 @@ namespace YunCai.Modules.Reports.Application
                 var (openingDebit, openingCredit) = BalanceAmounts.SplitBySign(balance.OpeningNet);
                 var (endingDebit, endingCredit) = BalanceAmounts.SplitBySign(balance.EndingNet);
 
+                var parent = account.ParentId is { } parentId ? dataSet.AccountsById[parentId] : null;
                 allRows.Add(new TrialBalanceRowDto
                 {
                     Code = account.Code,
-                    Name = account.Name,
+                    Name = NameInTree(account.Name, parent?.Name),
                     Level = account.Level,
-                    ParentCode = account.ParentId is { } parentId
-                        ? dataSet.AccountsById[parentId].Code
-                        : null,
+                    ParentCode = parent?.Code,
                     OpeningDebit = openingDebit,
                     OpeningCredit = openingCredit,
                     PeriodDebit = balance.PeriodDebit,
@@ -128,6 +127,20 @@ namespace YunCai.Modules.Reports.Application
                 PeriodText = dataSet.PeriodText,
                 Rows = rows,
             };
+        }
+
+        private static string NameInTree(string name, string? parentName)
+        {
+            if (string.IsNullOrEmpty(parentName)
+                || name.Length <= parentName.Length
+                || !name.StartsWith(parentName, StringComparison.Ordinal)
+                || name[parentName.Length] is not ('-' or '－' or '—' or '/' or '／' or '_'))
+            {
+                return name;
+            }
+
+            var childName = name[(parentName.Length + 1)..].Trim();
+            return childName.Length > 0 ? childName : name;
         }
 
         /// <summary>

@@ -264,7 +264,7 @@ interface SheetRow {
 const blankRow = (): SheetLine => ({ label: "", ending: 0, opening: 0, kind: "section" })
 
 /** 会小企01表左半：存货明细与固定资产原价/累计折旧分行列示，固定资产以账面价值参与合计。 */
-function buildSmallBusinessAssetRows(map: AmountMap, withInventoryDetails: boolean): SheetLine[] {
+function buildSmallBusinessAssetRows(map: AmountMap): SheetLine[] {
     const current = toItems(SB_CURRENT_ASSETS, map)
     const otherCurrent = { ...SB_OTHER_CURRENT_ASSET, ...amountOf(map, SB_OTHER_CURRENT_ASSET.line), kind: "item" as const }
     const currentTotal = {
@@ -288,9 +288,7 @@ function buildSmallBusinessAssetRows(map: AmountMap, withInventoryDetails: boole
     return [
         { label: "流动资产", ending: 0, opening: 0, kind: "section" },
         ...current,
-        ...(withInventoryDetails
-            ? SB_INVENTORY_DETAILS.map((d): SheetLine => ({ ...d, ...amountOf(map, d.line), kind: "detail" }))
-            : []),
+        ...SB_INVENTORY_DETAILS.map((d): SheetLine => ({ ...d, ...amountOf(map, d.line), kind: "detail" })),
         otherCurrent,
         { label: "流动资产合计", line: 15, ...currentTotal, kind: "total" },
         { label: "非流动资产", ending: 0, opening: 0, kind: "section" },
@@ -310,7 +308,7 @@ function buildSmallBusinessAssetRows(map: AmountMap, withInventoryDetails: boole
 }
 
 /** 会小企01表右半：流动负债 31-41、非流动负债 42-47、所有者权益 48-53。 */
-function buildSmallBusinessLiabilityRows(map: AmountMap, withInventoryDetails: boolean): SheetLine[] {
+function buildSmallBusinessLiabilityRows(map: AmountMap): SheetLine[] {
     const curLiab = toItems(SB_CURRENT_LIABILITIES, map)
     const otherCurLiab = { ...SB_OTHER_CURRENT_LIABILITY, ...amountOf(map, SB_OTHER_CURRENT_LIABILITY.line), kind: "item" as const }
     const curLiabTotal = {
@@ -328,8 +326,11 @@ function buildSmallBusinessLiabilityRows(map: AmountMap, withInventoryDetails: b
     return [
         { label: "流动负债", ending: 0, opening: 0, kind: "section" },
         ...curLiab,
-        // 与左侧存货明细行对齐的留白（4 行）；明细折叠时一并省掉。
-        ...(withInventoryDetails ? [blankRow(), blankRow(), blankRow(), blankRow()] : []),
+        // 与左侧四项存货明细对齐。
+        blankRow(),
+        blankRow(),
+        blankRow(),
+        blankRow(),
         otherCurLiab,
         { label: "流动负债合计", line: 41, ...curLiabTotal, kind: "total" },
         { label: "非流动负债", ending: 0, opening: 0, kind: "section" },
@@ -361,6 +362,7 @@ function halfColumns(
     pick: (row: SheetRow) => SheetLine | undefined,
     onDrill: (line: SheetLine) => void,
     isDrillable: (line: SheetLine) => boolean,
+    showZeroTotals: boolean,
 ): TableColumnsType<SheetRow> {
     /** 该侧为空时补一个占位单元格，保持网格完整。 */
     const cell = (render: (line: SheetLine) => ReactNode) =>
@@ -420,7 +422,7 @@ function halfColumns(
             ...AMOUNT_COL,
             onCell: rowCell,
             render: cell((line) => (
-                <span className={line.kind === "total" ? "font-medium" : undefined}>{fmt(line.ending, line.kind === "total")}</span>
+                <span className={line.kind === "total" ? "font-medium" : undefined}>{fmt(line.ending, showZeroTotals && line.kind === "total")}</span>
             )),
         },
         {
@@ -429,7 +431,7 @@ function halfColumns(
             ...AMOUNT_COL,
             onCell: rowCell,
             render: cell((line) => (
-                <span className={line.kind === "total" ? "font-medium" : undefined}>{fmt(line.opening, line.kind === "total")}</span>
+                <span className={line.kind === "total" ? "font-medium" : undefined}>{fmt(line.opening, showZeroTotals && line.kind === "total")}</span>
             )),
         },
     ]
@@ -495,14 +497,9 @@ export default function BalanceSheetPage() {
         }
         // 版式跟随账套会计标准：小企业准则用会小企01表行次，其余用会企01表。
         const smallBusiness = standard === 2
-        // 存货明细（10-13）全为 0 时折叠，省掉该组行与右侧对应留白。
-        const withInventoryDetails = SB_INVENTORY_DETAILS.some((d) => {
-            const amount = amountOf(map, d.line)
-            return amount.ending !== 0 || amount.opening !== 0
-        })
-        const assets = smallBusiness ? buildSmallBusinessAssetRows(map, withInventoryDetails) : buildAssetRows(map)
+        const assets = smallBusiness ? buildSmallBusinessAssetRows(map) : buildAssetRows(map)
         const liabilities = smallBusiness
-            ? buildSmallBusinessLiabilityRows(map, withInventoryDetails)
+            ? buildSmallBusinessLiabilityRows(map)
             : buildLiabilityRows(map)
         const assetTotal = assets[assets.length - 1]
         const liabTotal = liabilities[liabilities.length - 1]
@@ -651,8 +648,8 @@ export default function BalanceSheetPage() {
         >
             <Table<SheetRow>
                 columns={[
-                    ...halfColumns("资产", (r) => r.a, setDrill, isDrillable),
-                    ...halfColumns("负债和所有者权益", (r) => r.b, setDrill, isDrillable),
+                    ...halfColumns("资产", (r) => r.a, setDrill, isDrillable, standard !== 2),
+                    ...halfColumns("负债和所有者权益", (r) => r.b, setDrill, isDrillable, standard !== 2),
                 ]}
                 dataSource={rows}
                 rowKey="id"

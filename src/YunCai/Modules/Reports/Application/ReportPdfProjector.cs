@@ -140,7 +140,7 @@ namespace YunCai.Modules.Reports.Application
         /* ---------- 利润表（月报 / 季报） ---------- */
 
         /// <summary>利润表合计行类型：决定行次公式的取值种类。</summary>
-        private enum IncomeTotalKind { None, Operating, Profit, Net, Comprehensive }
+        internal enum IncomeTotalKind { None, Operating, Profit, Net, Comprehensive }
 
         /// <summary>企业会计准则（会企02表）行模板：行次 1-32，名称与缩进层级与页面一致。DataLine 为后端行次（取数键），DisplayLine 为打印行次。</summary>
         private static readonly (int DataLine, int DisplayLine, string Label, int Indent, IncomeTotalKind Total)[] IncomeTemplateEnterprise =
@@ -200,6 +200,42 @@ namespace YunCai.Modules.Reports.Application
             (0, 13, "四、净利润（净亏损以“-”号填列）", 0, IncomeTotalKind.Net),
         ];
 
+        internal static readonly (int DataLine, int DisplayLine, string Label, int Indent, IncomeTotalKind Total)[] SmallBusinessIncomeStatementTemplate =
+        [
+            (1, 1, "一、营业收入", 0, IncomeTotalKind.None),
+            (2, 2, "减：营业成本", 1, IncomeTotalKind.None),
+            (3, 3, "税金及附加", 1, IncomeTotalKind.None),
+            (104, 4, "其中：消费税", 2, IncomeTotalKind.None),
+            (105, 5, "营业税", 2, IncomeTotalKind.None),
+            (106, 6, "城市维护建设税", 2, IncomeTotalKind.None),
+            (107, 7, "资源税", 2, IncomeTotalKind.None),
+            (108, 8, "土地增值税", 2, IncomeTotalKind.None),
+            (109, 9, "城镇土地使用税、房产税、车船税、印花税", 2, IncomeTotalKind.None),
+            (110, 10, "教育费附加、矿产资源补偿费、排污费", 2, IncomeTotalKind.None),
+            (4, 11, "销售费用", 1, IncomeTotalKind.None),
+            (112, 12, "其中：商品维修费", 2, IncomeTotalKind.None),
+            (113, 13, "广告费和业务宣传费", 2, IncomeTotalKind.None),
+            (5, 14, "管理费用", 1, IncomeTotalKind.None),
+            (115, 15, "其中：开办费", 2, IncomeTotalKind.None),
+            (116, 16, "业务招待费", 2, IncomeTotalKind.None),
+            (117, 17, "研究费用", 2, IncomeTotalKind.None),
+            (6, 18, "财务费用", 1, IncomeTotalKind.None),
+            (33, 19, "其中：利息费用（收入以“-”号填列）", 2, IncomeTotalKind.None),
+            (9, 20, "加：投资收益（亏损以“-”号填列）", 1, IncomeTotalKind.None),
+            (0, 21, "二、营业利润（亏损以“-”号填列）", 0, IncomeTotalKind.Operating),
+            (12, 22, "加：营业外收入", 1, IncomeTotalKind.None),
+            (34, 23, "其中：政府补助", 2, IncomeTotalKind.None),
+            (14, 24, "减：营业外支出", 1, IncomeTotalKind.None),
+            (125, 25, "其中：坏账损失", 2, IncomeTotalKind.None),
+            (126, 26, "无法收回的长期债券投资损失", 2, IncomeTotalKind.None),
+            (127, 27, "无法收回的长期股权投资损失", 2, IncomeTotalKind.None),
+            (128, 28, "自然灾害等不可抗力因素造成的损失", 2, IncomeTotalKind.None),
+            (129, 29, "税收滞纳金", 2, IncomeTotalKind.None),
+            (0, 30, "三、利润总额（亏损总额以“-”号填列）", 0, IncomeTotalKind.Profit),
+            (17, 31, "减：所得税费用", 1, IncomeTotalKind.None),
+            (0, 32, "四、净利润（净亏损以“-”号填列）", 0, IncomeTotalKind.Net),
+        ];
+
         private static PrintSheet Income(IncomeStatementDto dto, PrintContext context, bool showLastYear)
             => IncomeSheet("利润表", "本期金额", dto.PeriodText, MapOf(dto.Lines), context, showLastYear);
 
@@ -215,7 +251,7 @@ namespace YunCai.Modules.Reports.Application
             bool showLastYear)
         {
             var columns = ReportColumns(currentTitle, showLastYear, withFormula: false);
-            var template = context.Standard == AccountingStandard.SmallBusiness ? IncomeTemplateSmallBusiness : IncomeTemplateEnterprise;
+            var template = context.Standard == AccountingStandard.SmallBusiness ? SmallBusinessIncomeStatementTemplate : IncomeTemplateEnterprise;
             var rows = new List<PrintRow>();
             foreach (var (dataLine, displayLine, label, indent, total) in template)
             {
@@ -250,7 +286,7 @@ namespace YunCai.Modules.Reports.Application
 
         /// <summary>营业利润 / 利润总额 / 净利润 / 综合收益总额的行次公式：减项行取负，「其中」行不参与；小企业准则不含资产减值损失与公允价值变动收益。
         /// valueOf(key) 返回已取好口径（本期/累计/上年）的某行次金额，由调用方按会计标准提供正确行次数据，便于部门利润表逐维度复用同一公式。</summary>
-        private static decimal IncomeTotal(
+        internal static decimal IncomeTotal(
             Func<int, decimal> valueOf,
             IncomeTotalKind total,
             AccountingStandard standard)

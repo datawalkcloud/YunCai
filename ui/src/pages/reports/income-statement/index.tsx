@@ -15,6 +15,7 @@ import { ReportPeriodToolbar } from "@/components/report/ReportPeriodToolbar"
 import { ReportDrilldownDrawer } from "@/components/report/ReportDrilldownDrawer"
 import { downloadReportExport } from "@/components/report/report-export"
 import { AMOUNT_COL } from "@/components/page/styles"
+import { smallBusinessIncomeRows, smallBusinessIncomeTotal, smallBusinessIncomeTotals } from "@/lib/small-business-income"
 import { setPath } from "@/accountSets/url-id"
 
 type RowKind = "item" | "total"
@@ -29,6 +30,7 @@ interface Period {
 interface StatementLine {
     label: string
     line?: number
+    dataLine?: number
     current: number
     yearToDate: number
     kind: RowKind
@@ -196,61 +198,23 @@ function itemRow(
     }
 }
 
-/**
- * 小企业会计准则（会小企02表）利润表行序列：仅营业收入、营业成本、税金及附加、三项费用、
- * 投资收益与营业外收支、所得税、净利润；不含「其中」子项、资产减值损失、公允价值变动收益、
- * 其他综合收益与每股收益。营业利润 = 营业收入 − 成本 − 税金及附加 − 销售费用 − 管理费用 − 财务费用 + 投资收益；
- * 行次沿用小企业会计准则编号（1-13），与小企业准则版式一致。
- */
+/** 会小企02表保留全部明细行，行次与下钻取数键分别使用。 */
 function buildSmallBusinessRows(map: AmountMap): StatementLine[] {
-    const get = (line: number) => amountOf(map, line)
-    const rev = get(1)
-    const invest = get(9)
-    const nonOpInc = get(12)
-    const nonOpExp = get(14)
-    const taxExpense = get(17)
-    const opCur = rev.current - get(2).current - get(3).current - get(4).current - get(5).current - get(6).current + invest.current
-    const opYtd = rev.yearToDate - get(2).yearToDate - get(3).yearToDate - get(4).yearToDate - get(5).yearToDate - get(6).yearToDate + invest.yearToDate
-    const profitCur = opCur + nonOpInc.current - nonOpExp.current
-    const profitYtd = opYtd + nonOpInc.yearToDate - nonOpExp.yearToDate
-    const netCur = profitCur - taxExpense.current
-    const netYtd = profitYtd - taxExpense.yearToDate
+    return smallBusinessIncomeRows((key) => amountOf(map, key)).map(({ line, dataLine, label, indent, total, data }) => {
+        if (!total) return { ...itemRow(label, line, data, indent), dataLine }
 
-    // 金额按会企02行次取数（投资收益 9、营业外收支 12/14、所得税 17）；悬浮公式用小企业表的展示行次（1-13）。
-    const opExpr = lineExpr("1", [
-        { line: 2, subtract: true },
-        { line: 3, subtract: true },
-        { line: 4, subtract: true },
-        { line: 5, subtract: true },
-        { line: 6, subtract: true },
-        { line: 7 },
-    ])
-    const profitExpr = lineExpr("8", [{ line: 9 }, { line: 10, subtract: true }])
-    const netExpr = lineExpr("11", [{ line: 12, subtract: true }])
-    const total = (label: string, line: number, current: number, yearToDate: number, expr: string): StatementLine => ({
-        label,
-        line,
-        current,
-        yearToDate,
-        kind: "total",
-        formula: { current: expr, ytd: expr },
+        const { first, rest } = smallBusinessIncomeTotals[total]
+        const additions: readonly number[] = total === "Operating" ? [20] : total === "Profit" ? [22] : []
+        const expression = lineExpr(String(first), rest.map((key) => ({ line: key, subtract: !additions.includes(key) })))
+        return {
+            label,
+            line,
+            current: smallBusinessIncomeTotal(total, (key) => amountOf(map, key).current),
+            yearToDate: smallBusinessIncomeTotal(total, (key) => amountOf(map, key).yearToDate),
+            kind: "total",
+            formula: { current: expression, ytd: expression },
+        }
     })
-
-    return [
-        itemRow("一、营业收入", 1, rev, 0),
-        itemRow("减：营业成本", 2, get(2)),
-        itemRow("税金及附加", 3, get(3)),
-        itemRow("销售费用", 4, get(4)),
-        itemRow("管理费用", 5, get(5)),
-        itemRow("财务费用", 6, get(6)),
-        itemRow("加：投资收益（损失以“-”号填列）", 7, invest),
-        total("二、营业利润（亏损以“－”号填列）", 8, opCur, opYtd, opExpr),
-        itemRow("加：营业外收入", 9, nonOpInc),
-        itemRow("减：营业外支出", 10, nonOpExp),
-        total("三、利润总额（亏损总额以“－”号填列）", 11, profitCur, profitYtd, profitExpr),
-        itemRow("减：所得税费用", 12, taxExpense),
-        total("四、净利润（净亏损以“－”号填列）", 13, netCur, netYtd, netExpr),
-    ]
 }
 
 /** 企业会计准则（会企02表）利润表行序列：1-32 行，含「其中」子项、其他综合收益与每股收益。 */
@@ -334,7 +298,7 @@ function cellCls(row: StatementLine): string {
 }
 
 /** 会企02表四列：项目、行次、本年累计金额、本期金额（列序）。 */
-function buildColumns(isDrillable: (row: StatementLine) => boolean): TableColumnsType<StatementLine> {
+function buildColumns(isDrillable: (row: StatementLine) => boolean, showZeroTotals: boolean): TableColumnsType<StatementLine> {
     return [
         {
             title: "项目",
@@ -366,14 +330,14 @@ function buildColumns(isDrillable: (row: StatementLine) => boolean): TableColumn
             title: "本年累计金额",
             width: 160,
             ...AMOUNT_COL,
-            render: (_, row) => <AmountCell value={row.yearToDate} formula={row.formula?.ytd} force={row.kind === "total"} />,
+            render: (_, row) => <AmountCell value={row.yearToDate} formula={row.formula?.ytd} force={showZeroTotals && row.kind === "total"} />,
             onCell: (row) => ({ className: cellCls(row) }),
         },
         {
             title: "本期金额",
             width: 160,
             ...AMOUNT_COL,
-            render: (_, row) => <AmountCell value={row.current} formula={row.formula?.current} force={row.kind === "total"} />,
+            render: (_, row) => <AmountCell value={row.current} formula={row.formula?.current} force={showZeroTotals && row.kind === "total"} />,
             onCell: (row) => ({ className: cellCls(row) }),
         },
     ]
@@ -448,10 +412,10 @@ export default function IncomeStatementPage() {
         [lines],
     )
     const isDrillable = useCallback(
-        (row: StatementLine) => row.kind === "item" && row.line != null && drillableLines.has(row.line),
+        (row: StatementLine) => row.kind === "item" && drillableLines.has(row.dataLine ?? row.line ?? 0),
         [drillableLines],
     )
-    const columns = useMemo(() => buildColumns(isDrillable), [isDrillable])
+    const columns = useMemo(() => buildColumns(isDrillable, currentSet?.standard !== 2), [isDrillable, currentSet?.standard])
 
     /** 从下钻浮层进入科目明细账（明细账行再点开即凭证详情），沿用报表所选月份。 */
     const openSubsidiary = useCallback(
@@ -571,7 +535,7 @@ export default function IncomeStatementPage() {
                     kind="income-statement"
                     year={period.year}
                     month={period.month}
-                    line={drill?.line ?? null}
+                    line={drill?.dataLine ?? drill?.line ?? null}
                     title={drill ? `科目明细 · ${drill.label}` : "科目明细"}
                     currentLabel="本期金额"
                     yearToDateLabel="本年累计"

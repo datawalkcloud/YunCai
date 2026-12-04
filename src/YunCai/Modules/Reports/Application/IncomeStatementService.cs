@@ -37,7 +37,7 @@ namespace YunCai.Modules.Reports.Application
             var (accountSet, accountsById, vouchers) = await LoadAsync(accountSetId, cancellationToken);
             var (resolvedYear, resolvedMonth) = ReportPeriodResolver.Resolve(accountSet, vouchers, year, month);
             var periodStart = new DateOnly(resolvedYear, resolvedMonth, 1);
-            var lines = BuildLines(vouchers, accountsById, resolvedYear, periodStart, periodStart.AddMonths(1));
+            var lines = BuildLines(vouchers, accountsById, accountSet.Standard, resolvedYear, periodStart, periodStart.AddMonths(1));
 
             return new IncomeStatementDto
             {
@@ -57,7 +57,7 @@ namespace YunCai.Modules.Reports.Application
             var (accountSet, accountsById, vouchers) = await LoadAsync(accountSetId, cancellationToken);
             var (resolvedYear, resolvedQuarter) = ResolveQuarter(accountSet, vouchers, year, quarter);
             var quarterStart = new DateOnly(resolvedYear, (resolvedQuarter - 1) * 3 + 1, 1);
-            var lines = BuildLines(vouchers, accountsById, resolvedYear, quarterStart, quarterStart.AddMonths(3));
+            var lines = BuildLines(vouchers, accountsById, accountSet.Standard, resolvedYear, quarterStart, quarterStart.AddMonths(3));
 
             return new IncomeStatementQuarterDto
             {
@@ -74,12 +74,13 @@ namespace YunCai.Modules.Reports.Application
         private static List<IncomeStatementLineDto> BuildLines(
             IReadOnlyList<Voucher> vouchers,
             Dictionary<Guid, Account> accountsById,
+            AccountingStandard standard,
             int year,
             DateOnly periodStart,
             DateOnly periodEndExclusive)
         {
             var (current, currentSources) = AccumulateLineNets(
-                vouchers, accountsById, new DateOnly(year, 1, 1), periodStart, periodEndExclusive);
+                vouchers, accountsById, new DateOnly(year, 1, 1), periodStart, periodEndExclusive, standard);
 
             var months = (periodEndExclusive.Year - periodStart.Year) * 12 + periodEndExclusive.Month - periodStart.Month;
             var lastYearStart = new DateOnly(year - 1, 1, 1);
@@ -88,7 +89,7 @@ namespace YunCai.Modules.Reports.Application
                 accountsById,
                 lastYearStart,
                 periodStart.AddYears(-1),
-                periodStart.AddYears(-1).AddMonths(months)).Lines;
+                periodStart.AddYears(-1).AddMonths(months), standard).Lines;
 
             return current.Keys
                 .Union(lastYear.Keys)
@@ -153,7 +154,8 @@ namespace YunCai.Modules.Reports.Application
             Dictionary<Guid, Account> accountsById,
             DateOnly yearStart,
             DateOnly currentStart,
-            DateOnly currentEndExclusive)
+            DateOnly currentEndExclusive,
+            AccountingStandard? standard = null)
         {
             var (currentNet, ytdNet) = AccumulateAccountNets(
                 vouchers, accountsById, yearStart, currentStart, currentEndExclusive);
@@ -180,8 +182,8 @@ namespace YunCai.Modules.Reports.Application
                 ytdByLine[line] = ytdByLine.GetValueOrDefault(line) + ytdSigned;
                 AddSource(sourcesByLine, line, account, curSigned, ytdSigned);
 
-                // 「其中」子项单独归集，不参与合计：利息费用、政府补助
-                if (IncomeLineMapper.SubLine(account) is { } subLine)
+                // 「其中」子项复用所属明细行的金额方向，不重复参与合计。
+                if (DetailLine(account, accountsById, line, standard) is { } subLine)
                 {
                     currentByLine[subLine] = currentByLine.GetValueOrDefault(subLine) + curSigned;
                     ytdByLine[subLine] = ytdByLine.GetValueOrDefault(subLine) + ytdSigned;
@@ -196,6 +198,30 @@ namespace YunCai.Modules.Reports.Application
             }
 
             return (result, sourcesByLine);
+        }
+
+        private static int? DetailLine(
+            Account account,
+            IReadOnlyDictionary<Guid, Account> accounts,
+            int parentLine,
+            AccountingStandard? standard)
+        {
+            for (Account? item = account; item is not null;
+                 item = item.ParentId is { } id ? accounts.GetValueOrDefault(id) : null)
+            {
+                if (IncomeLineMapper.SubLine(item) is { } existing)
+                {
+                    return existing;
+                }
+
+                if (standard == AccountingStandard.SmallBusiness
+                    && IncomeLineMapper.SmallBusinessSubLine(parentLine, item.Name) is { } detail)
+                {
+                    return detail;
+                }
+            }
+
+            return null;
         }
 
         private static void AddSource(
@@ -300,7 +326,6 @@ namespace YunCai.Modules.Reports.Application
                 vouchers, accountsById, new DateOnly(resolvedYear, 1, 1), periodStart, periodStart.AddMonths(1));
 
             var subItemLine = IncomeLineMapper.IsSubItemLine(line);
-            var signed = IncomeLineMapper.IsRevenueLine(line) ? -1m : 1m;
             var accountIds = new HashSet<Guid>(currentNet.Keys);
             accountIds.UnionWith(ytdNet.Keys);
 
@@ -313,14 +338,16 @@ namespace YunCai.Modules.Reports.Application
                     continue;
                 }
 
+                var mainLine = IncomeLineMapper.MapLine(account.Code, account.Direction);
                 var matches = subItemLine
-                    ? IncomeLineMapper.SubLine(account) == line
-                    : IncomeLineMapper.MapLine(account.Code, account.Direction) == line;
+                    ? DetailLine(account, accountsById, mainLine, accountSet.Standard) == line
+                    : mainLine == line;
                 if (!matches)
                 {
                     continue;
                 }
 
+                var signed = IncomeLineMapper.IsRevenueLine(mainLine) ? -1m : 1m;
                 rows.Add(new ReportDrilldownAccountDto
                 {
                     AccountId = account.Id,

@@ -37,6 +37,18 @@ public sealed class TrialBalanceServiceTests : IDisposable
         => dto.Rows.Single(r => r.Code == code);
 
     [Fact]
+    public async Task GetAsync_ChildNameOmitsExplicitParentPrefix()
+    {
+        var prefixed = _h.AddChild(_expense, "6602001", "管理费用-办公费", opening: 3m);
+        var unchanged = _h.AddChild(_expense, "6602002", "管理费用调整", opening: 5m);
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31));
+
+        Assert.Equal("办公费", Row(dto, prefixed.Code).Name);
+        Assert.Equal("管理费用调整", Row(dto, unchanged.Code).Name);
+        Assert.Equal("6602", Row(dto, prefixed.Code).ParentCode);
+    }
+
+    [Fact]
     public async Task GetAsync_UnpostedVouchers_AreAbsentFromBalances()
     {
         _h.AddVoucher(new DateOnly(2026, 3, 5), VoucherStatus.Draft,

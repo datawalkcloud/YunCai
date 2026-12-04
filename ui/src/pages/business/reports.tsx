@@ -9,6 +9,7 @@
  * 权益变动表为 year）重新请求后端；表头显示的期间恒等于实际请求的期间。
  * 报表与账簿只统计已过账凭证。
  */
+import { smallBusinessIncomeRows, smallBusinessIncomeTotal } from "@/lib/small-business-income";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Modal, QRCode, Table as AntTable } from "antd";
@@ -501,51 +502,16 @@ function buildIncomeRows(
     ];
 }
 
-/**
- * 小企业会计准则（会小企02表）利润表季报行：13 行简化版，
- * 合计行按小准则公式现算（营业利润加投资收益），不含「其中」子项与其他综合收益。
- */
 function buildSmallBusinessIncomeRows(
     lines?: Array<{ line?: number; current?: number; yearToDate?: number; lastYear?: number }>,
 ): StmtRow[] {
-    const byLine = new Map<number, IncomeLineValues>();
-    for (const l of lines ?? []) {
-        if (l?.line != null) {
-            byLine.set(l.line, {
-                current: l.current ?? 0,
-                yearToDate: l.yearToDate ?? 0,
-                lastYear: l.lastYear ?? 0,
-            });
-        }
-    }
-    type Key = keyof IncomeLineValues;
-    const v = (line: number, key: Key) => byLine.get(line)?.[key] ?? 0;
-    const s = (line: number, key: Key) => nf(byLine.get(line)?.[key]);
-    const op = (key: Key) =>
-        v(1, key) - v(2, key) - v(3, key) - v(4, key) - v(5, key) - v(6, key) + v(9, key);
-    const profit = (key: Key) => op(key) + v(12, key) - v(14, key);
-    const net = (key: Key) => profit(key) - v(17, key);
-    const ly = (line: number) => nf(byLine.get(line)?.lastYear);
-    const mk = (label: string, seq: string, line: number) =>
-        item(label, seq, s(line, "yearToDate"), s(line, "current"), { indent: true }, ly(line));
-    const total = (label: string, seq: string, f: (key: Key) => number) =>
-        item(label, seq, nf(f("yearToDate")), nf(f("current")), {}, nf(f("lastYear")));
+    const byLine = new Map((lines ?? []).map((line) => [line.line, line]));
+    return smallBusinessIncomeRows((line) => byLine.get(line)).map(({ line, label, indent, total, data }) => {
+        const amount = (key: keyof IncomeLineValues) =>
+            nfz(total ? smallBusinessIncomeTotal(total, (source) => byLine.get(source)?.[key] ?? 0) : data?.[key] ?? 0);
 
-    return [
-        item("一、营业收入", "1", s(1, "yearToDate"), s(1, "current"), {}, ly(1)),
-        mk("减：营业成本", "2", 2),
-        mk("税金及附加", "3", 3),
-        mk("销售费用", "4", 4),
-        mk("管理费用", "5", 5),
-        mk("财务费用", "6", 6),
-        item("加：投资收益（损失以“-”号填列）", "7", s(9, "yearToDate"), s(9, "current"), { indent: true }, ly(9)),
-        total("二、营业利润（亏损以“－”号填列）", "8", op),
-        mk("加：营业外收入", "9", 12),
-        mk("减：营业外支出", "10", 14),
-        total("三、利润总额（亏损总额以“－”号填列）", "11", profit),
-        mk("减：所得税费用", "12", 17),
-        total("四、净利润（净亏损以“－”号填列）", "13", net),
-    ];
+        return item(label, String(line), amount("yearToDate"), amount("current"), { indent: indent > 0 }, amount("lastYear"));
+    });
 }
 
 export function IncomeQuarter() {
@@ -589,7 +555,7 @@ export function IncomeQuarter() {
                 <Table
                     cols={INCOME_COLS("本季金额", false, showLastYear)}
                     // 账套会计标准异步加载：未就绪时不先铺会企02表 32 行版式，
-                    // 避免小准则账套首屏闪现复杂表格（标准就绪后由 loading 态显示 13 行）。
+                    // 避免首屏显示错误的会计准则版式。
                     rows={
                         currentSet?.standard == null
                             ? []
