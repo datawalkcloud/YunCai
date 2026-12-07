@@ -77,7 +77,7 @@ export function AmountHeaderCell({
 }) {
     return (
         <div className="flex flex-col" style={height ? { height } : undefined}>
-            <span className={cn("flex items-center justify-center text-[13px] font-medium text-foreground", height && "flex-1")}>
+            <span className={cn("flex items-center justify-center text-[14px] font-semibold text-foreground", height && "flex-1")}>
                 {title}
             </span>
             <AmountColumnHeader idPrefix={idPrefix} divider={divider} />
@@ -134,7 +134,13 @@ export function AmountCells({
         <div className="relative">
             <div className={cn("grid grid-cols-11", isNegative && "text-destructive")} style={{ height }}>
                 {cells.map((d, i) => (
-                    <div key={i} className={cn("flex items-center justify-center text-[13px] tabular-nums", digitCellCls(i))}>
+                    <div
+                        key={i}
+                        className={cn(
+                            "flex items-center justify-center text-[13px] font-semibold tabular-nums",
+                            digitCellCls(i),
+                        )}
+                    >
                         {editing ? "" : d}
                     </div>
                 ))}
@@ -161,7 +167,7 @@ export function AmountCells({
                         inputAttrs?.onBlur?.()
                     }}
                     className={cn(
-                        "absolute inset-0 h-full w-full text-[13px] outline-none",
+                        "absolute inset-0 h-full w-full text-[13px] font-semibold outline-none",
                         // 编辑态用不透明底色盖住分位竖线、整组并成一格；静止态必须透明，否则会盖掉格线。
                         editing
                             ? "rounded-[2px] border-2 border-(--success) bg-(--card) pl-3 text-left text-foreground caret-primary"

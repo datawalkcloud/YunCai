@@ -543,19 +543,32 @@
 .voucher-sheet.ant-table-wrapper .ant-table .ant-table-thead > tr > th.pk-sheet-head-cell {
   vertical-align: middle;
 }
-/* 纸样排字：表头、表体格与表体里的输入控件统一 13px，页面不再各写 fontSize/字号类。 */
-.voucher-sheet.ant-table-wrapper .ant-table .ant-table-thead > tr > th,
+/* 纸样排字：表体格与表体里的输入控件统一 13px，页面不再各写 fontSize/字号类。 */
 .voucher-sheet.ant-table-wrapper .ant-table .ant-table-tbody > tr > td,
 .voucher-sheet.ant-table-wrapper .ant-table .ant-table-tbody input,
 .voucher-sheet.ant-table-wrapper .ant-table .ant-table-tbody .ant-select {
   font-size: 13px;
 }
+/* 列头比正文（13px）大一档并压回半粗：金额表头里各写了 13px/500，字重会被拉回常规，
+   所以统一在表头单元格上盖一次，分位刻度带（10px）自带字号不受影响。 */
+.voucher-sheet.ant-table-wrapper .ant-table .ant-table-thead > tr > th {
+  font-size: 14px;
+  font-weight: 600;
+}
 /* 科目格：选择器撑满整格并去掉自带的上下内边距（文字由 .ant-select-content 自身居中），
-   聚焦描边才能盖住整个单元格，和摘要格观感一致。 */
+   聚焦描边才能盖住整个单元格，和摘要格观感一致。
+   科目名称比正文大一档并加粗：一屏里科目是主要识别对象，纸样上也要压得住格线。 */
 .voucher-sheet.ant-table-wrapper .ant-table .ant-table-tbody .pk-account-select {
   flex: 1;
   min-height: 0;
   padding-block: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+/* 搜索态的输入框继承不到 .ant-select 的字号（表体 input 有 13px 的公共档），单独提一档。 */
+.voucher-sheet.ant-table-wrapper .ant-table .ant-table-tbody .pk-account-select input {
+  font-size: 15px;
+  font-weight: 600;
 }
 /* 合计行：铺米色底、补格线、清零留白，分位竖线才能上下贯通。 */
 .voucher-sheet.ant-table-wrapper .ant-table tfoot.ant-table-summary > tr > td.ant-table-cell {

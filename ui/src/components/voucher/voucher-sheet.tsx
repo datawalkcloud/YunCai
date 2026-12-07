@@ -191,20 +191,23 @@ function detectDirectionIssues(entries: EntryRow[], accountMap: Map<string, Acco
     return issues
 }
 
-/** 按 parentId 把扁平科目拼成「编码 名称 / 编码 名称 / …」完整路径，供凭证里展示上级科目。 */
+/**
+ * 按 parentId 把扁平科目拼成「上级名称-本级名称」的层级名称（与主流代账软件一致，
+ * 如 管理费用 / 办公费 → 管理费用-办公费）。只拼名称，编码在展示时单独取末级编码。
+ */
 function buildAccountPaths(accounts: AccountDto[]): Map<string, string> {
     const byId = new Map(accounts.filter((a) => a.id).map((a) => [a.id as string, a]))
     const paths = new Map<string, string>()
-    const labelOf = (a: AccountDto) => `${a.code ?? ""} ${a.name ?? ""}`.trim()
     const build = (account: AccountDto, visiting: Set<string>): string => {
         const id = account.id ?? ""
         const cached = paths.get(id)
         if (cached) return cached
+        const own = (account.name ?? "").trim()
         const parentId = account.parentId
         const parent = parentId && parentId !== id && !visiting.has(parentId) ? byId.get(parentId) : undefined
-        const path = parent
-            ? `${build(parent, new Set([...visiting, id]))} / ${labelOf(account)}`
-            : labelOf(account)
+        const parentPath = parent ? build(parent, new Set([...visiting, id])) : ""
+        // 科目名本身已含上级全名（导入数据常见「管理费用-办公费」）时不再叠加，避免重复。
+        const path = parentPath && !own.startsWith(`${parentPath}-`) ? `${parentPath}-${own}` : own
         if (id) paths.set(id, path)
         return path
     }
@@ -212,6 +215,13 @@ function buildAccountPaths(accounts: AccountDto[]): Map<string, string> {
         if (account.id) build(account, new Set())
     }
     return paths
+}
+
+/** 凭证里展示的科目文案：末级编码 + 层级名称，如 `5602004 管理费用-办公费`。 */
+function accountLabel(account: AccountDto, paths?: Map<string, string>): string {
+    const name = (paths?.get(account.id ?? "") || account.name || "").trim()
+    const code = (account.code ?? "").trim()
+    return code ? `${code} ${name}`.trim() : name
 }
 
 /**
@@ -259,7 +269,7 @@ function AccountSelect({
             ...accounts
                 .filter((a) => !category || a.category === category)
                 .map((a) => {
-                    const label = accountPaths?.get(a.id ?? "") ?? `${a.code ?? ""} ${a.name ?? ""}`
+                    const label = accountLabel(a, accountPaths)
                     return {
                         value: a.id ?? "",
                         label,
@@ -276,7 +286,7 @@ function AccountSelect({
 
     const labelOf = (id: string) => {
         const account = accounts.find((a) => a.id === id)
-        if (account) return accountPaths?.get(id) ?? `${account.code ?? ""} ${account.name ?? ""}`
+        if (account) return accountLabel(account, accountPaths)
         return extraOptions?.find((o) => o.value === id)?.label ?? ""
     }
 
@@ -426,7 +436,7 @@ export default function VoucherSheet({
     const [accounts, setAccounts] = useState<AccountDto[]>([])
     /** 全量科目（含上级），用于拼层级路径与推导下一个可用下级编码。 */
     const [allAccounts, setAllAccounts] = useState<AccountDto[]>([])
-    /** 科目完整层级路径（含上级），凭证录入格与下拉都展示它。 */
+    /** 科目 id → 层级名称（上级名称-本级名称），凭证录入格与下拉都按「末级编码 + 层级名称」展示。 */
     const [accountPaths, setAccountPaths] = useState<Map<string, string>>(new Map())
     const [siblings, setSiblings] = useState<VoucherListItemDto[]>([])
     const [allVouchers, setAllVouchers] = useState<VoucherListItemDto[]>([])
@@ -709,8 +719,15 @@ export default function VoucherSheet({
 
     // 候选加载前暂存的回显项可能与其重合，按当前候选过滤，避免下拉里出现重复选项。
     const extraAccountOptions = useMemo(
-        () => staleAccounts.filter((o) => !accountsById.has(o.value)),
-        [staleAccounts, accountsById],
+        () =>
+            staleAccounts
+                .filter((o) => !accountsById.has(o.value))
+                // 停用 / 非末级的历史科目同样按「末级编码 + 名称-名称」展示，避免与候选写法不一致。
+                .map((o) => {
+                    const account = allAccounts.find((a) => a.id === o.value)
+                    return account ? { ...o, label: `${accountLabel(account, accountPaths)}（当前不可选）` } : o
+                }),
+        [staleAccounts, accountsById, allAccounts, accountPaths],
     )
 
     // 分录所选科目的辅助核算维度：只为实际用到的科目发请求（模块级缓存去重）。
@@ -1903,6 +1920,7 @@ export default function VoucherSheet({
                                                 data-nav="summary"
                                                 data-col="summary"
                                                 variant="borderless"
+                                                className="font-semibold"
                                                 value={r.summary}
                                                 onFocus={() => {
                                                     setActiveRow(idx ?? 0)
@@ -1980,7 +1998,7 @@ export default function VoucherSheet({
                                                     }}
                                                 />
                                                 {account?.code && (
-                                                    <div className="shrink-0 pl-3 text-[12px] leading-4 tabular-nums text-(--muted-foreground)">
+                                                    <div className="shrink-0 pl-3 text-[12.5px] leading-4 font-medium tabular-nums text-(--muted-foreground)">
                                                         余额：{(balances[account.code] ?? 0).toFixed(2)}
                                                     </div>
                                                 )}
@@ -2392,9 +2410,7 @@ export default function VoucherSheet({
                 {quickParent && (
                     <div className="flex flex-col gap-3">
                         <div className="text-[12.5px] leading-5 text-(--muted-foreground)">
-                            上级科目：
-                            {accountPaths.get(quickParent.id ?? "") ??
-                                `${quickParent.code ?? ""} ${quickParent.name ?? ""}`}
+                            上级科目：{accountLabel(quickParent, accountPaths)}
                             <br />
                             新增第 {quickLevel} 级明细，本级编码 {quickLevelDigits} 位（编码方案 {codingScheme}），
                             类别与余额方向自动继承上级。
