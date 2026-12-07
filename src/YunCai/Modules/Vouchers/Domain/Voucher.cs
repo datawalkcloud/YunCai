@@ -229,6 +229,16 @@ namespace YunCai.Modules.Vouchers.Domain
         }
 
         /// <summary>
+        /// 调整附单据数（附件影像增删时同步）。影像不影响分录与过账状态，
+        /// 因此正常凭证也可调用；只要求张数非负。
+        /// </summary>
+        public void AdjustAttachmentCount(int delta)
+        {
+            // 历史数据可能存在「有附件影像但附单据数没同步」的情况，删除时按 0 兜底，避免卡住清理。
+            AttachmentCount = Math.Max(0, AttachmentCount + delta);
+        }
+
+        /// <summary>
         /// 过账：暂存 → 正常（登记入账）。要求借贷平衡且至少一条分录。
         /// 保存凭证时直接调用，因此制单即入账，不再有单独的审核环节。
         /// </summary>

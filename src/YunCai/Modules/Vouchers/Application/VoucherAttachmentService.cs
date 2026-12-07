@@ -4,7 +4,8 @@ namespace YunCai.Modules.Vouchers.Application
 {
     /// <summary>
     /// 凭证附件应用服务：上传、列举、下载、删除原始单据影像。
-    /// 附件按凭证归属，操作前先校验凭证存在且当前处于可改状态（暂存）。
+    /// 附件按凭证归属，操作前先校验凭证存在且不在回收站；影像增删不影响分录，
+    /// 因此正常（已过账）凭证也可补传或移除，并同步调整附单据数。
     /// </summary>
     public sealed class VoucherAttachmentService
     {
@@ -38,10 +39,9 @@ namespace YunCai.Modules.Vouchers.Application
             CancellationToken cancellationToken = default)
         {
             var voucher = await EnsureVoucherExistsAsync(accountSetId, voucherId, cancellationToken);
-
-            if (voucher.Status != VoucherStatus.Draft)
+            if (voucher.IsDeleted)
             {
-                throw new VoucherException("凭证已是正常状态，请先反过账再上传附件。");
+                throw new VoucherException("凭证已移入回收站，不能上传附件。");
             }
 
             if (content is null || content.Length == 0)
@@ -65,7 +65,9 @@ namespace YunCai.Modules.Vouchers.Application
             }
 
             await _attachmentRepository.AddAsync(attachment, cancellationToken);
-            await _attachmentRepository.SaveChangesAsync(cancellationToken);
+            // 附单据数随手同步（与前端录入口径一致：一个影像算一张），不改变凭证的过账状态。
+            voucher.AdjustAttachmentCount(1);
+            await _voucherRepository.SaveChangesAsync(cancellationToken);
 
             return VoucherAttachmentDto.FromDomain(
                 new VoucherAttachmentInfo(attachment.Id, attachment.VoucherId, attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.UploadedAt));
@@ -87,9 +89,9 @@ namespace YunCai.Modules.Vouchers.Application
         public async Task<bool> DeleteAsync(Guid accountSetId, Guid voucherId, Guid attachmentId, CancellationToken cancellationToken = default)
         {
             var voucher = await EnsureVoucherExistsAsync(accountSetId, voucherId, cancellationToken);
-            if (voucher.Status != VoucherStatus.Draft)
+            if (voucher.IsDeleted)
             {
-                throw new VoucherException("凭证已是正常状态，不能删除附件。");
+                throw new VoucherException("凭证已移入回收站，不能删除附件。");
             }
 
             var attachment = await _attachmentRepository.GetAsync(voucherId, attachmentId, cancellationToken);
@@ -99,7 +101,8 @@ namespace YunCai.Modules.Vouchers.Application
             }
 
             _attachmentRepository.Remove(attachment);
-            await _attachmentRepository.SaveChangesAsync(cancellationToken);
+            voucher.AdjustAttachmentCount(-1);
+            await _voucherRepository.SaveChangesAsync(cancellationToken);
             return true;
         }
 

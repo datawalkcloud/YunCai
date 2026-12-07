@@ -191,6 +191,29 @@ function detectDirectionIssues(entries: EntryRow[], accountMap: Map<string, Acco
     return issues
 }
 
+/** 按 parentId 把扁平科目拼成「编码 名称 / 编码 名称 / …」完整路径，供凭证里展示上级科目。 */
+function buildAccountPaths(accounts: AccountDto[]): Map<string, string> {
+    const byId = new Map(accounts.filter((a) => a.id).map((a) => [a.id as string, a]))
+    const paths = new Map<string, string>()
+    const labelOf = (a: AccountDto) => `${a.code ?? ""} ${a.name ?? ""}`.trim()
+    const build = (account: AccountDto, visiting: Set<string>): string => {
+        const id = account.id ?? ""
+        const cached = paths.get(id)
+        if (cached) return cached
+        const parentId = account.parentId
+        const parent = parentId && parentId !== id && !visiting.has(parentId) ? byId.get(parentId) : undefined
+        const path = parent
+            ? `${build(parent, new Set([...visiting, id]))} / ${labelOf(account)}`
+            : labelOf(account)
+        if (id) paths.set(id, path)
+        return path
+    }
+    for (const account of accounts) {
+        if (account.id) build(account, new Set())
+    }
+    return paths
+}
+
 /**
  * 科目选择器：可搜索（编码 / 名称 / 拼音首字母），带分类页签与当前余额展示。
  * 用 popupRender 在选项列表上方插入分类栏，避免每个单元格各写一套下拉。
@@ -199,9 +222,12 @@ function AccountSelect({
     value,
     accounts,
     balances,
+    accountPaths,
     accountSetId,
     extraOptions,
     labelSuffix,
+    maxLevel,
+    onCreateChild,
     onChange,
     onFocus,
     onOpenChange,
@@ -209,36 +235,48 @@ function AccountSelect({
     value: string
     accounts: AccountDto[]
     balances: Record<string, number>
+    /** 科目 id → 含全部上级的层级路径；未取到时退回「编码 名称」。 */
+    accountPaths?: Map<string, string>
     accountSetId: string
     /** 历史凭证里已停用 / 非末级的科目：补禁用项保住回显。 */
     extraOptions?: { value: string; label: string; disabled: boolean }[]
     /** 科目名后追加的辅助核算摘要（如 `_2华东客户甲`），。 */
     labelSuffix?: string
+    /** 编码方案允许的最大级次；末级科目已到该级次就不再提供「添加下一级」。 */
+    maxLevel?: number
+    /** 在选项后提供「添加下一级」入口，创建成功后回调 select 把新科目填进当前单元格。 */
+    onCreateChild?: (parent: AccountDto, select: (createdId: string) => void) => void
     onChange: (value: string) => void
     onFocus?: () => void
     onOpenChange?: (open: boolean) => void
 }) {
     const navigate = useNavigate()
     const [category, setCategory] = useState(0)
+    const [open, setOpen] = useState(false)
 
     const options = useMemo(
         () => [
             ...accounts
                 .filter((a) => !category || a.category === category)
-                .map((a) => ({
-                    value: a.id ?? "",
-                    label: `${a.code ?? ""} ${a.name ?? ""}`,
-                    search: `${a.code ?? ""} ${a.name ?? ""} ${a.mnemonic ?? ""}`.toLowerCase(),
-                    balance: balances[a.code ?? ""] ?? 0,
-                })),
+                .map((a) => {
+                    const label = accountPaths?.get(a.id ?? "") ?? `${a.code ?? ""} ${a.name ?? ""}`
+                    return {
+                        value: a.id ?? "",
+                        label,
+                        // 路径里含各级编码与名称，输上级科目也能搜到对应明细。
+                        search: `${label} ${a.mnemonic ?? ""}`.toLowerCase(),
+                        balance: balances[a.code ?? ""] ?? 0,
+                        account: a,
+                    }
+                }),
             ...(extraOptions ?? []).map((o) => ({ ...o, search: o.label.toLowerCase(), balance: 0 })),
         ],
-        [accounts, category, balances, extraOptions],
+        [accounts, category, balances, accountPaths, extraOptions],
     )
 
     const labelOf = (id: string) => {
         const account = accounts.find((a) => a.id === id)
-        if (account) return `${account.code ?? ""} ${account.name ?? ""}`
+        if (account) return accountPaths?.get(id) ?? `${account.code ?? ""} ${account.name ?? ""}`
         return extraOptions?.find((o) => o.value === id)?.label ?? ""
     }
 
@@ -253,23 +291,65 @@ function AccountSelect({
             optionFilterProp="search"
             suffixIcon={null}
             popupMatchSelectWidth={420}
+            open={open}
             onFocus={onFocus}
-            onOpenChange={onOpenChange}
+            onOpenChange={(next) => {
+                setOpen(next)
+                onOpenChange?.(next)
+            }}
             onChange={(v) => onChange(v ?? "")}
             labelRender={(props) => {
                 const base = labelOf(String(props.value ?? ""))
-                return labelSuffix ? `${base}_${labelSuffix}` : base
+                const text = labelSuffix ? `${base}_${labelSuffix}` : base
+                return (
+                    <span className="block truncate" title={text}>
+                        {text}
+                    </span>
+                )
             }}
-            optionRender={(option) => (
-                <div className="flex items-center justify-between gap-4">
-                    <span>{option.data.label}</span>
-                    {Math.abs(option.data.balance) >= 0.005 && (
-                        <span className="text-[12px] tabular-nums text-(--muted-foreground)">
-                            {option.data.balance.toFixed(2)}
+            optionRender={(option) => {
+                const account = (option.data as { account?: AccountDto }).account
+                const canAddChild =
+                    !!onCreateChild &&
+                    !!account?.id &&
+                    account.isEnabled !== false &&
+                    (!maxLevel || (account.level ?? 1) < maxLevel)
+                return (
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 flex-1 truncate" title={String(option.data.label)}>
+                            {String(option.data.label)}
                         </span>
-                    )}
-                </div>
-            )}
+                        {Math.abs(option.data.balance) >= 0.005 && (
+                            <span className="shrink-0 text-[12px] tabular-nums text-(--muted-foreground)">
+                                {option.data.balance.toFixed(2)}
+                            </span>
+                        )}
+                        {canAddChild && (
+                            // 阻止冒泡与默认行为，否则点击会先被下拉当成「选中该项」。
+                            <Tooltip title="添加下一级科目">
+                                <button
+                                    type="button"
+                                    aria-label="添加下一级科目"
+                                    className="flex size-5 shrink-0 items-center justify-center rounded border border-(--border) text-[13px] leading-none text-(--muted-foreground) hover:border-(--brand) hover:text-(--brand)"
+                                    onMouseDown={(e) => {
+                                        e.preventDefault()
+                                        e.stopPropagation()
+                                    }}
+                                    onClick={(e) => {
+                                        e.preventDefault()
+                                        e.stopPropagation()
+                                        setOpen(false)
+                                        onOpenChange?.(false)
+                                        onCreateChild?.(account as AccountDto, (createdId) => onChange(createdId))
+                                    }}
+                                >
+                                    +
+                                </button>
+                            </Tooltip>
+                        )}
+                    </div>
+                )
+            }}
             popupRender={(menu) => (
                 <div>
                     <div
@@ -344,6 +424,10 @@ export default function VoucherSheet({
     const { message, modal } = App.useApp()
 
     const [accounts, setAccounts] = useState<AccountDto[]>([])
+    /** 全量科目（含上级），用于拼层级路径与推导下一个可用下级编码。 */
+    const [allAccounts, setAllAccounts] = useState<AccountDto[]>([])
+    /** 科目完整层级路径（含上级），凭证录入格与下拉都展示它。 */
+    const [accountPaths, setAccountPaths] = useState<Map<string, string>>(new Map())
     const [siblings, setSiblings] = useState<VoucherListItemDto[]>([])
     const [allVouchers, setAllVouchers] = useState<VoucherListItemDto[]>([])
     /** 科目编码 → 本期期末余额（借 - 贷），用于下拉展示与 F9 反算。 */
@@ -389,6 +473,15 @@ export default function VoucherSheet({
     const [optFollowDirection, setOptFollowDirection] = useState(() => localStorage.getItem("yuncai.voucher.followDirection") !== "0")
     /** 损益方向提示：issues 为不规范行号，pending 记下被拦下的保存动作。 */
     const [directionModal, setDirectionModal] = useState<{ issues: number[]; keepEditing: boolean } | null>(null)
+    /** 下拉里「＋」快速新增下一级科目：parent 非空即打开弹窗。 */
+    const [quickParent, setQuickParent] = useState<AccountDto | null>(null)
+    const [quickCode, setQuickCode] = useState("")
+    const [quickName, setQuickName] = useState("")
+    const [quickMnemonic, setQuickMnemonic] = useState("")
+    const [quickSaving, setQuickSaving] = useState(false)
+    const [quickError, setQuickError] = useState("")
+    /** 新增成功后的回填动作：把新科目写进触发「＋」的那一格。 */
+    const quickSelectRef = useRef<(createdId: string) => void>(() => {})
 
     /* 模板 / 暂存 */
     const [templates, setTemplates] = useState<VoucherTemplateDto[]>([])
@@ -459,14 +552,18 @@ export default function VoucherSheet({
         setDate(initialDate ?? defaultVoucherDate(period))
     }, [period, initialDate])
 
-    // 加载明细科目与全量同类凭证（推下一个凭证号 + 上下条导航）。
+    // 加载末级科目（候选）、全量科目（拼上级路径）与全量同类凭证（推下一个凭证号 + 上下条导航）。
     const reloadMeta = useCallback(async () => {
         if (!token || !accountSetId || !word) return
         setLoading(true)
         setMetaError(null)
         try {
-            const [leafAccounts, allVouchers, trialBalance] = await Promise.all([
+            const [leafAccounts, allAccountList, allVouchers, trialBalance] = await Promise.all([
                 new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsGet({ accountSetId, leafOnly: true }),
+                // 全量科目只用于拼上级路径（末级候选仍由上面的 leafOnly 决定）；取不到就退回只显示本级。
+                new AccountsApi(apiConfig(token))
+                    .accountsetsAccountSetIdAccountsGet({ accountSetId, leafOnly: false })
+                    .catch(() => []),
                 // 后端凭证号查重是全账套范围（ExistsByWordAndNumberAsync 不区分期间），
                 // 这里必须取全量再取最大号，否则会拿当期号撞上年度的同号凭证。
                 new VouchersApi(apiConfig(token)).accountsetsAccountSetIdVouchersGet({ accountSetId }),
@@ -480,6 +577,8 @@ export default function VoucherSheet({
                     .catch(() => null),
             ])
             setAccounts(leafAccounts ?? [])
+            setAllAccounts(allAccountList ?? [])
+            setAccountPaths(buildAccountPaths(allAccountList ?? []))
             setAllVouchers(allVouchers ?? [])
             const nextBalances: Record<string, number> = {}
             for (const row of trialBalance?.rows ?? []) {
@@ -525,6 +624,88 @@ export default function VoucherSheet({
         commitRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)))
 
     const accountsById = useMemo(() => new Map(accounts.map((a) => [a.id ?? "", a])), [accounts])
+
+    /* ── 下拉里「＋」快速新增下一级科目（编码位数按账套编码方案推导，类别/方向由后端继承上级）── */
+    const codingScheme = accountSet?.accountCodingScheme ?? "4-2-2-2"
+    const schemeSegments = useMemo(() => codingScheme.split("-").map((n) => Number(n) || 0), [codingScheme])
+    const quickLevel = (quickParent?.level ?? 1) + 1
+    const quickLevelDigits = schemeSegments[quickLevel - 1] ?? 0
+    const quickCodeLength = schemeSegments.slice(0, quickLevel).reduce((s, d) => s + d, 0)
+
+    function openQuickCreate(parent: AccountDto, select: (createdId: string) => void) {
+        quickSelectRef.current = select
+        const childLevel = (parent.level ?? 1) + 1
+        const digits = schemeSegments[childLevel - 1] ?? 0
+        setQuickCode(nextChildCode(parent, digits, childLevel))
+        setQuickName("")
+        setQuickMnemonic("")
+        setQuickError("")
+        setQuickParent(parent)
+    }
+
+    /** 推导上级科目下第一个可用的下级编码：同级最大后缀 +1，位数按编码方案补零。 */
+    function nextChildCode(parent: AccountDto, digits: number, level: number): string {
+        const prefix = parent.code ?? ""
+        let max = 0
+        for (const a of allAccounts) {
+            if (a.parentId !== parent.id || (a.level ?? 0) !== level) continue
+            const n = Number((a.code ?? "").slice(prefix.length))
+            if (Number.isFinite(n)) max = Math.max(max, n)
+        }
+        return `${prefix}${String(max + 1).padStart(digits, "0")}`
+    }
+
+    async function submitQuickCreate() {
+        if (!quickParent?.id || !token || quickSaving) return
+        const code = quickCode.trim()
+        const name = quickName.trim()
+        if (!code) {
+            setQuickError("请填写科目编码")
+            return
+        }
+        if (code.length !== quickCodeLength) {
+            setQuickError(`第 ${quickLevel} 级科目编码固定为 ${quickCodeLength} 位（编码方案：${codingScheme}）`)
+            return
+        }
+        if (quickParent.code && !code.startsWith(quickParent.code)) {
+            setQuickError(`明细科目编码必须以上级科目编码「${quickParent.code}」为前缀。`)
+            return
+        }
+        if (allAccounts.some((a) => a.code === code)) {
+            setQuickError("科目编码已存在。")
+            return
+        }
+        if (!name) {
+            setQuickError("请填写科目名称")
+            return
+        }
+        setQuickSaving(true)
+        setQuickError("")
+        try {
+            const created = await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsPost({
+                accountSetId,
+                // 明细科目的类别、余额方向与核算属性都由后端继承上级，这里传上级值仅为字段完整。
+                createAccountRequest: {
+                    parentId: quickParent.id,
+                    code,
+                    name,
+                    mnemonic: quickMnemonic.trim() || undefined,
+                    category: quickParent.category,
+                    direction: quickParent.direction,
+                    isEnabled: true,
+                },
+            })
+            setQuickParent(null)
+            // 先刷新末级候选，新科目才会出现在下拉里，再把格子指向它。
+            await reloadMeta()
+            if (created?.id) quickSelectRef.current(created.id)
+            message.success(`已添加科目「${code} ${name}」`)
+        } catch (err) {
+            setQuickError(await apiErrorMessage(err, "新增科目失败，请重试。"))
+        } finally {
+            setQuickSaving(false)
+        }
+    }
 
     // 候选加载前暂存的回显项可能与其重合，按当前候选过滤，避免下拉里出现重复选项。
     const extraAccountOptions = useMemo(
@@ -1372,6 +1553,8 @@ export default function VoucherSheet({
                 attachmentId,
             })
             setAttachments((prev) => prev.filter((a) => a.id !== attachmentId))
+            // 与上传对称：服务端已同步附单据数，前端表单张数也要跟着减，避免用户随后保存又写回旧值。
+            setAttachmentCount((prev) => String(Math.max(0, (Number(prev) || 0) - 1)))
             message.success("附件已删除")
         } catch (e) {
             message.error(await apiErrorMessage(e, "删除附件失败"))
@@ -1775,10 +1958,13 @@ export default function VoucherSheet({
                                                     value={r.accountId}
                                                     accounts={accounts}
                                                     balances={balances}
+                                                    accountPaths={accountPaths}
                                                     accountSetId={accountSetId}
                                                     extraOptions={extraAccountOptions}
                                                     // 辅助核算摘要跟在科目名后（`1122 应收账款_2华东客户甲`），。
                                                     labelSuffix={assistTextOf(r)}
+                                                    maxLevel={schemeSegments.length}
+                                                    onCreateChild={openQuickCreate}
                                                     onFocus={() => {
                                                         setActiveRow(idx ?? 0)
                                                         setFocusInfo({ rowKey: r.key, col: "account" })
@@ -2186,6 +2372,67 @@ export default function VoucherSheet({
                         需要调整金额方向的凭证行：<span className="font-semibold">{directionModal?.issues.join("、")}</span>
                     </p>
                 </div>
+            </Modal>
+
+            {/* 下拉里「＋」快速新增下一级科目：只录编码与名称，类别/方向/核算属性由后端继承上级 */}
+            <Modal
+                open={quickParent !== null}
+                width={460}
+                title="新增下级科目"
+                onCancel={() => setQuickParent(null)}
+                footer={
+                    <div className="flex justify-end gap-2">
+                        <Button onClick={() => setQuickParent(null)}>取消</Button>
+                        <Button type="primary" loading={quickSaving} onClick={() => void submitQuickCreate()}>
+                            添加并选用
+                        </Button>
+                    </div>
+                }
+            >
+                {quickParent && (
+                    <div className="flex flex-col gap-3">
+                        <div className="text-[12.5px] leading-5 text-(--muted-foreground)">
+                            上级科目：
+                            {accountPaths.get(quickParent.id ?? "") ??
+                                `${quickParent.code ?? ""} ${quickParent.name ?? ""}`}
+                            <br />
+                            新增第 {quickLevel} 级明细，本级编码 {quickLevelDigits} 位（编码方案 {codingScheme}），
+                            类别与余额方向自动继承上级。
+                        </div>
+                        <label className="flex flex-col gap-1">
+                            <span className="text-[13px] text-(--foreground)">
+                                科目编码 <span className="text-(--danger)">*</span>
+                            </span>
+                            <Input
+                                autoFocus
+                                value={quickCode}
+                                placeholder={`${quickParent.code ?? ""}${"0".repeat(quickLevelDigits)}（${quickCodeLength} 位）`}
+                                onChange={(e) => setQuickCode(e.target.value)}
+                            />
+                        </label>
+                        <label className="flex flex-col gap-1">
+                            <span className="text-[13px] text-(--foreground)">
+                                科目名称 <span className="text-(--danger)">*</span>
+                            </span>
+                            <Input
+                                value={quickName}
+                                placeholder="如 韩帮贵"
+                                onChange={(e) => setQuickName(e.target.value)}
+                                onPressEnter={() => void submitQuickCreate()}
+                            />
+                        </label>
+                        <label className="flex flex-col gap-1">
+                            <span className="text-[13px] text-(--foreground)">助记码</span>
+                            <Input
+                                value={quickMnemonic}
+                                placeholder="拼音首字母等快速检索用，可留空"
+                                onChange={(e) => setQuickMnemonic(e.target.value)}
+                                onPressEnter={() => void submitQuickCreate()}
+                            />
+                        </label>
+                        {quickError && <div className="text-[12.5px] text-(--danger)">{quickError}</div>}
+                    </div>
+                )}
             </Modal>
         </div>
     )

@@ -91,6 +91,40 @@ public sealed class VouchersApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Attachments_PostedVoucher_CanBeAddedAndRemoved()
+    {
+        var (id, cash, counter) = await NewSeededAccountSetAsync("正常凭证附件");
+        var created = await _client.PostAsync(
+            VouchersPath(id),
+            JsonContent(Body("记", "2026-02-15", ("收现", cash, 100m, 0m), ("付现", counter, 0m, 100m))));
+        var voucher = await created.Content.ReadFromJsonAsync<VoucherModel>();
+        Assert.Equal("正常", voucher!.StatusText);
+
+        // 保存即入账后直接补传影像，不应再要求反过账。
+        using var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes("原始单据影像"));
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+        form.Add(file, "file", "单据.png");
+        var uploaded = await _client.PostAsync($"{VouchersPath(id)}/{voucher.Id}/attachments", form);
+        Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+        var attachment = await uploaded.Content.ReadFromJsonAsync<AttachmentModel>();
+        Assert.Equal("单据.png", attachment!.FileName);
+        Assert.Single((await _client.GetFromJsonAsync<List<AttachmentModel>>($"{VouchersPath(id)}/{voucher.Id}/attachments"))!);
+
+        // 影像增删只同步张数，不能改变凭证的过账状态。
+        var afterUpload = await _client.GetFromJsonAsync<VoucherModel>($"{VouchersPath(id)}/{voucher.Id}");
+        Assert.Equal("正常", afterUpload!.StatusText);
+        Assert.Equal(1, afterUpload.AttachmentCount);
+
+        var deleted = await _client.DeleteAsync($"{VouchersPath(id)}/{voucher.Id}/attachments/{attachment.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        var afterDelete = await _client.GetFromJsonAsync<VoucherModel>($"{VouchersPath(id)}/{voucher.Id}");
+        Assert.Equal("正常", afterDelete!.StatusText);
+        Assert.Equal(0, afterDelete.AttachmentCount);
+        Assert.Empty((await _client.GetFromJsonAsync<List<AttachmentModel>>($"{VouchersPath(id)}/{voucher.Id}/attachments"))!);
+    }
+
+    [Fact]
     public async Task Create_Unbalanced_Returns400AndPersistsNothing()
     {
         var (id, cash, counter) = await NewSeededAccountSetAsync("凭证不平衡");
@@ -321,7 +355,10 @@ public sealed class VouchersApiTests : IDisposable
         string? Reviewer,
         decimal TotalDebit,
         decimal TotalCredit,
-        bool IsBalanced);
+        bool IsBalanced,
+        int AttachmentCount = 0);
+
+    private sealed record AttachmentModel(Guid Id, string FileName, string ContentType, long SizeBytes);
 
     private sealed record VoucherDetailModel(Guid Id, string VoucherNo, string StatusText, List<EntryModel> Entries);
 

@@ -16,13 +16,14 @@ namespace YunCai.Modules.Vouchers.Infrastructure
 
         public async Task<IReadOnlyList<VoucherAttachmentInfo>> ListByVoucherAsync(Guid voucherId, CancellationToken cancellationToken = default)
         {
-            // 列表只取元数据，避免把大文件读进内存。
-            return await _context.VoucherAttachments
+            // 列表只取元数据，避免把大文件读进内存。上传时间在内存里排序：
+            // SQLite 不支持按 DateTimeOffset 排序（集成测试环境会 500），PG 下也保持同样的顺序。
+            var items = await _context.VoucherAttachments
                 .AsNoTracking()
                 .Where(a => a.VoucherId == voucherId)
-                .OrderBy(a => a.UploadedAt)
                 .Select(a => new VoucherAttachmentInfo(a.Id, a.VoucherId, a.FileName, a.ContentType, a.SizeBytes, a.UploadedAt))
                 .ToListAsync(cancellationToken);
+            return items.OrderBy(a => a.UploadedAt).ToList();
         }
 
         public Task<VoucherAttachment?> GetAsync(Guid voucherId, Guid attachmentId, CancellationToken cancellationToken = default)
