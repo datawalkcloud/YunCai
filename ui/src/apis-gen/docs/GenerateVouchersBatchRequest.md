@@ -9,6 +9,8 @@ Name | Type
 `entryIds` | Array&lt;string&gt;
 `mergeBy` | number
 `counterAccountId` | string
+`previewToken` | string
+`counterAccountOverrides` | [Array&lt;JournalVoucherAccountOverride&gt;](JournalVoucherAccountOverride.md)
 `word` | string
 
 ## Example
@@ -21,6 +23,8 @@ const example = {
   "entryIds": null,
   "mergeBy": null,
   "counterAccountId": null,
+  "previewToken": null,
+  "counterAccountOverrides": null,
   "word": null,
 } satisfies GenerateVouchersBatchRequest
 

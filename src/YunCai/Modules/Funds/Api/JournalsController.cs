@@ -192,9 +192,23 @@ namespace YunCai.Modules.Funds.Api
             }
         }
 
+        /// <summary>预览选中流水的对方科目及拟新建的明细科目。</summary>
+        [HttpPost("{id:guid}/entries/vouchers/preview")]
+        public async Task<ActionResult<JournalVoucherPreviewDto>> PreviewVouchers(Guid accountSetId, Guid id, [FromBody] PreviewJournalVouchersRequest request, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _journalService.PreviewVouchersAsync(accountSetId, id, request.EntryIds, cancellationToken));
+            }
+            catch (JournalException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
         /// <summary>
         /// 由多笔流水批量生成凭证。按合并方式（全部 / 日期 / 收支类别 / 收支方向）分组出票，
-        /// 对方科目取统一科目或各类别的默认对方科目；无法确定对方科目时整单拒绝。
+        /// 接受已预览的智能科目、统一科目或各类别的默认科目；无法确定对方科目时整单拒绝。
         /// </summary>
         [HttpPost("{id:guid}/entries/vouchers")]
         public async Task<ActionResult<GenerateVouchersBatchResultDto>> GenerateVouchersBatch(Guid accountSetId, Guid id, [FromBody] GenerateVouchersBatchRequest request, CancellationToken cancellationToken)

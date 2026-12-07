@@ -26,6 +26,8 @@ import type {
   JournalEntryRequest,
   JournalImportResult,
   JournalListItemDto,
+  JournalVoucherPreviewDto,
+  PreviewJournalVouchersRequest,
   SetJournalEnabledRequest,
   UpdateJournalRequest,
 } from '../models/index';
@@ -52,6 +54,10 @@ import {
     JournalImportResultToJSON,
     JournalListItemDtoFromJSON,
     JournalListItemDtoToJSON,
+    JournalVoucherPreviewDtoFromJSON,
+    JournalVoucherPreviewDtoToJSON,
+    PreviewJournalVouchersRequestFromJSON,
+    PreviewJournalVouchersRequestToJSON,
     SetJournalEnabledRequestFromJSON,
     SetJournalEnabledRequestToJSON,
     UpdateJournalRequestFromJSON,
@@ -128,6 +134,12 @@ export interface AccountsetsAccountSetIdJournalsIdEntriesVouchersPostRequest {
     accountSetId: string;
     id: string;
     generateVouchersBatchRequest: GenerateVouchersBatchRequest;
+}
+
+export interface AccountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRequest {
+    accountSetId: string;
+    id: string;
+    previewJournalVouchersRequest: PreviewJournalVouchersRequest;
 }
 
 export interface AccountsetsAccountSetIdJournalsIdExportGetRequest {
@@ -515,6 +527,31 @@ export interface JournalsApiInterface {
     /**
      */
     accountsetsAccountSetIdJournalsIdEntriesVouchersPost(requestParameters: AccountsetsAccountSetIdJournalsIdEntriesVouchersPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GenerateVouchersBatchResultDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPost without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {PreviewJournalVouchersRequest} previewJournalVouchersRequest 
+     * @throws {RequiredError}
+     * @memberof JournalsApiInterface
+     */
+    accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {PreviewJournalVouchersRequest} previewJournalVouchersRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof JournalsApiInterface
+     */
+    accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRaw(requestParameters: AccountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<JournalVoucherPreviewDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPost(requestParameters: AccountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<JournalVoucherPreviewDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdJournalsIdExportGet without sending the request
@@ -1483,6 +1520,67 @@ export class JournalsApi extends runtime.BaseAPI implements JournalsApiInterface
      */
     async accountsetsAccountSetIdJournalsIdEntriesVouchersPost(requestParameters: AccountsetsAccountSetIdJournalsIdEntriesVouchersPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GenerateVouchersBatchResultDto> {
         const response = await this.accountsetsAccountSetIdJournalsIdEntriesVouchersPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPost without sending the request
+     */
+    async accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPost().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPost().'
+            );
+        }
+
+        if (requestParameters['previewJournalVouchersRequest'] == null) {
+            throw new runtime.RequiredError(
+                'previewJournalVouchersRequest',
+                'Required parameter "previewJournalVouchersRequest" was null or undefined when calling accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/Journals/{id}/entries/vouchers/preview`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: PreviewJournalVouchersRequestToJSON(requestParameters['previewJournalVouchersRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRaw(requestParameters: AccountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<JournalVoucherPreviewDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => JournalVoucherPreviewDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPost(requestParameters: AccountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<JournalVoucherPreviewDto> {
+        const response = await this.accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

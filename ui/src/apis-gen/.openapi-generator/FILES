@@ -252,6 +252,10 @@ docs/JournalEntryDto.md
 docs/JournalEntryRequest.md
 docs/JournalImportResult.md
 docs/JournalListItemDto.md
+docs/JournalVoucherAccountDto.md
+docs/JournalVoucherAccountOverride.md
+docs/JournalVoucherPreviewDto.md
+docs/JournalVoucherSuggestionDto.md
 docs/JournalsApi.md
 docs/LedgerMetaDto.md
 docs/LedgersApi.md
@@ -278,6 +282,7 @@ docs/PermissionModuleDto.md
 docs/PhoneLoginCommand.md
 docs/PreCloseItemDto.md
 docs/PreCloseListDto.md
+docs/PreviewJournalVouchersRequest.md
 docs/ProjectIncomeDto.md
 docs/RegisterRequest.md
 docs/ReinitApi.md
@@ -616,6 +621,10 @@ models/JournalEntryDto.ts
 models/JournalEntryRequest.ts
 models/JournalImportResult.ts
 models/JournalListItemDto.ts
+models/JournalVoucherAccountDto.ts
+models/JournalVoucherAccountOverride.ts
+models/JournalVoucherPreviewDto.ts
+models/JournalVoucherSuggestionDto.ts
 models/LedgerMetaDto.ts
 models/LinkVoucherRequest.ts
 models/LoginCommand.ts
@@ -637,6 +646,7 @@ models/PermissionModuleDto.ts
 models/PhoneLoginCommand.ts
 models/PreCloseItemDto.ts
 models/PreCloseListDto.ts
+models/PreviewJournalVouchersRequest.ts
 models/ProjectIncomeDto.ts
 models/RegisterRequest.ts
 models/ReinitResultDto.ts

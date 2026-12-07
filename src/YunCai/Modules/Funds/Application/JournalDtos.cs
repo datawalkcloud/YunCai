@@ -364,7 +364,7 @@ namespace YunCai.Modules.Funds.Application
         public IReadOnlyList<Guid> EntryIds { get; init; } = [];
 
         /// <summary>
-        /// 合并方式：1=合并成一张（默认）；2=按日期分开；3=按收支类别分开；4=按收支方向分开。
+        /// 合并方式：1=同月合并（默认）；2=按日期分开；3=按收支类别分开；4=按收支方向分开；5=智能模式下逐笔生成。
         /// 同一张凭证内相同科目、相同方向的行会自动汇总为一行。
         /// </summary>
         public int MergeBy { get; init; } = 1;
@@ -372,9 +372,31 @@ namespace YunCai.Modules.Funds.Application
         /// <summary>统一对方科目；为空时按流水的收支类别取「默认对方科目」。</summary>
         public Guid? CounterAccountId { get; init; }
 
+        /// <summary>智能选科目的预览标识。提交时校验流水和科目建议仍与预览一致。</summary>
+        public string? PreviewToken { get; init; }
+
+        /// <summary>按流水标识指定人工改选的末级科目。</summary>
+        public IReadOnlyList<JournalVoucherAccountOverride>? CounterAccountOverrides { get; init; }
+
         /// <summary>凭证字，省略时默认「记」。</summary>
         public string? Word { get; init; }
     }
+
+    public sealed record JournalVoucherAccountOverride(Guid EntryId, Guid AccountId);
+
+    public sealed class PreviewJournalVouchersRequest
+    {
+        public IReadOnlyList<Guid> EntryIds { get; init; } = [];
+    }
+
+    public sealed record JournalVoucherPreviewDto(
+        string Token, IReadOnlyList<JournalVoucherSuggestionDto> Suggestions, IReadOnlyList<JournalVoucherAccountDto> Accounts);
+
+    public sealed record JournalVoucherAccountDto(Guid Id, string Code, string Name);
+
+    public sealed record JournalVoucherSuggestionDto(
+        Guid EntryId, int Sequence, DateOnly Date, string Summary, decimal Income, decimal Expense,
+        Guid? AccountId, string? AccountCode, string? AccountName, string? ParentLabel, string Reason);
 
     /// <summary>批量生成凭证结果。</summary>
     public sealed class GenerateVouchersBatchResultDto

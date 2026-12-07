@@ -33,6 +33,9 @@ namespace YunCai.Modules.Funds.Domain
         /// <summary>删除日记账（含其全部分录）。</summary>
         void Remove(Journal journal);
 
+        /// <summary>在可串行化事务内读写流水、凭证和科目，防止同一流水并发出票。</summary>
+        Task<T> ExecuteVoucherGenerationAsync<T>(Func<Task<T>> generate, CancellationToken cancellationToken = default);
+
         /// <summary>提交工作单元。</summary>
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     }

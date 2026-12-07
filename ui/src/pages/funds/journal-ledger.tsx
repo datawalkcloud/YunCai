@@ -39,16 +39,16 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
 import { setPath } from "@/accountSets/url-id"
 import {
-    AccountsApi,
     EntryCategoriesApi,
     JournalsApi,
     VoucherWordsApi,
     VouchersApi,
-    type AccountDto,
     type EntryCategoryDto,
     type JournalDetailDto,
     type JournalEntryDto,
     type JournalListItemDto,
+    type JournalVoucherPreviewDto,
+    type JournalVoucherSuggestionDto,
     type VoucherListItemDto,
     type VoucherWordDto,
 } from "@/apis-gen"
@@ -63,10 +63,11 @@ const PAGE_SIZE_OPTIONS = [20, 50, 100]
 
 /** 批量生成凭证的合并方式（与后端 MergeBy 对齐）。 */
 const MERGE_OPTIONS = [
-    { value: 1, label: "合并成一张凭证" },
+    { value: 5, label: "逐笔生成" },
+    { value: 1, label: "同月合并" },
     { value: 2, label: "按日期分开" },
     { value: 3, label: "按收支类别分开" },
-    { value: 4, label: "按收支方向分开（收入 / 支出各一张）" },
+    { value: 4, label: "按收支方向分开" },
 ]
 
 /** 结算方式候选（与现金日记账一致，允许自由输入其它方式）。 */
@@ -340,9 +341,12 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
 
     const [batchOpen, setBatchOpen] = useState(false)
     const [batchSaving, setBatchSaving] = useState(false)
-    const [mergeBy, setMergeBy] = useState(1)
-    const [counterId, setCounterId] = useState("auto")
-    const [counterAccounts, setCounterAccounts] = useState<AccountDto[]>([])
+    const [mergeBy, setMergeBy] = useState(5)
+    const [batchLoading, setBatchLoading] = useState(false)
+    const [batchPreview, setBatchPreview] = useState<JournalVoucherPreviewDto | null>(null)
+    const [batchError, setBatchError] = useState("")
+    const [batchOverrides, setBatchOverrides] = useState<Record<string, string>>({})
+    const batchPreviewRequest = useRef<AbortController | null>(null)
 
     const importRef = useRef<HTMLInputElement>(null)
     /** 已按该账簿初始化过期间，保存流水刷新明细时不再覆盖用户选的区间。 */
@@ -430,6 +434,8 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
     }, [loadJournals])
 
     useEffect(() => {
+        batchPreviewRequest.current?.abort()
+        setBatchOpen(false)
         setSelected([])
         setEditingId(null)
         setForm(blankDraft())
@@ -442,6 +448,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
         periodInitRef.current = ""
         if (journalId) void loadDetail(journalId)
         else setDetail(null)
+        return () => batchPreviewRequest.current?.abort()
     }, [journalId, loadDetail])
 
     useEffect(() => {
@@ -633,7 +640,6 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
         return list
     }, [current, pageCount, pageRows, editingId])
 
-    const selectableIds = filtered.filter((e) => !e.voucherId).map((e) => e.id ?? "")
 
     /** 收支类别下拉：是一列「收-xxx / 支-xxx」平铺选项，值仍存类别名称。 */
     const categoryOptions = useMemo(
@@ -814,17 +820,30 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
 
     /* ---------- 生成凭证 ---------- */
 
-    async function ensureCounterAccounts() {
-        if (!token || !accountSetId || counterAccounts.length > 0) return
+    async function loadBatchPreview(entryIds: string[]) {
+        if (!token || !accountSetId || !journalId) return
+        batchPreviewRequest.current?.abort()
+        const controller = new AbortController()
+        batchPreviewRequest.current = controller
+        setBatchLoading(true)
+        setBatchPreview(null)
+        setBatchError("")
+        setBatchOverrides({})
         try {
-            setCounterAccounts(
-                await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsGet({
+            const preview = await new JournalsApi(apiConfig(token)).accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPost(
+                {
                     accountSetId,
-                    leafOnly: true,
-                }),
+                    id: journalId,
+                    previewJournalVouchersRequest: { entryIds },
+                },
+                { signal: controller.signal },
             )
+            if (!controller.signal.aborted) setBatchPreview(preview)
         } catch (err) {
-            message.error(await apiErrorMessage(err, "加载科目失败，请重试。"))
+            const error = await apiErrorMessage(err, "匹配对方科目失败，请重试。")
+            if (!controller.signal.aborted) setBatchError(error)
+        } finally {
+            if (!controller.signal.aborted) setBatchLoading(false)
         }
     }
 
@@ -833,33 +852,43 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             message.warning("请先勾选要生成凭证的流水。")
             return
         }
-        // 已关联凭证的流水不再重复出票，勾选时若混入则自动剔除。
-        const targets = selected.filter((id) => selectableIds.includes(id))
+        const eligible = new Set(entries.filter((entry) => !entry.voucherId && entry.source !== "内部转账").map((entry) => entry.id))
+        const targets = selected.filter((id) => eligible.has(id))
         if (targets.length === 0) {
-            message.warning("勾选的流水都已关联凭证，无需重复生成。")
+            message.warning("请勾选未关联凭证的普通流水。内部转账凭证请在「内部转账」中生成。")
             return
         }
         if (targets.length < selected.length) {
             setSelected(targets)
-            message.info(`已忽略 ${selected.length - targets.length} 笔已关联凭证的流水。`)
+            message.info(`已跳过 ${selected.length - targets.length} 笔已关联凭证或来自内部转账的流水。`)
         }
         setMergeBy(merge)
-        setCounterId("auto")
         setBatchOpen(true)
-        void ensureCounterAccounts()
+        void loadBatchPreview(targets)
     }
 
+    const batchSuggestions = batchPreview?.suggestions ?? []
+    const batchAccounts = (batchPreview?.accounts ?? []).map((account) => ({
+        value: account.id ?? "",
+        label: `${account.code} ${account.name}`,
+    }))
+    const unresolvedCount = batchSuggestions.filter((row) => !row.accountCode && !batchOverrides[row.entryId ?? ""]).length
+
     async function submitBatch() {
-        if (!token || !accountSetId || !journalId || batchSaving) return
+        if (!token || !accountSetId || !journalId || !batchPreview?.token || unresolvedCount || batchSaving) return
         setBatchSaving(true)
+        setBatchError("")
         try {
             const result = await new JournalsApi(apiConfig(token)).accountsetsAccountSetIdJournalsIdEntriesVouchersPost({
                 accountSetId,
                 id: journalId,
                 generateVouchersBatchRequest: {
-                    entryIds: selected,
+                    entryIds: batchSuggestions.map((row) => row.entryId as string),
                     mergeBy,
-                    counterAccountId: counterId !== "auto" ? counterId : null,
+                    previewToken: batchPreview.token,
+                    counterAccountOverrides: Object.entries(batchOverrides)
+                        .filter(([, id]) => id)
+                        .map(([entryId, accountId]) => ({ entryId, accountId })),
                 },
             })
             const labels = (result.vouchers ?? []).map((v) => v.label).filter(Boolean).join("、")
@@ -868,7 +897,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             setSelected([])
             await loadDetail(journalId)
         } catch (err) {
-            message.error(await apiErrorMessage(err, "生成凭证失败，请重试。"))
+            setBatchError(await apiErrorMessage(err, "生成凭证失败，请重试。"))
         } finally {
             setBatchSaving(false)
         }
@@ -2006,8 +2035,8 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 }}
             >
                 <Space.Compact>
-                    <Button type="primary" onClick={() => openBatch(1)}>
-                        生成凭证
+                    <Button type="primary" onClick={() => openBatch(5)}>
+                        智能生成凭证
                     </Button>
                     <Button type="primary" icon={<DownOutlined className="text-[10px]" />} />
                 </Space.Compact>
@@ -2207,36 +2236,92 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             {/* 批量生成凭证 */}
             <Modal
                 open={batchOpen}
-                title="生成凭证"
-                width={520}
-                onCancel={() => setBatchOpen(false)}
+                title="智能生成凭证"
+                width={900}
+                onCancel={() => {
+                    if (batchSaving) return
+                    batchPreviewRequest.current?.abort()
+                    setBatchOpen(false)
+                }}
                 onOk={() => void submitBatch()}
-                okText="生成凭证"
+                okText="确认生成"
                 cancelText="取消"
                 confirmLoading={batchSaving}
+                okButtonProps={{ disabled: !batchPreview?.token || unresolvedCount > 0 }}
             >
-                <p className="mb-4 text-[12.5px] text-(--muted-foreground)">
-                    已选 {selected.length} 笔流水；同一张凭证内相同科目、相同方向的行将自动汇总为一行。
-                </p>
-                <Radio.Group
-                    className="flex flex-col gap-2"
-                    value={mergeBy}
-                    options={MERGE_OPTIONS}
-                    onChange={(e) => setMergeBy(e.target.value)}
-                />
-                <div className="mt-4 flex flex-col gap-1">
-                    <span className="text-[13px] font-medium text-(--foreground)">对方科目</span>
-                    <Select
-                        value={counterId}
-                        onChange={setCounterId}
-                        options={[
-                            { value: "auto", label: "自动：取「收支类别」的默认对方科目" },
-                            ...counterAccounts
-                                .filter((a) => a.id !== detail?.accountId)
-                                .map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` })),
+                <div className="flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Radio.Group
+                            value={mergeBy}
+                            options={MERGE_OPTIONS}
+                            disabled={batchSaving}
+                            onChange={(e) => setMergeBy(e.target.value)}
+                        />
+                        <Space>
+                            <Select<string>
+                                className="w-44"
+                                placeholder="统一指定对方科目"
+                                showSearch={{ optionFilterProp: "label" }}
+                                value={null}
+                                options={batchAccounts}
+                                disabled={!batchAccounts.length || batchSaving}
+                                onChange={(accountId) => setBatchOverrides(Object.fromEntries(
+                                    batchSuggestions.map((row) => [row.entryId ?? "", accountId]),
+                                ))}
+                            />
+                            <Button size="small" disabled={batchLoading || batchSaving} onClick={() => void loadBatchPreview(selected)}>
+                                重新匹配
+                            </Button>
+                        </Space>
+                    </div>
+                    <p className="text-[12px] text-(--muted-foreground)">
+                        已选 {selected.length} 笔流水。合并时按会计月份分开。确认后生成草稿凭证，并创建采用的拟新建明细。
+                    </p>
+                    {batchError && <Alert type="error" showIcon title={batchError} />}
+                    {unresolvedCount > 0 && <Alert type="warning" showIcon title={`还有 ${unresolvedCount} 笔流水需要选择对方科目。`} />}
+                    <Table<JournalVoucherSuggestionDto>
+                        rowKey={(row) => row.entryId ?? ""}
+                        dataSource={batchSuggestions}
+                        loading={batchLoading}
+                        pagination={batchSuggestions.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
+                        size="small"
+                        columns={[
+                            { title: "序号", dataIndex: "sequence", width: 60 },
+                            { title: "日期", width: 110, render: (_, row) => toISODate(row.date) },
+                            { title: "摘要", dataIndex: "summary", width: 200 },
+                            {
+                                title: "收支金额", width: 120, align: "right",
+                                render: (_, row) => (row.income ?? 0) > 0 ? `收 ${fmtAmount(row.income)}` : `支 ${fmtAmount(row.expense)}`,
+                            },
+                            {
+                                title: "对方科目",
+                                render: (_, row) => {
+                                    const entryId = row.entryId ?? ""
+                                    const label = row.accountCode ? `${row.accountCode} ${row.accountName}` : ""
+                                    const suggested = row.parentLabel ? `拟新建 ${row.parentLabel} / ${label}` : label
+                                    return (
+                                        <div className="flex flex-col gap-1 py-1">
+                                            <Select
+                                                className="w-full"
+                                                value={batchOverrides[entryId] || (suggested ? "suggested" : undefined)}
+                                                placeholder="选择对方科目"
+                                                showSearch={{ optionFilterProp: "label" }}
+                                                disabled={batchSaving}
+                                                onChange={(value) => setBatchOverrides((previous) => ({
+                                                    ...previous, [entryId]: value === "suggested" ? "" : value,
+                                                }))}
+                                                options={[
+                                                    ...(suggested ? [{ value: "suggested", label: suggested }] : []),
+                                                    ...batchAccounts,
+                                                ]}
+                                            />
+                                            {!batchOverrides[entryId] && <span className="text-[12px] text-(--muted-foreground)">{row.reason}</span>}
+                                        </div>
+                                    )
+                                },
+                            },
                         ]}
                     />
-                    <span className="text-[12px] text-(--muted-foreground)">未配置默认对方科目的流水需要在此指定统一科目。</span>
                 </div>
             </Modal>
 
@@ -2354,7 +2439,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                         />
                     </label>
                     <p className="ps-[96px] text-[12px] leading-5 text-(--muted-foreground)">
-                        编码由系统自动编号，保存后可在「收支类别」里补充默认对方科目与智能匹配关键字。
+                        编码由系统自动编号。
                     </p>
                 </div>
             </Modal>

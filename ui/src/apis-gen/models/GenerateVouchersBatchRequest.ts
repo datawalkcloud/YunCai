@@ -13,6 +13,14 @@
  */
 
 import { mapValues } from '../runtime';
+import type { JournalVoucherAccountOverride } from './JournalVoucherAccountOverride';
+import {
+    JournalVoucherAccountOverrideFromJSON,
+    JournalVoucherAccountOverrideFromJSONTyped,
+    JournalVoucherAccountOverrideToJSON,
+    JournalVoucherAccountOverrideToJSONTyped,
+} from './JournalVoucherAccountOverride';
+
 /**
  * 
  * @export
@@ -42,6 +50,18 @@ export interface GenerateVouchersBatchRequest {
      * @type {string}
      * @memberof GenerateVouchersBatchRequest
      */
+    previewToken?: string | null;
+    /**
+     * 
+     * @type {Array<JournalVoucherAccountOverride>}
+     * @memberof GenerateVouchersBatchRequest
+     */
+    counterAccountOverrides?: Array<JournalVoucherAccountOverride> | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof GenerateVouchersBatchRequest
+     */
     word?: string | null;
 }
 
@@ -65,6 +85,8 @@ export function GenerateVouchersBatchRequestFromJSONTyped(json: any, ignoreDiscr
         'entryIds': json['entryIds'] == null ? undefined : json['entryIds'],
         'mergeBy': json['mergeBy'] == null ? undefined : json['mergeBy'],
         'counterAccountId': json['counterAccountId'] == null ? undefined : json['counterAccountId'],
+        'previewToken': json['previewToken'] == null ? undefined : json['previewToken'],
+        'counterAccountOverrides': json['counterAccountOverrides'] == null ? undefined : ((json['counterAccountOverrides'] as Array<any>).map(JournalVoucherAccountOverrideFromJSON)),
         'word': json['word'] == null ? undefined : json['word'],
     };
 }
@@ -83,6 +105,8 @@ export function GenerateVouchersBatchRequestToJSONTyped(value?: GenerateVouchers
         'entryIds': value['entryIds'],
         'mergeBy': value['mergeBy'],
         'counterAccountId': value['counterAccountId'],
+        'previewToken': value['previewToken'],
+        'counterAccountOverrides': value['counterAccountOverrides'] == null ? undefined : ((value['counterAccountOverrides'] as Array<any>).map(JournalVoucherAccountOverrideToJSON)),
         'word': value['word'],
     };
 }

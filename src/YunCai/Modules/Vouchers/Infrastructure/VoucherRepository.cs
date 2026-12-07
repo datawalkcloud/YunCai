@@ -64,6 +64,14 @@ namespace YunCai.Modules.Vouchers.Infrastructure
                 : 0;
         }
 
+        public Task<bool> HasEntriesForAccountAsync(Guid accountSetId, Guid accountId, CancellationToken cancellationToken = default)
+        {
+            return _context.Vouchers.IgnoreQueryFilters()
+                .Where(v => v.AccountSetId == accountSetId)
+                .SelectMany(v => v.Entries)
+                .AnyAsync(e => e.AccountId == accountId, cancellationToken);
+        }
+
         public async Task AddAsync(Voucher voucher, CancellationToken cancellationToken = default)
         {
             await _context.Vouchers.AddAsync(voucher, cancellationToken);

@@ -463,33 +463,36 @@ namespace YunCai.Modules.Funds.Application
         /// 由指定分录生成一张凭证：收入按「借 货币资金 / 贷 对方科目」、支出按「借 对方科目 / 贷 货币资金」
         /// 组装一借一贷分录，保存后回写分录的关联凭证。返回生成的凭证标识。
         /// </summary>
-        public async Task<Guid> GenerateVoucherAsync(Guid accountSetId, Guid id, Guid entryId, string preparer, GenerateVoucherRequest request, CancellationToken cancellationToken = default)
+        public Task<Guid> GenerateVoucherAsync(Guid accountSetId, Guid id, Guid entryId, string preparer, GenerateVoucherRequest request, CancellationToken cancellationToken = default) =>
+            _journalRepository.ExecuteVoucherGenerationAsync(
+                () => GenerateSingleAsync(accountSetId, id, entryId, preparer, request, cancellationToken), cancellationToken);
+
+        private async Task<Guid> GenerateSingleAsync(Guid accountSetId, Guid id, Guid entryId, string preparer, GenerateVoucherRequest request, CancellationToken cancellationToken)
         {
             var journal = await _journalRepository.GetByIdAsync(accountSetId, id, cancellationToken)
                           ?? throw new JournalException("指定的日记账不存在。");
 
-            // 先自愈残留的失效凭证引用，避免「凭证已删除却仍被判为已生成」。
-            await HealStaleVoucherLinksAsync(journal, await LoadVouchersById(accountSetId, cancellationToken), cancellationToken);
-
             var entry = journal.Entries.FirstOrDefault(e => e.Id == entryId)
                         ?? throw new JournalException("日记账分录不存在。");
 
-            if (entry.VoucherId is not null)
+            if (await HasActiveVoucherAsync(accountSetId, entry, cancellationToken))
             {
                 throw new JournalException("该分录已生成凭证，请勿重复生成。");
             }
 
-            var amount = entry.Income - entry.Expense;
-            if (amount == 0m)
-            {
-                throw new JournalException("该分录收支金额为零，无法生成凭证。");
-            }
+            var accountSet = await GetVoucherAccountSetAsync(accountSetId, cancellationToken);
+            ValidateVoucherEntry(accountSet, entry, "该分录");
 
             var moneyAccount = await _accountRepository.GetByIdAsync(accountSetId, journal.AccountId, cancellationToken)
                                ?? throw new JournalException("日记账对应的货币资金科目不存在。");
 
             var counter = await _accountRepository.GetByIdAsync(accountSetId, request.CounterAccountId, cancellationToken)
                           ?? throw new JournalException("指定的对方科目不存在。");
+
+            if (counter.Id == moneyAccount.Id)
+            {
+                throw new JournalException("对方科目不能与日记账的货币资金科目相同。");
+            }
 
             if (!counter.IsLeaf)
             {
@@ -528,111 +531,72 @@ namespace YunCai.Modules.Funds.Application
             }
 
             await _voucherRepository.AddAsync(voucher, cancellationToken);
-            await _voucherRepository.SaveChangesAsync(cancellationToken);
-
-            // 回写分录的关联凭证（保留分录其余字段不变）。
-            journal.UpdateEntry(entry.Id, entry.Date, entry.Summary, entry.Income, entry.Expense, entry.Category, entry.Counterparty, entry.Project, entry.Department, voucher.Id);
+            journal.PatchEntries([entry.Id], voucherId: voucher.Id);
             await _journalRepository.SaveChangesAsync(cancellationToken);
 
             return voucher.Id;
         }
 
-        /// <summary>
-        /// 由多笔流水批量生成凭证：按合并方式分组（全部 / 日期 / 收支类别 / 收支方向），
-        /// 同一张凭证内相同科目与方向的行自动汇总；对方科目优先取统一科目，其次按流水的
-        /// 收支类别取「默认对方科目」。任何一笔无法确定对方科目都整单拒绝（不做部分生成）。
-        /// </summary>
-        public async Task<GenerateVouchersBatchResultDto> GenerateVouchersBatchAsync(
-            Guid accountSetId,
-            Guid id,
-            string preparer,
-            GenerateVouchersBatchRequest request,
-            CancellationToken cancellationToken = default)
+        public async Task<JournalVoucherPreviewDto> PreviewVouchersAsync(
+            Guid accountSetId, Guid id, IReadOnlyList<Guid> entryIds, CancellationToken cancellationToken = default)
         {
             var journal = await _journalRepository.GetByIdAsync(accountSetId, id, cancellationToken)
                           ?? throw new JournalException("指定的日记账不存在。");
+            var accountSet = await GetVoucherAccountSetAsync(accountSetId, cancellationToken);
+            var selected = await SelectVoucherEntriesAsync(accountSet, journal, entryIds, cancellationToken);
+            var accounts = await LoadVoucherAccountsAsync(accountSetId, withSettings: true, cancellationToken);
+            var moneyAccount = GetVoucherMoneyAccount(journal, accounts);
+            var suggestions = await BuildSmartSuggestionsAsync(accountSet, journal, selected, accounts, moneyAccount, cancellationToken);
+            var options = accounts.Values.Where(a => a.Id != moneyAccount.Id && JournalVoucherPlanner.CanUse(a))
+                .Select(a => new JournalVoucherAccountDto(a.Id, a.Code, a.Name)).ToList();
+            return new(JournalVoucherPlanner.Token(journal, moneyAccount, suggestions), suggestions.Select(s => s.ToDto()).ToList(), options);
+        }
 
-            if (request.EntryIds is null || request.EntryIds.Count == 0)
-            {
-                throw new JournalException("请先勾选要生成凭证的流水。");
-            }
+        /// <summary>
+        /// 由多笔流水批量生成凭证：按合并方式分组（全部 / 日期 / 收支类别 / 收支方向），
+        /// 同一张凭证内相同科目与方向的行自动汇总。智能模式会校验已确认的科目预览。
+        /// </summary>
+        public Task<GenerateVouchersBatchResultDto> GenerateVouchersBatchAsync(
+            Guid accountSetId, Guid id, string preparer, GenerateVouchersBatchRequest request, CancellationToken cancellationToken = default) =>
+            _journalRepository.ExecuteVoucherGenerationAsync(
+                () => GenerateBatchAsync(accountSetId, id, preparer, request, cancellationToken), cancellationToken);
 
-            if (request.MergeBy is < 1 or > 4)
+        private async Task<GenerateVouchersBatchResultDto> GenerateBatchAsync(
+            Guid accountSetId, Guid id, string preparer, GenerateVouchersBatchRequest request, CancellationToken cancellationToken)
+        {
+            var journal = await _journalRepository.GetByIdAsync(accountSetId, id, cancellationToken)
+                          ?? throw new JournalException("指定的日记账不存在。");
+            var accountSet = await GetVoucherAccountSetAsync(accountSetId, cancellationToken);
+            var selected = await SelectVoucherEntriesAsync(accountSet, journal, request.EntryIds, cancellationToken);
+
+            var smart = request.PreviewToken is not null;
+            if (request.MergeBy < 1 || request.MergeBy > (smart ? 5 : 4))
             {
                 throw new JournalException("合并方式不合法。");
             }
 
-            // 先自愈残留的失效凭证引用，避免「凭证已删除的流水」被永久排除在出票范围外。
-            await HealStaleVoucherLinksAsync(journal, await LoadVouchersById(accountSetId, cancellationToken), cancellationToken);
-
-            var selected = new List<JournalEntry>();
-            foreach (var entryId in request.EntryIds.Distinct())
-            {
-                var entry = journal.Entries.FirstOrDefault(e => e.Id == entryId)
-                            ?? throw new JournalException("存在无效的流水记录，请刷新后重试。");
-                if (entry.VoucherId is not null)
-                {
-                    throw new JournalException($"第 {entry.Sequence} 笔流水已生成凭证，请勿重复生成。");
-                }
-
-                if (entry.Income == 0m && entry.Expense == 0m)
-                {
-                    throw new JournalException($"第 {entry.Sequence} 笔流水收支金额为零，无法生成凭证。");
-                }
-
-                if (entry.Income > 0m && entry.Expense > 0m)
-                {
-                    throw new JournalException($"第 {entry.Sequence} 笔流水同时有收入与支出，无法生成凭证。");
-                }
-
-                selected.Add(entry);
-            }
-
-            var moneyAccount = await _accountRepository.GetByIdAsync(accountSetId, journal.AccountId, cancellationToken)
-                               ?? throw new JournalException("日记账对应的货币资金科目不存在。");
-
-            var accountsById = await LoadAccountsById(accountSetId, cancellationToken);
             var uniformCounter = request.CounterAccountId is { } uid && uid != Guid.Empty ? uid : (Guid?)null;
-            if (uniformCounter is { } uniformId)
+            if (request.CounterAccountOverrides is { Count: > 0 } && (!smart || uniformCounter is not null))
             {
-                ValidateCounterAccount(accountsById, uniformId);
+                throw new JournalException("逐笔指定科目需要使用智能预览，且不能同时指定统一科目。");
             }
 
-            var categories = await _categoryRepository.GetAllAsync(accountSetId, cancellationToken);
-            var counterByEntry = new Dictionary<Guid, Guid>();
-            var missing = new List<string>();
-            foreach (var entry in selected)
-            {
-                if (uniformCounter is { } resolved)
-                {
-                    counterByEntry[entry.Id] = resolved;
-                    continue;
-                }
+            var accounts = await LoadVoucherAccountsAsync(accountSetId, smart, cancellationToken);
+            var moneyAccount = GetVoucherMoneyAccount(journal, accounts);
+            var counterByEntry = smart
+                ? await ResolveSmartAccountsAsync(accountSet, journal, selected, accounts, moneyAccount, request, cancellationToken)
+                : await ResolveBatchAccountsAsync(accountSetId, selected, accounts, moneyAccount, uniformCounter, cancellationToken);
 
-                var subjectId = ResolveCategorySubject(categories, entry);
-                if (subjectId is { } matched && accountsById.ContainsKey(matched))
-                {
-                    counterByEntry[entry.Id] = matched;
-                }
-                else
-                {
-                    missing.Add($"第 {entry.Sequence} 笔（{entry.Summary}）");
-                }
-            }
-
-            if (missing.Count > 0)
+            // 不跨会计期间合并，以免其他月份的流水被记入同一个月。
+            var groups = selected.GroupBy(e => e.Date.Year * 100 + e.Date.Month).OrderBy(group => group.Key)
+                .SelectMany(period => request.MergeBy switch
             {
-                var detail = string.Join("、", missing.Take(5)) + (missing.Count > 5 ? $" 等 {missing.Count} 笔" : string.Empty);
-                throw new JournalException($"以下流水未能确定对方科目（可选择统一对方科目，或在「收支类别」中配置默认对方科目）：{detail}");
-            }
-
-            var groups = request.MergeBy switch
-            {
-                2 => selected.GroupBy(e => e.Date).OrderBy(g => g.Key).Select(g => g.ToList()).ToList(),
-                3 => selected.GroupBy(e => e.Category ?? "未分类", StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => g.ToList()).ToList(),
-                4 => selected.GroupBy(e => e.Income > 0m ? 0 : 1).OrderBy(g => g.Key).Select(g => g.ToList()).ToList(),
-                _ => new List<List<JournalEntry>> { selected },
-            };
+                2 => period.GroupBy(e => e.Date).OrderBy(g => g.Key).Select(g => g.ToList()),
+                3 => period.GroupBy(e => e.Category, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => g.ToList()),
+                4 => period.GroupBy(e => e.Income > 0m ? 0 : 1).OrderBy(g => g.Key).Select(g => g.ToList()),
+                5 => period.Select(e => new List<JournalEntry> { e }),
+                _ => [period.ToList()],
+            });
 
             var finalWord = string.IsNullOrWhiteSpace(request.Word) ? "记" : request.Word.Trim();
             var nextNumber = await _voucherRepository.GetMaxNumberAsync(accountSetId, finalWord, cancellationToken) + 1;
@@ -644,20 +608,10 @@ namespace YunCai.Modules.Funds.Application
                 created.Add((voucher, group));
             }
 
-            foreach (var (voucher, _) in created)
-            {
-                await _voucherRepository.AddAsync(voucher, cancellationToken);
-            }
-
-            await _voucherRepository.SaveChangesAsync(cancellationToken);
-
-            // 回写各流水的关联凭证。
             foreach (var (voucher, entries) in created)
             {
-                foreach (var entry in entries)
-                {
-                    journal.UpdateEntry(entry.Id, entry.Date, entry.Summary, entry.Income, entry.Expense, entry.Category, entry.Counterparty, entry.Project, entry.Department, voucher.Id);
-                }
+                await _voucherRepository.AddAsync(voucher, cancellationToken);
+                journal.PatchEntries(entries.Select(e => e.Id).ToHashSet(), voucherId: voucher.Id);
             }
 
             await _journalRepository.SaveChangesAsync(cancellationToken);
@@ -676,8 +630,209 @@ namespace YunCai.Modules.Funds.Application
             };
         }
 
-        /// <summary>校验统一对方科目：末级且启用。</summary>
-        private static void ValidateCounterAccount(IReadOnlyDictionary<Guid, Account> accountsById, Guid accountId)
+        private async Task<AccountSet> GetVoucherAccountSetAsync(Guid accountSetId, CancellationToken cancellationToken) =>
+            await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
+            ?? throw new JournalException("指定的账套不存在。");
+
+        private async Task<bool> HasActiveVoucherAsync(Guid accountSetId, JournalEntry entry, CancellationToken cancellationToken) =>
+            entry.VoucherId is { } voucherId
+            && await _voucherRepository.GetByIdAsync(accountSetId, voucherId, cancellationToken) is { DeletedAt: null };
+
+        private async Task<IReadOnlyList<JournalEntry>> SelectVoucherEntriesAsync(
+            AccountSet accountSet, Journal journal, IReadOnlyList<Guid>? entryIds, CancellationToken cancellationToken)
+        {
+            if (entryIds is null || entryIds.Count == 0)
+            {
+                throw new JournalException("请先勾选要生成凭证的流水。");
+            }
+
+            var entriesById = journal.Entries.ToDictionary(e => e.Id);
+            var selected = new List<JournalEntry>();
+            foreach (var id in entryIds.Distinct())
+            {
+                if (!entriesById.TryGetValue(id, out var entry))
+                {
+                    throw new JournalException("存在无效的流水记录，请刷新后重试。");
+                }
+
+                if (await HasActiveVoucherAsync(accountSet.Id, entry, cancellationToken))
+                {
+                    throw new JournalException($"第 {entry.Sequence} 笔流水已生成凭证，请勿重复生成。");
+                }
+
+                ValidateVoucherEntry(accountSet, entry, $"第 {entry.Sequence} 笔流水");
+                selected.Add(entry);
+            }
+
+            return selected.OrderBy(e => e.Sequence).ToList();
+        }
+
+        private static void ValidateVoucherEntry(AccountSet accountSet, JournalEntry entry, string label)
+        {
+            if (entry.Income == 0m && entry.Expense == 0m)
+            {
+                throw new JournalException($"{label}收支金额为零，无法生成凭证。");
+            }
+
+            if (entry.Income > 0m && entry.Expense > 0m)
+            {
+                throw new JournalException($"{label}同时有收入与支出，无法生成凭证。");
+            }
+
+            if (entry.Source == TransferService.TransferCategory)
+            {
+                throw new JournalException($"{label}来自内部转账，请在「内部转账」中生成凭证。");
+            }
+
+            if (accountSet.IsDateClosed(entry.Date))
+            {
+                throw new JournalException($"{label}所属的 {entry.Date:yyyy-MM} 期间已结账，无法生成凭证。");
+            }
+        }
+
+        private async Task<IReadOnlyDictionary<Guid, Account>> LoadVoucherAccountsAsync(
+            Guid accountSetId, bool withSettings, CancellationToken cancellationToken) =>
+            withSettings
+                ? (await _accountRepository.GetAllWithSettingsAsync(accountSetId, cancellationToken)).ToDictionary(a => a.Id)
+                : await LoadAccountsById(accountSetId, cancellationToken);
+
+        private static Account GetVoucherMoneyAccount(Journal journal, IReadOnlyDictionary<Guid, Account> accounts)
+        {
+            var account = accounts.GetValueOrDefault(journal.AccountId)
+                          ?? throw new JournalException("日记账对应的货币资金科目不存在。");
+            if (!account.IsLeaf || !account.IsEnabled)
+            {
+                throw new JournalException($"货币资金科目「{account.Code} {account.Name}」必须是已启用的末级科目。");
+            }
+
+            return account;
+        }
+
+        private async Task<IReadOnlyList<JournalVoucherPlanner.Suggestion>> BuildSmartSuggestionsAsync(
+            AccountSet accountSet, Journal journal, IReadOnlyList<JournalEntry> selected,
+            IReadOnlyDictionary<Guid, Account> accounts, Account moneyAccount, CancellationToken cancellationToken)
+        {
+            static string CurrencyCode(string value) => value.ToUpperInvariant() is "人民币" or "RMB" ? "CNY" : value.ToUpperInvariant();
+            if (CurrencyCode(journal.Currency) != CurrencyCode(accountSet.BaseCurrency) || !JournalVoucherPlanner.CanUse(moneyAccount))
+            {
+                throw new JournalException("资金科目需要外币、数量或辅助核算，请在凭证录入中补齐核算信息。");
+            }
+
+            var categories = await _categoryRepository.GetAllAsync(accountSet.Id, cancellationToken);
+            return await JournalVoucherPlanner.BuildAsync(accountSet, journal, selected, accounts, categories, _voucherRepository, cancellationToken);
+        }
+
+        private async Task<Dictionary<Guid, Guid>> ResolveSmartAccountsAsync(
+            AccountSet accountSet, Journal journal, IReadOnlyList<JournalEntry> selected,
+            IReadOnlyDictionary<Guid, Account> accounts, Account moneyAccount,
+            GenerateVouchersBatchRequest request, CancellationToken cancellationToken)
+        {
+            var suggestions = await BuildSmartSuggestionsAsync(accountSet, journal, selected, accounts, moneyAccount, cancellationToken);
+            if (request.PreviewToken != JournalVoucherPlanner.Token(journal, moneyAccount, suggestions))
+            {
+                throw new JournalException("流水或科目建议已变化，请重新预览后确认。");
+            }
+
+            var selectedIds = selected.Select(e => e.Id).ToHashSet();
+            var overrides = new Dictionary<Guid, Guid>();
+            foreach (var item in request.CounterAccountOverrides ?? [])
+            {
+                if (item is null || item.AccountId == Guid.Empty || !selectedIds.Contains(item.EntryId)
+                    || !overrides.TryAdd(item.EntryId, item.AccountId))
+                {
+                    throw new JournalException("存在无效的逐笔科目选择，请重新预览。");
+                }
+            }
+
+            var resolved = new Dictionary<Guid, Account>();
+            var missing = new List<JournalEntry>();
+            foreach (var suggestion in suggestions)
+            {
+                var entryId = suggestion.Entry.Id;
+                var overrideId = request.CounterAccountId is { } uniform && uniform != Guid.Empty
+                    ? uniform : overrides.GetValueOrDefault(entryId);
+                if (overrideId != Guid.Empty)
+                {
+                    var account = ValidateCounterAccount(accounts, moneyAccount, overrideId);
+                    if (!JournalVoucherPlanner.CanUse(account))
+                    {
+                        throw new JournalException($"对方科目「{account.Code} {account.Name}」需要外币、数量或辅助核算，请改选科目。");
+                    }
+                    resolved.Add(entryId, account);
+                }
+                else if (suggestion.Account is { } account)
+                {
+                    resolved.Add(entryId, account);
+                }
+                else if (suggestion.NewAccount is null)
+                {
+                    missing.Add(suggestion.Entry);
+                }
+            }
+
+            RejectMissingAccounts(missing);
+            var accountsToCreate = suggestions.Where(s => !resolved.ContainsKey(s.Entry.Id)).ToList();
+            var parentIds = accountsToCreate.Select(s => s.NewAccount!.Parent.Id).ToHashSet();
+            if (resolved.Values.FirstOrDefault(a => parentIds.Contains(a.Id)) is { } parent)
+            {
+                throw new JournalException($"科目「{parent.Code} {parent.Name}」将在本次生成中增设下级，请为使用该科目的流水改选末级科目。");
+            }
+
+            var created = new Dictionary<string, Account>(StringComparer.Ordinal);
+            foreach (var suggestion in accountsToCreate)
+            {
+                var proposal = suggestion.NewAccount!;
+                if (!created.TryGetValue(proposal.Code, out var account))
+                {
+                    account = proposal.Parent.AddChild(proposal.Code, proposal.Name);
+                    created.Add(proposal.Code, account);
+                    await _accountRepository.AddAsync(account, cancellationToken);
+                }
+                resolved.Add(suggestion.Entry.Id, account);
+            }
+
+            return resolved.ToDictionary(pair => pair.Key, pair => pair.Value.Id);
+        }
+
+        private async Task<Dictionary<Guid, Guid>> ResolveBatchAccountsAsync(
+            Guid accountSetId, IReadOnlyList<JournalEntry> entries, IReadOnlyDictionary<Guid, Account> accounts,
+            Account moneyAccount, Guid? uniformCounter, CancellationToken cancellationToken)
+        {
+            if (uniformCounter is { } uniform)
+            {
+                ValidateCounterAccount(accounts, moneyAccount, uniform);
+                return entries.ToDictionary(e => e.Id, _ => uniform);
+            }
+
+            var categories = await _categoryRepository.GetAllAsync(accountSetId, cancellationToken);
+            var result = new Dictionary<Guid, Guid>();
+            var missing = new List<JournalEntry>();
+            foreach (var entry in entries)
+            {
+                if (ResolveCategorySubject(categories, entry) is { } subject && accounts.ContainsKey(subject))
+                {
+                    result.Add(entry.Id, ValidateCounterAccount(accounts, moneyAccount, subject).Id);
+                }
+                else
+                {
+                    missing.Add(entry);
+                }
+            }
+            RejectMissingAccounts(missing);
+            return result;
+        }
+
+        private static void RejectMissingAccounts(IReadOnlyList<JournalEntry> missing)
+        {
+            if (missing.Count > 0)
+            {
+                var detail = string.Join("、", missing.Take(5).Select(e => $"第 {e.Sequence} 笔（{e.Summary}）"))
+                    + (missing.Count > 5 ? $" 等 {missing.Count} 笔" : string.Empty);
+                throw new JournalException($"以下流水未能确定对方科目，请选择科目或在「收支类别」中配置默认对方科目：{detail}");
+            }
+        }
+
+        private static Account ValidateCounterAccount(IReadOnlyDictionary<Guid, Account> accountsById, Account moneyAccount, Guid accountId)
         {
             if (!accountsById.TryGetValue(accountId, out var account))
             {
@@ -693,6 +848,13 @@ namespace YunCai.Modules.Funds.Application
             {
                 throw new JournalException($"对方科目「{account.Code} {account.Name}」已停用，不能用于记账。");
             }
+
+            if (account.Id == moneyAccount.Id)
+            {
+                throw new JournalException("对方科目不能与日记账的货币资金科目相同。");
+            }
+
+            return account;
         }
 
         /// <summary>按流水的收支类别（名称 + 方向）查找「默认对方科目」。</summary>

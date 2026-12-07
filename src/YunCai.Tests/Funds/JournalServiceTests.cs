@@ -84,6 +84,14 @@ public sealed class JournalServiceTests : IDisposable
         return voucher;
     }
 
+    private Account SeedExpenseAccount(string code, string name)
+    {
+        var account = Account.CreateRoot(_accountSet.Id, code, name, AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
+        _db.Context.Accounts.Add(account);
+        _db.Context.SaveChanges();
+        return account;
+    }
+
     private int _categoryCode;
 
     /// <summary>种子收支类别（绕过服务层判重，编码自增避免撞库唯一索引）。</summary>
@@ -676,6 +684,104 @@ public sealed class JournalServiceTests : IDisposable
     }
 
     // —— 批量生成凭证：合并方式 / 对方科目回落 / 整单拒绝 ——
+
+    [Fact]
+    public async Task SmartVoucherPreview_CreatesMissingDetailOnceOnConfirmationAndReusesIt()
+    {
+        var parent = SeedExpenseAccount("6603", "财务费用");
+        var journal = SeedJournal(JournalType.BankDeposit, "银行存款", _bankAccount, seedEntries: j =>
+        {
+            j.AddEntry(Mar(2), "银行手续费", 0m, 10m);
+            j.AddEntry(Mar(3), "网银手续费", 0m, 20m);
+            j.AddEntry(Mar(4), "转账手续费", 0m, 30m);
+        });
+        var entryIds = journal.Entries.Take(2).Select(e => e.Id).ToList();
+        var preview = await _service.PreviewVouchersAsync(_accountSet.Id, journal.Id, entryIds);
+
+        Assert.All(preview.Suggestions, row =>
+        {
+            Assert.Null(row.AccountId);
+            Assert.Equal("手续费", row.AccountName);
+            Assert.Equal("6603 财务费用", row.ParentLabel);
+            Assert.Equal("660301", row.AccountCode);
+        });
+        Assert.True(parent.IsLeaf);
+        Assert.False(await _db.Context.Accounts.AnyAsync(a => a.ParentId == parent.Id));
+        Assert.False(await _db.Context.Vouchers.AnyAsync());
+
+        var result = await _service.GenerateVouchersBatchAsync(_accountSet.Id, journal.Id, "出纳张三", new()
+        {
+            EntryIds = entryIds, PreviewToken = preview.Token, MergeBy = 5,
+        });
+        var child = await _db.Context.Accounts.SingleAsync(a => a.ParentId == parent.Id);
+        Assert.False(parent.IsLeaf);
+        var vouchers = await _db.Context.Vouchers.OrderBy(v => v.Date).Include(v => v.Entries).ToListAsync();
+        Assert.Equal(2, result.Vouchers.Count);
+        Assert.Equal(2, vouchers.Count);
+        Assert.All(vouchers, v => Assert.Equal(VoucherStatus.Draft, v.Status));
+        Assert.Contains(vouchers[0].Entries, e => e.AccountId == child.Id && e.Debit == 10m);
+        Assert.Contains(vouchers[1].Entries, e => e.AccountId == child.Id && e.Debit == 20m);
+        Assert.Equal(vouchers.Select(v => (Guid?)v.Id), journal.Entries.Take(2).Select(e => e.VoucherId));
+
+        var next = await _service.PreviewVouchersAsync(_accountSet.Id, journal.Id, [journal.Entries[2].Id]);
+        Assert.Equal(child.Id, Assert.Single(next.Suggestions).AccountId);
+    }
+
+    [Fact]
+    public async Task SmartVoucherPreview_UsesConfiguredKeywordAndSupportsPerEntryOverrideAcrossMonths()
+    {
+        var category = SeedCategory(EntryCategoryType.Income, "试用服务回款", _incomeAccount.Id);
+        category.SetSmartKeywords("试用服务回款");
+        _db.Context.SaveChanges();
+        var journal = SeedJournal(JournalType.Cash, "现金", _cashAccount, seedEntries: j =>
+        {
+            j.AddEntry(Mar(2), "收到试用服务回款", 100m, 0m);
+            j.AddEntry(new DateOnly(2026, 4, 1), "待说明", 0m, 20m);
+        });
+        var ids = journal.Entries.Select(e => e.Id).ToList();
+        var preview = await _service.PreviewVouchersAsync(_accountSet.Id, journal.Id, ids);
+        Assert.Equal(_incomeAccount.Id, preview.Suggestions[0].AccountId);
+        Assert.Null(preview.Suggestions[1].AccountCode);
+
+        await Assert.ThrowsAsync<JournalException>(() =>
+            _service.GenerateVouchersBatchAsync(_accountSet.Id, journal.Id, "出纳张三", new()
+            {
+                EntryIds = ids, PreviewToken = preview.Token,
+            }));
+        Assert.False(await _db.Context.Vouchers.AnyAsync());
+
+        var result = await _service.GenerateVouchersBatchAsync(_accountSet.Id, journal.Id, "出纳张三", new()
+        {
+            EntryIds = ids, PreviewToken = preview.Token, CounterAccountOverrides = [new(ids[1], _expenseAccount.Id)],
+        });
+        Assert.Equal(2, result.Vouchers.Count);
+        var vouchers = await _db.Context.Vouchers.OrderBy(v => v.Date).Include(v => v.Entries).ToListAsync();
+        Assert.Equal(new[] { Mar(2), new DateOnly(2026, 4, 1) }, vouchers.Select(v => v.Date));
+        Assert.Contains(vouchers[0].Entries, e => e.AccountId == _incomeAccount.Id && e.Credit == 100m);
+        Assert.Contains(vouchers[1].Entries, e => e.AccountId == _expenseAccount.Id && e.Debit == 20m);
+    }
+
+    [Fact]
+    public async Task SmartVoucherPreview_RejectsStalePlanAndDoesNotChangePreviouslyUsedLeaf()
+    {
+        var parent = SeedExpenseAccount("5603", "财务费用");
+        var journal = SeedJournal(JournalType.BankDeposit, "银行存款", _bankAccount, seedEntries: j =>
+            j.AddEntry(Mar(2), "银行手续费", 0m, 10m));
+        var entryId = Assert.Single(journal.Entries).Id;
+        var preview = await _service.PreviewVouchersAsync(_accountSet.Id, journal.Id, [entryId]);
+        Assert.Equal("560301", Assert.Single(preview.Suggestions).AccountCode);
+
+        _db.AddVoucher(_accountSet.Id, "记", 1, Mar(1), _bankAccount.Id, parent.Id);
+        var error = await Assert.ThrowsAsync<JournalException>(() =>
+            _service.GenerateVouchersBatchAsync(_accountSet.Id, journal.Id, "出纳张三", new()
+            {
+                EntryIds = [entryId], PreviewToken = preview.Token,
+            }));
+        Assert.Contains("重新预览", error.Message);
+        Assert.Null(Assert.Single((await _service.PreviewVouchersAsync(_accountSet.Id, journal.Id, [entryId])).Suggestions).AccountCode);
+        Assert.False(await _db.Context.Accounts.AnyAsync(a => a.ParentId == parent.Id));
+        Assert.Null(journal.Entries[0].VoucherId);
+    }
 
     [Fact]
     public async Task GenerateVouchersBatchAsync_MergeByAll_SumsSameAccountAndDirectionIntoOneVoucher()

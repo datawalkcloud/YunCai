@@ -17,6 +17,7 @@ All URIs are relative to *http://localhost:5271*
 | [**accountsetsAccountSetIdJournalsIdEntriesPost**](JournalsApi.md#accountsetsaccountsetidjournalsidentriespost) | **POST** /accountsets/{accountSetId}/Journals/{id}/entries |  |
 | [**accountsetsAccountSetIdJournalsIdEntriesReceiptPdfGet**](JournalsApi.md#accountsetsaccountsetidjournalsidentriesreceiptpdfget) | **GET** /accountsets/{accountSetId}/Journals/{id}/entries/receipt/pdf |  |
 | [**accountsetsAccountSetIdJournalsIdEntriesVouchersPost**](JournalsApi.md#accountsetsaccountsetidjournalsidentriesvoucherspost) | **POST** /accountsets/{accountSetId}/Journals/{id}/entries/vouchers |  |
+| [**accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPost**](JournalsApi.md#accountsetsaccountsetidjournalsidentriesvoucherspreviewpost) | **POST** /accountsets/{accountSetId}/Journals/{id}/entries/vouchers/preview |  |
 | [**accountsetsAccountSetIdJournalsIdExportGet**](JournalsApi.md#accountsetsaccountsetidjournalsidexportget) | **GET** /accountsets/{accountSetId}/Journals/{id}/export |  |
 | [**accountsetsAccountSetIdJournalsIdGet**](JournalsApi.md#accountsetsaccountsetidjournalsidget) | **GET** /accountsets/{accountSetId}/Journals/{id} |  |
 | [**accountsetsAccountSetIdJournalsIdImportPost**](JournalsApi.md#accountsetsaccountsetidjournalsidimportpost) | **POST** /accountsets/{accountSetId}/Journals/{id}/import |  |
@@ -913,6 +914,77 @@ example().catch(console.error);
 ### Return type
 
 [**GenerateVouchersBatchResultDto**](GenerateVouchersBatchResultDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPost
+
+> JournalVoucherPreviewDto accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPost(accountSetId, id, previewJournalVouchersRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  JournalsApi,
+} from '';
+import type { AccountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new JournalsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // PreviewJournalVouchersRequest
+    previewJournalVouchersRequest: ...,
+  } satisfies AccountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdJournalsIdEntriesVouchersPreviewPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+| **previewJournalVouchersRequest** | [PreviewJournalVouchersRequest](PreviewJournalVouchersRequest.md) |  | |
+
+### Return type
+
+[**JournalVoucherPreviewDto**](JournalVoucherPreviewDto.md)
 
 ### Authorization
 

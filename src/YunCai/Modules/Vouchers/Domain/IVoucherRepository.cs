@@ -23,6 +23,9 @@ namespace YunCai.Modules.Vouchers.Domain
         /// <summary>获取指定凭证字在账套内当前的最大凭证号（无则返回 0），用于生成下一号。</summary>
         Task<int> GetMaxNumberAsync(Guid accountSetId, string word, CancellationToken cancellationToken = default);
 
+        /// <summary>判断科目是否曾用于该账套的凭证分录。</summary>
+        Task<bool> HasEntriesForAccountAsync(Guid accountSetId, Guid accountId, CancellationToken cancellationToken = default);
+
         /// <summary>新增凭证。</summary>
         Task AddAsync(Voucher voucher, CancellationToken cancellationToken = default);
 

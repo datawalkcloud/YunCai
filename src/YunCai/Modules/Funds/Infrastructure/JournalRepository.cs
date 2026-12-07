@@ -1,3 +1,6 @@
+using System.Data;
+using System.Data.Common;
+using YunCai.Modules.Funds.Application;
 using YunCai.Modules.Funds.Domain;
 using YunCai.SharedKernel.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -102,6 +105,35 @@ namespace YunCai.Modules.Funds.Infrastructure
         public void Remove(Journal journal)
         {
             _context.Journals.Remove(journal);
+        }
+
+        public async Task<T> ExecuteVoucherGenerationAsync<T>(Func<Task<T>> generate, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+                var result = await generate();
+                await transaction.CommitAsync(cancellationToken);
+                return result;
+            }
+            catch (Exception ex) when (IsWriteConflict(ex))
+            {
+                throw new JournalException("流水、科目或凭证正在更新，请刷新后重试。");
+            }
+        }
+
+        private static bool IsWriteConflict(Exception exception)
+        {
+            // Npgsql 的执行策略可能会在数据库异常外再包装一层。
+            for (Exception? cause = exception; cause is not null; cause = cause.InnerException)
+            {
+                if (cause is DbException { SqlState: "40001" or "40P01" or "23505" })
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
