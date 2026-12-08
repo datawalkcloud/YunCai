@@ -102,6 +102,8 @@ services:
       YUNCAI_SHOW_OFFICIAL_SITE: ${YUNCAI_SHOW_OFFICIAL_SITE:-false}
       YUNCAI_FEEDBACK_GITEE_URL: ${YUNCAI_FEEDBACK_GITEE_URL-https://gitee.com/datawalkcloud/YunCai/issues/new}
       YUNCAI_FEEDBACK_GITHUB_URL: ${YUNCAI_FEEDBACK_GITHUB_URL-https://github.com/datawalkcloud/YunCai/issues/new}
+      # ICP 备案号：登录页与官网页脚展示并链接工信部；设为空串可隐藏。
+      YUNCAI_ICP: ${YUNCAI_ICP-浙ICP备2025207105号-4}
     depends_on:
       - api
 

@@ -13,6 +13,8 @@ export interface SiteConfig {
   feedbackGiteeUrl: string;
   /** 问题反馈入口：GitHub 新建 Issue 的完整地址，留空则隐藏该项。 */
   feedbackGithubUrl: string;
+  /** ICP 备案号（如「浙ICP备xxxxxxxx号-1」），按法规在页脚展示并链接工信部；留空则隐藏。 */
+  icp: string;
 }
 
 declare global {
@@ -25,6 +27,7 @@ const DEFAULTS: SiteConfig = {
   showOfficialSite: false,
   feedbackGiteeUrl: "https://gitee.com/datawalkcloud/YunCai/issues/new",
   feedbackGithubUrl: "https://github.com/datawalkcloud/YunCai/issues/new",
+  icp: "浙ICP备2025207105号-4",
 };
 
 /** 读取站点配置；未注入的字段回落到默认值（默认不展示官网入口，反馈入口指向官方仓库）。 */
@@ -34,5 +37,6 @@ export function getSiteConfig(): SiteConfig {
     showOfficialSite: injected?.showOfficialSite ?? DEFAULTS.showOfficialSite,
     feedbackGiteeUrl: injected?.feedbackGiteeUrl ?? DEFAULTS.feedbackGiteeUrl,
     feedbackGithubUrl: injected?.feedbackGithubUrl ?? DEFAULTS.feedbackGithubUrl,
+    icp: injected?.icp ?? DEFAULTS.icp,
   };
 }

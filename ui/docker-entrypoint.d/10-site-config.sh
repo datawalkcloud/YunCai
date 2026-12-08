@@ -26,6 +26,8 @@ _js_quote() {
 # 注意用 ${VAR-default} 而非 ${VAR:-default}：显式空串是「隐藏该入口」，不能回落到默认值。
 gitee_url=$(_js_quote "${YUNCAI_FEEDBACK_GITEE_URL-https://gitee.com/datawalkcloud/YunCai/issues/new}")
 github_url=$(_js_quote "${YUNCAI_FEEDBACK_GITHUB_URL-https://github.com/datawalkcloud/YunCai/issues/new}")
+# ICP 备案号：默认官方号；私有化部署可改 YUNCAI_ICP 为自己的号，设为空串则隐藏。
+icp=$(_js_quote "${YUNCAI_ICP-浙ICP备2025207105号-4}")
 
 cat > "$OUT" <<EOF
 // 由容器启动时根据站点环境变量生成，请勿手改。
@@ -33,7 +35,8 @@ window.__YUNCAI_SITE__ = {
   showOfficialSite: $show,
   feedbackGiteeUrl: "$gitee_url",
   feedbackGithubUrl: "$github_url",
+  icp: "$icp",
 };
 EOF
 
-echo "[site-config] showOfficialSite=$show (raw='$_raw') feedbackGiteeUrl='$gitee_url' feedbackGithubUrl='$github_url' -> $OUT"
+echo "[site-config] showOfficialSite=$show (raw='$_raw') feedbackGiteeUrl='$gitee_url' feedbackGithubUrl='$github_url' icp='$icp' -> $OUT"

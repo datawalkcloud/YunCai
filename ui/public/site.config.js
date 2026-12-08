@@ -16,6 +16,9 @@
  *   - 默认指向官方仓库；私有化部署可改成自己的地址，或设为空字符串隐藏对应项。
  *   - 两项都为空时，顶栏不再显示问题反馈入口。
  *
+ * icp：ICP 备案号（如「浙ICP备2025207105号-4」），按国内法规在页脚展示并链接到工信部备案系统。
+ *   - 默认填官方备案号；私有化部署可改成自己的备案号，设为 ''（空字符串）则隐藏备案号展示。
+ *
  * 注意：官网首页本身由 nginx 的 `location = / -> home.html` 返回。若私有化部署
  * 需要连根路径的官方营销页也一并去掉，需另外调整 ui/nginx.conf（本开关只管入口）。
  */
@@ -23,4 +26,5 @@ window.__YUNCAI_SITE__ = {
   showOfficialSite: false,
   feedbackGiteeUrl: "https://gitee.com/datawalkcloud/YunCai/issues/new",
   feedbackGithubUrl: "https://github.com/datawalkcloud/YunCai/issues/new",
+  icp: "浙ICP备2025207105号-4",
 };

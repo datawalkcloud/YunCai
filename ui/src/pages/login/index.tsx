@@ -306,7 +306,7 @@ export default function LoginPage() {
     }
   }
 
-  const showOfficialSite = getSiteConfig().showOfficialSite;
+  const { showOfficialSite, icp } = getSiteConfig();
 
   return (
     <div
@@ -849,6 +849,21 @@ export default function LoginPage() {
         )}
         </div>
       </main>
+
+      {/* 页脚备案号：按国内法规展示 ICP 备案号并链接工信部备案系统；icp 留空则隐藏。 */}
+      {icp && (
+        <footer className="relative z-10 flex justify-center px-6 pb-6">
+          <a
+            href="https://beian.miit.gov.cn/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[12.5px] font-normal transition-opacity hover:opacity-70"
+            style={{ color: C.faint }}
+          >
+            {icp}
+          </a>
+        </footer>
+      )}
     </div>
   );
 }

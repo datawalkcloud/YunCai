@@ -312,7 +312,7 @@ h1 u{text-decoration:none;color:var(--brand)}
 
 /* 页脚 */
 .foot{background:var(--ink);color:#a9b6cf;padding:66px 0 0}
-.foot-grid{display:grid;grid-template-columns:1.5fr repeat(4,1fr);gap:40px;padding-bottom:52px}
+.foot-grid{display:grid;grid-template-columns:1.5fr repeat(4,1fr) auto;gap:40px;padding-bottom:52px}
 .foot .logo-txt strong{color:#fff}
 .foot-tag{margin:20px 0 0;font-size:13px;line-height:2;color:#8492ac;max-width:300px}
 .foot h4{margin:0 0 16px;font:700 10px/1 var(--mono);letter-spacing:.18em;color:var(--gold)}
@@ -323,6 +323,8 @@ h1 u{text-decoration:none;color:var(--brand)}
 .foot-bar a{color:#a9b6cf}
 .foot-bar a:hover{color:#fff}
 .foot-bar .sep{width:1px;height:11px;background:var(--ink-line)}
+.foot-qr img{display:block;width:132px;height:132px;padding:8px;background:#fff;border-radius:10px}
+.foot-qr span{display:block;margin-top:10px;font-size:12.5px;line-height:1.6;color:#8492ac}
 
 /* 返回顶部 */
 .to-top{position:fixed;right:26px;bottom:30px;z-index:8;width:46px;height:46px;display:grid;
@@ -713,9 +715,11 @@ http://&lt;服务器地址&gt;</pre>
       <div><h4>能力</h4><ul><li><a href="#modules">四套准则</a></li><li><a href="#modules">七类辅助核算</a></li><li><a href="#modules">账套级权限</a></li><li><a href="#deploy">全量导出</a></li><li><a href="#deploy">私有化部署</a></li></ul></div>
       <div><h4>数据</h4><ul><li><a href="#deploy">部署方式</a></li><li><a href="#deploy">数据库与升级</a></li><li><a href="#deploy">操作日志</a></li></ul></div>
       <div><h4>支持</h4><ul><li><a href="#contact">联系我们</a></li><li><a href="/login">免费开始使用</a></li><li><a href="/login">登录</a></li><li><a href="#faq">常见问题</a></li></ul></div>
+      <div class="foot-qr"><h4>公众号</h4><img src="/wechat-qr.jpg" alt="云财微信公众号二维码" width="132" height="132" loading="lazy"><span>扫码关注微信公众号</span></div>
     </div>
     <div class="foot-bar">
       <span>© 2026 云财 YUNCAI</span><span class="sep"></span>
+      <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2025207105号-4</a><span class="sep"></span>
       <a href="#faq">常见问题</a><span class="sep"></span>
       <a href="#deploy">安全合规</a><span class="sep"></span>
       <a class="gh-text" href="https://github.com/datawalkcloud/YunCai" target="_blank" rel="noopener noreferrer">

@@ -1,4 +1,5 @@
 import { BrandLogo } from "@/components/brand/BrandLogo";
+import { getSiteConfig } from "@/lib/site-config";
 
 /* ============================================================
  * 服务条款 / 隐私政策
@@ -29,6 +30,7 @@ function LegalPage({
   updated: string;
   blocks: Block[];
 }) {
+  const icp = getSiteConfig().icp;
   return (
     <div className="min-h-svh bg-(--card)">
       <header
@@ -90,6 +92,20 @@ function LegalPage({
           style={{ borderColor: C.line, color: C.faint }}
         >
           本文为产品条款的公开说明。如需就具体条款与我们沟通，可通过官网页面提供的联系方式与我们取得联系。
+          {icp && (
+            <>
+              <br />
+              <a
+                href="https://beian.miit.gov.cn/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="transition-opacity hover:opacity-70"
+                style={{ color: C.faint }}
+              >
+                {icp}
+              </a>
+            </>
+          )}
         </p>
       </main>
     </div>
