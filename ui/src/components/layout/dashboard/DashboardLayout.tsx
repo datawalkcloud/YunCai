@@ -9,10 +9,17 @@ import { WipTag } from "@/pages/business/components/ui";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { PermissionsProvider, usePermissions } from "@/accountSets/PermissionsContext";
 import { StepUpProvider } from "@/lib/step-up";
+import { useTheme } from "@/components/theme/theme-provider";
 import { cn } from "@/lib/utils";
 import "../parking/parking.css";
 import { KeepAliveOutlet } from "./KeepAliveOutlet";
-import { filterGroupsByPermission, findCategoryOf, menuCategories, type MenuLeaf } from "./menu-model";
+import {
+    filterGroupsByPermission,
+    findCategoryOf,
+    menuCategories,
+    type MenuCategory,
+    type MenuLeaf,
+} from "./menu-model";
 import { isKeepAliveLocation, tabKeyOf } from "./route-tabs-context";
 import { RouteTabsProvider } from "./RouteTabsProvider";
 import { RouteTabs } from "./RouteTabs";
@@ -44,6 +51,9 @@ function WorkspaceShell() {
     const [navOpen, setNavOpen] = useState(false);
     // 收起状态归外壳管：侧栏按它换宽度，页签条左端的按钮按它换图标。
     const { collapsed, toggle } = useSidebarCollapsed();
+    // 导航布局：side 侧栏列全部分类，top 无侧栏（菜单都在顶栏），mixed 侧栏只列当前分类。
+    const { navLayout, showTabs } = useTheme();
+    const hasSidebar = navLayout !== "top";
 
     // 手机上导航是覆盖层，点完菜单必须收起；换页也一并关掉。
     useEffect(() => {
@@ -66,7 +76,13 @@ function WorkspaceShell() {
         <div className="parking-shell admin-shell flex h-dvh w-full flex-col overflow-hidden">
             <WorkspaceTopBar onOpenNav={() => setNavOpen(true)} sidebarCollapsed={collapsed} />
             <div className="flex min-h-0 flex-1">
-                <Sidebar className="hidden lg:flex" collapsed={collapsed} />
+                {hasSidebar && (
+                    <Sidebar
+                        className="hidden lg:flex"
+                        collapsed={collapsed}
+                        mode={navLayout === "side" ? "all" : "category"}
+                    />
+                )}
                 {!isDesktopNav && (
                     <Drawer
                         open={navOpen}
@@ -81,7 +97,19 @@ function WorkspaceShell() {
                     </Drawer>
                 )}
                 <div className="flex min-w-0 flex-1 flex-col">
-                    <RouteTabs leading={<CollapseButton collapsed={collapsed} onClick={toggle} />} />
+                    {showTabs ? (
+                        <RouteTabs
+                            leading={hasSidebar ? <CollapseButton collapsed={collapsed} onClick={toggle} /> : undefined}
+                        />
+                    ) : (
+                        // 关掉多标签后仍要能收起侧栏：桌面端补一条只放收起按钮的细工具条。
+                        hasSidebar &&
+                        isDesktopNav && (
+                            <div className="flex h-9 shrink-0 items-stretch border-b border-(--pk-border) bg-(--pk-surface)">
+                                <CollapseButton collapsed={collapsed} onClick={toggle} />
+                            </div>
+                        )
+                    )}
                     <main
                         ref={mainRef}
                         className="min-h-0 flex-1 overflow-y-auto bg-(--pk-bg) p-3 md:p-4"
@@ -112,16 +140,30 @@ function useSidebarCollapsed() {
     return { collapsed, toggle: () => setCollapsed((next) => !next) };
 }
 
-function Sidebar({ className, collapsed }: { className?: string; collapsed: boolean }) {
+function Sidebar({
+    className,
+    collapsed,
+    mode = "category",
+}: {
+    className?: string;
+    collapsed: boolean;
+    /** category：只列当前分类的分组（混合布局）；all：列出全部分类及其分组（侧边布局）。 */
+    mode?: "category" | "all";
+}) {
     const location = useLocation();
     const navigate = useNavigate();
     const accountSetId = useCurrentAccountSetId() ?? "";
     const base = setPath(accountSetId);
     const tabKey = tabKeyOf(location.pathname, accountSetId);
-    const { groups: categoryGroups, home } = findCategoryOf(tabKey);
     const { has } = usePermissions();
-    // 角色没有某模块的查看权限时不显示对应菜单；子项全隐藏的分组整组收起。
-    const groups = useMemo(() => filterGroupsByPermission(categoryGroups, has), [categoryGroups, has]);
+
+    const categories = useMemo(() => {
+        if (mode === "category") return [findCategoryOf(tabKey)];
+        // 侧边布局：没有可见菜单的分类（如未开通报税权限）整类隐藏。
+        return menuCategories.filter(
+            (category) => category.home === true || filterGroupsByPermission(category.groups, has).length > 0,
+        );
+    }, [mode, tabKey, has]);
 
     return (
         <aside
@@ -132,45 +174,90 @@ function Sidebar({ className, collapsed }: { className?: string; collapsed: bool
             )}
         >
             <div className="menu-slim-scrollbar min-h-0 flex-1 overflow-y-auto px-1">
-                {home !== false && (
-                    <SidebarLink
-                        icon={<HomeIcon className="size-[17px]" />}
-                        label="首页"
-                        collapsed={collapsed}
-                        active={tabKey === ""}
-                        onClick={() => navigate(base)}
-                    />
-                )}
-                {groups.map((group) => {
-                    if (!group.children) {
-                        return (
-                            <SidebarLink
-                                key={group.label}
-                                icon={group.icon}
-                                label={group.label}
-                                wip={group.wip}
-                                collapsed={collapsed}
-                                active={tabKey === group.to}
-                                onClick={() => navigate(`${base}/${group.to}`)}
-                            />
-                        );
-                    }
-                    return (
-                        <SidebarGroup
-                            key={group.label}
-                            icon={group.icon}
-                            label={group.label}
-                            items={group.children}
+                {categories.map((category) => (
+                    <div key={category.label}>
+                        {mode === "all" &&
+                            (collapsed ? (
+                                <div className="my-1.5 mx-2 border-t border-(--pk-border)" />
+                            ) : (
+                                <div className="px-3 pt-2.5 pb-1 text-[12px] font-medium text-(--pk-text-2)">
+                                    {category.label}
+                                </div>
+                            ))}
+                        <CategoryMenu
+                            category={category}
                             collapsed={collapsed}
-                            containsActive={(group.children ?? []).some((leaf) => leaf.to === tabKey)}
-                            activeKey={tabKey}
-                            onLeafClick={(to) => navigate(`${base}/${to}`)}
+                            tabKey={tabKey}
+                            base={base}
+                            navigate={navigate}
+                            has={has}
                         />
-                    );
-                })}
+                    </div>
+                ))}
             </div>
             <AccountSetSwitcher collapsed={collapsed} />
         </aside>
+    );
+}
+
+/** 单个分类在侧栏里的内容：首页直达项（若有）+ 按权限过滤后的分组列表。 */
+function CategoryMenu({
+    category,
+    collapsed,
+    tabKey,
+    base,
+    navigate,
+    has,
+}: {
+    category: MenuCategory;
+    collapsed: boolean;
+    tabKey: string;
+    base: string;
+    navigate: ReturnType<typeof useNavigate>;
+    has: (key: string) => boolean;
+}) {
+    // 角色没有某模块的查看权限时不显示对应菜单；子项全隐藏的分组整组收起。
+    const groups = useMemo(() => filterGroupsByPermission(category.groups, has), [category.groups, has]);
+
+    return (
+        <>
+            {category.home !== false && (
+                <SidebarLink
+                    icon={<HomeIcon className="size-[17px]" />}
+                    label="首页"
+                    collapsed={collapsed}
+                    active={tabKey === ""}
+                    onClick={() => navigate(base)}
+                />
+            )}
+            {groups.map((group) => {
+                if (!group.children) {
+                    return (
+                        <SidebarLink
+                            key={group.label}
+                            icon={group.icon}
+                            label={group.label}
+                            wip={group.wip}
+                            collapsed={collapsed}
+                            active={tabKey === group.to}
+                            onClick={() => navigate(`${base}/${group.to}`)}
+                        />
+                    );
+                }
+                return (
+                    <SidebarGroup
+                        key={group.label}
+                        icon={group.icon}
+                        label={group.label}
+                        items={group.children}
+                        collapsed={collapsed}
+                        containsActive={group.children.some((leaf) => leaf.to === tabKey)}
+                        activeKey={tabKey}
+                        onLeafClick={(to) => navigate(`${base}/${to}`)}
+                    />
+                );
+            })}
+        </>
     );
 }
 

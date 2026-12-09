@@ -6,6 +6,16 @@ export type Theme = "light" | "dark" | "system"
 /** default 为 antd 标准密度，compact 启用 antd 紧凑算法。 */
 export type Density = "default" | "compact"
 
+/**
+ * 导航布局：
+ * - side  侧边导航：全部菜单收在左侧栏（分类作为分组标题），顶栏不放分类标签。
+ * - top   顶部导航：分类与分组都排在顶栏，无左侧栏。
+ * - mixed 混合导航（默认）：分类在顶栏、分组的二级菜单在左侧栏。
+ */
+export const NAV_LAYOUTS = ["side", "top", "mixed"] as const
+export type NavLayout = (typeof NAV_LAYOUTS)[number]
+export const DEFAULT_NAV_LAYOUT: NavLayout = "mixed"
+
 /** 圆角档位（px）：0 为全站直角，其余同时是 antd borderRadius 与 CSS --radius 的基准值。 */
 export const RADIUS_STEPS = [0, 4, 8, 12] as const
 export type Radius = (typeof RADIUS_STEPS)[number]
@@ -31,12 +41,20 @@ interface ThemeContextValue {
   /** 主题色，落到 antd colorPrimary 与 --seed-primary。 */
   primary: string
   setPrimary: (primary: string) => void
+  /** 导航布局（侧边 / 顶部 / 混合），驱动工作区外壳的排布。 */
+  navLayout: NavLayout
+  setNavLayout: (layout: NavLayout) => void
+  /** 是否显示顶部多标签页签条（RouteTabs）。 */
+  showTabs: boolean
+  setShowTabs: (show: boolean) => void
 }
 
 const THEME_KEY = "yuncai.theme"
 const DENSITY_KEY = "yuncai.density"
 const RADIUS_KEY = "yuncai.radius"
 const PRIMARY_KEY = "yuncai.primary"
+const NAV_LAYOUT_KEY = "yuncai.navLayout"
+const SHOW_TABS_KEY = "yuncai.showTabs"
 const DARK_QUERY = "(prefers-color-scheme: dark)"
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
@@ -80,6 +98,18 @@ function readStoredRadius(fallback: Radius): Radius {
   return Number(stored) as Radius
 }
 
+/** 布尔开关以 "1"/"0" 存储，缺省时取传入默认值。 */
+function readStoredBool(key: string, fallback: boolean): boolean {
+  try {
+    const stored = localStorage.getItem(key)
+    if (stored === "1") return true
+    if (stored === "0") return false
+  } catch {
+    // 忽略无法访问 localStorage 的情况
+  }
+  return fallback
+}
+
 /** 把主题落到 <html>：dark class 驱动 Tailwind/手写样式，color-scheme 让滚动条与原生控件一起变暗。 */
 function applyTheme(theme: Theme): "light" | "dark" {
   const resolved = theme === "system" ? getSystemTheme() : theme
@@ -100,12 +130,16 @@ export function ThemeProvider({
   defaultDensity = "default",
   defaultRadius = 0,
   defaultPrimary = DEFAULT_PRIMARY,
+  defaultNavLayout = DEFAULT_NAV_LAYOUT,
+  defaultShowTabs = true,
 }: {
   children: ReactNode
   defaultTheme?: Theme
   defaultDensity?: Density
   defaultRadius?: Radius
   defaultPrimary?: string
+  defaultNavLayout?: NavLayout
+  defaultShowTabs?: boolean
 }) {
   const [theme, setThemeState] = useState<Theme>(() =>
     readStored(THEME_KEY, ["light", "dark", "system"] as const, defaultTheme),
@@ -120,6 +154,10 @@ export function ThemeProvider({
   // 圆角与主题色同样落到 <html> 的 CSS 变量上；首帧的取值由 index.html 的防闪烁脚本抢先写好。
   const [radius, setRadiusState] = useState<Radius>(() => readStoredRadius(defaultRadius))
   const [primary, setPrimaryState] = useState<string>(() => readStoredPrimary(PRIMARY_KEY, defaultPrimary))
+  const [navLayout, setNavLayoutState] = useState<NavLayout>(() =>
+    readStored(NAV_LAYOUT_KEY, NAV_LAYOUTS, defaultNavLayout),
+  )
+  const [showTabs, setShowTabsState] = useState<boolean>(() => readStoredBool(SHOW_TABS_KEY, defaultShowTabs))
 
   // 主题变化时更新 <html> 的 class。
   useEffect(() => {
@@ -161,6 +199,16 @@ export function ThemeProvider({
     setPrimaryState(next)
   }
 
+  const setNavLayout = (next: NavLayout) => {
+    writeStored(NAV_LAYOUT_KEY, next)
+    setNavLayoutState(next)
+  }
+
+  const setShowTabs = (next: boolean) => {
+    writeStored(SHOW_TABS_KEY, next ? "1" : "0")
+    setShowTabsState(next)
+  }
+
   const toggleTheme = () => {
     setTheme(resolvedTheme === "dark" ? "light" : "dark")
   }
@@ -178,6 +226,10 @@ export function ThemeProvider({
         setRadius,
         primary,
         setPrimary,
+        navLayout,
+        setNavLayout,
+        showTabs,
+        setShowTabs,
       }}
     >
       {children}

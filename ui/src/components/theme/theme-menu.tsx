@@ -3,12 +3,21 @@ import {
     CheckOutlined,
     CompressOutlined,
     MoonOutlined,
+    ProfileOutlined,
     SunOutlined,
     SyncOutlined,
 } from "@ant-design/icons"
 import { Button, ColorPicker, Dropdown, Segmented, Switch, Tooltip } from "antd"
 
-import { DEFAULT_PRIMARY, RADIUS_STEPS, useTheme, type Radius, type Theme } from "./theme-provider"
+import {
+    DEFAULT_PRIMARY,
+    NAV_LAYOUTS,
+    RADIUS_STEPS,
+    useTheme,
+    type NavLayout,
+    type Radius,
+    type Theme,
+} from "./theme-provider"
 
 /** 预设主题色：默认云财蓝，其余按色相均匀排开，供不同业务外壳挑选。 */
 const PRIMARY_PRESETS: { color: string; label: string }[] = [
@@ -25,9 +34,12 @@ const PRIMARY_PRESETS: { color: string; label: string }[] = [
 /** 圆角档位名：0 即全站直角，其余为 antd borderRadius 与 rounded-* 的基准值（px）。 */
 const RADIUS_LABELS: Record<Radius, string> = { 0: "直角", 4: "小", 8: "中", 12: "大" }
 
+/** 导航布局名。 */
+const NAV_LAYOUT_LABELS: Record<NavLayout, string> = { side: "侧边", top: "顶部", mixed: "混合" }
+
 /**
- * 顶栏右上角的主题设置：明暗三选一 + 紧凑密度 + 圆角档位 + 主题色。
- * 四项都存 localStorage，改动即时生效，无需刷新。
+ * 顶栏右上角的主题设置：明暗三选一 + 紧凑密度 + 导航布局 + 圆角档位 + 主题色。
+ * 各项都存 localStorage，改动即时生效，无需刷新。
  */
 export function ThemeMenu() {
     return (
@@ -40,7 +52,20 @@ export function ThemeMenu() {
 }
 
 function ThemePanel() {
-    const { theme, setTheme, density, setDensity, radius, setRadius, primary, setPrimary } = useTheme()
+    const {
+        theme,
+        setTheme,
+        density,
+        setDensity,
+        radius,
+        setRadius,
+        primary,
+        setPrimary,
+        navLayout,
+        setNavLayout,
+        showTabs,
+        setShowTabs,
+    } = useTheme()
 
     return (
         <div className="w-[300px] rounded-xl border border-border bg-popover p-4 shadow-lg">
@@ -64,6 +89,26 @@ function ThemePanel() {
                     checked={density === "compact"}
                     onChange={(checked) => setDensity(checked ? "compact" : "default")}
                 />
+            </div>
+
+            <div className="mt-3 flex items-center justify-between">
+                <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <ProfileOutlined />
+                    多标签Tab页
+                </span>
+                <Switch checked={showTabs} onChange={setShowTabs} />
+            </div>
+
+            <SectionLabel>导航布局</SectionLabel>
+            <div className="flex gap-1.5">
+                {NAV_LAYOUTS.map((layout) => (
+                    <LayoutChip
+                        key={layout}
+                        layout={layout}
+                        active={navLayout === layout}
+                        onClick={() => setNavLayout(layout)}
+                    />
+                ))}
             </div>
 
             <SectionLabel>圆角</SectionLabel>
@@ -121,6 +166,37 @@ function RadiusChip({ step, active, onClick }: { step: Radius; active: boolean; 
                 aria-hidden
             />
             <span className="text-[13px] leading-none">{RADIUS_LABELS[step]}</span>
+        </button>
+    )
+}
+
+/** 导航布局预览：画一个迷你窗口，用品牌色块标出菜单所在位置（侧栏 / 顶栏 / 两者）。 */
+function LayoutChip({ layout, active, onClick }: { layout: NavLayout; active: boolean; onClick: () => void }) {
+    const bar = active ? "var(--brand)" : "var(--muted-foreground)"
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            title={NAV_LAYOUT_LABELS[layout]}
+            aria-pressed={active}
+            className="flex flex-1 flex-col items-center gap-1 rounded border px-1 py-1.5"
+            style={active ? { borderColor: "var(--brand)", color: "var(--brand)" } : undefined}
+        >
+            <span
+                className="relative h-6 w-full overflow-hidden rounded-sm bg-current opacity-20"
+                aria-hidden
+            >
+                {layout !== "side" && (
+                    <span className="absolute inset-x-0 top-0 h-2" style={{ background: bar }} />
+                )}
+                {layout !== "top" && (
+                    <span
+                        className="absolute bottom-0 left-0 w-2"
+                        style={{ background: bar, top: layout === "mixed" ? "8px" : 0 }}
+                    />
+                )}
+            </span>
+            <span className="text-[13px] leading-none">{NAV_LAYOUT_LABELS[layout]}</span>
         </button>
     )
 }

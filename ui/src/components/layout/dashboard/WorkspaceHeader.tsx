@@ -26,9 +26,10 @@ import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { ChangePasswordModal } from "@/components/auth/ChangePasswordModal";
 import { ThemeMenu } from "@/components/theme/theme-menu";
+import { useTheme } from "@/components/theme/theme-provider";
 import { CompanyInfoModal } from "@/pages/tax/CompanyInfoModal";
 import { setTaxPeriod, useTaxPeriod } from "@/pages/tax/tax-period";
-import { filterGroupsByPermission, menuCategories, findCategoryOf } from "./menu-model";
+import { filterGroupsByPermission, menuCategories, findCategoryOf, type MenuGroup } from "./menu-model";
 import { tabKeyOf } from "./route-tabs-context";
 import { setPath } from "@/accountSets/url-id";
 import { FeedbackMenu } from "./FeedbackMenu";
@@ -52,6 +53,7 @@ export function WorkspaceTopBar({
     const tabKey = tabKeyOf(location.pathname, accountSetId);
     const category = findCategoryOf(tabKey);
     const { has, loading: permissionsLoading } = usePermissions();
+    const { navLayout } = useTheme();
     // 没有可用菜单的分类（如未开通税务权限的「报税」）不显示；加载中先按全集渲染，避免闪一下。
     const categories = useMemo(
         () =>
@@ -94,38 +96,46 @@ export function WorkspaceTopBar({
                     指示条抬离底边 6px、随选中项滑动（left/width 过渡 300ms），线框图标。
                     左缘=侧栏分割线右 10px（150/56 随折叠联动，过渡与侧栏同 200ms）；
                     收起时分割线跑到品牌结尾左侧，用 max() 兜到品牌结尾后 12px（16+28+10+36+12≈102）避免压logo。 */}
-                <div
-                    className="absolute inset-y-0 hidden items-stretch gap-1 transition-[left] duration-200 lg:flex"
-                    style={{ left: `max(${(sidebarCollapsed ? 56 : 150) + 10}px, 102px)` }}
-                >
-                    {categories.map((item) => {
-                        const active = item.label === category.label;
-                        return (
-                            <button
-                                key={item.label}
-                                type="button"
-                                ref={(el) => void itemRefs.current.set(item.label, el)}
-                                onClick={() => navigate(item.to ? setPath(accountSetId, `/${item.to}`) : setPath(accountSetId))}
-                                className={
-                                    "flex cursor-pointer items-center gap-1.5 px-4 text-[14px] whitespace-nowrap transition-colors " +
-                                    (active
-                                        ? "font-semibold text-(--pk-brand-text)"
-                                        : "text-(--pk-text-2) hover:text-(--pk-text)")
-                                }
-                            >
-                                {item.icon}
-                                {item.label}
-                            </button>
-                        );
-                    })}
-                    {indicator && (
-                        <span
-                            aria-hidden
-                            className="pointer-events-none absolute bottom-[6px] h-[3px] rounded-full bg-(--pk-brand-text) transition-[left,width] duration-300 ease-out"
-                            style={{ left: indicator.left, width: indicator.width }}
-                        />
-                    )}
-                </div>
+                {navLayout !== "side" && (
+                    <div
+                        className="absolute inset-y-0 hidden items-stretch gap-1 transition-[left] duration-200 lg:flex"
+                        style={{
+                            // 顶部布局无侧栏，菜单紧贴品牌右侧（102px）；其余布局按侧栏宽度让位。
+                            left: `max(${navLayout === "top" ? 0 : (sidebarCollapsed ? 56 : 150) + 10}px, 102px)`,
+                        }}
+                    >
+                        {categories.map((item) => {
+                            const active = item.label === category.label;
+                            return (
+                                <button
+                                    key={item.label}
+                                    type="button"
+                                    ref={(el) => void itemRefs.current.set(item.label, el)}
+                                    onClick={() => navigate(item.to ? setPath(accountSetId, `/${item.to}`) : setPath(accountSetId))}
+                                    className={
+                                        "flex cursor-pointer items-center gap-1.5 px-4 text-[14px] whitespace-nowrap transition-colors " +
+                                        (active
+                                            ? "font-semibold text-(--pk-brand-text)"
+                                            : "text-(--pk-text-2) hover:text-(--pk-text)")
+                                    }
+                                >
+                                    {item.icon}
+                                    {item.label}
+                                </button>
+                            );
+                        })}
+                        {navLayout === "top" && (
+                            <TopGroupNav groups={category.groups} tabKey={tabKey} accountSetId={accountSetId} />
+                        )}
+                        {indicator && (
+                            <span
+                                aria-hidden
+                                className="pointer-events-none absolute bottom-[6px] h-[3px] rounded-full bg-(--pk-brand-text) transition-[left,width] duration-300 ease-out"
+                                style={{ left: indicator.left, width: indicator.width }}
+                            />
+                        )}
+                    </div>
+                )}
                 <div className="min-w-0 flex-1" />
                 {category.to ? <TaxPeriodPicker /> : <PeriodLabel />}
                 <ThemeMenu />
@@ -138,6 +148,62 @@ export function WorkspaceTopBar({
                 </div>
             )}
         </header>
+    );
+}
+
+/**
+ * 顶部布局的二级菜单：与一级分类同处顶栏一行，但用「前置竖线分隔 + 更小字号 + 选中浅色药丸（非下划线）」
+ * 明确压成低一级，避免和分类混淆。直达分组（有 to）是普通按钮；带子项的分组用下拉浮层列出叶子。
+ */
+export function TopGroupNav({ groups, tabKey, accountSetId }: { groups: MenuGroup[]; tabKey: string; accountSetId: string }) {
+    const navigate = useNavigate();
+    const { has } = usePermissions();
+    const visible = useMemo(() => filterGroupsByPermission(groups, has), [groups, has]);
+    const go = (to: string) => navigate(to ? setPath(accountSetId, `/${to}`) : setPath(accountSetId));
+
+    const itemClass = (active: boolean) =>
+        "flex h-8 shrink-0 cursor-pointer items-center gap-1 self-center rounded-md px-3 text-[14px] whitespace-nowrap transition-colors " +
+        (active
+            ? "bg-(--pk-brand-soft) font-medium text-(--pk-brand-text)"
+            : "text-(--pk-text-2) hover:bg-(--pk-gray-bg) hover:text-(--pk-text)");
+
+    return (
+        <>
+            <span aria-hidden className="h-6 w-px shrink-0 self-center bg-(--pk-border)" />
+            {visible.map((group) => {
+                if (!group.children) {
+                    return (
+                        <button
+                            key={group.label}
+                            type="button"
+                            onClick={() => go(group.to ?? "")}
+                            className={itemClass(tabKey === group.to)}
+                        >
+                            {group.label}
+                        </button>
+                    );
+                }
+                const containsActive = group.children.some((leaf) => leaf.to === tabKey);
+                return (
+                    <Dropdown
+                        key={group.label}
+                        trigger={["hover", "click"]}
+                        placement="bottomLeft"
+                        menu={{
+                            selectable: true,
+                            selectedKeys: containsActive ? [tabKey] : [],
+                            items: group.children.map((leaf) => ({ key: leaf.to, label: leaf.label })),
+                            onClick: ({ key }) => go(String(key)),
+                        }}
+                    >
+                        <button type="button" className={itemClass(containsActive)}>
+                            {group.label}
+                            <DownOutlined className="text-[10px]" />
+                        </button>
+                    </Dropdown>
+                );
+            })}
+        </>
     );
 }
 
