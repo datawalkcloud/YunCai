@@ -195,7 +195,6 @@ const accountingGroups: MenuGroup[] = [
             { label: "旧账导入", to: "settings/import-old", icon: <ArrowUpTrayIcon className={leafIcon} /> },
             { label: "操作日志", to: "settings/log", icon: <ClockIcon className={leafIcon} /> },
             { label: "关联云发票", to: "settings/eis-relation", wip: true, icon: <LinkIcon className={leafIcon} /> },
-            { label: "关联进销存", to: "settings/scm-relation", wip: true, icon: <LinkIcon className={leafIcon} /> },
             { label: "重新初始化", to: "settings/reinit", icon: <ArrowPathIcon className={leafIcon} /> },
         ],
     },
