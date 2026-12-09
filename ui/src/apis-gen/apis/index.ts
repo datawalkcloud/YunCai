@@ -28,6 +28,7 @@ export * from './ReinitApi';
 export * from './ReportsApi';
 export * from './RolesApi';
 export * from './SalariesApi';
+export * from './TaxExtensionApi';
 export * from './TaxLoginTicketApi';
 export * from './TaxPortalApi';
 export * from './TaxPortalBrowserSessionApi';

@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "云财报税助手（P0 骨架）",
+  "version": "0.0.1",
+  "description": "验证云财网页与税局页面之间的插件通道，仅含一条读取 DOM 的示例任务。",
+  "permissions": ["scripting", "tabs", "storage"],
+  "host_permissions": [
+    "http://localhost:5174/*",
+    "http://localhost:5271/*",
+    "https://*.chinatax.gov.cn/*"
+  ],
+  "externally_connectable": {
+    "matches": ["http://localhost:5174/*"]
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost:5174/*",
+        "https://*.chinatax.gov.cn/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

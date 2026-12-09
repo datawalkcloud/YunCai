@@ -1,0 +1,17 @@
+{
+  "name": "yuncai-tax-extension",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "云财浏览器插件报税通道 P0 骨架",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:page": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "*",
+    "typescript": "~6.0.2",
+    "vite": "^8.1.1"
+  }
+}

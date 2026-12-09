@@ -14,6 +14,7 @@ using YunCai.Modules.Reports.Domain;
 using YunCai.Modules.Reports.Domain.CashFlow;
 using YunCai.Modules.Salary.Domain;
 using YunCai.Modules.Tax.Domain;
+using YunCai.TaxGateway.Contracts;
 using YunCai.Modules.Identity.Domain;
 using YunCai.Modules.Vouchers.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -126,6 +127,9 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
         /// <summary>任务中心：服务端每向税局办一次事留一行。</summary>
         public DbSet<TaxTaskRecord> TaxTasks { get; set; } = null!;
+
+        /// <summary>浏览器插件通道的任务：网页创建、插件领取、原始报文回填。</summary>
+        public DbSet<TaxExtensionTask> TaxExtensionTasks { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -1437,6 +1441,58 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                       .WithMany()
                       .HasForeignKey(e => e.AccountSetId)
                       .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<TaxExtensionTask>(entity =>
+            {
+                entity.ToTable("tax_extension_tasks");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired().HasMaxLength(100);
+                // 枚举按整数落库：契约里的取值稳定（见 TaxExtensionTaskKind 注释），新增只往后追加。
+                entity.Property(e => e.Kind).HasColumnName("kind").HasConversion<int>().IsRequired();
+                entity.Property(e => e.Status).HasColumnName("status").IsRequired().HasMaxLength(32);
+                entity.Property(e => e.IdempotencyKey).HasColumnName("idempotency_key").IsRequired().HasMaxLength(64);
+                entity.Property(e => e.Channel).HasColumnName("channel").IsRequired().HasMaxLength(20);
+                entity.Property(e => e.Suggestion).HasColumnName("suggestion").HasMaxLength(500);
+                entity.Property(e => e.Attempts).HasColumnName("attempts").IsRequired().HasDefaultValue(0);
+
+                // payload / result 存 JSON 原文：PostgreSQL 用 jsonb，测试用 SQLite 用 TEXT。
+                var payload = entity.Property(e => e.Payload).HasColumnName("payload").IsRequired();
+                var result = entity.Property(e => e.ResultJson).HasColumnName("result_json");
+                if (isNpgsql)
+                {
+                    payload.HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
+                    result.HasColumnType("jsonb");
+                }
+                else
+                {
+                    payload.HasColumnType("TEXT").HasDefaultValueSql("'{}'");
+                    result.HasColumnType("TEXT");
+                }
+
+                // 时间列统一按 UTC 存，与 TaxTaskRecord 保持一致。
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired()
+                    .HasConversion(v => v.UtcDateTime, v => new DateTimeOffset(v, TimeSpan.Zero));
+                entity.Property(e => e.StartedAt).HasColumnName("started_at")
+                    .HasConversion(v => v == null ? (DateTime?)null : v.Value.UtcDateTime,
+                        v => v == null ? (DateTimeOffset?)null : new DateTimeOffset(v.Value, TimeSpan.Zero));
+                entity.Property(e => e.FinishedAt).HasColumnName("finished_at")
+                    .HasConversion(v => v == null ? (DateTime?)null : v.Value.UtcDateTime,
+                        v => v == null ? (DateTimeOffset?)null : new DateTimeOffset(v.Value, TimeSpan.Zero));
+
+                // 幂等键唯一：插件重复回传时据此去重。
+                entity.HasIndex(e => e.IdempotencyKey).IsUnique();
+                // 领取按「账套 + 状态 + 创建时间」扫描，网页查状态按「账套 + 用户 + 创建时间」。
+                entity.HasIndex(e => new { e.AccountSetId, e.Status, e.CreatedAt });
+                entity.HasIndex(e => new { e.AccountSetId, e.UserId, e.CreatedAt });
+
+                entity.HasOne<AccountSet>()
+                      .WithMany()
+                      .HasForeignKey(e => e.AccountSetId)
+                      .OnDelete(DeleteBehavior.Cascade);
             });
         }
     }

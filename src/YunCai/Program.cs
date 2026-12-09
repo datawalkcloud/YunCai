@@ -180,6 +180,9 @@ builder.Services.AddSingleton<YunCai.TaxGateway.Contracts.ITaxPortalStateStore>(
     sp.GetRequiredService<YunCai.Modules.Tax.Infrastructure.TaxPortalSessionStore>());
 // 任务中心台账：每次服务端税局操作落一行，写入走自己的作用域，做成单例。
 builder.Services.AddSingleton<YunCai.Modules.Tax.Infrastructure.TaxTaskStore>();
+// 浏览器插件通道：票据/token 是进程内存状态（单例），任务落库走 scoped DbContext。
+builder.Services.AddSingleton<YunCai.Modules.Tax.Infrastructure.TaxExtensionSessionStore>();
+builder.Services.AddScoped<YunCai.Modules.Tax.Infrastructure.TaxExtensionTaskStore>();
 // 未配置 YunCai:TaxGateway:BaseUrl 时不拦启动（私有化部署可以完全不带税局服务），
 // 由转发入口在真正调用时给出中文提示。
 builder.Services.AddHttpClient(YunCai.Modules.Tax.Application.TaxPortalService.HttpClientName, (sp, http) =>

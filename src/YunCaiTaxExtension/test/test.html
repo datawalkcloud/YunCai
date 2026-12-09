@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="color-scheme" content="dark" />
+  <title>云财插件 P0 · 测试页</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f19;
+      --surface: #151b2b;
+      --surface-2: #1d2537;
+      --border: #2c3851;
+      --text: #e8eef7;
+      --text-sub: #9aabc4;
+      --accent: #6da8ff;
+      --accent-strong: #3b82f6;
+      --success: #4ade80;
+      --danger: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      line-height: 1.6; padding: 40px 24px;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; }
+
+    header { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
+    .mark {
+      width: 38px; height: 38px; border-radius: 10px; background: var(--accent-strong);
+      display: grid; place-items: center; font-weight: 700; font-size: 18px; color: #fff; flex: none;
+    }
+    h1 { font-size: 21px; margin: 0; letter-spacing: .3px; }
+    .subtitle { color: var(--text-sub); font-size: 13px; margin-top: 2px; }
+
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
+    .step {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 16px; font-size: 13px; color: var(--text-sub);
+    }
+    .step b {
+      display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+      background: var(--surface-2); color: var(--accent); font-size: 12px; margin-right: 8px; vertical-align: middle;
+    }
+    .step span { vertical-align: middle; }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 20px; }
+    label { display: block; font-size: 13px; color: var(--text-sub); margin: 18px 0 8px; }
+    label:first-child { margin-top: 0; }
+    input {
+      width: 100%; padding: 11px 14px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-size: 14px; font-family: var(--mono);
+      outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    input::placeholder { color: #64748b; }
+    input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(109,168,255,.18); }
+    .jwt-check {
+      font-size: 12px; margin-top: 8px; padding: 9px 12px; border-radius: 8px;
+      background: var(--surface-2); border-left: 3px solid var(--border); color: var(--text-sub);
+      font-family: var(--mono); line-height: 1.5;
+    }
+    .jwt-check.ok { border-left-color: var(--success); color: var(--success); }
+    .jwt-check.err { border-left-color: var(--danger); color: var(--danger); }
+    .hint {
+      font-size: 12px; color: var(--text-sub); margin-top: 8px; padding: 10px 12px;
+      background: var(--surface-2); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0;
+    }
+    .hint code {
+      font-family: var(--mono); color: var(--accent);
+      background: rgba(109,168,255,.1); padding: 1px 5px; border-radius: 4px;
+    }
+
+    .action { text-align: center; margin: 4px 0 20px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    button {
+      padding: 12px 26px; border: none; border-radius: 9px; background: var(--accent-strong);
+      color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .15s, transform .1s;
+    }
+    button:hover { background: #2563eb; }
+    button:active { transform: translateY(1px); }
+    button.ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    button.ghost:hover { background: #27334a; }
+
+    .result-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .result-head h2 { font-size: 15px; margin: 0; }
+    .badge {
+      font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2);
+      color: var(--text-sub); border: 1px solid var(--border);
+    }
+    .badge.ok { color: var(--success); border-color: rgba(74,222,128,.4); }
+    .badge.err { color: var(--danger); border-color: rgba(248,113,113,.4); }
+    pre {
+      margin: 0; min-height: 120px; max-height: 300px; overflow: auto; padding: 16px;
+      border-radius: 10px; background: #0d1220; border: 1px solid var(--border);
+      color: #cbd5e1; font-family: var(--mono); font-size: 13px; line-height: 1.7;
+      white-space: pre-wrap; word-break: break-all;
+    }
+
+    .tax-section-title { font-size: 13px; color: var(--text-sub); margin: 28px 0 12px; }
+    table {
+      border-collapse: collapse; width: 100%; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    }
+    th, td { border-bottom: 1px solid var(--border); padding: 12px 16px; text-align: left; font-size: 14px; }
+    th { color: var(--text-sub); font-weight: 600; background: rgba(255,255,255,.02); }
+    tr:last-child td { border-bottom: none; }
+
+    body.tax-view #console-section { display: none; }
+    body.tax-view #tax-section .tax-section-title { display: none; }
+    body.tax-view #tax-section { margin-top: 0; }
+
+    a { color: var(--accent); }
+    .env-warning {
+      background: rgba(248, 113, 113, .12);
+      border: 1px solid #f87171;
+      color: #fecaca;
+      padding: 14px 18px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      font-size: 14px;
+      line-height: 1.7;
+    }
+    .env-warning b { color: #fca5a5; }
+    @media (max-width: 640px) { .steps { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="console-section">
+      <header>
+        <div class="mark">云</div>
+        <div>
+          <h1>插件唤醒测试 · P0 / P1</h1>
+          <div class="subtitle">P0 自检：本页唤醒插件读模拟表格；P1 链路：走真实后端票据→token→任务→回传</div>
+        </div>
+      </header>
+
+      <div class="steps">
+        <div class="step"><b>1</b><span>Chrome 加载 <code>dist/</code> 为扩展，复制扩展 ID</span></div>
+        <div class="step"><b>2</b><span>ID 已预填为本机扩展，直接点「发起读取任务」</span></div>
+        <div class="step"><b>3</b><span>查看回传结果；也可<button class="link-btn" id="open-tax" style="background:none;border:none;color:var(--accent);cursor:pointer;padding:0;font-size:13px;">开独立税局页</button>模拟双标签页</span></div>
+      </div>
+
+      <div class="card">
+        <label for="ext-id">扩展 ID</label>
+        <input id="ext-id" value="fidheppcekhbkcapadonligkakfkjeco" placeholder="32 位小写字母，如 abcdefghijklmnopabcdefghijklmnop" spellcheck="false" />
+        <div class="hint">已预填本机扩展 ID。换机器/重新加载后 ID 会变，在 <code>chrome://extensions</code> 复制新 ID 覆盖即可。</div>
+
+        <label for="selector">要读取的选择器（可选，留空则读 body）</label>
+        <input id="selector" value="#mock-tax-table" spellcheck="false" />
+      </div>
+
+      <div class="action">
+        <button id="run">发起读取任务</button>
+        <button class="ghost" id="open-tax-2">在新标签页打开模拟税局页</button>
+      </div>
+
+      <div class="card">
+        <div class="result-head">
+          <h2>回传结果 · P0 自检</h2>
+          <span class="badge" id="badge">待发起</span>
+        </div>
+        <pre id="output">点击上方按钮后，这里会显示插件回传的 JSON。</pre>
+      </div>
+
+      <div class="card" style="border-color:var(--accent);">
+        <div class="result-head">
+          <h2>P1 真实链路 · 票据 → token → 任务 → 回传</h2>
+          <span class="badge" id="p1-badge">待发起</span>
+        </div>
+        <div class="hint" style="margin-top:0;margin-bottom:16px;">
+          需先在主站登录拿到 JWT（浏览器 DevTools → Application 复制 <code>localStorage</code> 里的 token，或从登录接口响应取），
+          并确保后端已在 <code>localhost:5271</code> 运行、账套 ID 有效。JWT 只在网页侧使用，不会传给插件。
+        </div>
+
+        <label for="jwt">云财登录 JWT</label>
+        <input id="jwt" placeholder="粘贴登录后拿到的 accessToken" spellcheck="false" />
+        <div id="jwt-check" class="jwt-check">粘贴 token 后自动自检（只看格式与有效期，不校验签名）</div>
+
+        <label for="account-id">账套 ID（GUID，带不带连字符均可）</label>
+        <input id="account-id" placeholder="如 00000000-0000-0000-0000-000000000000 或 32 位连写" spellcheck="false" />
+
+        <label for="api-base">插件直连的后端地址</label>
+        <input id="api-base" value="http://localhost:5271" spellcheck="false" />
+        <div class="hint">后端路由不带 <code>/api</code> 前缀。网页侧走本页 <code>/api</code> 代理（会剥掉前缀转发到 5271）；插件侧直连上方地址，两端必须指向同一个后端。</div>
+      </div>
+
+      <div class="action">
+        <button id="run-p1">发起 P1 真实链路</button>
+      </div>
+
+      <div class="card">
+        <div class="result-head">
+          <h2>P1 链路日志</h2>
+          <span class="badge" id="p1-step">未开始</span>
+        </div>
+        <pre id="p1-output">点击「发起 P1 真实链路」后，这里会逐步显示：换票据 → 建任务 → 唤醒插件 → 轮询状态 → 拿到原始报文。</pre>
+      </div>
+    </div>
+
+    <div id="tax-section">
+      <div class="tax-section-title">↓ 以下是本页内嵌的模拟税局表格（单标签页自检模式读取的就是它）↓</div>
+      <h1 style="font-size:18px;margin-bottom:8px;">模拟税局页面</h1>
+      <table id="mock-tax-table">
+        <thead><tr><th>税费种</th><th>属期</th><th>金额</th></tr></thead>
+        <tbody>
+          <tr><td>增值税</td><td>2026-11</td><td>1,234.56</td></tr>
+          <tr><td>企业所得税</td><td>2026-11</td><td>2,345.67</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    if (location.hash === '#tax') document.body.classList.add('tax-view')
+
+    // file:// 下（如预览面板）没有扩展 API，直接给出醒目引导
+    if (location.protocol === 'file:') {
+      const tip = document.createElement('div')
+      tip.className = 'env-warning'
+      tip.innerHTML = '<b>当前在预览面板（file://）中打开，无法调用插件。</b><br>' +
+        '请在 Chrome 地址栏输入 <code>http://localhost:5174/test.html</code> 打开本页，再点「发起读取任务」。'
+      document.querySelector('.wrap').prepend(tip)
+    }
+
+    function openTaxPage() {
+      window.open(location.pathname + '#tax', '_blank')
+    }
+    document.getElementById('open-tax').addEventListener('click', openTaxPage)
+    document.getElementById('open-tax-2').addEventListener('click', openTaxPage)
+
+    const output = document.getElementById('output')
+    const badge = document.getElementById('badge')
+
+    function setBadge(text, kind) {
+      badge.textContent = text
+      badge.className = 'badge' + (kind ? ' ' + kind : '')
+    }
+
+    document.getElementById('run').addEventListener('click', () => {
+      const extensionId = document.getElementById('ext-id').value.trim()
+      const selector = document.getElementById('selector').value.trim()
+
+      if (!/^[a-p]{32}$/.test(extensionId)) {
+        setBadge('参数错误', 'err')
+        output.textContent = '扩展 ID 应为 32 位 a–p 的小写字母。请在 chrome://extensions 复制完整 ID。'
+        return
+      }
+      if (typeof chrome === 'undefined' || !chrome.runtime) {
+        setBadge('环境不支持', 'err')
+        output.textContent = '当前页面没有 chrome.runtime。请用 Chrome / Edge 扩展环境打开本页，而不是在预览面板里点击。'
+        return
+      }
+
+      setBadge('等待中')
+      output.textContent = '已发起任务，等待插件回传……'
+      chrome.runtime.sendMessage(extensionId, { type: 'YUNCAI_PROBE', selector }, (reply) => {
+        const err = chrome.runtime.lastError
+        if (err) {
+          setBadge('调用失败', 'err')
+          output.textContent = '扩展调用失败：' + err.message
+          return
+        }
+        setBadge(reply && reply.ok ? '成功' : '失败', reply && reply.ok ? 'ok' : 'err')
+        output.textContent = JSON.stringify(reply, null, 2)
+      })
+    })
+
+    // ---------- P1 真实链路 ----------
+    const p1Output = document.getElementById('p1-output')
+    const p1Badge = document.getElementById('p1-badge')
+    const p1Step = document.getElementById('p1-step')
+    let p1Log = []
+    function p1LogLine(text) {
+      p1Log.push(text)
+      p1Output.textContent = p1Log.join('\n')
+    }
+    function setP1Badge(text, kind) {
+      p1Badge.textContent = text
+      p1Badge.className = 'badge' + (kind ? ' ' + kind : '')
+    }
+
+    // 本地解析 JWT payload（不校验签名，只用于排查复制是否完整、是否过期）
+    function inspectJwt(token) {
+      const parts = token.split('.')
+      if (parts.length !== 3) return { ok: false, reason: '不是三段式 JWT（应有两段点号分隔），可能复制不全或带了多余字符' }
+      try {
+        const pad = (s) => s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)
+        const payload = JSON.parse(atob(pad(parts[1])))
+        const sub = payload.sub ?? payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier']
+        const exp = payload.exp
+        const now = Math.floor(Date.now() / 1000)
+        const expired = typeof exp === 'number' && exp < now
+        const remain = typeof exp === 'number' ? Math.round((exp - now) / 60) : null
+        return {
+          ok: !!sub && !expired,
+          sub,
+          expired,
+          remainMinutes: remain,
+          reason: !sub ? 'JWT 缺少 sub（用户 ID）声明' : expired ? 'JWT 已过期' : null,
+        }
+      } catch {
+        return { ok: false, reason: 'JWT payload 无法解码，可能复制时被截断' }
+      }
+    }
+
+    // 独立状态条：随 JWT 输入实时刷新，不依赖也不写入 p1Log，不会被日志清空覆盖
+    const jwtCheck = document.getElementById('jwt-check')
+    function renderJwtCheck() {
+      const token = document.getElementById('jwt').value.trim()
+      if (!token) {
+        jwtCheck.textContent = '粘贴 token 后自动自检（只看格式与有效期，不校验签名）'
+        jwtCheck.className = 'jwt-check'
+        return
+      }
+      const info = inspectJwt(token)
+      if (info.ok) {
+        jwtCheck.textContent = `✓ 格式正常 · 用户 ${info.sub} · 剩余有效期 ${info.remainMinutes} 分钟`
+        jwtCheck.className = 'jwt-check ok'
+      } else {
+        jwtCheck.textContent = '✗ ' + info.reason
+        jwtCheck.className = 'jwt-check err'
+      }
+    }
+    document.getElementById('jwt').addEventListener('input', renderJwtCheck)
+    // 页面加载时也跑一次（兼容浏览器自动填充/预填）
+    renderJwtCheck()
+
+    async function apiFetch(path, options) {
+      const jwt = document.getElementById('jwt').value.trim()
+      const response = await fetch('/api' + path, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + jwt,
+          ...(options.headers || {}),
+        },
+      })
+      const text = await response.text()
+      let body
+      try { body = text ? JSON.parse(text) : null } catch { body = text }
+      if (!response.ok) {
+        throw new Error((body && body.message) || ('HTTP ' + response.status + ': ' + text.slice(0, 200)))
+      }
+      return body
+    }
+
+    document.getElementById('run-p1').addEventListener('click', async () => {
+      p1Log = []
+      const extensionId = document.getElementById('ext-id').value.trim()
+      const rawAccountId = document.getElementById('account-id').value.trim()
+      // 兼容 .NET Guid.ToString("N") 的 32 位无连字符格式，统一补成标准 GUID
+      const accountId = /^[0-9a-f]{32}$/i.test(rawAccountId)
+        ? rawAccountId.replace(/^([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/i, '$1-$2-$3-$4-$5')
+        : rawAccountId
+      const apiBase = document.getElementById('api-base').value.trim().replace(/\/$/, '')
+      const selector = document.getElementById('selector').value.trim() || 'body'
+      const jwt = document.getElementById('jwt').value.trim()
+
+      if (!/^[a-p]{32}$/.test(extensionId)) {
+        setP1Badge('参数错误', 'err'); p1LogLine('扩展 ID 不合法。'); return
+      }
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId)) {
+        setP1Badge('参数错误', 'err'); p1LogLine('账套 ID 应为 GUID。'); return
+      }
+      if (!jwt) {
+        setP1Badge('参数错误', 'err'); p1LogLine('请先填入云财登录 JWT。'); return
+      }
+      renderJwtCheck()
+      const jwtInfo = inspectJwt(jwt)
+      p1LogLine('JWT 自检：' + (jwtInfo.ok
+        ? `用户 ${jwtInfo.sub}，剩余有效期 ${jwtInfo.remainMinutes} 分钟`
+        : '✗ ' + jwtInfo.reason))
+      if (!jwtInfo.ok) {
+        setP1Badge('参数错误', 'err')
+        p1LogLine('请重新登录云财，从 localStorage 的 yuncai.auth 里复制完整的 token 值（只复制 token 字段的字符串，不要带 JSON 外壳或 Bearer 前缀）。')
+        return
+      }
+      if (typeof chrome === 'undefined' || !chrome.runtime) {
+        setP1Badge('环境不支持', 'err'); p1LogLine('请用真实 Chrome 打开本页，预览面板没有 chrome.runtime。'); return
+      }
+
+      setP1Badge('进行中')
+      try {
+        // 1. 网页用 JWT 换一次性票据
+        p1Step.textContent = '① 换票据'
+        p1LogLine('① 用 JWT 换取一次性票据…')
+        const ticket = await apiFetch(`/TaxExtension/${accountId}/session/ticket`, {
+          method: 'POST',
+          body: JSON.stringify({ extensionId }),
+        })
+        p1LogLine('   票据已签发，过期时间：' + ticket.expiresAt)
+
+        // 2. 网页创建一条 probe 任务（payload 带选择器）
+        p1Step.textContent = '② 建任务'
+        p1LogLine('② 创建取数任务（kind=Probe）…')
+        const task = await apiFetch(`/TaxExtension/${accountId}/tasks`, {
+          method: 'POST',
+          body: JSON.stringify({ kind: 1, payload: JSON.stringify({ selector }) }),
+        })
+        p1LogLine('   任务已创建：' + task.taskId + '，幂等键：' + task.idempotencyKey)
+
+        // 3. 唤醒插件：票据交给插件，JWT 不传
+        p1Step.textContent = '③ 唤醒插件'
+        p1LogLine('③ 唤醒插件：票据换 token → 领任务 → 执行 → 回传…')
+        const pluginReply = await new Promise((resolve, reject) => {
+          chrome.runtime.sendMessage(extensionId, {
+            type: 'YUNCAI_START',
+            baseUrl: apiBase,
+            ticket: ticket.ticket,
+            extensionId,
+            selector,
+          }, (reply) => {
+            const err = chrome.runtime.lastError
+            if (err) reject(new Error(err.message))
+            else resolve(reply)
+          })
+        })
+        p1LogLine('   插件回执：' + JSON.stringify(pluginReply))
+
+        // 4. 轮询任务状态直到终态
+        p1Step.textContent = '④ 轮询状态'
+        p1LogLine('④ 轮询任务状态…')
+        let status
+        for (let i = 0; i < 30; i++) {
+          status = await apiFetch(`/TaxExtension/${accountId}/tasks/${task.taskId}/status`, { method: 'GET' })
+          if (['succeeded', 'failed', 'needs_human'].includes(status.status)) break
+          await new Promise((r) => setTimeout(r, 500))
+        }
+        p1LogLine('   最终状态：' + status.status)
+        p1LogLine('   原始报文（resultJson）：')
+        p1LogLine(status.resultJson || '（无）')
+        if (status.suggestion) p1LogLine('   提示：' + status.suggestion)
+
+        const ok = status.status === 'succeeded'
+        setP1Badge(ok ? '成功' : status.status, ok ? 'ok' : 'err')
+        p1Step.textContent = '完成'
+      } catch (error) {
+        setP1Badge('失败', 'err')
+        p1Step.textContent = '中断'
+        p1LogLine('✗ ' + (error instanceof Error ? error.message : String(error)))
+        p1LogLine('排查：后端是否已启动（5271）、JWT 是否有效、账套是否存在、扩展是否重新加载了 P1 版本。')
+      }
+    })
+  </script>
+</body>
+</html>

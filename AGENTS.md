@@ -35,6 +35,10 @@ src/YunCai.TaxGateway.Contracts/  主站 ↔ 税局服务的跨界契约（DTO�
 src/YunCai.TaxGateway/            税局浏览器服务（独立进程/镜像）：Playwright 无头 Chromium、报文解析器、
                                   internal/tax/* 接口；不连数据库，登录态经 Internal/TaxPortalState 回调主站
 src/YunCai.TaxGateway.Tests/      报文解析器与申报种类推导的测试（跟着代码走，不进主站测试项目）
+src/YunCaiTaxExtension/           浏览器插件（MV3，独立 npm 包，与 ui/ 依赖隔离）：background 唤醒/票据换 token/
+                                  领任务回传、MAIN world 注入、tab 注册表；P0 自检 + P1 真实链路测试页在 test/test.html
+  src/apiClient.ts                插件侧 HTTP 客户端，只凭短期 token 办事，云财 JWT 不进插件
+  public/manifest.json            MV3 清单；externally_connectable 配主站域名，host_permissions 精确到税局域名+后端地址
 ui/                              前端
   src/apis-gen/                   openapi-generator 生成代码，禁止手改，重新生成覆盖
   src/api/                        手写 API 封装（auth、accountSets）
@@ -69,6 +73,13 @@ pwsh bin/Debug/net10.0/playwright.ps1 install chromium   # 首次要下无头浏
 dotnet run
                               # 主站侧在 appsettings.Development.json 里配 YunCai:TaxGateway:BaseUrl=http://localhost:5080
                               # 与 YunCai:TaxGateway:InternalKey；不配则税局接口返回「未启用」中文提示，其余功能照常
+
+# 浏览器插件（工作目录 src/YunCaiTaxExtension）
+npm install
+npm run typecheck             # tsc --noEmit
+npm run build                 # 分三次 Vite 构建：background 出 es module（MV3 worker），content/inject 出 iife
+npm run test:page             # 测试页 http://localhost:5174/test.html，/api 代理到 5271（P1 真实链路要后端已启动）
+                              # 浏览器实测：chrome://extensions 加载 dist/ → 复制 ID 填入测试页 → 发起任务
 
 # 生产部署（仓库根目录，详见 docs/部署上线说明.md）
 cp .env.example .env          # 必填 YUNCAI_DB_PASSWORD / YUNCAI_JWT_KEY
@@ -123,6 +134,9 @@ docker compose --profile tax up -d   # 需要智能报税时再加启 tax（yunc
 - **前端日期（DateOnly）序列化**：apis-gen 生成的 Date 参数按 `toISOString().substring(0,10)` 序列化（UTC），直接传本地 `new Date(2026, 0, 1)` 会在东八区回退一天；日期字段一律先构造 `new Date("YYYY-MM-DD")` 再交给生成的 API。
 - **apis-gen 日期运行时是 Date 对象**：生成客户端的 `FromJSON` 会把日期字段 `new Date(...)` 解析成真正的 Date（类型与运行时一致），前端展示用 `new Date(x).toISOString().substring(0,10)` 得 yyyy-MM-dd，不要直接 `String(x).slice(0,10)`（会渲染出英文星期）。
 - **迁移基线已合并为单个 InitialCreate**：旧库若已存在表结构，`__EFMigrationsHistory` 里仍是历史迁移 ID，直接启动会把 `InitialCreate` 当成未应用并重跑建表。确认库结构与当前模型一致后，清掉旧历史并只登记现基线：`DELETE FROM "__EFMigrationsHistory"; INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('20261118131000_InitialCreate', '10.0.10');`。全新库无需处理。
+- **后端路由本身不带 `/api` 前缀**：`/api` 是前端 Vite/nginx 代理加的，转发时会剥掉。直接 curl 后端或插件直连要用 `http://localhost:5271/TaxExtension/...`，不能带 `/api`；否则 404。
+- **`dotnet ef` 报「运行 dotnet tool restore」**：先在仓库根执行一次 `dotnet tool restore`（本地工具清单），再在 `src/YunCai` 下跑 `dotnet ef migrations add`。
+- **EF 报 PendingModelChangesWarning**：改了实体/EF 配置后必须先 `dotnet ef migrations add` 再启动；`dotnet run --no-build` 用的是旧 DLL，改完模型要重新 `dotnet build` 才会把新迁移编进去。
 - **改实体命名空间必须同步迁移快照**：`Migrations/AppDbContextModelSnapshot.cs` 以**实体全名字符串**（如 `"YunCai.Modules.Vouchers.Domain.Voucher"`）登记实体；改实体命名空间而不同步该文件，下次 `dotnet ef migrations add` 会生成全量删建。验证方法：加一个临时迁移看 Up/Down 是否为空，空则 `dotnet ef migrations remove` 撤掉。
 - **oxlint 存量警告**：根目录 `npx oxlint` 有 ~15 条既有 `react(only-export-components)` fast-refresh 提示（shadcn 组件与 router 辅助组件），不属于本次改动；业务页面文件保持 0 警告。
 - **启动即失败是设计**：`ConnectionStrings:DefaultConnection` 为空、或 `Jwt:Key` 缺失/短于 32 位时进程直接抛异常退出，不再「吞掉迁移错误照常服务」。CI 里跑 `dotnet ef` 需同时给这两个环境变量（见 `.github/workflows/ci.yml`）。`AutoMigrate=false` 的进程启动前还会比对迁移历史，有未应用迁移就拒绝启动并点名——`/health` 只验连通性，库结构落后时它照常 200 而接口按路径 500（如 `42703: column u.created_at does not exist`），别把探针绿了当成迁移跑过。
