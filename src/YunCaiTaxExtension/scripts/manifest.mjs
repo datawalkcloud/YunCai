@@ -31,6 +31,15 @@ export function buildManifest(env, store) {
   // 网页侧唤醒插件的来源站点必须能访问插件，因此站点本身也要在 host_permissions 里。
   hostPermissions.push(`${env.webOrigin}/*`)
 
+  // 后端主机也要在 host_permissions 里：service worker 是以扩展自己的源发请求，
+  // 目标不在主机权限内时会被 CORS 拦掉（表现为 fetch 报 "Failed to fetch"）。
+  // 生产环境 apiBase 与 webOrigin 同源，不会多申请一条权限；开发环境两者不同源，
+  // 少了这条本地根本连不上后端。
+  const apiOrigin = new URL(env.apiBase).origin
+  if (!hostPermissions.includes(`${apiOrigin}/*`)) {
+    hostPermissions.push(`${apiOrigin}/*`)
+  }
+
   const manifest = {
     manifest_version: 3,
     // 文案放在 _locales 里，实际内容见 scripts/messages.mjs。

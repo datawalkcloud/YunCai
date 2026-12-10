@@ -152,8 +152,12 @@ namespace YunCai.Modules.Tax.Domain
             FinishedAt = finishedAt;
         }
 
-        /// <summary>回传失败；needsHuman 时不算失败，留给人工接管。</summary>
-        public void CompleteFailure(bool needsHuman, string? suggestion, DateTimeOffset finishedAt)
+        /// <summary>
+        /// 回传失败；needsHuman 时不算失败，留给人工接管。
+        /// <paramref name="resultJson"/> 一并保留：插件失败时也会带回明文快照，
+        /// 用来区分「页面还没就绪」和「已抓到明文但选择器没命中」。
+        /// </summary>
+        public void CompleteFailure(bool needsHuman, string? suggestion, DateTimeOffset finishedAt, string? resultJson = null)
         {
             if (TaxExtensionTaskStatus.Terminal.Contains(Status))
             {
@@ -162,6 +166,11 @@ namespace YunCai.Modules.Tax.Domain
 
             Status = needsHuman ? TaxExtensionTaskStatus.NeedsHuman : TaxExtensionTaskStatus.Failed;
             Suggestion = Trim(suggestion);
+            if (!string.IsNullOrWhiteSpace(resultJson))
+            {
+                ResultJson = resultJson;
+            }
+
             FinishedAt = finishedAt;
         }
 

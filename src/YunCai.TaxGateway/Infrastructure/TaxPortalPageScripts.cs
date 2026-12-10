@@ -1489,13 +1489,48 @@ return {
         /// <c>JSON.parse</c>。在 <c>JSON.parse</c> 外面包一层就能拿到解密后的报文，不碰算法、不碰密钥。
         /// 同时给 XHR / fetch 标上「最近完成的请求地址」，好把每份明文对回它的接口。每次装都清空缓冲：
         /// 取数前都会先装一次，留着上一轮的明文会把旧数据混进这一次的解析结果。
+        ///
+        /// 三条解析路径都得堵（实测）：<c>JSON.parse(text)</c>、<c>await response.json()</c>、
+        /// XHR 的 <c>responseType='json'</c>。后两者在 Chromium 的 C++ 层自己解析，
+        /// 根本不经过 JS 可见的 <c>JSON.parse</c>，只 hook <c>JSON.parse</c> 会漏掉一大片接口。
+        /// 重复报文按指纹合并（轮询接口会一直返回同一份，不合并会把缓冲刷成同一条）。
         /// </summary>
         public static readonly string IitPlainHook = Js("""
-if (window.__kjPlain) { const old = window.__kjPlain; old.rows.length = 0; old.parseCalls = 0; old.big = 0; return { already: true, cleared: true }; }
-const P = { rows: [], parseCalls: 0, big: 0 };
+if (window.__kjPlain) { const old = window.__kjPlain; old.rows.length = 0; old.parseCalls = 0; old.big = 0; old.dupes = 0; return { already: true, cleared: true }; }
+const P = { rows: [], parseCalls: 0, big: 0, dupes: 0 };
 window.__kjPlain = P;
 const raw = JSON.parse;
-const note = (url, text) => {
+const MAX_ROWS = 40;
+const MAX_BODY_CHARS = 400000;
+const seen = new Map();
+let bodyChars = 0;
+// 指纹用地址 + 长度 + 首尾片段，不扫全文，避免每条报文都做一次长字符串哈希。
+const fingerprint = (url, len, body) => url + '|' + len + '|' + body.slice(0, 120) + '|' + body.slice(-120);
+const pushRow = (url, len, count, keys, body) => {
+  const u = String(url || '').slice(0, 180);
+  const fp = fingerprint(u, len, body);
+  const exist = seen.get(fp);
+  if (exist) {
+    // 同一份报文重复出现（轮询接口典型行为）：只刷新时间与命中数，不新增一条。
+    exist.hits = (exist.hits || 1) + 1;
+    exist.at = Date.now();
+    P.dupes++;
+    const i = P.rows.indexOf(exist);
+    if (i >= 0) { P.rows.splice(i, 1); P.rows.push(exist); }
+    return;
+  }
+  const row = { url: u, at: Date.now(), len, count, keys, body, hits: 1 };
+  P.rows.push(row);
+  seen.set(fp, row);
+  bodyChars += body.length;
+  while (P.rows.length > MAX_ROWS || bodyChars > MAX_BODY_CHARS) {
+    const dropped = P.rows.shift();
+    if (!dropped) break;
+    bodyChars -= dropped.body.length;
+    seen.delete(fingerprint(dropped.url, dropped.len, dropped.body));
+  }
+};
+const noteText = (url, text) => {
   P.parseCalls++;
   if (typeof text !== 'string' || text.length < 120) return;
   const c = text.charAt(0);
@@ -1509,8 +1544,21 @@ const note = (url, text) => {
     if (Array.isArray(v)) { count = v.length; keys = v.length > 0 && v[0] && typeof v[0] === 'object' ? Object.keys(v[0]).slice(0, 40) : []; }
     else if (v && typeof v === 'object') keys = Object.keys(v).slice(0, 40);
   } catch (e) { return; }
-  P.rows.push({ url: String(url || '').slice(0, 180), at: Date.now(), len: text.length, count, keys, body: text });
-  if (P.rows.length > 12) P.rows.shift();
+  pushRow(url, text.length, count, keys, text);
+};
+const noteObject = (url, value) => {
+  if (value === null || typeof value !== 'object') return;
+  let text;
+  try { text = JSON.stringify(value); } catch (e) { return; }
+  if (!text || text.length < 120) return;
+  P.parseCalls++;
+  P.big++;
+  if (text.length > 60000) return;
+  const count = Array.isArray(value) ? value.length : null;
+  const keys = Array.isArray(value)
+    ? (value.length > 0 && value[0] && typeof value[0] === 'object' ? Object.keys(value[0]).slice(0, 40) : [])
+    : Object.keys(value).slice(0, 40);
+  pushRow(url, text.length, count, keys, text);
 };
 try {
   const XP = XMLHttpRequest.prototype;
@@ -1519,7 +1567,16 @@ try {
   XP.open = function (method, url) { try { this.__kjUrl = String(url); } catch (e) { } return open.apply(this, arguments); };
   XP.send = function () {
     try {
-      this.addEventListener('load', () => { window.__kjLastUrl = this.__kjUrl; });
+      this.addEventListener('load', () => {
+        window.__kjLastUrl = this.__kjUrl;
+        // responseType='json' 时浏览器在 C++ 层解析，绕开 JS 的 JSON.parse，这里补记一条。
+        // 地址用 responseURL —— 这次响应的真实最终地址，比 open() 里传的准。
+        try {
+          if (this.responseType === 'json' && this.response && typeof this.response === 'object') {
+            noteObject(String(this.responseURL || this.__kjUrl || ''), this.response);
+          }
+        } catch (e) { }
+      });
     } catch (e) { }
     return send.apply(this, arguments);
   };
@@ -1539,9 +1596,22 @@ try {
     };
   }
 } catch (e) { P.hookError = (P.hookError || '') + ' fetch:' + String(e).slice(0, 120); }
+try {
+  if (typeof Response !== 'undefined' && Response.prototype) {
+    const origJson = Response.prototype.json;
+    Response.prototype.json = function () {
+      const p = origJson.apply(this, arguments);
+      const self = this;
+      p.then(function (v) {
+        try { noteObject(String(self.url || window.__kjLastUrl || ''), v); } catch (e) { }
+      }, function () { });
+      return p;
+    };
+  }
+} catch (e) { P.hookError = (P.hookError || '') + ' responseJson:' + String(e).slice(0, 120); }
 JSON.parse = function (text) {
   const v = raw.apply(this, arguments);
-  try { note(window.__kjLastUrl || '', text); } catch (e) { }
+  try { noteText(window.__kjLastUrl || '', text); } catch (e) { }
   return v;
 };
 return { installed: true };
@@ -1570,16 +1640,18 @@ if (needle.length === 0) {
   return {
     parseCalls: P.parseCalls,
     big: P.big,
+    dupes: P.dupes || 0,
     hookError: P.hookError || null,
     lastUrl: String(window.__kjLastUrl || '').slice(0, 180),
-    rows: P.rows.slice(-14).map(r => ({ url: r.url, len: r.len, count: r.count, keys: r.keys, head: String(r.body || '').slice(0, 900) }))
+    rows: P.rows.slice(-14).map(r => ({ url: r.url, len: r.len, count: r.count, keys: r.keys, hits: r.hits || 1, head: String(r.body || '').slice(0, 900) }))
   };
 }
 return {
   parseCalls: P.parseCalls,
   big: P.big,
+  dupes: P.dupes || 0,
   matched: rows.length,
-  rows: rows.map(r => ({ url: r.url, len: r.len, body: r.body }))
+  rows: rows.map(r => ({ url: r.url, len: r.len, hits: r.hits || 1, body: r.body }))
 };
 """);
         }

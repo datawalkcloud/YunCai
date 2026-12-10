@@ -17,7 +17,7 @@
 
 /** 缓冲里的一条明文报文。 */
 interface PlainRow {
-  /** 最近完成的那个请求地址（XHR / fetch 记下来的），带不上就空着。 */
+  /** 这个报文对应的请求地址。 */
   url: string
   at: number
   /** 报文字符长度。 */
@@ -28,14 +28,18 @@ interface PlainRow {
   keys: string[] | null
   /** 报文原文。 */
   body: string
+  /** 同一份报文累计出现过几次。轮询接口会反复返回同一份，合并后能看出「在轮询」。 */
+  hits: number
 }
 
 interface PlainBuffer {
   rows: PlainRow[]
-  /** JSON.parse 被调用的总次数（含小报文），用来判断「页面到底有没有在取数」。 */
+  /** 解析事件总数：JSON.parse + Response.json() + XHR responseType='json' 三条路径合计。 */
   parseCalls: number
   /** 长度超过门槛、疑似业务报文的次数。 */
   big: number
+  /** 因内容重复而被合并掉的报文次数。 */
+  dupes: number
   hookError?: string
   installedAt?: number
 }
@@ -44,16 +48,32 @@ declare global {
   interface Window {
     __yuncaiPlain?: PlainBuffer
     __yuncaiLastUrl?: string
+    __yuncaiNextUrl?: string
   }
 }
 
+/** 缓冲最多留多少条报文。 */
+const MAX_ROWS = 40
+/** 缓冲里所有报文正文加起来的上限（字符）。超过就从最旧的开始丢。 */
+const MAX_BODY_CHARS = 400000
+
 // 已装过就不再装：重复包装 JSON.parse 会让同一份报文重复入缓冲，也会拖慢页面。
 if (!window.__yuncaiPlain) {
-  const P: PlainBuffer = { rows: [], parseCalls: 0, big: 0, installedAt: Date.now() }
+  const P: PlainBuffer = { rows: [], parseCalls: 0, big: 0, dupes: 0, installedAt: Date.now() }
   window.__yuncaiPlain = P
 
-  // 原始 JSON.parse 必须在改写之前取出来，否则 note() 里会无限递归。
+  // 原始 JSON.parse 必须在改写之前取出来，否则 noteText() 里会无限递归。
   const raw = JSON.parse
+
+  /** 正文指纹：地址 + 长度 + 首尾片段。用首尾片段而不是全文哈希，避免每条报文都扫一遍。 */
+  const fingerprint = (url: string, len: number, body: string) =>
+    `${url}|${len}|${body.slice(0, 120)}|${body.slice(-120)}`
+
+  /** 指纹 → 报文。去重靠它。 */
+  const seen = new Map<string, PlainRow>()
+
+  /** 缓冲里正文总字符数。 */
+  let bodyChars = 0
 
   /**
    * 记一条明文报文。text 是报文原文。
@@ -101,6 +121,7 @@ if (!window.__yuncaiPlain) {
       return
     }
     if (!text || text.length < 120) return
+    P.parseCalls += 1
     P.big += 1
     if (text.length > 60000) return
     const count = Array.isArray(value) ? value.length : null
@@ -113,15 +134,37 @@ if (!window.__yuncaiPlain) {
   }
 
   function pushRow(url: string, len: number, count: number | null, keys: string[] | null, body: string) {
-    P.rows.push({
-      url: String(url || '').slice(0, 180),
-      at: Date.now(),
-      len,
-      count,
-      keys,
-      body,
-    })
-    if (P.rows.length > 16) P.rows.shift()
+    const u = String(url || '').slice(0, 180)
+    const fp = fingerprint(u, len, body)
+
+    // 同一份报文重复出现（轮询接口典型行为）：只刷新时间与命中数，不新增一条。
+    // 不去重的话，扫码登录页每几秒一次的状态轮询会把整个缓冲刷成同一封信封，
+    // 真正有价值的报文全被挤出环形缓冲。
+    const exist = seen.get(fp)
+    if (exist) {
+      exist.hits += 1
+      exist.at = Date.now()
+      P.dupes += 1
+      const i = P.rows.indexOf(exist)
+      if (i >= 0) {
+        P.rows.splice(i, 1)
+        P.rows.push(exist)
+      }
+      return
+    }
+
+    const row: PlainRow = { url: u, at: Date.now(), len, count, keys, body, hits: 1 }
+    P.rows.push(row)
+    seen.set(fp, row)
+    bodyChars += body.length
+
+    // 超量就从最旧的开始丢：先按条数，再按正文字符数。
+    while (P.rows.length > MAX_ROWS || bodyChars > MAX_BODY_CHARS) {
+      const dropped = P.rows.shift()
+      if (!dropped) break
+      bodyChars -= dropped.body.length
+      seen.delete(fingerprint(dropped.url, dropped.len, dropped.body))
+    }
   }
 
   // 给页面自己的 XHR 打上「最近完成的请求地址」，好把每份明文对回它的接口。
@@ -144,10 +187,11 @@ if (!window.__yuncaiPlain) {
           const self = this as XMLHttpRequest & { __yuncaiUrl?: string }
           window.__yuncaiLastUrl = self.__yuncaiUrl
           // responseType='json' 时浏览器在 C++ 层解析，同样绕开 JS 的 JSON.parse，
-          // 这里把已经解析好的对象补记一条。
+          // 这里把已经解析好的对象补记一条。地址用 responseURL——同一个 XHR 的真实
+          // 最终地址，比 open() 里传的更准。
           try {
             if (this.responseType === 'json' && this.response && typeof this.response === 'object') {
-              noteObject(self.__yuncaiUrl || '', this.response)
+              noteObject(String(this.responseURL || self.__yuncaiUrl || ''), this.response)
             }
           } catch {
             // 忽略。
@@ -187,6 +231,7 @@ if (!window.__yuncaiPlain) {
   }
 
   // Response.prototype.json：现代 Chromium 里它自己解析，hook JSON.parse 拦不到。
+  // 地址用 Response.url —— 它是这次响应的真实最终地址，不用猜。
   try {
     if (typeof Response !== 'undefined' && Response.prototype) {
       const origJson = Response.prototype.json
@@ -195,7 +240,7 @@ if (!window.__yuncaiPlain) {
         p.then(
           (v: unknown) => {
             try {
-              noteObject(window.__yuncaiLastUrl || '', v)
+              noteObject(String(this.url || window.__yuncaiLastUrl || ''), v)
             } catch {
               // 忽略。
             }
@@ -219,12 +264,6 @@ if (!window.__yuncaiPlain) {
       // 记报文失败不能影响页面自己的解析。
     }
     return v
-  }
-}
-
-declare global {
-  interface Window {
-    __yuncaiNextUrl?: string
   }
 }
 

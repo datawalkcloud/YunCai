@@ -300,10 +300,13 @@ async function runSession(request: StartRequest): Promise<StartReply> {
       await reportProgress(baseUrl, session.token, task.taskId, '插件已领取，准备读取税局页面')
       const probe = await executeTask(task, request.selector)
 
+      // 真机取数的关键：明文抓手装在税局页的主世界，这里把它缓冲到的
+      // 解密后报文一并带回。抓到就说明这条链路在真机上确实能拿到明文。
+      // 失败时也要带：选择器没命中 ≠ 页面没取到数，靠这份快照才能区分
+      // 「页面还没就绪」和「已抓到明文但选择器选错了」。
+      const plain = await takePlainRowsForTaxTab()
+
       if (probe.ok) {
-        // 真机取数的关键：明文抓手装在税局页的主世界，这里把它缓冲到的
-        // 解密后报文一并带回。抓到就说明这条链路在真机上确实能拿到明文。
-        const plain = await takePlainRowsForTaxTab()
         await submitResult(baseUrl, task.taskId, {
           token: session.token,
           idempotencyKey: task.idempotencyKey,
@@ -322,6 +325,10 @@ async function runSession(request: StartRequest): Promise<StartReply> {
           idempotencyKey: task.idempotencyKey,
           success: false,
           suggestion: probe.error ?? '取数失败',
+          resultJson: JSON.stringify({
+            kind: task.kind,
+            plain: summarizePlain(plain),
+          }),
         })
       }
       processed += 1
@@ -347,7 +354,7 @@ async function runSession(request: StartRequest): Promise<StartReply> {
 async function takePlainRowsForTaxTab() {
   const tabId = await findTaxTab()
   if (tabId === null) {
-    return { installed: false, parseCalls: 0, big: 0, lastUrl: '', rows: [] }
+    return { installed: false, parseCalls: 0, big: 0, dupes: 0, lastUrl: '', rows: [] }
   }
   return takePlainRows(tabId)
 }

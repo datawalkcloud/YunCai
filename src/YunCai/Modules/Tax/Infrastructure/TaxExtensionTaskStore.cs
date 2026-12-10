@@ -159,7 +159,7 @@ namespace YunCai.Modules.Tax.Infrastructure
             }
             else
             {
-                task.CompleteFailure(result.NeedsHuman, result.Suggestion, now);
+                task.CompleteFailure(result.NeedsHuman, result.Suggestion, now, result.ResultJson);
             }
 
             await _db.SaveChangesAsync(cancellationToken);

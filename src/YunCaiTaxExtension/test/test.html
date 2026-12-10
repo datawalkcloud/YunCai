@@ -399,7 +399,8 @@
           method: 'POST',
           body: JSON.stringify({ kind: 1, payload: JSON.stringify({ selector }) }),
         })
-        p1LogLine('   任务已创建：' + task.taskId + '，幂等键：' + task.idempotencyKey)
+        // 幂等键由后端在轮询响应里下发给插件，状态 DTO 里没有，这里不显示。
+        p1LogLine('   任务已创建：' + task.taskId)
 
         // 3. 唤醒插件：票据交给插件，JWT 不传
         p1Step.textContent = '③ 唤醒插件'
