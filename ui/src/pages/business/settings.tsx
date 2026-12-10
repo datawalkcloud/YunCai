@@ -1674,7 +1674,7 @@ export function Backup() {
     const [restoreResult, setRestoreResult] = useState<BackupRestoreResultDto | null>(null);
     const [lastBackup, setLastBackup] = useState<string | null>(null);
     const [auditBusy, setAuditBusy] = useState(false);
-    const [auditSoftware, setAuditSoftware] = useState("主流审计软件");
+    const [auditSoftware, setAuditSoftware] = useState("通用 Excel");
     const [archiveBusy, setArchiveBusy] = useState(false);
     const fileRef = useRef<HTMLInputElement>(null);
     const isAudit = tab === 4;
@@ -1892,7 +1892,7 @@ export function Backup() {
                                 <Select
                                     value={auditSoftware}
                                     onChange={setAuditSoftware}
-                                    options={["主流审计软件", "主流财务软件审计", "主流代账软件审计", "通用 Excel"]}
+                                    options={["通用 Excel", "主流审计软件", "审计底稿模板"]}
                                     className="w-[160px]"
                                 />
                             </div>

@@ -70,7 +70,7 @@ namespace YunCai.Modules.Accounting.Infrastructure
             if (headerRowIndex is null)
             {
                 throw new AccountImportException(
-                    $"文件缺少表头行（需同时含「{ColCode}」「{ColName}」列），请使用本系统模板或主流代账软件等软件导出的科目表。");
+                    $"文件缺少表头行（需同时含「{ColCode}」「{ColName}」列），请使用本系统模板或主流代账软件导出的科目表。");
             }
 
             // 以表头名称建立「列名 → 列索引」映射。
@@ -103,7 +103,7 @@ namespace YunCai.Modules.Accounting.Infrastructure
 
                 var aliases = ColumnAliases.First(c => c.Column == required).Names;
                 throw new AccountImportException(
-                    $"表头缺少「{required}」列（也接受 {string.Join("、", aliases.Skip(1))}），请使用本系统模板或主流代账软件等软件导出的科目表。");
+                    $"表头缺少「{required}」列（也接受 {string.Join("、", aliases.Skip(1))}），请使用本系统模板或主流代账软件导出的科目表。");
             }
 
             var rows = new List<ImportedAccountRow>();
