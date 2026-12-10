@@ -100,6 +100,18 @@ namespace YunCai.Modules.Tax.Infrastructure
             return candidates;
         }
 
+        /// <summary>按「账套 + 用户」查最近任务，供插件弹窗展示历史与结果。</summary>
+        public async Task<IReadOnlyList<TaxExtensionTask>> ListForUserAsync(
+            Guid accountSetId,
+            string userId,
+            int take,
+            CancellationToken cancellationToken = default)
+            => await _db.TaxExtensionTasks
+                .Where(t => t.AccountSetId == accountSetId && t.UserId == userId)
+                .OrderByDescending(t => t.CreatedAt)
+                .Take(Math.Clamp(take, 1, 50))
+                .ToListAsync(cancellationToken);
+
         /// <summary>按幂等键找任务，用于回传时校验归属与去重。</summary>
         public Task<TaxExtensionTask?> FindByIdempotencyKeyAsync(
             string idempotencyKey,

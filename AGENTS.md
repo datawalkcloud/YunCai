@@ -38,7 +38,28 @@ src/YunCai.TaxGateway.Tests/      报文解析器与申报种类推导的测试�
 src/YunCaiTaxExtension/           浏览器插件（MV3，独立 npm 包，与 ui/ 依赖隔离）：background 唤醒/票据换 token/
                                   领任务回传、MAIN world 注入、tab 注册表；P0 自检 + P1 真实链路测试页在 test/test.html
   src/apiClient.ts                插件侧 HTTP 客户端，只凭短期 token 办事，云财 JWT 不进插件
-  public/manifest.json            MV3 清单；externally_connectable 配主站域名，host_permissions 精确到税局域名+后端地址
+  src/popup.ts / public/popup.html 工具栏弹窗：连接状态 / 配置诊断 / 一键取数 / 任务历史四区；
+                                  经 chrome.runtime.onMessage 与 background 通信，JWT 只在弹窗内存换票后即弃
+  src/config.ts                   环境常量（构建期由 Vite define 注入：默认 API/站点地址、dev 标志）
+  public/icons/                   扩展图标 PNG（16/32/48/128），品牌蓝底 + 白色开口环 C 记号；
+                                  真相源是 ui/public/favicon.svg，改品牌后跑 python scripts/gen_icons.py 重生成
+  scripts/envs.mjs                环境配置唯一真相源（dev/prod 的地址与开关），改地址只改这里
+  scripts/stores.mjs              商店文案与规则唯一真相源（Chrome/Edge 的 description、类别、可见性，
+                                  以及 Edge 后台逐栏填写内容 EDGE_LISTING）；
+                                  ⚠️ Edge 的 manifest description 上限是 190 字符（实测），长文放后台不放开 manifest
+  scripts/messages.mjs            生成 _locales/zh_CN/messages.json（无 _locales 会让 Edge 强制要求英文 listing）
+  scripts/manifest.mjs            按环境 + 商店渲染 MV3 清单（生产包剔除全部 localhost，商店审核硬要求；
+                                  name/description 走 __MSG_ 占位符，Edge 包额外写 short_description）
+  scripts/gen_listing.mjs         把 stores.mjs 的后台填写内容导出成 store/edge-listing.json
+  scripts/fill_edge_listing.mjs   用 playwright-cli 驱动真实 Edge 逐页填 Partner Center 后台（不点「发布」）
+  scripts/probe_manifest_key.mjs  一次性探针：验证 Chromium 是否对 manifest 未知键告警（结论：静默忽略）
+  scripts/gen_icons.py            由 favicon.svg 生成各尺寸 PNG（headless Chromium 原生尺寸渲染，勿手改产物）
+  scripts/gen_store_assets.mjs    生成商店截图/小宣传图/横幅（渲染真实 popup.html，审核要求截图与功能一致）
+  scripts/zip.mjs                 纯 Node ZIP 打包器（GNU tar 不能出 zip，Windows 无 zip 命令）
+  scripts/package.mjs             构建生产版 + 打 zip + 提交前合规自检（按商店分流校验文案长度）
+  store/                          商店素材 + 上架清单.md（Edge）/ 上架清单-Chrome.md（后台逐栏填写内容）
+  dist/ dist-prod/ dist-prod-edge/ release/
+                                  开发版产物 / Chrome 生产版 / Edge 生产版 / 商店上传包
 ui/                              前端
   src/apis-gen/                   openapi-generator 生成代码，禁止手改，重新生成覆盖
   src/api/                        手写 API 封装（auth、accountSets）
@@ -77,9 +98,22 @@ dotnet run
 # 浏览器插件（工作目录 src/YunCaiTaxExtension）
 npm install
 npm run typecheck             # tsc --noEmit
-npm run build                 # 分三次 Vite 构建：background 出 es module（MV3 worker），content/inject 出 iife
+npm run build                 # 开发版 → dist/；分四次 Vite 构建：background 出 es module（MV3 worker），content/inject/popup 出 iife
+npm run build -- --env=prod   # 生产版 → dist-prod/（默认指向 yuncai.datawalk.cn，清单剔除全部 localhost）
+npm run build -- --env=prod --store=edge   # 生产版 → dist-prod-edge/
+npm run package               # 两个商店的包都出 + 合规自检 → release/（商店上传用）
+npm run package -- --store=edge   # 只出 Edge 包 → release/yuncai-tax-extension-<版本>-edge.zip
+npm run package -- --version=1.0.1  # 发新版本，版本号必须严格递增
+npm run listing:gen           # 导出后台填写内容 → store/edge-listing.json（含占位符预警）
+npm run listing:edge:fill          # 干跑：打印 Partner Center 各页要填什么
+npm run listing:edge:fill -- --run # 真跑：playwright-cli 驱动真实 Edge 逐页填（不点「发布」）
 npm run test:page             # 测试页 http://localhost:5174/test.html，/api 代理到 5271（P1 真实链路要后端已启动）
+python scripts/gen_icons.py   # 重新生成扩展图标 PNG（需本机有 Chromium；改品牌标后才需跑）
+node scripts/gen_store_assets.mjs   # 重新生成商店截图/小宣传图/横幅（需本机有 Chromium）
+                              # 工具栏弹窗：chrome://extensions 重载 dist 后点图标打开，含状态/配置/取数/历史四区
                               # 浏览器实测：chrome://extensions 加载 dist/ → 复制 ID 填入测试页 → 发起任务
+                              # 上架流程与商店后台填写内容见 docs/发布-浏览器插件.md；
+                              # 商店文案改 scripts/stores.mjs（Edge 清单 store/上架清单.md、Chrome 清单 store/上架清单-Chrome.md）
 
 # 生产部署（仓库根目录，详见 docs/部署上线说明.md）
 cp .env.example .env          # 必填 YUNCAI_DB_PASSWORD / YUNCAI_JWT_KEY
@@ -142,6 +176,7 @@ docker compose --profile tax up -d   # 需要智能报税时再加启 tax（yunc
 - **oxlint 存量警告**：根目录 `npx oxlint` 有 ~15 条既有 `react(only-export-components)` fast-refresh 提示（shadcn 组件与 router 辅助组件），不属于本次改动；业务页面文件保持 0 警告。
 - **启动即失败是设计**：`ConnectionStrings:DefaultConnection` 为空、或 `Jwt:Key` 缺失/短于 32 位时进程直接抛异常退出，不再「吞掉迁移错误照常服务」。CI 里跑 `dotnet ef` 需同时给这两个环境变量（见 `.github/workflows/ci.yml`）。`AutoMigrate=false` 的进程启动前还会比对迁移历史，有未应用迁移就拒绝启动并点名——`/health` 只验连通性，库结构落后时它照常 200 而接口按路径 500（如 `42703: column u.created_at does not exist`），别把探针绿了当成迁移跑过。
 - **`AddProblemDetails()` 不等于挂了异常处理器**：`GlobalExceptionHandler`（`InvalidOperationException or ArgumentException` 出自 `YunCai*` 命名空间 → 400 中文文案）只有 `AddExceptionHandler<GlobalExceptionHandler>()` 注册后才生效；漏注册时只 `UseExceptionHandler()` 会把服务层业务校验一律打成 500「服务器处理请求时发生错误」，测试断言按 400 写的会先发现它。
+- **浏览器扩展要出两个商店包**：Edge 与 Chrome 对 manifest `description` 的长度上限不同（Edge **190**、Chrome 132），加上 Edge 有 `short_description` 而 Chrome 不认这个键，故按 `--store=chrome|edge` 分流：`dist-prod/` 与 `dist-prod-edge/`、`-chrome.zip` 与 `-edge.zip`。文案唯一真相源是 `scripts/stores.mjs`。⚠️ **Edge 的包校验上限 190 字符是实测出来的，官方文档没写**——长文要填在后台「Store 一览 → 描述」框（可编辑、250–10000），不是塞进 manifest。另：Edge 按 manifest 声明的语言识别 listing，包内若无 `_locales` 会被强制要求英文 listing，故两个包都带 `_locales/zh_CN` + `default_locale`。
 - **税局浏览器已拆成独立进程**：`src/YunCai/Modules/Tax/Application/TaxPortalService.cs` 只是按 `YunCai:TaxGateway:BaseUrl`
   转发的入口（同名不同物），真正跑 Playwright 的是 `src/YunCai.TaxGateway/Application/TaxPortalService.cs`；
   改取数逻辑改后者，改对外行为/参数改前者与 `YunCai.TaxGateway.Contracts`。跨进程类型一律走契约层，

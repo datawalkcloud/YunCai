@@ -2,6 +2,9 @@
 bin
 obj
 dist
+dist-prod
+dist-prod-edge
+release
 *.user
 
 # 编辑器 / IDE
@@ -9,6 +12,7 @@ dist
 /.vs
 .idea/
 *.suo
+.qoder-input-images/
 
 # 日志与临时产物
 logs

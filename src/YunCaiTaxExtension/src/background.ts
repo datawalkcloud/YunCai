@@ -10,10 +10,36 @@
  */
 import { MESSAGE } from './types'
 import type { PollTask, SessionToken } from './apiClient'
-import { exchangeTicket, getCachedToken, pollTasks, reportProgress, submitResult } from './apiClient'
-import type { ProbeReply, ProbeRequest, ProbeResult, StartReply, StartRequest } from './types'
-import { dispatchToTab, findTaxTab } from './tabRegistry'
+import {
+  checkHealth,
+  clearCachedToken,
+  createTask,
+  exchangeTicket,
+  getCachedToken,
+  getTaskStatus,
+  issueTicket,
+  listTasks,
+  pollTasks,
+  reportProgress,
+  submitResult,
+} from './apiClient'
+import type {
+  PopupHistoryReply,
+  PopupHistoryRequest,
+  PopupStartReply,
+  PopupStartRequest,
+  PopupStatusReply,
+  PopupStatusRequest,
+  ProbeReply,
+  ProbeRequest,
+  ProbeResult,
+  StartReply,
+  StartRequest,
+  TaskStatusView,
+} from './types'
+import { dispatchToTab, findTaxTab, isTaxPage } from './tabRegistry'
 import { isProbeResult } from './actions/probeDom'
+import { DEFAULT_API_BASE, IS_DEV, LOCAL_TEST_PAGE } from './config'
 
 let seq = 0
 const nextTaskId = () => `p0-${Date.now()}-${++seq}`
@@ -62,9 +88,126 @@ chrome.runtime.onMessageExternal.addListener(
   },
 )
 
+/**
+ * 弹窗（扩展内部页面）用 chrome.runtime.sendMessage 走这个通道。
+ * 与 onMessageExternal（网页唤醒）分开：弹窗要代网页做换票据/建任务，会短暂持有 JWT，
+ * 但只在本次消息的内存里，绝不写 storage、不缓存；票据换到 token 后仍按原链路办事。
+ */
+chrome.runtime.onMessage.addListener(
+  (
+    message: unknown,
+    _sender: chrome.runtime.MessageSender,
+    sendResponse: (reply: PopupStatusReply | PopupStartReply | PopupHistoryReply) => void,
+  ) => {
+    if (!message || typeof message !== 'object') return false
+    const request = message as { type?: string }
+    if (request.type === MESSAGE.popupStatus) {
+      void popupStatus(request as PopupStatusRequest)
+        .then(sendResponse)
+        .catch((error: unknown) =>
+          sendResponse({ extensionId: chrome.runtime.id, backendHealthy: false, session: null, taxTabCount: 0, error: errorText(error) } as PopupStatusReply),
+        )
+      return true
+    }
+    if (request.type === MESSAGE.popupStart) {
+      void popupStart(request as PopupStartRequest)
+        .then(sendResponse)
+        .catch((error: unknown) => sendResponse({ ok: false, error: errorText(error) }))
+      return true
+    }
+    if (request.type === MESSAGE.popupHistory) {
+      void popupHistory(request as PopupHistoryRequest)
+        .then(sendResponse)
+        .catch((error: unknown) => sendResponse({ tasks: [], error: errorText(error) }))
+      return true
+    }
+    if (request.type === MESSAGE.popupClear) {
+      void clearCachedToken()
+        .then(() => sendResponse({ ok: true } as PopupStartReply))
+        .catch((error: unknown) => sendResponse({ ok: false, error: errorText(error) }))
+      return true
+    }
+    return false
+  },
+)
+
+/** 弹窗「连接与环境状态」：后端健康、当前会话归属、税局 tab 数。 */
+async function popupStatus(request: PopupStatusRequest): Promise<PopupStatusReply> {
+  const baseUrl = (request.baseUrl || DEFAULT_API_BASE).replace(/\/$/, '')
+  const [healthy, session, tabs] = await Promise.all([
+    checkHealth(baseUrl),
+    getCachedToken(),
+    chrome.tabs.query({}),
+  ])
+  const taxTabCount = tabs.filter((tab) => isTaxPage(tab.url)).length
+  return {
+    extensionId: chrome.runtime.id,
+    backendHealthy: healthy,
+    session: session
+      ? { accountSetId: session.accountSetId, userId: session.userId, expiresAt: session.expiresAt }
+      : null,
+    taxTabCount,
+  }
+}
+
+/** 弹窗「一键发起取数」：换票据 → 建任务 → 复用 P1 链路 → 回查终态原始报文。 */
+async function popupStart(request: PopupStartRequest): Promise<PopupStartReply> {
+  const baseUrl = (request.baseUrl || DEFAULT_API_BASE).replace(/\/$/, '')
+  if (!request.jwt) return { ok: false, error: '请填入云财登录 JWT。' }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(request.accountSetId)) {
+    return { ok: false, error: '账套 ID 格式不正确。' }
+  }
+  const extensionId = request.extensionId || chrome.runtime.id
+
+  // 换票据与建任务都在本次消息里用 JWT；换出的短期 token 进 session 缓存，JWT 到此为止。
+  const ticket = await issueTicket(baseUrl, request.accountSetId, request.jwt, extensionId)
+  const created = await createTask(
+    baseUrl,
+    request.accountSetId,
+    request.jwt,
+    1,
+    JSON.stringify({ selector: request.selector || 'body' }),
+  )
+  const run = await runSession({
+    type: MESSAGE.start,
+    baseUrl,
+    ticket: ticket.ticket,
+    extensionId,
+    selector: request.selector,
+  })
+  if (!run.ok) return { ok: false, error: run.error }
+
+  // 回查终态，把原始报文带回弹窗（和网页侧测试页看到的结果一致）。
+  let status
+  for (let i = 0; i < 20; i++) {
+    status = await getTaskStatus(baseUrl, request.accountSetId, request.jwt, created.taskId)
+    if (['succeeded', 'failed', 'needs_human'].includes(status.status)) break
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  return {
+    ok: status?.status === 'succeeded',
+    processed: run.processed,
+    taskId: created.taskId,
+    status: status?.status,
+    resultJson: status?.resultJson ?? undefined,
+    suggestion: status?.suggestion ?? undefined,
+  }
+}
+
+/** 弹窗「任务历史与结果」：没有会话时给出提示，让弹窗引导用户先发起一次取数。 */
+async function popupHistory(request: PopupHistoryRequest): Promise<PopupHistoryReply> {
+  const baseUrl = (request.baseUrl || DEFAULT_API_BASE).replace(/\/$/, '')
+  const session = await getCachedToken()
+  if (!session) {
+    return { tasks: [], error: '暂无插件会话，请先在云财网页或本弹窗发起一次取数。' }
+  }
+  const tasks = await listTasks(baseUrl, session.token, 20)
+  return { tasks: tasks as TaskStatusView[] }
+}
+
 /** P1 主链路：票据换 token → 领任务 → 逐个执行 → 回传结果。 */
 async function runSession(request: StartRequest): Promise<StartReply> {
-  const baseUrl = (request.baseUrl ?? 'http://localhost:5271').replace(/\/$/, '')
+  const baseUrl = (request.baseUrl ?? DEFAULT_API_BASE).replace(/\/$/, '')
   if (!request.ticket) {
     return { ok: false, error: '缺少一次性票据，请在网页上重新发起。' }
   }
@@ -164,7 +307,9 @@ async function runProbeInternal(selector: string): Promise<ProbeResult> {
       title: '',
       text: '',
       url: '',
-      error: '没有打开的税局页面。请先打开税局页面，或用 http://localhost:5174/test.html 发起自检。',
+      error: IS_DEV
+        ? `没有打开的税局页面。请先打开税局页面，或用 ${LOCAL_TEST_PAGE} 发起自检。`
+        : '没有打开的税局页面。请先打开并登录电子税务局，再回到云财网页发起取数。',
     }
   }
 

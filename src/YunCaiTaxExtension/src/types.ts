@@ -36,7 +36,7 @@ export interface ProbeReply {
 /** 网页 → background：P1 启动真实链路，带一次性票据与后端地址。 */
 export interface StartRequest {
   type: 'YUNCAI_START'
-  /** 后端 API 根地址，如 http://localhost:5271/api。 */
+  /** 后端 API 根地址；缺省取构建期注入的默认值（生产为 https://yuncai.datawalk.cn/api）。 */
   baseUrl: string
   /** 网页用云财 JWT 换来的一次性票据。 */
   ticket: string
@@ -53,11 +53,73 @@ export interface StartReply {
   error?: string
 }
 
+// ---------- Popup 弹窗 ↔ background 的内部消息 ----------
+
+/** 弹窗查询连接与环境状态。 */
+export interface PopupStatusRequest {
+  type: 'YUNCAI_POPUP_STATUS'
+  baseUrl: string
+}
+
+export interface PopupStatusReply {
+  extensionId: string
+  backendHealthy: boolean
+  /** 当前缓存的短期 token 归属（账套 + 用户），无会话时为 null。 */
+  session: { accountSetId: string; userId: string; expiresAt: string } | null
+  taxTabCount: number
+}
+
+/** 弹窗一键发起取数：JWT 只在本次请求里用于换票据/建任务，用完不落盘。 */
+export interface PopupStartRequest {
+  type: 'YUNCAI_POPUP_START'
+  baseUrl: string
+  jwt: string
+  accountSetId: string
+  extensionId: string
+  selector?: string
+}
+
+export interface PopupStartReply {
+  ok: boolean
+  processed?: number
+  taskId?: string
+  status?: string
+  resultJson?: string
+  suggestion?: string
+  error?: string
+}
+
+/** 弹窗查询任务历史与结果（凭缓存 token）。 */
+export interface PopupHistoryRequest {
+  type: 'YUNCAI_POPUP_HISTORY'
+  baseUrl: string
+}
+
+export interface TaskStatusView {
+  taskId: string
+  kind: number
+  status: string
+  success: boolean | null
+  resultJson: string | null
+  suggestion: string | null
+  createdAt: string
+  finishedAt: string | null
+}
+
+export interface PopupHistoryReply {
+  tasks: TaskStatusView[]
+  error?: string
+}
+
 export const MESSAGE = {
   probe: 'YUNCAI_PROBE',
   dispatch: 'YUNCAI_DISPATCH',
   result: 'YUNCAI_PROBE_RESULT',
   start: 'YUNCAI_START',
+  popupStatus: 'YUNCAI_POPUP_STATUS',
+  popupStart: 'YUNCAI_POPUP_START',
+  popupHistory: 'YUNCAI_POPUP_HISTORY',
+  popupClear: 'YUNCAI_POPUP_CLEAR',
 } as const
 
 /** postMessage 的 source 标记，避免和页面自身的消息混淆。 */

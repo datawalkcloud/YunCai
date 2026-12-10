@@ -1,0 +1,99 @@
+{
+  "store": "edge",
+  "storeLabel": "Edge 加载项商店",
+  "manifestDerived": {
+    "name": "__MSG_extensionName__",
+    "description": "__MSG_extensionDescription__",
+    "shortDescriptionKey": "short_description",
+    "resolvedName": "云财报税助手",
+    "resolvedDescription": "在电子税务局页面内读取申报数据，自动回传云财财务系统，免去手工誊抄。",
+    "resolvedShortDescription": "在电子税务局页面内读取申报数据，自动回传云财财务系统，免去手工誊抄。"
+  },
+  "locale": "zh_CN",
+  "visibility": "Hidden",
+  "markets": [
+    "CN",
+    "SG"
+  ],
+  "category": "Productivity",
+  "website": "https://yuncai.datawalk.cn",
+  "supportContact": "https://yuncai.datawalk.cn",
+  "adultContent": false,
+  "privacyPolicyUrl": "https://yuncai.datawalk.cn/privacy",
+  "singlePurpose": "在电子税务局页面内读取用户主动打开的申报数据，并回传到用户自己的云财财务账套。",
+  "permissionJustifications": {
+    "scripting": "用于在用户已打开的电子税务局页面内注入读取脚本，读取该页面已渲染的申报数据。注入仅发生在用户主动发起的取数操作时，且只作用于电子税务局域名。",
+    "tabs": "用于查找用户已打开的电子税务局标签页并向其派发读取任务，以及在弹窗中显示已打开的税局页面数量。不读取其他标签页的内容。",
+    "storage": "用于保存扩展的界面偏好（明暗主题）与后端地址配置，以及本次取数任务的短期会话令牌。用户登录凭证不写入存储。",
+    "host:chinatax": "仅用于在电子税务局页面内注入读取脚本与接收页面数据。这是扩展唯一的取数来源。",
+    "host:yuncai": "用于扩展与云财后端通信（换取一次性票据、领取任务、回传取数结果），以及允许云财网页唤醒扩展发起取数。"
+  },
+  "hostPermissionJustification": "扩展申请两条主机权限：\n1) https://*.chinatax.gov.cn/* —— 仅用于在电子税务局页面内注入读取脚本与接收页面数据。这是扩展唯一的取数来源。\n2) https://yuncai.datawalk.cn/* —— 用于扩展与云财后端通信（换取一次性票据、领取任务、回传取数结果），以及允许云财网页唤醒扩展发起取数。",
+  "remoteCode": false,
+  "dataDisclosures": [
+    {
+      "type": "个人身份信息",
+      "collected": false,
+      "note": "不采集姓名、身份证号等"
+    },
+    {
+      "type": "健康信息",
+      "collected": false,
+      "note": ""
+    },
+    {
+      "type": "财务和付款信息",
+      "collected": true,
+      "note": "读取并回传电子税务局页面上的申报数据（税种、金额、申报记录），用于用户自己的账套"
+    },
+    {
+      "type": "身份验证信息",
+      "collected": false,
+      "note": "登录凭证仅在内存中用于换票据，不存储、不上传"
+    },
+    {
+      "type": "个人通信",
+      "collected": false,
+      "note": ""
+    },
+    {
+      "type": "位置",
+      "collected": false,
+      "note": ""
+    },
+    {
+      "type": "Web 历史记录",
+      "collected": false,
+      "note": "不记录用户访问过的页面列表、页面标题或访问时间"
+    },
+    {
+      "type": "用户活动",
+      "collected": false,
+      "note": "不记录点击、键盘、滚动等交互行为"
+    },
+    {
+      "type": "网站内容",
+      "collected": true,
+      "note": "只读取电子税务局域名下、用户主动打开的申报查询页面已渲染的文本内容"
+    }
+  ],
+  "searchTerms": [
+    "云财",
+    "报税",
+    "电子税务局",
+    "申报数据",
+    "财务",
+    "取数",
+    "会计"
+  ],
+  "assets": {
+    "badge": "src/YunCaiTaxExtension/store/logo-300x300.png",
+    "promoTile": "src/YunCaiTaxExtension/store/promo-440x280.png",
+    "marquee": "src/YunCaiTaxExtension/store/marquee-1400x560.png",
+    "screenshots": [
+      "src/YunCaiTaxExtension/store/screenshot-1280x800.png"
+    ]
+  },
+  "certificationNotes": "您好，这是一款用于把电子税务局申报数据回传到云财财务系统的辅助扩展。\n\n【扩展做什么】\n在用户已经打开并登录的电子税务局页面内读取该页面已渲染的申报数据，并回传到用户自己的云财账套。扩展不会自动打开税局页面，也不会在后台抓取。\n\n【如何测试】\n1. 访问 https://yuncai.datawalk.cn ，用下方「测试站点账号」注册或登录，进入任意账套。\n2. 在浏览器工具栏上固定「云财报税助手」图标，点击图标，弹窗会显示与云财后端的连接状态。\n3. 取数需要用户在云财网页内点击「浏览器取数」按钮发起，该按钮会向扩展派发取数任务。\n4. 取数目标是电子税务局页面，需要用下方「测试税局账号」登录电子税务局并进入申报查询页。\n5. 弹窗中的「最近的取数」会显示回传结果（申报记录、税费种、缴款信息）。\n\n【测试账号】\n测试站点账号：<<待填：云财站点测试用户名>>\n测试站点密码：<<待填：云财站点测试密码>>\n测试税局账号：<<待填：电子税务局测试用户名>>\n测试税局密码：<<待填：电子税务局测试密码>>\n\n【说明】\n- 扩展只在用户主动发起取数时才注入脚本，只作用于 *.chinatax.gov.cn 域名。\n- 扩展不采集姓名、身份证号等身份信息；登录凭证仅在内存中用于换取一次性票据，用完即弃。\n- 如需查看网络请求，扩展与后端通信地址为 https://yuncai.datawalk.cn/api 。\n- 本次提交为 1.0.0 首个版本。",
+  "listingDescription": "在电子税务局页面内读取申报数据，自动回传云财财务系统，免去手工誊抄。\n\n云财报税助手是云财财务系统配套的浏览器扩展，帮助财务人员把电子税务局里的申报数据直接取回账套，省去对着申报表一行行誊抄，也省去在两个系统之间来回导出导入。\n\n【能做什么】\n• 在电子税务局页面内读取申报记录、税费种、缴款信息等数据\n• 读取结果自动回传到你的云财账套，按账套与用户权限隔离\n• 工具栏弹窗随时查看连接状态与最近几次取数结果\n• 登录态过期时给出明确提示，不会静默失败\n\n【怎么用】\n1. 安装扩展，并在浏览器工具栏上固定「云财报税助手」图标\n2. 打开并登录电子税务局，进入要取数的页面\n3. 回到云财网页，点击「浏览器取数」，扩展会自动读取并回传\n4. 也可以点工具栏图标，随时查看连接状态与历史记录\n\n【关于隐私】\n• 扩展只在你已经打开并登录的电子税务局页面内工作，不做后台抓取\n• 你的云财登录凭证只在本次操作中用于换取一次性票据，用完即弃，不写入浏览器存储\n• 读取到的申报数据只回传给你自己的云财账套，用于你自己的财税处理\n• 不做广告、不用于画像、不向第三方出售任何数据\n\n【适用人群】\n中小企业财务人员、税务会计、代账机构，以及需要频繁录入申报数据的财务团队。"
+}

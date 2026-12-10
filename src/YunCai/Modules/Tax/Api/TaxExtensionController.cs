@@ -123,6 +123,24 @@ namespace YunCai.Modules.Tax.Api
                 t.Id, t.AccountSetId, t.Kind, t.Payload, t.IdempotencyKey, t.CreatedAt)).ToList());
         }
 
+        /// <summary>插件查自己的任务历史；token 决定能看「哪个账套 + 哪个用户」的任务。</summary>
+        [HttpPost("tasks/list")]
+        [AllowAnonymous]
+        public async Task<ActionResult<IReadOnlyList<TaxExtensionTaskStatusDto>>> ListTasks(
+            [FromBody] TaxExtensionTaskListRequest request,
+            CancellationToken cancellationToken)
+        {
+            var session = _sessions.ValidateToken(request?.Token, DateTimeOffset.UtcNow);
+            if (session is null)
+            {
+                return Unauthorized(new { message = "插件会话已过期，请在网页上重新发起。" });
+            }
+
+            var tasks = await _tasks.ListForUserAsync(
+                session.AccountSetId, session.UserId, request?.Take ?? 20, cancellationToken);
+            return Ok(tasks.Select(ToStatusDto).ToList());
+        }
+
         /// <summary>插件上报阶段性进度；只能操作 token 归属范围内的任务。</summary>
         [HttpPost("tasks/{taskId:guid}/progress")]
         [AllowAnonymous]

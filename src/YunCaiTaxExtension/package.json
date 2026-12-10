@@ -1,11 +1,17 @@
 {
   "name": "yuncai-tax-extension",
   "private": true,
-  "version": "0.0.1",
+  "version": "1.0.0",
   "type": "module",
-  "description": "云财浏览器插件报税通道 P0 骨架",
+  "description": "云财报税助手：浏览器扩展，在电子税务局页面内读取申报数据并回传云财财务系统",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:prod": "node scripts/build.mjs --env=prod",
+    "package": "node scripts/package.mjs",
+    "listing:gen": "node scripts/gen_listing.mjs",
+    "listing:edge:fill": "node scripts/fill_edge_listing.mjs",
+    "assets:store": "node scripts/gen_store_assets.mjs",
+    "icons": "python scripts/gen_icons.py",
     "typecheck": "tsc --noEmit",
     "test:page": "node scripts/serve.mjs"
   },

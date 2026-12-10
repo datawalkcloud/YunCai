@@ -2,7 +2,7 @@
  * 云财后端插件通道的 HTTP 客户端。挂在 background service worker 上运行，
  * 只凭短期 token 办事——云财 JWT 始终留在网页侧，绝不进插件。
  *
- * baseUrl 由网页唤醒消息带来（默认 http://localhost:5271/api），token 缓存在 chrome.storage.session，
+ * baseUrl 由网页唤醒消息带来（缺省取 src/config.ts 的构建期默认值），token 缓存在 chrome.storage.session，
  * service worker 被回收后 token 仍在（session 存储随浏览器会话，不随 worker 生命周期）。
  */
 
@@ -44,6 +44,77 @@ export async function getCachedToken(): Promise<SessionToken | null> {
   return token
 }
 
+export async function clearCachedToken(): Promise<void> {
+  await chrome.storage.session.remove(TOKEN_KEY)
+}
+
+/** 后端探活：/health 含数据库连通检查。 */
+export async function checkHealth(baseUrl: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${baseUrl}/health`)
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+/** 网页侧换票据（弹窗代网页发起时使用 JWT，仅内存不落盘）。 */
+export async function issueTicket(
+  baseUrl: string,
+  accountSetId: string,
+  jwt: string,
+  extensionId: string,
+): Promise<{ ticket: string; expiresAt: string }> {
+  return postJson(`${baseUrl}/TaxExtension/${accountSetId}/session/ticket`, { extensionId }, jwt)
+}
+
+/** 网页侧建任务。 */
+export async function createTask(
+  baseUrl: string,
+  accountSetId: string,
+  jwt: string,
+  kind: number,
+  payload: string,
+): Promise<{ taskId: string; idempotencyKey?: string }> {
+  return postJson(`${baseUrl}/TaxExtension/${accountSetId}/tasks`, { kind, payload }, jwt)
+}
+
+/** 网页侧查任务状态与原始报文。 */
+export async function getTaskStatus(
+  baseUrl: string,
+  accountSetId: string,
+  jwt: string,
+  taskId: string,
+): Promise<{
+  taskId: string
+  status: string
+  success: boolean | null
+  resultJson: string | null
+  suggestion: string | null
+  createdAt: string
+  finishedAt: string | null
+}> {
+  return getJson(`${baseUrl}/TaxExtension/${accountSetId}/tasks/${taskId}/status`, jwt)
+}
+
+/** 插件凭短期 token 查自己的任务历史。 */
+export async function listTasks(
+  baseUrl: string,
+  token: string,
+  take = 20,
+): Promise<Array<{
+  taskId: string
+  kind: number
+  status: string
+  success: boolean | null
+  resultJson: string | null
+  suggestion: string | null
+  createdAt: string
+  finishedAt: string | null
+}>> {
+  return postJson(`${baseUrl}/TaxExtension/tasks/list`, { token, take })
+}
+
 export async function pollTasks(baseUrl: string, token: string, maxTasks = 5): Promise<PollTask[]> {
   return postJson<PollTask[]>(`${baseUrl}/TaxExtension/tasks/poll`, { token, maxTasks })
 }
@@ -74,12 +145,24 @@ export async function submitResult(
   return postJson(`${baseUrl}/TaxExtension/tasks/${taskId}/result`, result)
 }
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
+async function postJson<T>(url: string, body: unknown, jwt?: string): Promise<T> {
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}),
+    },
     body: JSON.stringify(body),
   })
+  const text = await response.text()
+  if (!response.ok) {
+    throw new Error(parseError(text, response.status))
+  }
+  return (text ? JSON.parse(text) : undefined) as T
+}
+
+async function getJson<T>(url: string, jwt: string): Promise<T> {
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${jwt}` } })
   const text = await response.text()
   if (!response.ok) {
     throw new Error(parseError(text, response.status))

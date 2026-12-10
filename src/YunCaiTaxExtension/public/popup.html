@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="color-scheme" content="light dark" />
+  <title>云财报税助手</title>
+  <style>
+    /* 明亮为默认，暗黑跟随系统；手动切换时用 data-theme 覆盖。 */
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f8fc;
+      --surface: #ffffff;
+      --surface-2: #f0f3f9;
+      --border: #dfe5f0;
+      --text: #16203a;
+      --text-sub: #5f6b85;
+      --accent: #2563eb;
+      --accent-strong: #2563eb;
+      --accent-soft: #e8f0ff;
+      --success: #15803d;
+      --success-soft: #e8f7ee;
+      --danger: #dc2626;
+      --danger-soft: #fdecec;
+      --warn: #b45309;
+      --warn-soft: #fdf3e3;
+      --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0d1220;
+        --surface: #161d2e;
+        --surface-2: #1e2739;
+        --border: #2a3549;
+        --text: #eef2f9;
+        --text-sub: #9aa8c0;
+        --accent: #6da8ff;
+        --accent-strong: #3b82f6;
+        --accent-soft: rgba(109, 168, 255, .14);
+        --success: #4ade80;
+        --success-soft: rgba(74, 222, 128, .13);
+        --danger: #f87171;
+        --danger-soft: rgba(248, 113, 113, .13);
+        --warn: #fbbf24;
+        --warn-soft: rgba(251, 191, 36, .12);
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0d1220;
+      --surface: #161d2e;
+      --surface-2: #1e2739;
+      --border: #2a3549;
+      --text: #eef2f9;
+      --text-sub: #9aa8c0;
+      --accent: #6da8ff;
+      --accent-strong: #3b82f6;
+      --accent-soft: rgba(109, 168, 255, .14);
+      --success: #4ade80;
+      --success-soft: rgba(74, 222, 128, .13);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, .13);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, .12);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      width: 380px; max-height: 580px; overflow-y: auto;
+      background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      font-size: 14px; line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { padding: 16px; }
+
+    header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    /* 品牌标：与主站 BrandLogo 的 tile 形态一致（品牌蓝底 + 白色开口环 C 记号） */
+    .mark {
+      width: 34px; height: 34px; border-radius: 9px; background: #273CF3;
+      display: grid; place-items: center; flex: none; overflow: hidden;
+    }
+    .mark svg { display: block; width: 34px; height: 34px; }
+    h1 { font-size: 15px; margin: 0; font-weight: 650; }
+    .subtitle { color: var(--text-sub); font-size: 12px; }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+    .card > h2 { font-size: 13px; margin: 0 0 10px; color: var(--text-sub); font-weight: 600; }
+
+    /* 状态卡：小白第一眼只看这块 */
+    .status { display: flex; gap: 12px; align-items: flex-start; }
+    .status .icon {
+      width: 38px; height: 38px; border-radius: 50%; flex: none;
+      display: grid; place-items: center; font-size: 19px;
+      background: var(--success-soft); color: var(--success);
+    }
+    .status.bad .icon { background: var(--danger-soft); color: var(--danger); }
+    .status.warn .icon { background: var(--warn-soft); color: var(--warn); }
+    .status .title { font-size: 15px; font-weight: 650; }
+    .status .desc { font-size: 12.5px; color: var(--text-sub); margin-top: 2px; }
+
+    .steps { margin: 12px 0 0; padding-left: 18px; color: var(--text-sub); font-size: 12.5px; }
+    .steps li { margin: 3px 0; }
+
+    .btn {
+      display: block; width: 100%; padding: 11px 16px; border: none; border-radius: 10px;
+      background: var(--accent-strong); color: #fff; font-size: 14px; font-weight: 600;
+      cursor: pointer; transition: filter .15s; font-family: inherit;
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .btn.ghost {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border); font-weight: 500;
+    }
+    .btn.ghost:hover { filter: brightness(.97); }
+    .btn-row { display: flex; gap: 8px; margin-top: 12px; }
+    .btn-row .btn { width: auto; flex: 1; padding: 9px 12px; font-size: 13px; }
+
+    /* 记录条目 */
+    .record { padding: 10px 0; border-bottom: 1px dashed var(--border); }
+    .record:last-child { border-bottom: none; padding-bottom: 0; }
+    .record:first-child { padding-top: 0; }
+    .record .top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+    .record .what { font-size: 13.5px; font-weight: 550; }
+    .record .when { font-size: 12px; color: var(--text-sub); flex: none; }
+    .record .note { font-size: 12.5px; color: var(--text-sub); margin-top: 1px; }
+    .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--success-soft); color: var(--success); flex: none; }
+    .tag.bad { background: var(--danger-soft); color: var(--danger); }
+
+    .empty { font-size: 13px; color: var(--text-sub); text-align: center; padding: 6px 0; }
+
+    /* 折叠的进阶区 */
+    details.advanced { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0; }
+    details.advanced > summary {
+      cursor: pointer; list-style: none; padding: 12px 16px; font-size: 13px; color: var(--text-sub);
+      user-select: none; display: flex; align-items: center; justify-content: space-between;
+    }
+    details.advanced > summary::-webkit-details-marker { display: none; }
+    details.advanced > summary::after { content: "▾"; transition: transform .15s; }
+    details.advanced[open] > summary::after { transform: rotate(180deg); }
+    details.advanced > summary:hover { color: var(--text); }
+    .advanced .inner { padding: 0 16px 14px; }
+    .advanced h3 { font-size: 12.5px; margin: 14px 0 6px; color: var(--text-sub); font-weight: 600; }
+    .advanced h3:first-child { margin-top: 0; }
+
+    label { display: block; font-size: 12.5px; color: var(--text-sub); margin: 10px 0 4px; }
+    input, select {
+      width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-size: 12.5px; font-family: var(--mono);
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    .hint { font-size: 12px; color: var(--text-sub); margin-top: 5px; line-height: 1.5; }
+
+    .kv { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 12.5px; }
+    .kv .k { color: var(--text-sub); flex: none; }
+    .kv .v { font-family: var(--mono); font-size: 12px; text-align: right; word-break: break-all; }
+
+    .log {
+      margin-top: 10px; padding: 10px; border-radius: 8px; background: var(--surface-2);
+      border: 1px solid var(--border); font-family: var(--mono); font-size: 11.5px;
+      white-space: pre-wrap; word-break: break-all; max-height: 140px; overflow-y: auto;
+    }
+
+    .warn-note {
+      font-size: 12.5px; color: var(--warn); background: var(--warn-soft);
+      border-left: 3px solid var(--warn); padding: 9px 11px; border-radius: 0 8px 8px 0; line-height: 1.5;
+    }
+    .foot { text-align: center; font-size: 11.5px; color: var(--text-sub); margin: 4px 0 0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="mark" role="img" aria-label="云财">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M23.78 8.22A11 11 0 1 0 23.78 23.78L20.6 20.6A6.5 6.5 0 1 1 20.6 11.4Z" fill="#fff"/>
+          <circle cx="23.1" cy="16" r="2.25" fill="#fff"/>
+        </svg>
+      </div>
+      <div>
+        <h1>云财报税助手</h1>
+        <div class="subtitle">帮你从电子税务局取数</div>
+      </div>
+    </header>
+
+    <!-- 状态：小白第一眼只看这块 -->
+    <section class="card">
+      <div class="status" id="status">
+        <div class="icon" id="status-icon">…</div>
+        <div>
+          <div class="title" id="status-title">正在检查…</div>
+          <div class="desc" id="status-desc">稍等一下</div>
+        </div>
+      </div>
+      <ol class="steps" id="steps" hidden>
+        <li>先在浏览器里打开并登录电子税务局</li>
+        <li>再打开云财网页，在需要取数的地方点「浏览器取数」</li>
+      </ol>
+      <div class="btn-row">
+        <button class="btn ghost" id="btn-refresh">重新检查</button>
+        <button class="btn ghost" id="btn-theme" title="切换明暗外观">外观</button>
+      </div>
+    </section>
+
+    <!-- 开始取数 -->
+    <section class="card">
+      <h2>取数</h2>
+      <button class="btn" id="btn-open">打开云财网页</button>
+      <p class="hint">取数在云财网页上发起：登录云财，点「浏览器取数」，这个助手会自动去税局页面读取数据并回传。你不用来回切换窗口。</p>
+    </section>
+
+    <!-- 最近记录 -->
+    <section class="card">
+      <h2>最近的取数</h2>
+      <div id="history"><div class="empty">还没有取数记录</div></div>
+      <div class="btn-row" id="history-actions" hidden><button class="btn ghost" id="btn-history">刷新</button></div>
+    </section>
+
+    <!-- 进阶设置：普通用户基本不用管 -->
+    <details class="advanced">
+      <summary>更多设置（一般不用改）</summary>
+      <div class="inner">
+        <h3>连接情况</h3>
+        <div class="kv"><span class="k">云财服务器</span><span class="v" id="s-base">—</span></div>
+        <div class="kv"><span class="k">扩展 ID</span><span class="v" id="s-extid">—</span></div>
+        <div class="kv"><span class="k">登录状态</span><span class="v" id="s-session">—</span></div>
+        <div class="kv"><span class="k">税局页面</span><span class="v" id="s-tabs">—</span></div>
+
+        <h3>服务器地址</h3>
+        <input id="cfg-base" value="__YUNCAI_API_BASE__" spellcheck="false" />
+        <label for="cfg-site">云财网页地址</label>
+        <input id="cfg-site" value="__YUNCAI_SITE_URL__" spellcheck="false" />
+        <div class="btn-row"><button class="btn ghost" id="btn-save">保存</button></div>
+
+        <h3>自己发起取数（调试用）</h3>
+        <label for="run-jwt">云财登录凭证</label>
+        <input id="run-jwt" placeholder="粘贴 yuncai.auth 里的 token" spellcheck="false" />
+        <label for="run-account">账套 ID</label>
+        <input id="run-account" placeholder="32 位 GUID" spellcheck="false" />
+        <label for="run-selector">读取选择器</label>
+        <input id="run-selector" value="#mock-tax-table" spellcheck="false" />
+        <div class="btn-row"><button class="btn ghost" id="btn-run">发起</button></div>
+        <div class="log" id="run-log">尚未发起任务。</div>
+
+        <div class="btn-row"><button class="btn ghost" id="btn-clear">退出登录（清空会话）</button></div>
+        <p class="warn-note" style="margin-top:10px;">调试区的登录凭证只在本弹窗内存中使用，用完即丢弃，不会保存到本机。</p>
+      </div>
+    </details>
+
+    <p class="foot" id="foot">云财报税助手</p>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

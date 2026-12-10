@@ -119,6 +119,15 @@ namespace YunCai.TaxGateway.Contracts
 
     public sealed record TaxExtensionAckDto(Guid TaskId, bool Accepted);
 
+    /// <summary>插件查询自己会话归属下的任务历史；凭短期 token，范围由 token 决定。</summary>
+    public sealed class TaxExtensionTaskListRequest
+    {
+        public string Token { get; init; } = string.Empty;
+
+        /// <summary>返回最近多少条，服务端收敛到 1..50。</summary>
+        public int Take { get; init; } = 20;
+    }
+
     /// <summary>网页查询任务状态与结果；由 [Authorize] 保护，按账套 + 用户隔离。</summary>
     public sealed record TaxExtensionTaskStatusDto(
         Guid TaskId,

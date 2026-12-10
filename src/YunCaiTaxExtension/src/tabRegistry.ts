@@ -1,18 +1,21 @@
+import { IS_DEV, LOCAL_TEST_PAGE } from './config'
 import { MESSAGE } from './types'
 import type { ProbeDispatch } from './types'
 
 /**
  * P0 的 tab 注册表：按 URL 判断哪些 tab 是「税局页面」。
- * 本地测试页 test.html（含 #tax 视图）也视为税局页，方便端到端验证。
- * P1 再按企业门户 / ITS 分开，并区分多 tab。
+ * 真实税局入口带 :8443 端口，见 TaxPortalRegions.cs（etax.<省>.chinatax.gov.cn:8443/loginb/）。
+ * 本地测试页（含 #tax 视图）只在开发构建里算税局页，生产包不识别它。
  */
 const TAX_URL_PATTERNS: RegExp[] = [
-  // 真实税局入口带 :8443 端口，见 TaxPortalRegions.cs（etax.<省>.chinatax.gov.cn:8443/loginb/）。
   /^https:\/\/etax\.[^/:]+\.chinatax\.gov\.cn(:\d+)?\//,
   /^https:\/\/etax\.chinatax\.gov\.cn(:\d+)?\//,
   /^https:\/\/tpass\.[^/:]+\.chinatax\.gov\.cn(:\d+)?\//,
-  /^http:\/\/localhost:5174\/test\.html/,
 ]
+
+if (IS_DEV) {
+  TAX_URL_PATTERNS.push(new RegExp(`^${LOCAL_TEST_PAGE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))
+}
 
 export function isTaxPage(url: string | undefined): boolean {
   if (!url) return false
