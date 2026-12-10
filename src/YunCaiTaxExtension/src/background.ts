@@ -39,6 +39,7 @@ import type {
 } from './types'
 import { dispatchToTab, findTaxTab, isTaxPage } from './tabRegistry'
 import { isProbeResult } from './actions/probeDom'
+import { summarizePlain, takePlainRows } from './actions/plainTake'
 import { DEFAULT_API_BASE, IS_DEV, LOCAL_TEST_PAGE } from './config'
 
 let seq = 0
@@ -47,13 +48,79 @@ const nextTaskId = () => `p0-${Date.now()}-${++seq}`
 /** 收 content script 转发回来的结果，投给对应的等待者。 */
 const waiters = new Map<string, (result: ProbeResult) => void>()
 
-chrome.runtime.onMessage.addListener((message: unknown) => {
+chrome.runtime.onMessage.addListener((message: unknown, sender: chrome.runtime.MessageSender) => {
+  // content script 请求装明文抓手：装到 sender 所在 tab 的主世界。
+  if (message && typeof message === 'object' && (message as { type?: string }).type === MESSAGE.installHook) {
+    const tabId = sender.tab?.id
+    if (tabId !== undefined) void installPlainHook(tabId)
+    return false
+  }
   if (!isProbeResult(message)) return
   const resolve = waiters.get(message.taskId)
   if (!resolve) return
   waiters.delete(message.taskId)
   resolve(message)
 })
+
+/** 注册 MAIN world 内容脚本用的固定 id。 */
+const PLAIN_HOOK_ID = 'yuncai-plain-hook'
+
+/**
+ * 把明文抓手注册成 document_start 的 MAIN world 内容脚本。
+ *
+ * 为什么要这么早：税局页面（尤其个税 ITS）的取数请求在导航后很快就发出去，
+ * 等任务到达再注入就晚了——明文已经解完并交给过 JSON.parse，抓手只能看到后续的。
+ * 注册成 MAIN world + document_start，钩子能赶在页面自己的脚本之前装上。
+ *
+ * 内核不支持 MAIN world 注册时（旧版本 Chromium）静默失败，
+ * 由 content script 的兜底请求在页面加载时补插。
+ */
+async function registerPlainHook(): Promise<void> {
+  const matches = chrome.runtime.getManifest().content_scripts?.[0]?.matches ?? []
+  if (matches.length === 0) return
+  try {
+    const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [PLAIN_HOOK_ID] })
+    if (existing.length > 0) {
+      await chrome.scripting.unregisterContentScripts({ ids: [PLAIN_HOOK_ID] })
+    }
+    await chrome.scripting.registerContentScripts([
+      {
+        id: PLAIN_HOOK_ID,
+        js: ['plainHook.js'],
+        matches,
+        runAt: 'document_start',
+        world: 'MAIN',
+        persistAcrossSessions: true,
+      },
+    ])
+  } catch (error) {
+    console.warn('[云财] MAIN world 内容脚本注册失败，改由 content script 兜底注入：', error)
+  }
+}
+
+/** 往指定 tab 的主世界插一次明文抓手（脚本内部有幂等守卫，重复调用无副作用）。 */
+async function installPlainHook(tabId: number): Promise<void> {
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      world: 'MAIN',
+      files: ['plainHook.js'],
+    })
+  } catch (error) {
+    console.warn('[云财] 明文抓手注入失败：', error)
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  void registerPlainHook()
+})
+
+chrome.runtime.onStartup.addListener(() => {
+  void registerPlainHook()
+})
+
+// service worker 可能被随时唤醒；每次醒来都确认一次注册还在（用户手动改了扩展也会失效）。
+void registerPlainHook()
 
 /** 网页通过 externally_connectable 直接唤醒插件，不走轮询。 */
 chrome.runtime.onMessageExternal.addListener(
@@ -234,6 +301,9 @@ async function runSession(request: StartRequest): Promise<StartReply> {
       const probe = await executeTask(task, request.selector)
 
       if (probe.ok) {
+        // 真机取数的关键：明文抓手装在税局页的主世界，这里把它缓冲到的
+        // 解密后报文一并带回。抓到就说明这条链路在真机上确实能拿到明文。
+        const plain = await takePlainRowsForTaxTab()
         await submitResult(baseUrl, task.taskId, {
           token: session.token,
           idempotencyKey: task.idempotencyKey,
@@ -243,6 +313,7 @@ async function runSession(request: StartRequest): Promise<StartReply> {
             title: probe.title,
             text: probe.text,
             url: probe.url,
+            plain: summarizePlain(plain),
           }),
         })
       } else {
@@ -270,6 +341,15 @@ async function runSession(request: StartRequest): Promise<StartReply> {
   }
 
   return { ok: true, processed }
+}
+
+/** 找到税局 tab 并读它的明文缓冲；找不到 tab 就返回空快照。 */
+async function takePlainRowsForTaxTab() {
+  const tabId = await findTaxTab()
+  if (tabId === null) {
+    return { installed: false, parseCalls: 0, big: 0, lastUrl: '', rows: [] }
+  }
+  return takePlainRows(tabId)
 }
 
 /** 执行一条任务：解析 payload 里的选择器，走 P0 的注入读取流程。 */
@@ -315,6 +395,9 @@ async function runProbeInternal(selector: string): Promise<ProbeResult> {
 
   const taskId = nextTaskId()
   const resultPromise = new Promise<ProbeResult>((resolve) => waiters.set(taskId, resolve))
+
+  // 老页面可能是在扩展装上之前就打开的，抓手不一定在；执行前补一次（脚本内部幂等）。
+  await installPlainHook(tabId)
 
   // world: 'MAIN' 是关键：MV3 的 webRequest 拿不到响应体，
   // 只有注入到页面主世界才能 tap 到税局自己解密出的明文。

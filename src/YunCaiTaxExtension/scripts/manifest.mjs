@@ -68,7 +68,9 @@ export function buildManifest(env, store) {
       {
         matches: [...TAX_HOSTS],
         js: ['content.js'],
-        run_at: 'document_idle',
+        // document_start：页面脚本随时可能取数，content script 越早跑，
+        // 明文抓手就越早能插进主世界（晚一步就抓不到刚解出来的那份明文）。
+        run_at: 'document_start',
       },
     ],
   }

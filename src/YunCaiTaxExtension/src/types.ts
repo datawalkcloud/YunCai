@@ -116,6 +116,8 @@ export const MESSAGE = {
   dispatch: 'YUNCAI_DISPATCH',
   result: 'YUNCAI_PROBE_RESULT',
   start: 'YUNCAI_START',
+  /** content script → background：请把明文抓手装到这个 tab 的主世界。 */
+  installHook: 'YUNCAI_INSTALL_HOOK',
   popupStatus: 'YUNCAI_POPUP_STATUS',
   popupStart: 'YUNCAI_POPUP_START',
   popupHistory: 'YUNCAI_POPUP_HISTORY',

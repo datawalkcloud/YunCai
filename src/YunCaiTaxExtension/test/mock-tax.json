@@ -1,0 +1,28 @@
+{
+  "Response": {
+    "RequestId": "mock-req-0001",
+    "Data": {
+      "PageNumber": 1,
+      "PageSize": 10,
+      "Total": 2,
+      "List": [
+        {
+          "zsdm": "10101",
+          "zsmc": "增值税",
+          "skssqq": "2026-01-01",
+          "skssqz": "2026-03-31",
+          "srje": 123456.78,
+          "zt": "已申报"
+        },
+        {
+          "zsdm": "10102",
+          "zsmc": "企业所得税",
+          "skssqq": "2026-01-01",
+          "skssqz": "2026-12-31",
+          "srje": 88000.5,
+          "zt": "已申报"
+        }
+      ]
+    }
+  }
+}

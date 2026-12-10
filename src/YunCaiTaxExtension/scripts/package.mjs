@@ -151,6 +151,7 @@ for (const store of targets) {
     'background.js',
     'content.js',
     'inject.js',
+    'plainHook.js',
     'popup.js',
     'icons',
     '_locales',

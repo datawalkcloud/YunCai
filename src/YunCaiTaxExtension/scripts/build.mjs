@@ -23,10 +23,13 @@ await mkdir(outDir, { recursive: true })
 
 // 四个入口运行时环境不同：service worker 走 ES module；content script、MAIN world
 // 注入脚本、弹窗页面由浏览器按源码加载，必须用自执行代码、不能留 import。
+// plainHook 也是 MAIN world 脚本（明文抓手），同样要 IIFE。
 const entries = [
   { name: 'background', format: 'es' },
   { name: 'content', format: 'iife' },
   { name: 'inject', format: 'iife' },
+  // 明文抓手在 actions/ 下（与它的读取端 plainTake.ts 放一起）。
+  { name: 'plainHook', format: 'iife', entry: 'actions/plainHook' },
   { name: 'popup', format: 'iife' },
 ]
 
@@ -47,7 +50,7 @@ for (const entry of entries) {
       minify: false,
       target: 'chrome120',
       lib: {
-        entry: resolve(root, `src/${entry.name}.ts`),
+        entry: resolve(root, `src/${entry.entry ?? entry.name}.ts`),
         name: entry.name, // iife 输出必填，es 输出会忽略
         formats: [entry.format],
         fileName: () => `${entry.name}.js`,
@@ -77,7 +80,7 @@ await cp(resolve(root, 'public/icons'), resolve(outDir, 'icons'), { recursive: t
 
 console.log(
   `已生成 ${outDir}（env=${env.name} store=${store.id}）：` +
-    `manifest.json / popup.html / _locales / icons(4) / background.js / content.js / inject.js / popup.js`,
+    `manifest.json / popup.html / _locales / icons(4) / background.js / content.js / inject.js / plainHook.js / popup.js`,
 )
 console.log(`  默认后端：${env.apiBase}`)
 console.log(`  默认站点：${env.siteUrl}`)
