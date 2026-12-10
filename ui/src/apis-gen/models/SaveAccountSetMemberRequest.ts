@@ -43,6 +43,12 @@ export interface SaveAccountSetMemberRequest {
      * @memberof SaveAccountSetMemberRequest
      */
     roleId?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveAccountSetMemberRequest
+     */
+    password?: string | null;
 }
 
 /**
@@ -66,6 +72,7 @@ export function SaveAccountSetMemberRequestFromJSONTyped(json: any, ignoreDiscri
         'phone': json['phone'] == null ? undefined : json['phone'],
         'email': json['email'] == null ? undefined : json['email'],
         'roleId': json['roleId'] == null ? undefined : json['roleId'],
+        'password': json['password'] == null ? undefined : json['password'],
     };
 }
 
@@ -84,6 +91,7 @@ export function SaveAccountSetMemberRequestToJSONTyped(value?: SaveAccountSetMem
         'phone': value['phone'],
         'email': value['email'],
         'roleId': value['roleId'],
+        'password': value['password'],
     };
 }
 

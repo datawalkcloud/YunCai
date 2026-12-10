@@ -989,7 +989,7 @@ type RoleDraft = { id: string; name: string; isSystem: boolean; isAdmin: boolean
 
 const emptyRoleDraft = (): RoleDraft => ({ id: "", name: "", isSystem: false, isAdmin: false, permissions: [] });
 
-const emptyMemberForm = (roleId = ""): SaveAccountSetMemberRequest => ({ name: "", phone: "", email: "", roleId });
+const emptyMemberForm = (roleId = ""): SaveAccountSetMemberRequest => ({ name: "", phone: "", email: "", roleId, password: "" });
 
 export function Permission() {
     const { accountSetId, token } = useAccountContext();
@@ -1056,7 +1056,7 @@ export function Permission() {
 
     function startEdit(m: AccountSetMemberDto) {
         setEditing(m);
-        setForm({ name: m.name ?? "", phone: m.phone ?? "", email: m.email ?? "", roleId: m.roleId ?? "" });
+        setForm({ name: m.name ?? "", phone: m.phone ?? "", email: m.email ?? "", roleId: m.roleId ?? "", password: "" });
     }
 
     async function save() {
@@ -1078,6 +1078,11 @@ export function Permission() {
             setToast("请选择角色。");
             return;
         }
+        const password = (form.password ?? "").trim();
+        if (!editing && password && (password.length < 8 || password.length > 64)) {
+            setToast("初始密码长度需为 8～64 位。");
+            return;
+        }
         setSaving(true);
         try {
             const api = new MembersApi(apiConfig(token));
@@ -1085,7 +1090,11 @@ export function Permission() {
             if (editing) {
                 await api.accountsetsAccountSetIdMembersIdPut({ accountSetId, id: editing.id ?? "", saveAccountSetMemberRequest: body });
             } else {
-                await api.accountsetsAccountSetIdMembersPost({ accountSetId, saveAccountSetMemberRequest: body });
+                // 填了初始密码 → 后端按手机号开通可登录账号；留空 → 仅登记成员。
+                await api.accountsetsAccountSetIdMembersPost({
+                    accountSetId,
+                    saveAccountSetMemberRequest: { ...body, password: password || null },
+                });
             }
             resetForm();
             await load();
@@ -1244,6 +1253,17 @@ export function Permission() {
                                 className="flex-1"
                             />
                         </label>
+                        {!editing && (
+                            <label className="flex items-center gap-3">
+                                <span className="w-[88px] text-right text-[13px] text-(--muted-foreground)">初始密码：</span>
+                                <TextInput
+                                    value={form.password ?? ""}
+                                    onChange={(v) => setForm({ ...form, password: v })}
+                                    placeholder="可留空；填写后即以此手机号+密码开通登录账号（8～64 位）"
+                                    className="flex-1"
+                                />
+                            </label>
+                        )}
                         <div className="flex items-start gap-3">
                             <span className="mt-2 w-[88px] shrink-0 text-right text-[13px] text-(--muted-foreground)">角色权限：</span>
                             <div className="min-w-0 flex-1">

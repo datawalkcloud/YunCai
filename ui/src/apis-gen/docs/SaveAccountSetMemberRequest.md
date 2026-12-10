@@ -10,6 +10,7 @@ Name | Type
 `phone` | string
 `email` | string
 `roleId` | string
+`password` | string
 
 ## Example
 
