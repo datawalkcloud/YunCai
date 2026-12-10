@@ -1,4 +1,6 @@
 using YunCai.Modules.AccountSets.Domain;
+using YunCai.Modules.Identity.Domain;
+using YunCai.Modules.Identity.Infrastructure;
 
 namespace YunCai.Modules.AccountSets.Application
 {
@@ -8,15 +10,18 @@ namespace YunCai.Modules.AccountSets.Application
         private readonly IAccountSetMemberRepository _memberRepository;
         private readonly IAccountSetRepository _accountSetRepository;
         private readonly RoleService _roleService;
+        private readonly IUserRepository _userRepository;
 
         public MemberService(
             IAccountSetMemberRepository memberRepository,
             IAccountSetRepository accountSetRepository,
-            RoleService roleService)
+            RoleService roleService,
+            IUserRepository userRepository)
         {
             _memberRepository = memberRepository;
             _accountSetRepository = accountSetRepository;
             _roleService = roleService;
+            _userRepository = userRepository;
         }
 
         /// <summary>
@@ -83,10 +88,60 @@ namespace YunCai.Modules.AccountSets.Application
                 throw new MemberException($"手机号 {phone} 已存在于本账套成员中。");
             }
 
-            var member = AccountSetMember.Create(accountSetId, request.Name, phone, request.Email, request.RoleId);
+            // 设了初始密码：按手机号开 / 链一个登录账号，让新成员能直接用「手机号 + 初始密码」登录，
+            // 不必依赖短信验证码首登（本地/内网未接短信通道时尤其需要）。未设密码时保持仅登记成员。
+            var userId = ProvisionLoginAccount(phone, request.Name, request.Password);
+
+            var member = AccountSetMember.Create(accountSetId, request.Name, phone, request.Email, request.RoleId, userId);
             await _memberRepository.AddAsync(member, cancellationToken);
             await _memberRepository.SaveChangesAsync(cancellationToken);
             return ToDto(member, roleMap);
+        }
+
+        /// <summary>
+        /// 依据手机号与初始密码准备可登录账号并返回其标识；未提供密码时返回 null（不开登录账号）。
+        /// 账号不存在则新建并设密；已存在但从未设密（短信首登自动建号）则补设；已有密码则不覆盖，仅返回标识用于绑定。
+        /// </summary>
+        private string? ProvisionLoginAccount(string phone, string name, string? password)
+        {
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                return null;
+            }
+
+            if (phone.Length == 0)
+            {
+                throw new MemberException("设置初始密码需要先填写手机号。");
+            }
+
+            var value = password.Trim();
+            if (value.Length < 8 || value.Length > 64)
+            {
+                throw new MemberException("初始密码长度需为 8～64 位。");
+            }
+
+            var user = _userRepository.FindByPhone(phone);
+            if (user is null)
+            {
+                user = new User
+                {
+                    Id = Guid.CreateVersion7().ToString("N"),
+                    Username = phone,
+                    DisplayName = string.IsNullOrWhiteSpace(name) ? $"用户{phone[^4..]}" : name.Trim(),
+                    Phone = phone,
+                };
+                user.SetPassword(PasswordHasher.Hash(value));
+                _userRepository.Add(user);
+            }
+            else if (string.IsNullOrEmpty(user.PasswordHash))
+            {
+                // 短信首登自动建出的无密码账号：补设初始密码后即可密码登录。
+                user.SetPassword(PasswordHasher.Hash(value));
+            }
+            // 否则账号已设有密码，不覆盖，仅把成员绑定到该登录账号。
+
+            _userRepository.SaveChanges();
+            return user.Id;
         }
 
         /// <summary>修改成员资料与角色。</summary>

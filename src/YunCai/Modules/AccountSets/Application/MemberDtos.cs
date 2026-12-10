@@ -39,6 +39,12 @@ namespace YunCai.Modules.AccountSets.Application
 
         /// <summary>角色标识；必须属于当前账套。</summary>
         public Guid RoleId { get; init; }
+
+        /// <summary>
+        /// 可选：为该手机号开通 / 补设登录账号的初始密码（仅新增成员时生效，编辑成员忽略）。
+        /// 留空表示只登记成员、不开登录账号——对方自行用短信验证码首登后再设密码。
+        /// </summary>
+        public string? Password { get; init; }
     }
 
     /// <summary>成员启用状态切换请求。</summary>
