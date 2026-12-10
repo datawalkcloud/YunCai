@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.IdentityModel.Tokens.Jwt;
 using YunCai.TaxGateway.Contracts;
+using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Tax.Domain;
 using YunCai.Modules.Tax.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -15,9 +16,12 @@ namespace YunCai.Modules.Tax.Api
     ///   session/ticket  换取一次性票据，转交插件
     ///   tasks           创建取数任务
     ///   tasks/{id}/status  查询状态与原始报文
+    ///   plugin/presence 查询插件是否在线（通道降级用）
     ///
     /// 插件侧 [AllowAnonymous]（插件没有云财登录态），凭一次性票据换短期 token、再凭 token 办事：
     ///   session/exchange / tasks/poll / tasks/{id}/progress / tasks/{id}/result / plugin/heartbeat
+    ///   tasks/{id}/waiting-environment（环境没准备好，等续跑）
+    ///   portal-url（按账套报税地区给出税局首页，插件据此自动开页面）
     ///   所有 token 都绑定「账套 + 用户」，插件只能操作票据签发时的那一份数据。
     ///
     /// 写操作（operations）属于 P3/P4，未实现：未经合规确认不做任何申报 / 缴款写端点。
@@ -28,11 +32,19 @@ namespace YunCai.Modules.Tax.Api
     {
         private readonly TaxExtensionSessionStore _sessions;
         private readonly TaxExtensionTaskStore _tasks;
+        private readonly TaxExtensionPresenceStore _presence;
+        private readonly IAccountSetRepository _accountSets;
 
-        public TaxExtensionController(TaxExtensionSessionStore sessions, TaxExtensionTaskStore tasks)
+        public TaxExtensionController(
+            TaxExtensionSessionStore sessions,
+            TaxExtensionTaskStore tasks,
+            TaxExtensionPresenceStore presence,
+            IAccountSetRepository accountSets)
         {
             _sessions = sessions;
             _tasks = tasks;
+            _presence = presence;
+            _accountSets = accountSets;
         }
 
         /// <summary>当前登录用户标识；JWT 由 [Authorize] 保护。</summary>
@@ -88,6 +100,20 @@ namespace YunCai.Modules.Tax.Api
         {
             var task = await _tasks.FindForUserAsync(taskId, accountSetId, CurrentUserId, cancellationToken);
             return task is null ? NotFound() : Ok(ToStatusDto(task));
+        }
+
+        /// <summary>
+        /// 网页查插件是否在线：决定这条取数走插件通道还是回落到 Playwright 通道。
+        /// 插件没装、被企业策略禁掉、浏览器刚重启都会导致不在线——这时必须能兜底。
+        /// </summary>
+        [HttpGet("{accountSetId:guid}/plugin/presence")]
+        [Authorize]
+        public ActionResult<TaxExtensionPresenceDto> GetPresence(
+            Guid accountSetId,
+            CancellationToken cancellationToken)
+        {
+            var (online, lastSeenAt, version) = _presence.Get(accountSetId, CurrentUserId, DateTimeOffset.UtcNow);
+            return Ok(new TaxExtensionPresenceDto(online, lastSeenAt, version));
         }
 
         // ---------- 插件侧：无云财登录态，凭票据 / token ----------
@@ -166,6 +192,55 @@ namespace YunCai.Modules.Tax.Api
         }
 
         /// <summary>
+        /// 插件上报「环境未就绪」：没有税局页面，或页面停在登录/验证环节。
+        /// 任务转入 waiting_environment——不是失败，等用户把环境准备好后插件能重新领走续跑。
+        /// </summary>
+        [HttpPost("tasks/{taskId:guid}/waiting-environment")]
+        [AllowAnonymous]
+        public async Task<IActionResult> ReportWaitingEnvironment(
+            Guid taskId,
+            [FromBody] TaxExtensionWaitingEnvironmentRequest request,
+            CancellationToken cancellationToken)
+        {
+            var session = _sessions.ValidateToken(request?.Token, DateTimeOffset.UtcNow);
+            if (session is null)
+            {
+                return Unauthorized(new { message = "插件会话已过期。" });
+            }
+
+            var task = await _tasks.FindForUserAsync(taskId, session.AccountSetId, session.UserId, cancellationToken);
+            if (task is null)
+            {
+                return NotFound(new { message = "任务不存在或不属于当前会话。" });
+            }
+
+            await _tasks.MarkWaitingEnvironmentAsync(task, request?.Message, cancellationToken);
+            return Ok(new TaxExtensionAckDto(taskId, true));
+        }
+
+        /// <summary>
+        /// 插件问「该打开哪个税局页面」：按账套里保存的报税地区解析出该省的电子税务局首页。
+        /// 地区表在契约层（TaxPortalRegions），前后端共用一份口径，插件不必自己维护地区映射。
+        /// </summary>
+        [HttpPost("portal-url")]
+        [AllowAnonymous]
+        public async Task<ActionResult<TaxExtensionPortalUrlDto>> GetPortalUrl(
+            [FromBody] TaxExtensionPortalUrlRequest request,
+            CancellationToken cancellationToken)
+        {
+            var session = _sessions.ValidateToken(request?.Token, DateTimeOffset.UtcNow);
+            if (session is null)
+            {
+                return Unauthorized(new { message = "插件会话已过期。" });
+            }
+
+            var accountSet = await _accountSets.GetByIdAsync(session.AccountSetId, cancellationToken);
+            var region = accountSet?.TaxRegion?.Trim();
+            var url = TaxPortalRegions.ResolveEtaxHomeUrl(region);
+            return Ok(new TaxExtensionPortalUrlDto(url, string.IsNullOrEmpty(region) ? null : region));
+        }
+
+        /// <summary>
         /// 插件回传结果。按 taskId + 幂等键去重：重复回传返回 accepted=false，不覆盖已有结果。
         /// </summary>
         [HttpPost("tasks/{taskId:guid}/result")]
@@ -197,7 +272,7 @@ namespace YunCai.Modules.Tax.Api
             return Ok(new TaxExtensionAckDto(taskId, accepted));
         }
 
-        /// <summary>插件心跳：上报在线状态与版本，供网页判断走哪条通道。当前仅记录，不持久化。</summary>
+        /// <summary>插件心跳：上报在线状态与版本，供网页判断走哪条通道。带 token 时按账套登记。</summary>
         [HttpPost("plugin/heartbeat")]
         [AllowAnonymous]
         public ActionResult<TaxExtensionHeartbeatDto> Heartbeat(
@@ -210,6 +285,17 @@ namespace YunCai.Modules.Tax.Api
             }
 
             var now = DateTimeOffset.UtcNow;
+
+            // 带 token 才能定位到具体账套与用户：网页侧只关心自己账套下的那个插件。
+            if (!string.IsNullOrWhiteSpace(request.Token))
+            {
+                var session = _sessions.ValidateToken(request.Token, now);
+                if (session is not null)
+                {
+                    _presence.Touch(session.AccountSetId, session.UserId, request.Version ?? string.Empty, now);
+                }
+            }
+
             return Ok(new TaxExtensionHeartbeatDto(now, request.Version ?? string.Empty));
         }
 

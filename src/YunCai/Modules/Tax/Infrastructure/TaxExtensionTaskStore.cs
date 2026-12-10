@@ -40,7 +40,10 @@ namespace YunCai.Modules.Tax.Infrastructure
         }
 
         /// <summary>
-        /// 插件按 token 归属领取待办任务。只领 pending；领取即置 running 并落开始时间。
+        /// 插件按 token 归属领取待办任务。领 pending 与 waiting_environment 两类：
+        /// 前者是新建的，后者是「环境没准备好、等用户登录或开页面」的任务——
+        /// 环境一旦就绪就要能接着跑，不能让它烂在库里。
+        /// 领取即置 running 并落开始时间。
         /// 用 Skip/Take 逐条推进，配合事务把并发领取的冲突降到最低。
         /// </summary>
         public async Task<IReadOnlyList<TaxExtensionTask>> ClaimAsync(
@@ -72,7 +75,8 @@ namespace YunCai.Modules.Tax.Infrastructure
             var candidates = await _db.TaxExtensionTasks
                 .Where(t => t.AccountSetId == accountSetId
                             && t.UserId == userId
-                            && t.Status == TaxExtensionTaskStatus.Pending)
+                            && (t.Status == TaxExtensionTaskStatus.Pending
+                                || t.Status == TaxExtensionTaskStatus.WaitingEnvironment))
                 .OrderBy(t => t.CreatedAt)
                 .Take(Math.Clamp(maxTasks, 1, 20))
                 .ToListAsync(cancellationToken);
@@ -136,6 +140,19 @@ namespace YunCai.Modules.Tax.Infrastructure
             CancellationToken cancellationToken = default)
         {
             task.ReportProgress(suggestion);
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+
+        /// <summary>
+        /// 把任务置为 waiting_environment：环境没准备好（没有税局页面、用户还没登录完），
+        /// 不算失败、不进终态，等环境就绪后插件可以重新领走续跑。
+        /// </summary>
+        public async Task MarkWaitingEnvironmentAsync(
+            TaxExtensionTask task,
+            string? suggestion,
+            CancellationToken cancellationToken = default)
+        {
+            task.MarkWaitingEnvironment(suggestion);
             await _db.SaveChangesAsync(cancellationToken);
         }
 

@@ -66,11 +66,46 @@ namespace YunCai.TaxGateway.Contracts
         public string ExtensionId { get; init; } = string.Empty;
 
         public string Version { get; init; } = string.Empty;
+
+        /// <summary>
+        /// 可选：带上短期 token 才能定位到具体账套与用户，网页才能按账套判断插件是否在线。
+        /// 不带时只记扩展级别的在线状态。
+        /// </summary>
+        public string Token { get; init; } = string.Empty;
     }
 
     public sealed record TaxExtensionHeartbeatDto(
         DateTimeOffset SeenAt,
         string Version);
+
+    /// <summary>插件在线状态：网页据此决定走插件通道还是回落到 Playwright 通道。</summary>
+    public sealed record TaxExtensionPresenceDto(
+        bool Online,
+        DateTimeOffset? LastSeenAt,
+        string Version);
+
+    /// <summary>税局首页地址：插件没有税局页面时按它自动开一个标签页。</summary>
+    public sealed record TaxExtensionPortalUrlDto(
+        string Url,
+        string? Region);
+
+    /// <summary>插件问税局首页地址；带 token 才知道是哪个账套、哪个省的税务局。</summary>
+    public sealed class TaxExtensionPortalUrlRequest
+    {
+        public string Token { get; init; } = string.Empty;
+    }
+
+    /// <summary>
+    /// 插件上报「环境未就绪」：没有税局页面、或页面还没登录完。
+    /// 任务转入 waiting_environment，不算失败，等环境准备好再续跑。
+    /// </summary>
+    public sealed class TaxExtensionWaitingEnvironmentRequest
+    {
+        public string Token { get; init; } = string.Empty;
+
+        /// <summary>给用户看的中文说明，写进任务表 suggestion。</summary>
+        public string Message { get; init; } = string.Empty;
+    }
 
     /// <summary>插件领任务：带短期 token，一次可领多条。</summary>
     public sealed class TaxExtensionPollRequest

@@ -183,6 +183,8 @@ builder.Services.AddSingleton<YunCai.Modules.Tax.Infrastructure.TaxTaskStore>();
 // 浏览器插件通道：票据/token 是进程内存状态（单例），任务落库走 scoped DbContext。
 builder.Services.AddSingleton<YunCai.Modules.Tax.Infrastructure.TaxExtensionSessionStore>();
 builder.Services.AddScoped<YunCai.Modules.Tax.Infrastructure.TaxExtensionTaskStore>();
+// 插件在线状态：进程内存里的瞬时事实，网页据此决定走插件通道还是 Playwright 兜底通道。
+builder.Services.AddSingleton<YunCai.Modules.Tax.Infrastructure.TaxExtensionPresenceStore>();
 // 未配置 YunCai:TaxGateway:BaseUrl 时不拦启动（私有化部署可以完全不带税局服务），
 // 由转发入口在真正调用时给出中文提示。
 builder.Services.AddHttpClient(YunCai.Modules.Tax.Application.TaxPortalService.HttpClientName, (sp, http) =>
