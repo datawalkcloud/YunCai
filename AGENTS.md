@@ -41,6 +41,9 @@ src/YunCaiTaxExtension/           浏览器插件（MV3，独立 npm 包，与 u
   src/popup.ts / public/popup.html 工具栏弹窗：连接状态 / 配置诊断 / 一键取数 / 任务历史四区；
                                   经 chrome.runtime.onMessage 与 background 通信，JWT 只在弹窗内存换票后即弃
   src/config.ts                   环境常量（构建期由 Vite define 注入：默认 API/站点地址、dev 标志）
+  src/actions/plainHook.ts        真机明文抓手（MAIN world）：hook JSON.parse / Response.json / XHR responseType=json，
+                                  截税局页面解密后的明文报文；buffer 挂在 window.__yuncaiPlain
+  src/actions/plainTake.ts        background 侧读明文缓冲（executeScript({world:'MAIN', func}) 直接读 window）
   public/icons/                   扩展图标 PNG（16/32/48/128），品牌蓝底 + 白色开口环 C 记号；
                                   真相源是 ui/public/favicon.svg，改品牌后跑 python scripts/gen_icons.py 重生成
   scripts/envs.mjs                环境配置唯一真相源（dev/prod 的地址与开关），改地址只改这里
@@ -182,8 +185,9 @@ docker compose --profile tax up -d   # 需要智能报税时再加启 tax（yunc
 - **启动即失败是设计**：`ConnectionStrings:DefaultConnection` 为空、或 `Jwt:Key` 缺失/短于 32 位时进程直接抛异常退出，不再「吞掉迁移错误照常服务」。CI 里跑 `dotnet ef` 需同时给这两个环境变量（见 `.github/workflows/ci.yml`）。`AutoMigrate=false` 的进程启动前还会比对迁移历史，有未应用迁移就拒绝启动并点名——`/health` 只验连通性，库结构落后时它照常 200 而接口按路径 500（如 `42703: column u.created_at does not exist`），别把探针绿了当成迁移跑过。
 - **`AddProblemDetails()` 不等于挂了异常处理器**：`GlobalExceptionHandler`（`InvalidOperationException or ArgumentException` 出自 `YunCai*` 命名空间 → 400 中文文案）只有 `AddExceptionHandler<GlobalExceptionHandler>()` 注册后才生效；漏注册时只 `UseExceptionHandler()` 会把服务层业务校验一律打成 500「服务器处理请求时发生错误」，测试断言按 400 写的会先发现它。
 - **浏览器扩展要出两个商店包**：Edge 与 Chrome 对 manifest `description` 的长度上限不同（Edge **190**、Chrome 132），加上 Edge 有 `short_description` 而 Chrome 不认这个键，故按 `--store=chrome|edge` 分流：`dist-prod/` 与 `dist-prod-edge/`、`-chrome.zip` 与 `-edge.zip`。文案唯一真相源是 `scripts/stores.mjs`。⚠️ **Edge 的包校验上限 190 字符是实测出来的，官方文档没写**——长文要填在后台「Store 一览 → 描述」框（可编辑、250–10000），不是塞进 manifest。另：Edge 按 manifest 声明的语言识别 listing，包内若无 `_locales` 会被强制要求英文 listing，故两个包都带 `_locales/zh_CN` + `default_locale`。
-- **税局浏览器已拆成独立进程**：`src/YunCai/Modules/Tax/Application/TaxPortalService.cs` 只是按 `YunCai:TaxGateway:BaseUrl`
-  转发的入口（同名不同物），真正跑 Playwright 的是 `src/YunCai.TaxGateway/Application/TaxPortalService.cs`；
+- **税局明文不能只 hook `JSON.parse`**（实测）：现代 Chromium 的 `Response.prototype.json()` 与 XHR 的 `responseType='json'` **在 C++ 层自己解析，完全绕开 JS 可见的 `JSON.parse`**。同一页面上 `await r.json()` 后 parse 计数纹丝不动，而 `JSON.parse(await r.text())` 才会被记上。插件侧 `src/actions/plainHook.ts` 已把三条路径都挂上；⚠️ **服务端 `TaxPortalPageScripts.IitPlainHook` 仍只 hook 了 `JSON.parse`，有同样盲区**，换页面写法就会漏，待补。另：抓手必须装成 **document_start 的 MAIN world 内容脚本**，晚一步就抓不到刚解出来的那份明文。
+- **playwright-cli 装扩展的三个坑**：Playwright 默认参数带 `--disable-extensions` 会把 `--load-extension` 加载的扩展全禁掉（要 `launchOptions.ignoreDefaultArgs: ['--disable-extensions']`）；Edge 137+ 默认屏蔽 `--load-extension`（要 `--disable-features=DisableLoadExtensionCommandLineSwitch`）；profile 目录被异常退出弄坏后扩展会「加载了但 service worker 不起来」，换全新 profile 目录即可。
+- **税局浏览器已拆成独立进程**：`src/YunCai/Modules/Tax/Application/TaxPortalService.cs` 只是按 `YunCai:TaxGateway:BaseUrl`  转发的入口（同名不同物），真正跑 Playwright 的是 `src/YunCai.TaxGateway/Application/TaxPortalService.cs`；
   改取数逻辑改后者，改对外行为/参数改前者与 `YunCai.TaxGateway.Contracts`。跨进程类型一律走契约层，
   税局服务不引用主站程序集，也不连数据库（登录态经 `Internal/TaxPortalState/*` 回写主站）。
   浏览器会话存在税局服务进程内存里：**只能单副本**，多副本会让同一用户的连续请求丢会话。
