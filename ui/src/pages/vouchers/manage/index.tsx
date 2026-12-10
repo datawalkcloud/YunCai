@@ -853,20 +853,26 @@ export default function VoucherManagePage() {
 
     async function handleDelete(v: VoucherListItemDto) {
         if (deletingId || !v.id) return
-        setDeletingId(v.id)
+        const id = v.id
+        setDeletingId(id)
         setError(null)
         try {
-            const api = new VouchersApi(apiConfig(token))
-            // 正常凭证先反过账再删除；所属期间已结账时由后端拦下。
+            // 正常凭证先反过账再删除；unpost 端点无二次确认要求，可直接调。
             if (v.status === 3) {
-                await api.accountsetsAccountSetIdVouchersIdUnpostPost({ accountSetId, id: v.id })
+                await new VouchersApi(apiConfig(token)).accountsetsAccountSetIdVouchersIdUnpostPost({
+                    accountSetId,
+                    id,
+                })
             }
-            await api.accountsetsAccountSetIdVouchersIdDelete({
-                accountSetId,
-                id: v.id,
-            })
-            setVouchers((prev) => prev.filter((x) => x.id !== v.id))
-            setSelectedKeys((prev) => prev.filter((key) => key !== v.id))
+            // 删除端点要求 X-Step-Up-Token，必须走 withStepUp，否则 428 被当成普通失败、不弹二次确认窗。
+            await withStepUp((h) =>
+                new VouchersApi(apiConfigWithHeaders(token, h)).accountsetsAccountSetIdVouchersIdDelete({
+                    accountSetId,
+                    id,
+                }),
+            )
+            setVouchers((prev) => prev.filter((x) => x.id !== id))
+            setSelectedKeys((prev) => prev.filter((key) => key !== id))
             message.success("凭证已删除")
         } catch (err) {
             setError(await apiErrorMessage(err, "删除失败，请重试。"))
