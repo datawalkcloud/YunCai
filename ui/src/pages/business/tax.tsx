@@ -23,6 +23,7 @@ import { AccountSetsApi } from "@/apis-gen";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
 import { resumeTaxPortalLogin, type TaxPortalLoginResponse } from "@/lib/tax-portal";
 import { downloadAssistant, launchAssistant, probeAssistant, requestTaxBrowserTicket } from "@/lib/tax-assistant";
+import { describeChannel, probeExtension, resolveTaxChannel, type ExtensionPresence } from "@/lib/tax-extension";
 import { TaxLoginPrompt } from "@/pages/tax/TaxLoginPrompt";
 import { DEFAULT_TAX_IDENTITY_TYPE, DEFAULT_TAX_LOGIN_TYPE, TAX_REGIONS } from "@/lib/tax-regions";
 
@@ -71,8 +72,21 @@ export function TaxLogin() {
     /** 进入本页只确认后端登录态还能不能用；失效时由用户自己点「税局登录」，不自动发起登录。 */
     const [sessionCheck, setSessionCheck] = useState<{ accountSetId: string; state: "valid" | "expired" } | null>(null);
     const [loginPromptOpen, setLoginPromptOpen] = useState(false);
+    /** 浏览器插件在不在：决定取数走插件通道还是回落到服务器通道。 */
+    const [plugin, setPlugin] = useState<ExtensionPresence | null>(null);
     /** 换账套时旧结果作废，重新回到「确认中」。 */
     const sessionState = sessionCheck && sessionCheck.accountSetId === accountSetId ? sessionCheck.state : "checking";
+
+    // 探测插件一次即可：装没装插件不会在页面停留期间变。
+    useEffect(() => {
+        let cancelled = false;
+        void probeExtension().then((presence) => {
+            if (!cancelled) setPlugin(presence);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     useEffect(() => {
         if (!accountSetId || !token) return;
@@ -304,6 +318,9 @@ export function TaxLogin() {
                 ) : (
                     <span className="text-[13px] text-(--warn-text)">税局登录状态已失效，请重新登录</span>
                 )}
+                <span className="text-[13px] text-(--muted-foreground)">
+                    {describeChannel(resolveTaxChannel(plugin, "taxKinds"), plugin)}
+                </span>
             </div>
 
             {guideOpen && (
