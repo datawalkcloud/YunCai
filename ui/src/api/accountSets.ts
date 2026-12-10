@@ -27,6 +27,8 @@ export interface AccountSetDto {
   iitLoginAccount?: string | null
   /** 是否已保存个税实名密码。 */
   iitLoginPasswordSet?: boolean
+  /** 个税申报渠道（如「个税网页端」）。 */
+  iitChannel?: string | null
   /** 凭证字列表（逗号分隔，如 "记,收,付,转"），制单时只能从中选择。 */
   voucherWords?: string
   /** 启用期间（记账日期不得早于该月）。 */
