@@ -10,6 +10,7 @@
     "package": "node scripts/package.mjs",
     "listing:gen": "node scripts/gen_listing.mjs",
     "listing:edge:fill": "node scripts/fill_edge_listing.mjs",
+    "probe:plain": "node scripts/probe_plain.mjs",
     "assets:store": "node scripts/gen_store_assets.mjs",
     "icons": "python scripts/gen_icons.py",
     "typecheck": "tsc --noEmit",
