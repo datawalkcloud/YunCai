@@ -1,8 +1,0 @@
-{
-  "extensionName": {
-    "message": "云财报税助手"
-  },
-  "extensionDescription": {
-    "message": "在电子税务局页面内读取申报数据，自动回传云财财务系统，免去手工誊抄。"
-  }
-}
