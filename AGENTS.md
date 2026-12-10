@@ -51,7 +51,11 @@ src/YunCaiTaxExtension/           浏览器插件（MV3，独立 npm 包，与 u
   scripts/manifest.mjs            按环境 + 商店渲染 MV3 清单（生产包剔除全部 localhost，商店审核硬要求；
                                   name/description 走 __MSG_ 占位符，Edge 包额外写 short_description）
   scripts/gen_listing.mjs         把 stores.mjs 的后台填写内容导出成 store/edge-listing.json
-  scripts/fill_edge_listing.mjs   用 playwright-cli 驱动真实 Edge 逐页填 Partner Center 后台（不点「发布」）
+  scripts/fill_edge_listing.mjs   用 playwright-cli 驱动真实 Edge 逐页填 Partner Center 后台
+                                  （默认不点「发布」；加 --publish 才点，且认证说明里还有 <<待填>>
+                                  占位符时拒绝执行）
+                                  ⚠️ 实测：Edge「提交你的扩展」页不落库，认证说明与凭据单选刷新即回初始值，
+                                  只在点「发布」那一刻提交 ⇒ 填完必须立刻发布，别刷新页面
   scripts/probe_manifest_key.mjs  一次性探针：验证 Chromium 是否对 manifest 未知键告警（结论：静默忽略）
   scripts/gen_icons.py            由 favicon.svg 生成各尺寸 PNG（headless Chromium 原生尺寸渲染，勿手改产物）
   scripts/gen_store_assets.mjs    生成商店截图/小宣传图/横幅（渲染真实 popup.html，审核要求截图与功能一致）
@@ -107,6 +111,7 @@ npm run package -- --version=1.0.1  # 发新版本，版本号必须严格递增
 npm run listing:gen           # 导出后台填写内容 → store/edge-listing.json（含占位符预警）
 npm run listing:edge:fill          # 干跑：打印 Partner Center 各页要填什么
 npm run listing:edge:fill -- --run # 真跑：playwright-cli 驱动真实 Edge 逐页填（不点「发布」）
+npm run listing:edge:fill -- --run --publish  # 填完最后一步直接点「发布」（不可逆）
 npm run test:page             # 测试页 http://localhost:5174/test.html，/api 代理到 5271（P1 真实链路要后端已启动）
 python scripts/gen_icons.py   # 重新生成扩展图标 PNG（需本机有 Chromium；改品牌标后才需跑）
 node scripts/gen_store_assets.mjs   # 重新生成商店截图/小宣传图/横幅（需本机有 Chromium）

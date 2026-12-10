@@ -7,6 +7,7 @@
  * 用法：
  *   node scripts/fill_edge_listing.mjs            # 只打印每页要填什么（干跑）
  *   node scripts/fill_edge_listing.mjs --run      # 真的开浏览器填
+ *   node scripts/fill_edge_listing.mjs --run --publish   # 填完最后一步直接点「发布」（不可逆）
  *
  * 前置条件：
  *   1. 已用 Microsoft 账号登录 https://partner.microsoft.com/dashboard/microsoftedge
@@ -14,7 +15,13 @@
  *   2. playwright-cli 插件已装好且依赖完整（node_modules/playwright 在）
  *   3. 扩展包已上传通过校验（否则「Store 一览」的语言详情里没有扩展名）
  *
- * ⚠️ 本脚本**不会**点「发布」。提交认证不可逆，必须人工确认后再点。
+ * ⚠️ 实测结论（2026-12-12）：「提交你的扩展」页**什么都不存**。
+ *    认证说明文本框与「是否需要凭据」单选，刷新后都会回到初始值（单选默认是「是」）。
+ *    这两个字段只在点「发布」那一刻随表单一起提交。
+ *    ⇒ 所以「先填好认证说明，回头再点发布」是行不通的，必须同一会话里连着做。
+ *    ⇒ --publish 做的就是这件事：填完直接点发布，中间不让页面刷新。
+ *
+ * ⚠️ 默认（不加 --publish）**不会**点「发布」。提交认证不可逆，必须人工确认后再点。
  */
 import { execFile } from 'node:child_process'
 import { copyFile, mkdir, readFile } from 'node:fs/promises'
@@ -51,6 +58,22 @@ async function pcli(code) {
   return stdout
 }
 
+/**
+ * 跑一段代码并把返回值当 JSON 取出来。
+ * playwright-cli 的 stdout 形如：
+ *   ### Result
+ *   "{\"len\":5}"      ← 整体是一个 JSON 字符串
+ *   ### Ran Playwright code
+ *   ...
+ * 所以要剥两层：第一层是 JSON 字符串，第二层才是我们返回的对象。
+ */
+async function pcliJson(code) {
+  const out = await pcli(code)
+  const line = out.split('\n').find((l) => l.startsWith('"'))
+  if (!line) throw new Error(`playwright-cli 没有返回可解析的结果：\n${out.slice(0, 400)}`)
+  return JSON.parse(JSON.parse(line))
+}
+
 const DRY = !process.argv.includes('--run')
 
 if (DRY) {
@@ -72,6 +95,12 @@ if (DRY) {
   console.log('Store 一览：描述', listing.listingDescription.length, '字符；搜索词', listing.searchTerms.join(' · '))
   console.log('  素材：', assets.map((a) => a.src).join('\n        '))
   console.log('\n提交页：认证说明', listing.certificationNotes.length, '字符')
+  const ph = [...listing.certificationNotes.matchAll(/<<[^>]+>>/g)].map((m) => m[0])
+  if (ph.length) {
+    console.log(`  ⚠️ 认证说明里有 ${ph.length} 个占位符未替换（发布会被退回）：`)
+    for (const p of ph) console.log(`     - ${p}`)
+  }
+  console.log('\n注：提交页不落库，认证说明刷新即丢失；加 --run --publish 可填完直接点发布。')
   process.exit(0)
 }
 
@@ -208,13 +237,77 @@ await pcli(`async page => {
 // ---- 提交页 ----
 console.log('▶ 提交你的扩展')
 await gotoFresh(`${base}/submission`)
+
+// 这一页**不落库**：认证说明与凭据单选刷新后都会回初始值，只有点「发布」时才提交。
+// 所以必须「填完立刻发」，中间不能刷新页面。
+const notes = listing.certificationNotes
+const placeholders = [...notes.matchAll(/<<[^>]+>>/g)].map((m) => m[0])
+if (placeholders.length) {
+  console.error(`\n✗ 认证说明里还有 ${placeholders.length} 个占位符没替换，发布会被以「无法测试」退回：`)
+  for (const p of placeholders) console.error(`   - ${p}`)
+  console.error('  → 先在 scripts/stores.mjs 的 certificationNotes 里填真实测试账号，再跑 listing:gen。')
+  if (process.argv.includes('--publish')) {
+    console.error('  → --publish 已指定，但占位符未清空，拒绝发布。')
+    process.exit(1)
+  }
+  console.error('  → 本次只填不发布（页面刷新即丢失）。')
+}
+
 await pcli(`async page => {
-  const ta = page.locator('textarea[aria-label^="认证说明"]');
-  await ta.fill(${JSON.stringify(listing.certificationNotes)});
-  await ta.dispatchEvent('input'); await page.waitForTimeout(800);
-  await page.getByRole('radio').nth(1).check({ force: true });  // 是，我需要提供凭据
-  return 'ok';
+  const ta = page.locator('textarea[aria-label^="认证说明"]').first();
+  await ta.fill(${JSON.stringify(notes)});
+  await ta.dispatchEvent('input');
+  await page.waitForTimeout(800);
+  // 「是，我需要为测试人员提供凭据」是默认选中项，这里再确认一次。
+  const radios = page.getByRole('radio');
+  if (await radios.count() > 1) await radios.nth(1).check({ force: true });
+  await page.waitForTimeout(600);
+  return 'filled';
+}`)
+// 回读：后台的字数计数器能证明组件模型真的收到了内容（只改 DOM 不算数）。
+const probe = await pcliJson(`async page => {
+  const ta = page.locator('textarea[aria-label^="认证说明"]').first();
+  const v = await ta.inputValue();
+  const sec = await page.evaluate(() => {
+    const el = document.querySelector('textarea[aria-label^="认证说明"]');
+    const s = el && el.closest('section');
+    return s ? s.innerText : '';
+  });
+  const m = sec.match(/(\\d+)\\s*\\/\\s*[\\d,]+/);
+  return JSON.stringify({ len: v.length, counter: m ? m[0] : null });
 }`)
 
-console.log('\n✔ 各页已填完。')
-console.log('⚠️ 「发布」按钮未点——提交认证不可逆，请人工核对测试账号后再点。')
+if (Number(probe.len) !== notes.length) {
+  console.error(`\n✗ 认证说明回读长度 ${probe.len} ≠ 预期 ${notes.length}，没有填进去，停止。`)
+  process.exit(1)
+}
+console.log(`  ✔ 认证说明已填入 ${probe.len} 字符（后台计数器显示 ${probe.counter}）`)
+
+if (process.argv.includes('--publish')) {
+  console.log('\n▶ 点「发布」（不可逆）…')
+  const res = await pcliJson(`async page => {
+    // 发布按钮是自定义元素 <v6_he-button id="publishButton">，
+    // 里面才是原生 <button part="control">；认证说明为空时它带 disabled，点不动。
+    const host = page.locator('#publishButton');
+    if (await host.count() === 0) return JSON.stringify({ ok: false, why: 'no-button' });
+    const disabled = await host.evaluate((el) => el.hasAttribute('disabled'));
+    if (disabled) return JSON.stringify({ ok: false, why: 'still-disabled' });
+    // Playwright 的 CSS 选择器能穿透 shadow DOM，命中里面那个原生 button。
+    await page.locator('#publishButton button').first().click({ force: true });
+    await page.waitForTimeout(9000);
+    const url = page.url();
+    const body = await page.evaluate(() => document.body.innerText.replace(/\\s+/g, ' ').slice(0, 400));
+    return JSON.stringify({ ok: true, url, body });
+  }`)
+  if (!res.ok) {
+    console.error(`\n✗ 没点成发布：${res.why === 'still-disabled' ? '「发布」按钮仍是禁用状态' : '找不到发布按钮'}`)
+    process.exit(1)
+  }
+  console.log(`  ✔ 已点击发布。当前页面：${res.url}`)
+  console.log(`  页面文字：${res.body?.slice(0, 200)}`)
+} else {
+  console.log('\n✔ 各页已填完。')
+  console.log('⚠️ 「发布」按钮未点——提交认证不可逆，请人工核对测试账号后再点。')
+  console.log('⚠️ 注意：这一页不落库，认证说明刷新即丢失。要先发就得用 `--run --publish` 连着做。')
+  console.log('⚠️ 「发布」按钮在认证说明为空时是禁用的，填了内容才会解禁。')
+}
