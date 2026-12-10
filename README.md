@@ -43,7 +43,7 @@
 | 资金出纳 | 日记账、收支智能匹配、内部转账、批量生成凭证、资金报表与总账核对 |
 | 期末 | 损益结转、自定义结转模板、批量结账、撤销结转 |
 | 资产与其他 | 固定资产、发票、工资、电子档案（分类归档与附件）、预算、费用 |
-| 智能报税 | 税费种、申报表、缴款、完税证明取数，一键取票，个税申报，ITS 查询统计（直连目前仅在浙江验证） |
+| 智能报税 | 税费种、申报表、缴款、完税证明取数，一键取票，个税申报，ITS 查询统计（直连目前仅在浙江验证）；取数支持双通道——安装浏览器插件后由用户自己的浏览器执行，未安装自动回落到服务端 Playwright |
 | 审计与身份 | 操作日志、用户与权限、登录认证 |
 
 ## 技术栈
@@ -70,7 +70,8 @@
 │   │   ├── Migrations/          EF Core 迁移（当前 100+ 个）
 │   │   └── Program.cs           组合根：DI 注册与运行时基线
 │   ├── YunCai.Tests/            后端单元测试
-│   └── TaxAssistant/            税局辅助工具
+│   ├── TaxAssistant/            税局辅助工具（本机助手）
+│   └── YunCaiTaxExtension/      税局浏览器插件（MV3，网页唤醒 + 任务领取执行）
 ├── ui/
 │   ├── src/apis-gen/            生成代码，禁止手改
 │   ├── src/api/                 手写 API 封装（auth、accountSets）
@@ -140,6 +141,18 @@ npm run gen
 
 OpenAPI 文档只在 Development 环境暴露（`/openapi/v1.json`）。`ui/src/apis-gen/` 由生成器覆盖，任何手改都会丢失。
 
+### 3.1 浏览器插件（可选）
+
+智能报税支持双通道：装了插件走用户自己的浏览器执行，没装自动回落到服务端 Playwright。插件开发调试：
+
+```bash
+cd src/YunCaiTaxExtension
+npm install
+npm run build        # 产物 dist/，在 Chrome 以「加载已解压的扩展程序」载入
+npm run typecheck
+npm run test:page    # 起本地模拟税局页面用于自检
+```
+
 ### 4. 测试
 
 ```bash
@@ -172,7 +185,7 @@ npm run build
 - 凭证、日记账等列表接口全量返回，服务端没有分页，单期数据量大时首屏会变慢。
 - 上传上限 32MB，电子档案附件以 Base64 存库，账套多了会明显膨胀数据库。
 - 前端单包约 1.4MB（gzip 365KB），尚未做路由级分包。
-- 智能报税直连仅在浙江验证；个税 ITS 明文链路只跑通编译，真机（需短信登录）尚未验证明文回流。
+- 智能报税直连仅在浙江验证；个税 ITS 明文链路只跑通编译，真机（需短信登录）尚未验证明文回流。浏览器插件通道目前为 P0/P1 骨架（取数回传已真机验证），申报/缴款等写操作尚未开放。
 - `ui/src/pages/business/*` 与 `ui/src/pages/{vouchers,ledger,funds,reports,settings,closing}` 两套页面并存，数据链路接法不同；改取数前先确认改的是哪一套。`pages/home`、`pages/vouchers/import` 是不可达的孤儿代码。
 
 ## QQ交流群
