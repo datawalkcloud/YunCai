@@ -16,11 +16,14 @@ import {
   createTask,
   exchangeTicket,
   getCachedToken,
+  getPortalUrl,
   getTaskStatus,
   issueTicket,
   listTasks,
   pollTasks,
   reportProgress,
+  reportWaitingEnvironment,
+  sendHeartbeat,
   submitResult,
 } from './apiClient'
 import type {
@@ -37,8 +40,9 @@ import type {
   StartRequest,
   TaskStatusView,
 } from './types'
-import { dispatchToTab, findTaxTab, isTaxPage } from './tabRegistry'
+import { dispatchToTab, findTaxTab, isTaxPage, openTaxPortal } from './tabRegistry'
 import { isProbeResult } from './actions/probeDom'
+import { detectLoginPage, humanTakeoverSuggestion } from './actions/loginDetect'
 import { summarizePlain, takePlainRows } from './actions/plainTake'
 import { DEFAULT_API_BASE, IS_DEV, LOCAL_TEST_PAGE } from './config'
 
@@ -248,7 +252,7 @@ async function popupStart(request: PopupStartRequest): Promise<PopupStartReply> 
   let status
   for (let i = 0; i < 20; i++) {
     status = await getTaskStatus(baseUrl, request.accountSetId, request.jwt, created.taskId)
-    if (['succeeded', 'failed', 'needs_human'].includes(status.status)) break
+    if (['succeeded', 'failed', 'needs_human', 'waiting_environment'].includes(status.status)) break
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
   return {
@@ -289,16 +293,69 @@ async function runSession(request: StartRequest): Promise<StartReply> {
     session = cached
   }
 
+  // 心跳：告诉服务端插件还在线，网页据此决定走插件通道还是 Playwright 兜底通道。
+  void heartbeat(baseUrl, session)
+
   const tasks = await pollTasks(baseUrl, session.token, 5)
   if (tasks.length === 0) {
     return { ok: true, processed: 0 }
   }
 
+  const processed = await executeTasks(baseUrl, session, tasks, request.selector)
+  return { ok: true, processed }
+}
+
+/**
+ * 执行一批任务，逐条处理。
+ *
+ * 生命周期三件事在这里落地（设计文档第 7 节）：
+ *  - 没有税局页面 → 自动开一个，任务转入 waiting_environment，不算失败，等页面就绪再续跑；
+ *  - 页面停在登录 / 验证环节 → 交还控制权（needs_human），让用户自己登录，插件不自动重登；
+ *  - 正常读到数据 → 回传成功，明文缓冲一并带回，方便判断「抓到没有」。
+ */
+async function executeTasks(
+  baseUrl: string,
+  session: SessionToken,
+  tasks: PollTask[],
+  selector?: string,
+): Promise<number> {
   let processed = 0
   for (const task of tasks) {
     try {
       await reportProgress(baseUrl, session.token, task.taskId, '插件已领取，准备读取税局页面')
-      const probe = await executeTask(task, request.selector)
+
+      // ① 环境没准备好：没有税局页面就自动开一个，任务转入等待，不算失败。
+      if ((await findTaxTab()) === null) {
+        const opened = await ensurePortalTab(baseUrl, session)
+        await reportWaitingEnvironment(
+          baseUrl,
+          session.token,
+          task.taskId,
+          opened
+            ? '还没有打开电子税务局页面，已自动为你打开；请在浏览器中登录后继续取数。'
+            : '还没有打开电子税务局页面，请先在浏览器中打开并登录电子税务局，再重新发起取数。',
+        )
+        continue
+      }
+
+      // ② 页面停在登录 / 验证环节：交还控制权，不自动重登。
+      const tabId = await findTaxTab()
+      if (tabId !== null) {
+        const login = await detectLoginPage(tabId)
+        if (login.login) {
+          await submitResult(baseUrl, task.taskId, {
+            token: session.token,
+            idempotencyKey: task.idempotencyKey,
+            success: false,
+            needsHuman: true,
+            suggestion: humanTakeoverSuggestion(login.reason),
+          })
+          processed += 1
+          continue
+        }
+      }
+
+      const probe = await executeTask(task, selector)
 
       // 真机取数的关键：明文抓手装在税局页的主世界，这里把它缓冲到的
       // 解密后报文一并带回。抓到就说明这条链路在真机上确实能拿到明文。
@@ -347,7 +404,79 @@ async function runSession(request: StartRequest): Promise<StartReply> {
     }
   }
 
-  return { ok: true, processed }
+  return processed
+}
+
+/** 我们自己打开过的税局页：避免没页面时反复开一堆新标签。 */
+const openedPortalTabs = new Set<number>()
+
+/**
+ * 自动打开税局首页。入口地址由服务端按账套的报税地区解析，插件不自己维护地区表。
+ * 已经在开着税局页（或我们刚开过）时不会重复开。
+ */
+async function ensurePortalTab(baseUrl: string, session: SessionToken): Promise<boolean> {
+  const tabs = await chrome.tabs.query({})
+  const aliveIds = new Set(tabs.map((tab) => tab.id).filter((id): id is number => id !== undefined))
+  for (const id of Array.from(openedPortalTabs)) {
+    if (!aliveIds.has(id)) openedPortalTabs.delete(id)
+  }
+  if (tabs.some((tab) => isTaxPage(tab.url))) return true
+
+  try {
+    const { url } = await getPortalUrl(baseUrl, session.token)
+    if (!url) return false
+    const tabId = await openTaxPortal(url)
+    if (tabId !== null) openedPortalTabs.add(tabId)
+    return true
+  } catch (error) {
+    console.warn('[云财] 打开税局页面失败：', error)
+    return false
+  }
+}
+
+/** 心跳失败不影响主流程：插件离线只影响通道选择，不影响正确性。 */
+async function heartbeat(baseUrl: string, session: SessionToken): Promise<void> {
+  try {
+    await sendHeartbeat(baseUrl, session.token, chrome.runtime.getManifest().version)
+  } catch (error) {
+    console.warn('[云财] 心跳上报失败：', error)
+  }
+}
+
+/**
+ * 续跑：税局页面加载完成后，把之前挂在 waiting_environment 的任务捡起来接着跑。
+ *
+ * 触发点是 chrome.tabs.onUpdated——它会唤醒 service worker，
+ * 因此不必额外申请 alarms 权限（商店审核会逐条核对权限清单，能少一条是一条）。
+ */
+chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+  if (changeInfo.status !== 'complete') return
+  if (!isTaxPage(tab.url)) return
+  void resumeWaitingTasks()
+})
+
+/** 同一时刻只跑一轮续跑，避免用户连续切页面时重复领同一批任务。 */
+let resumeInFlight: Promise<void> | null = null
+
+/** 领一轮任务继续跑；没有会话（票据还没换过）时直接返回。 */
+async function resumeWaitingTasks(): Promise<void> {
+  if (resumeInFlight) return resumeInFlight
+  resumeInFlight = (async () => {
+    const session = await getCachedToken()
+    if (!session) return
+    const baseUrl = (session.baseUrl ?? DEFAULT_API_BASE).replace(/\/$/, '')
+    await heartbeat(baseUrl, session)
+    const tasks = await pollTasks(baseUrl, session.token, 5)
+    if (tasks.length === 0) return
+    await executeTasks(baseUrl, session, tasks)
+  })().catch((error: unknown) => {
+    console.warn('[云财] 续跑失败：', error)
+  })
+  try {
+    await resumeInFlight
+  } finally {
+    resumeInFlight = null
+  }
 }
 
 /** 找到税局 tab 并读它的明文缓冲；找不到 tab 就返回空快照。 */

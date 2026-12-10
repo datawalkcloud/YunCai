@@ -122,6 +122,10 @@ export const MESSAGE = {
   popupStart: 'YUNCAI_POPUP_START',
   popupHistory: 'YUNCAI_POPUP_HISTORY',
   popupClear: 'YUNCAI_POPUP_CLEAR',
+  /** webBridge → 网页：插件在云财站点上露个面，网页据此判断插件装没装。 */
+  extensionReady: 'YUNCAI_EXTENSION_READY',
+  /** 网页 → webBridge：插件装在页面加载之后时，网页主动问一声。 */
+  extensionPing: 'YUNCAI_EXTENSION_PING',
 } as const
 
 /** postMessage 的 source 标记，避免和页面自身的消息混淆。 */

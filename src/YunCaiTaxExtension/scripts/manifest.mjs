@@ -81,6 +81,13 @@ export function buildManifest(env, store) {
         // 明文抓手就越早能插进主世界（晚一步就抓不到刚解出来的那份明文）。
         run_at: 'document_start',
       },
+      {
+        // 云财站点上的桥：让网页知道插件装没装（通道降级的前提）。
+        // 只广播「插件在」这一件事，不碰页面业务数据。
+        matches: [`${env.webOrigin}/*`],
+        js: ['webBridge.js'],
+        run_at: 'document_start',
+      },
     ],
   }
 

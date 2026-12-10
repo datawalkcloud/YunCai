@@ -143,6 +143,19 @@ for (const store of targets) {
     }
   }
 
+  // 内容脚本与后台脚本必须在包里：少一个文件商店会直接判定包损坏。
+  for (const script of [
+    ...(manifest.background?.service_worker ? [manifest.background.service_worker] : []),
+    ...(manifest.content_scripts ?? []).flatMap((c) => c.js ?? []),
+    ...(manifest.action?.default_popup ? [manifest.action.default_popup] : []),
+  ]) {
+    try {
+      await stat(resolve(distDir, script))
+    } catch {
+      problems.push(`清单引用了不存在的文件：${script}`)
+    }
+  }
+
   // ---------- 3. 打 zip（manifest.json 必须在根）----------
   // 用自带的纯 Node 打包器（GNU tar 不能输出 zip，Windows 也没有 zip 命令）。
   const files = [
@@ -152,6 +165,7 @@ for (const store of targets) {
     'content.js',
     'inject.js',
     'plainHook.js',
+    'webBridge.js',
     'popup.js',
     'icons',
     '_locales',

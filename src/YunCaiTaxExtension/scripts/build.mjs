@@ -30,6 +30,8 @@ const entries = [
   { name: 'inject', format: 'iife' },
   // 明文抓手在 actions/ 下（与它的读取端 plainTake.ts 放一起）。
   { name: 'plainHook', format: 'iife', entry: 'actions/plainHook' },
+  // 云财站点上的桥：网页靠它判断插件装没装（通道降级的前提）。
+  { name: 'webBridge', format: 'iife' },
   { name: 'popup', format: 'iife' },
 ]
 
@@ -80,7 +82,7 @@ await cp(resolve(root, 'public/icons'), resolve(outDir, 'icons'), { recursive: t
 
 console.log(
   `已生成 ${outDir}（env=${env.name} store=${store.id}）：` +
-    `manifest.json / popup.html / _locales / icons(4) / background.js / content.js / inject.js / plainHook.js / popup.js`,
+    `manifest.json / popup.html / _locales / icons(4) / background.js / content.js / inject.js / plainHook.js / webBridge.js / popup.js`,
 )
 console.log(`  默认后端：${env.apiBase}`)
 console.log(`  默认站点：${env.siteUrl}`)

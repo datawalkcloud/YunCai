@@ -426,7 +426,7 @@
         let status
         for (let i = 0; i < 30; i++) {
           status = await apiFetch(`/TaxExtension/${accountId}/tasks/${task.taskId}/status`, { method: 'GET' })
-          if (['succeeded', 'failed', 'needs_human'].includes(status.status)) break
+          if (['succeeded', 'failed', 'needs_human', 'waiting_environment'].includes(status.status)) break
           await new Promise((r) => setTimeout(r, 500))
         }
         p1LogLine('   最终状态：' + status.status)

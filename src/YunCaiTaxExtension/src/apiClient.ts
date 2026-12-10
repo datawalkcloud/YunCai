@@ -13,6 +13,8 @@ export interface SessionToken {
   accountSetId: string
   userId: string
   expiresAt: string
+  /** 换到 token 时的后端地址：续跑时没有别的来源能知道该连哪个后端。 */
+  baseUrl?: string
 }
 
 export interface PollTask {
@@ -33,8 +35,10 @@ export async function exchangeTicket(
     ticket,
     extensionId,
   })
-  await chrome.storage.session.set({ [TOKEN_KEY]: reply })
-  return reply
+  // 连同后端地址一起缓存：service worker 被回收后，续跑时才知道该连哪儿。
+  const cached: SessionToken = { ...reply, baseUrl }
+  await chrome.storage.session.set({ [TOKEN_KEY]: cached })
+  return cached
 }
 
 export async function getCachedToken(): Promise<SessionToken | null> {
@@ -126,6 +130,43 @@ export async function reportProgress(
   message: string,
 ): Promise<void> {
   await postJson(`${baseUrl}/TaxExtension/tasks/${taskId}/progress`, { token, message })
+}
+
+/**
+ * 上报「环境未就绪」：没有税局页面、页面还停在登录环节。
+ * 服务端把任务转成 waiting_environment——不算失败，等环境就绪后可以重新领走续跑。
+ */
+export async function reportWaitingEnvironment(
+  baseUrl: string,
+  token: string,
+  taskId: string,
+  message: string,
+): Promise<void> {
+  await postJson(`${baseUrl}/TaxExtension/tasks/${taskId}/waiting-environment`, { token, message })
+}
+
+/**
+ * 问服务端该打开哪个税局页面：按账套里保存的报税地区解析出该省电子税务局首页。
+ * 地区表只在服务端维护一份（契约层的 TaxPortalRegions），插件不自己拼域名。
+ */
+export async function getPortalUrl(
+  baseUrl: string,
+  token: string,
+): Promise<{ url: string; region: string | null }> {
+  return postJson(`${baseUrl}/TaxExtension/portal-url`, { token })
+}
+
+/** 心跳：告诉服务端插件还活着（带 token 才能定位到账套）。 */
+export async function sendHeartbeat(
+  baseUrl: string,
+  token: string,
+  version: string,
+): Promise<void> {
+  await postJson(`${baseUrl}/TaxExtension/plugin/heartbeat`, {
+    token,
+    extensionId: chrome.runtime.id,
+    version,
+  })
 }
 
 export interface ResultPayload {
