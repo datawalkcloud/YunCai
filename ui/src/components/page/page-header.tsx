@@ -1,11 +1,9 @@
 import { useEffect, type ReactNode } from "react";
 import { useLocation } from "react-router";
-import { ChevronRightIcon } from "tdesign-icons-react";
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { findCategoryOf, ROUTE_TITLES } from "@/components/layout/dashboard/menu-model";
 import { tabKeyOf, useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
-import { useTheme } from "@/components/theme/theme-provider";
 import { cn } from "@/lib/utils";
 import { usePageHeaderOwnership } from "./page-header-ownership";
 
@@ -31,7 +29,6 @@ export function PageHeader({
     const tabKey = tabKeyOf(location.pathname, accountSetId);
     const category = findCategoryOf(tabKey).label;
     const title = ROUTE_TITLES[tabKey] ?? category;
-    const { showBreadcrumb } = useTheme();
 
     const active = useKeepAliveActive();
     const { setOwned } = usePageHeaderOwnership();
@@ -45,23 +42,15 @@ export function PageHeader({
         <div
             className={cn(
                 // 抵消内容区留白，让带子通栏贴住内容区左右与上沿；下面留出灰底间隙。
-                "-mx-4 -mt-4 mb-4 border-b border-(--pk-border) bg-(--pk-surface) md:-mx-5 md:-mt-5",
+                // 尺寸与控制台对齐：标题行 32px，上留白 10px；无页签时下留白 12px，
+                // 有页签时不留下留白，由 42px 的页签行直接压在带子下沿（页签样式见 parking.css）。
+                "page-title-band -mx-4 -mt-4 mb-4 border-b border-(--pk-border) bg-(--pk-surface) pt-2.5 md:-mx-5 md:-mt-5",
+                tabs ? "pb-0" : "pb-3",
                 className,
             )}
         >
-            <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-4 pb-3">
-                <div className="min-w-0">
-                    {showBreadcrumb && (
-                        <div className="mb-1 flex items-center gap-1.5 text-[12px] text-(--pk-text-2)">
-                            <span>{category}</span>
-                            <ChevronRightIcon className="size-3 opacity-60" />
-                            <span>{title}</span>
-                        </div>
-                    )}
-                    <h1 className="truncate text-[20px] leading-7 font-semibold tracking-tight text-(--pk-text)">
-                        {title}
-                    </h1>
-                </div>
+            <div className="flex h-8 flex-wrap items-center justify-between gap-3 px-5">
+                <h1 className="truncate text-[16px] leading-6 font-semibold tracking-tight text-(--pk-text)">{title}</h1>
                 {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
             </div>
             {tabs}

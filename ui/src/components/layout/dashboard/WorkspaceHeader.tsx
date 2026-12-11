@@ -21,13 +21,13 @@ import { makePeriod, useDefaultAccountingPeriod } from "@/accountSets/useCurrent
 import { AccountSetsApi } from "@/apis-gen";
 import { apiConfig } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { BrandLogo } from "@/components/brand/BrandLogo";
+import { BrandLockup } from "@/components/brand/BrandLogo";
 import { ChangePasswordModal } from "@/components/auth/ChangePasswordModal";
 import { ThemeMenu } from "@/components/theme/theme-menu";
 import { useTheme } from "@/components/theme/theme-provider";
 import { CompanyInfoModal } from "@/pages/tax/CompanyInfoModal";
 import { setTaxPeriod, useTaxPeriod } from "@/pages/tax/tax-period";
-import { filterGroupsByPermission, menuCategories, findCategoryOf, type MenuGroup } from "./menu-model";
+import { filterGroupsByPermission, menuCategories, findCategoryOf, ROUTE_TITLES, type MenuGroup } from "./menu-model";
 import { tabKeyOf } from "./route-tabs-context";
 import { setPath } from "@/accountSets/url-id";
 import { FeedbackMenu } from "./FeedbackMenu";
@@ -51,7 +51,7 @@ export function WorkspaceTopBar({
     const tabKey = tabKeyOf(location.pathname, accountSetId);
     const category = findCategoryOf(tabKey);
     const { has, loading: permissionsLoading } = usePermissions();
-    const { navLayout } = useTheme();
+    const { navLayout, showBreadcrumb } = useTheme();
     // 没有可用菜单的分类（如未开通税务权限的「报税」）不显示；加载中先按全集渲染，避免闪一下。
     const categories = useMemo(
         () =>
@@ -85,21 +85,21 @@ export function WorkspaceTopBar({
                 <button
                     type="button"
                     onClick={() => navigate(setPath(accountSetId))}
-                    className="flex shrink-0 cursor-pointer items-center gap-2.5"
+                    className="flex shrink-0 cursor-pointer items-center text-(--pk-text)"
+                    aria-label="云财首页"
                 >
-                    <Logo />
-                    <span className="text-[16px] font-bold tracking-normal">云财</span>
+                    <BrandLockup markSize={28} />
                 </button>
                 {/* 分类菜单项（方案 B）：满高文字项、无底色，选中=品牌色加粗 + 底边指示条；
                     指示条 2px、贴住顶栏下沿（与控制台的 tab 下划线同位置），随选中项滑动（left/width 过渡 300ms），线框图标。
                     左缘=侧栏分割线右 10px（200/56 随折叠联动，过渡与侧栏同 200ms）；
-                    收起时分割线跑到品牌结尾左侧，用 max() 兜到品牌结尾后 12px（16+28+10+36+12≈102）避免压logo。 */}
+                    收起时分割线跑到品牌结尾左侧，用 max() 兜到品牌结尾后 12px（左右各 16 留白 + 28 记号 + 10 间距 + 47 字标 + 12≈114）避免压logo。 */}
                 {navLayout !== "side" && (
                     <div
                         className="absolute inset-y-0 hidden items-stretch gap-1 transition-[left] duration-200 lg:flex"
                         style={{
-                            // 顶部布局无侧栏，菜单紧贴品牌右侧（102px）；其余布局按侧栏宽度让位。
-                            left: `max(${navLayout === "top" ? 0 : (sidebarCollapsed ? 56 : 200) + 10}px, 102px)`,
+                            // 顶部布局无侧栏，菜单紧贴品牌右侧（114px）；其余布局按侧栏宽度让位。
+                            left: `max(${navLayout === "top" ? 0 : (sidebarCollapsed ? 56 : 200) + 10}px, 114px)`,
                         }}
                     >
                         {categories.map((item) => {
@@ -135,6 +135,16 @@ export function WorkspaceTopBar({
                     </div>
                 )}
                 <div className="min-w-0 flex-1" />
+                {/* 面包屑放在顶栏（控制台口径），标题带里不再单独占一行，保证两种标题带高度一致。 */}
+                {showBreadcrumb && tabKey && (
+                    <span className="hidden min-w-0 items-center gap-1.5 text-[12px] text-(--pk-text-2) lg:flex">
+                        <span className="max-w-[140px] truncate">{category.label}</span>
+                        <span className="opacity-60">/</span>
+                        <span className="max-w-[180px] truncate text-(--pk-text)">
+                            {ROUTE_TITLES[tabKey] ?? category.label}
+                        </span>
+                    </span>
+                )}
                 {category.to ? <TaxPeriodPicker /> : <PeriodLabel />}
                 <ThemeMenu />
                 <FeedbackMenu />
@@ -203,10 +213,6 @@ export function TopGroupNav({ groups, tabKey, accountSetId }: { groups: MenuGrou
             })}
         </>
     );
-}
-
-function Logo() {
-    return <BrandLogo size={28} radius={7} className="ring-1 ring-black/5" />;
 }
 
 /* ------------------------------------------------------------------ */

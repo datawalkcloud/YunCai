@@ -20,6 +20,25 @@ export function BrandMark({ className, style }: { className?: string; style?: CS
 }
 
 /**
+ * 品牌锁定（横向，控制台顶栏用）：裸标 + 双行字标——中文名取父级字色，
+ * 英文名小号、宽字距、品牌蓝，与「图形记号 + 字标」的控制台口径一致。
+ * 底色交给父级，组件只负责记号与字标的排版关系。
+ */
+export function BrandLockup({ markSize = 28, className }: { markSize?: number; className?: string }) {
+    return (
+        <span className={cn("flex items-center", className)} style={{ gap: Math.round(markSize * 0.36) }}>
+            <BrandMark style={{ width: markSize, height: markSize, color: "var(--brand)" }} />
+            <span className="flex flex-col justify-center">
+                <span className="text-[15px] leading-none font-bold tracking-[0.1em]">云财</span>
+                <span className="-mr-[0.3em] mt-1 text-[8.5px] leading-none font-semibold tracking-[0.3em] text-(--brand)">
+                    YUNCAI
+                </span>
+            </span>
+        </span>
+    );
+}
+
+/**
  * 品牌锁定：默认「方块」——纯平品牌底 + 白色 C 记号，底色走 --brand-fill，
  * 跟随「主题设置」的主题色与明暗；variant="bare" 只出裸标（品牌色，无底色）。
  * radius 缺省按尺寸取 ~0.265 的圆角，和参考候选一致。

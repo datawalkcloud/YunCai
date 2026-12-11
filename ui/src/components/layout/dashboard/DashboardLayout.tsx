@@ -128,21 +128,18 @@ function WorkspaceShell() {
 function PageHeading() {
     const location = useLocation();
     const accountSetId = useCurrentAccountSetId() ?? "";
-    const { showBreadcrumb } = useTheme();
     const tabKey = tabKeyOf(location.pathname, accountSetId);
     if (!tabKey) return null;
     const title = ROUTE_TITLES[tabKey] ?? findCategoryOf(tabKey).label;
     return (
         // 与控制台口径一致：标题落在一条通栏白带上（页内页签的页面用 PageHeader 出带页签的版本）。
-        <div className="-mx-4 -mt-4 mb-4 border-b border-(--pk-border) bg-(--pk-surface) px-5 pt-4 pb-3 md:-mx-5 md:-mt-5">
-            {showBreadcrumb && (
-                <div className="mb-1 flex items-center gap-1.5 text-[12px] text-(--pk-text-2)">
-                    <span>{findCategoryOf(tabKey).label}</span>
-                    <ChevronRightIcon className="size-3 opacity-60" />
-                    <span>{title}</span>
-                </div>
-            )}
-            <h1 className="truncate text-[20px] leading-7 font-semibold tracking-tight text-(--pk-text)">{title}</h1>
+        // 尺寸与带页签版本共用 page-title-band：标题行 32px、上 10px、下 12px。
+        <div className="page-title-band -mx-4 -mt-4 mb-4 border-b border-(--pk-border) bg-(--pk-surface) pt-2.5 pb-3 md:-mx-5 md:-mt-5">
+            <div className="flex h-8 items-center px-5">
+                <h1 className="truncate text-[16px] leading-6 font-semibold tracking-tight text-(--pk-text)">
+                    {title}
+                </h1>
+            </div>
         </div>
     );
 }

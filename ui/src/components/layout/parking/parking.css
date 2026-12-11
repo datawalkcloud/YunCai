@@ -456,24 +456,62 @@
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--pk-brand) 10%, transparent) !important;
 }
 
-/* 页签：品牌色文字 + 2px 下划线 */
-.pk-scope .ant-tabs-tab {
+/* 页签：品牌色文字 + 2px 下划线；未选中走次要文字色、14px，与控制台一致。
+   作用域用 .parking-shell（.pk-scope 从不落在 DOM 上），标题带内的页签另有更具体的规则覆盖尺寸。 */
+.parking-shell .ant-tabs-tab {
     padding: 10px 4px;
     font-size: 14px;
     color: var(--pk-text-2);
 }
 
-.pk-scope .ant-tabs-tab-active .ant-tabs-tab-btn {
-    color: var(--pk-brand-text) !important;
-    font-weight: 500;
+/* 选中页签与控制台一致：深色文字 + 蓝色下划线 + 600 加粗（参考图选中笔画≈标题 semibold，未选中为常规字重）。
+   注意作用域是 .parking-shell：早期的 .pk-scope 类并没有挂到 DOM 上，写在它下面的规则全部是死代码。 */
+.parking-shell .ant-tabs-tab-active .ant-tabs-tab-btn {
+    color: var(--pk-text) !important;
+    font-weight: 600;
 }
 
-.pk-scope .ant-tabs-ink-bar {
+.parking-shell .ant-tabs-ink-bar {
+    height: 2px;
     background: var(--pk-brand-text) !important;
 }
 
-.pk-scope .ant-tabs-top > .ant-tabs-nav::before {
+.parking-shell .ant-tabs-top > .ant-tabs-nav::before {
     border-bottom-color: var(--pk-border);
+}
+
+/* 标题带内的页签：控制台里页签行 42px、文字 16px、2px 下划线贴带子下沿。
+   只作用于 .page-title-band 里的 Tabs，卡片内部的其他 Tabs 保持原尺寸。 */
+.parking-shell .page-title-band .ant-tabs-nav {
+    height: 42px;
+    margin: 0;
+    padding-inline: 20px;
+}
+
+.parking-shell .page-title-band .ant-tabs-nav-wrap,
+.parking-shell .page-title-band .ant-tabs-nav-list {
+    height: 100%;
+}
+
+.parking-shell .page-title-band .ant-tabs-tab {
+    display: flex;
+    height: 100%;
+    align-items: center;
+    margin: 0 32px 0 0;
+    padding: 0;
+    font-size: 14px;
+}
+
+.parking-shell .page-title-band .ant-tabs-tab-btn {
+    line-height: 22px;
+}
+
+.parking-shell .page-title-band .ant-tabs-ink-bar {
+    height: 2px;
+}
+
+.parking-shell .page-title-band .ant-tabs-top > .ant-tabs-nav::before {
+    border-bottom: 0;
 }
 
 /* 勾选控件：单选/复选都走品牌色 */
