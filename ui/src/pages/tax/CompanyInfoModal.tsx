@@ -8,7 +8,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { App, Button, Input, Modal, Select, Tooltip } from "antd";
-import { QuestionCircleOutlined } from "@ant-design/icons";
+import { HelpCircleIcon } from "tdesign-icons-react";
 
 import type { AccountSetDto } from "@/api/accountSets";
 
@@ -75,7 +75,7 @@ function FieldRow({ label, hint, children }: { label: string; hint?: string; chi
             <span className="flex w-[150px] shrink-0 items-center justify-end gap-1 text-[13px] text-(--foreground)">
                 {hint && (
                     <Tooltip title={hint}>
-                        <QuestionCircleOutlined className="cursor-help text-[13px] text-(--muted-foreground)" />
+                        <HelpCircleIcon className="cursor-help text-[13px] text-(--muted-foreground)" />
                     </Tooltip>
                 )}
                 {label}：

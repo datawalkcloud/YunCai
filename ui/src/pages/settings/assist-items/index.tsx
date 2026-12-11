@@ -17,23 +17,23 @@ import {
 } from "antd"
 import type { TableColumnsType, UploadFile } from "antd"
 import {
-    ApartmentOutlined,
-    AppstoreOutlined,
-    BankOutlined,
-    DownOutlined,
-    DownloadOutlined,
-    EditOutlined,
-    IdcardOutlined,
-    InboxOutlined,
-    PlusOutlined,
-    ProjectOutlined,
-    ReloadOutlined,
-    RightOutlined,
-    SearchOutlined,
-    ShopOutlined,
-    UploadOutlined,
-    UserOutlined,
-} from "@ant-design/icons"
+    ViewOrganizationIcon,
+    AppIcon,
+    Building1Icon,
+    ChevronDownIcon,
+    DownloadIcon,
+    EditIcon,
+    CardmembershipIcon,
+    MailIcon,
+    AddIcon,
+    CardIcon,
+    RefreshIcon,
+    ChevronRightIcon,
+    SearchIcon,
+    ShopIcon,
+    UploadIcon,
+    UserIcon,
+} from "tdesign-icons-react";
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
@@ -62,13 +62,13 @@ import { AssistCategoryEditorModal } from "./assist-category-editor"
 
 /** 类别图标与说明（类别名与是否层级统一取自 assist/constants）。 */
 const CATEGORY_META: Record<number, { icon: ReactNode; description: string }> = {
-    1: { icon: <UserOutlined />, description: "销售往来客户，同时作为资金往来的对方单位" },
-    2: { icon: <ShopOutlined />, description: "采购与付款往来单位" },
-    3: { icon: <IdcardOutlined />, description: "员工档案，用于员工往来与费用报销" },
-    4: { icon: <ApartmentOutlined />, description: "按组织架构归集费用，支持多级" },
-    5: { icon: <ProjectOutlined />, description: "按项目归集收入与费用，支持多级" },
-    6: { icon: <InboxOutlined />, description: "存货档案，用于库存与成本核算，支持多级" },
-    7: { icon: <BankOutlined />, description: "现金流量项目，现金类科目凭证使用，支持多级" },
+    1: { icon: <UserIcon />, description: "销售往来客户，同时作为资金往来的对方单位" },
+    2: { icon: <ShopIcon />, description: "采购与付款往来单位" },
+    3: { icon: <CardmembershipIcon />, description: "员工档案，用于员工往来与费用报销" },
+    4: { icon: <ViewOrganizationIcon />, description: "按组织架构归集费用，支持多级" },
+    5: { icon: <CardIcon />, description: "按项目归集收入与费用，支持多级" },
+    6: { icon: <MailIcon />, description: "存货档案，用于库存与成本核算，支持多级" },
+    7: { icon: <Building1Icon />, description: "现金流量项目，现金类科目凭证使用，支持多级" },
 }
 
 /** 层级缩进：层级型类别最多十几级，够用即止。 */
@@ -206,7 +206,7 @@ export default function AssistItemsPage() {
                         <Button
                             type="primary"
                             size="small"
-                            icon={<PlusOutlined />}
+                            icon={<AddIcon />}
                             onClick={() => {
                                 setEditingCategory(null)
                                 setEditorOpen(true)
@@ -227,7 +227,7 @@ export default function AssistItemsPage() {
                             const type = c.type as number
                             const selected = type === activeType
                             const meta = CATEGORY_META[type] ?? {
-                                icon: <AppstoreOutlined />,
+                                icon: <AppIcon />,
                                 description: "自定义辅助核算类别",
                             }
                             const lockedOn = c.isEnabled === true && (c.itemCount ?? 0) > 0
@@ -277,7 +277,7 @@ export default function AssistItemsPage() {
                                                 <Button
                                                     type="text"
                                                     size="small"
-                                                    icon={<EditOutlined />}
+                                                    icon={<EditIcon />}
                                                     onClick={() => {
                                                         setEditingCategory(c)
                                                         setEditorOpen(true)
@@ -876,7 +876,7 @@ function AssistItemPanel({
                                 size="small"
                                 aria-label={expanded ? "收起下级" : "展开下级"}
                                 aria-expanded={expanded}
-                                icon={expanded ? <DownOutlined /> : <RightOutlined />}
+                                icon={expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
                                 onClick={() =>
                                     setExpandedKeys((prev) =>
                                         prev.includes(String(node.id))
@@ -959,7 +959,7 @@ function AssistItemPanel({
 
     const emptyText = term ? (
         <div className="flex flex-col items-center gap-2 py-10">
-            <SearchOutlined style={{ fontSize: 26, color: "var(--icon-placeholder)" }} />
+            <SearchIcon style={{ fontSize: 26, color: "var(--icon-placeholder)" }} />
             <span className="text-[13px] text-(--muted-foreground)">没有匹配「{term}」的档案</span>
             <Button
                 type="link"
@@ -974,7 +974,7 @@ function AssistItemPanel({
         </div>
     ) : (
         <div className="flex flex-col items-center gap-3 py-10">
-            <InboxOutlined style={{ fontSize: 30, color: "var(--icon-placeholder)" }} />
+            <MailIcon style={{ fontSize: 30, color: "var(--icon-placeholder)" }} />
             <div className="text-center">
                 <div className="text-[13px] text-(--muted-foreground)">还没有{typeName}档案</div>
                 <div className="mt-1 text-[12px] text-(--muted-foreground)">
@@ -985,10 +985,10 @@ function AssistItemPanel({
             </div>
             {!createBlocked && (
                 <span className="flex items-center gap-2">
-                    <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => void openCreate(null)}>
+                    <Button type="primary" size="small" icon={<AddIcon />} onClick={() => void openCreate(null)}>
                         新增第一个档案
                     </Button>
-                    <Button size="small" icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>
+                    <Button size="small" icon={<UploadIcon />} onClick={() => setImportOpen(true)}>
                         批量导入
                     </Button>
                 </span>
@@ -1017,7 +1017,7 @@ function AssistItemPanel({
                         </p>
                     </div>
                     <Button
-                        icon={<ReloadOutlined spin={loading} />}
+                        icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />}
                         onClick={() => void refresh()}
                         disabled={loading}
                     >
@@ -1050,7 +1050,7 @@ function AssistItemPanel({
                         <Input
                             allowClear
                             style={{ width: 220 }}
-                            prefix={<SearchOutlined style={{ color: "var(--icon-muted)" }} />}
+                            prefix={<SearchIcon style={{ color: "var(--icon-muted)" }} />}
                             placeholder="输入编码 / 名称 / 联系人"
                             value={keywordInput}
                             onChange={(e) => {
@@ -1097,17 +1097,17 @@ function AssistItemPanel({
                             </>
                         )}
                         <Tooltip title={createBlocked ? `请先启用「${typeName}」类别` : ""}>
-                            <Button icon={<UploadOutlined />} disabled={createBlocked} onClick={() => setImportOpen(true)}>
+                            <Button icon={<UploadIcon />} disabled={createBlocked} onClick={() => setImportOpen(true)}>
                                 导入
                             </Button>
                         </Tooltip>
-                        <Button icon={<DownloadOutlined />} disabled={filteredItems.length === 0} onClick={exportCsv}>
+                        <Button icon={<DownloadIcon />} disabled={filteredItems.length === 0} onClick={exportCsv}>
                             导出
                         </Button>
                         <Tooltip title={createBlocked ? `请先启用「${typeName}」类别` : ""}>
                             <Button
                                 type="primary"
-                                icon={<PlusOutlined />}
+                                icon={<AddIcon />}
                                 disabled={createBlocked}
                                 onClick={() => void openCreate(null)}
                             >
@@ -1279,7 +1279,7 @@ function AssistItemPanel({
                         onChange={({ fileList }) => setImportFile(fileList[0] ?? null)}
                         onRemove={() => setImportFile(null)}
                     >
-                        <Button icon={<UploadOutlined />}>选择 CSV 文件</Button>
+                        <Button icon={<UploadIcon />}>选择 CSV 文件</Button>
                     </Upload>
                     <ul className="pl-5 text-[12px] leading-6 text-(--muted-foreground)">
                         <li>表头需包含「编码」「名称」，可选「上级编码」「联系资料」「备注」。</li>

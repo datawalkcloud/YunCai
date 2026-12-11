@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Alert, App, Button, Card, Modal, Table, Tooltip, Typography } from "antd";
 import type { TableColumnsType } from "antd";
-import { QuestionCircleOutlined, ReloadOutlined } from "@ant-design/icons";
+import { HelpCircleIcon, RefreshIcon } from "tdesign-icons-react";
 import { useNavigate } from "react-router";
 
 import type { InvoiceDto } from "@/apis-gen";
@@ -461,7 +461,7 @@ export function InvoiceFetchPage() {
                     {value}
                     {row.hint && (
                         <Tooltip title={row.hint}>
-                            <QuestionCircleOutlined className="text-[12px] opacity-50" />
+                            <HelpCircleIcon className="text-[12px] opacity-50" />
                         </Tooltip>
                     )}
                 </span>
@@ -654,7 +654,7 @@ export function InvoiceFetchPage() {
                             生成申报表
                         </Button>
                         <Tooltip title="刷新">
-                            <Button type="text" icon={<ReloadOutlined />} aria-label="刷新" onClick={() => void reload()} />
+                            <Button type="text" icon={<RefreshIcon />} aria-label="刷新" onClick={() => void reload()} />
                         </Tooltip>
                     </div>
                 </div>

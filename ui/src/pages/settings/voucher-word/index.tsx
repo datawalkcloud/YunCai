@@ -12,7 +12,7 @@ import {
     Typography,
 } from "antd"
 import type { TableColumnsType } from "antd"
-import { PlusOutlined, ReloadOutlined, SearchOutlined, StarOutlined } from "@ant-design/icons"
+import { AddIcon, RefreshIcon, SearchIcon, StarIcon } from "tdesign-icons-react";
 
 import { useAccountSets, useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
@@ -283,7 +283,7 @@ export default function VoucherWordPage() {
 
     const emptyText = term ? (
         <div className="flex flex-col items-center gap-2 py-10">
-            <SearchOutlined style={{ fontSize: 26, color: "var(--icon-placeholder)" }} />
+            <SearchIcon style={{ fontSize: 26, color: "var(--icon-placeholder)" }} />
             <span className="text-[13px] text-(--muted-foreground)">没有匹配「{term}」的凭证字</span>
             <Button type="link" size="small" onClick={() => setKeyword("")}>
                 清除查询条件
@@ -291,12 +291,12 @@ export default function VoucherWordPage() {
         </div>
     ) : (
         <div className="flex flex-col items-center gap-3 py-10">
-            <StarOutlined style={{ fontSize: 30, color: "var(--icon-placeholder)" }} />
+            <StarIcon style={{ fontSize: 30, color: "var(--icon-placeholder)" }} />
             <div className="text-center">
                 <div className="text-[13px] text-(--muted-foreground)">还没有凭证字</div>
                 <div className="mt-1 text-[12px] text-(--muted-foreground)">新增后制单时可选用，并作为凭证编号前缀</div>
             </div>
-            <Button type="primary" size="small" icon={<PlusOutlined />} onClick={openCreate}>
+            <Button type="primary" size="small" icon={<AddIcon />} onClick={openCreate}>
                 新增第一个凭证字
             </Button>
         </div>
@@ -308,7 +308,6 @@ export default function VoucherWordPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-[15px] font-semibold text-(--foreground)">凭证字</h3>
                             <StatusPill tone="gray">制单 · 打印共用</StatusPill>
                         </div>
                         <p className="mt-1 text-[12.5px] leading-5 text-(--muted-foreground)">
@@ -316,7 +315,7 @@ export default function VoucherWordPage() {
                             这里的改动会立即同步到制单下拉。
                         </p>
                     </div>
-                    <Button icon={<ReloadOutlined spin={loading} />} onClick={() => void load()} disabled={loading}>
+                    <Button icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />} onClick={() => void load()} disabled={loading}>
                         刷新
                     </Button>
                 </div>
@@ -325,12 +324,12 @@ export default function VoucherWordPage() {
                     <Input
                         allowClear
                         style={{ width: 220 }}
-                        prefix={<SearchOutlined style={{ color: "var(--icon-muted)" }} />}
+                        prefix={<SearchIcon style={{ color: "var(--icon-muted)" }} />}
                         placeholder="输入凭证字 / 打印标题"
                         value={keyword}
                         onChange={(e) => setKeyword(e.target.value)}
                     />
-                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+                    <Button type="primary" icon={<AddIcon />} onClick={openCreate}>
                         新增凭证字
                     </Button>
                 </div>

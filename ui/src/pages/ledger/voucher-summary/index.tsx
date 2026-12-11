@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { DownOutlined } from "@ant-design/icons"
+import { ChevronDownIcon } from "tdesign-icons-react";
 import { Table } from "antd"
 import type { TableColumnsType } from "antd"
 
@@ -165,7 +165,7 @@ export default function VoucherSummaryPage() {
                                         onExpand(record, e)
                                     }}
                                 >
-                                    <DownOutlined rotate={expanded ? 0 : -90} className="text-[10px]" />
+                                    <ChevronDownIcon rotate={expanded ? 0 : -90} className="text-[10px]" />
                                 </span>
                             ) : null,
                         onExpand: (expanded, row) =>

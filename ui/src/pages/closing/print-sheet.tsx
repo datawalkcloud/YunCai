@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { DownloadOutlined, PrinterOutlined } from "@ant-design/icons"
+import { DownloadIcon, PrintIcon } from "tdesign-icons-react";
 import { Alert, Button, Drawer, Spin, message } from "antd"
 
 import { VouchersApi, type VoucherDetailDto } from "@/apis-gen"
@@ -125,10 +125,10 @@ export function PrintVoucherSheet({
             footer={
                 <div className="flex justify-end gap-2">
                     <Button onClick={() => onOpenChange(false)}>取消</Button>
-                    <Button icon={<DownloadOutlined />} disabled={ids.length === 0} loading={busy === "export"} onClick={exportPdf}>
+                    <Button icon={<DownloadIcon />} disabled={ids.length === 0} loading={busy === "export"} onClick={exportPdf}>
                         导出PDF
                     </Button>
-                    <Button type="primary" icon={<PrinterOutlined />} disabled={ids.length === 0} loading={busy === "print"} onClick={doPrint}>
+                    <Button type="primary" icon={<PrintIcon />} disabled={ids.length === 0} loading={busy === "print"} onClick={doPrint}>
                         打印
                     </Button>
                 </div>

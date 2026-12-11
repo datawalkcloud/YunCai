@@ -1,4 +1,5 @@
-import { BugOutlined, GithubOutlined } from "@ant-design/icons"
+import { LogoGithubFilledIcon } from "tdesign-icons-react";
+import { BugIcon } from "tdesign-icons-react"
 import type { MenuProps } from "antd"
 import { Button, Dropdown, Tooltip } from "antd"
 
@@ -23,7 +24,8 @@ function GiteeIcon() {
 }
 
 /**
- * 顶栏问题反馈入口：点击后选择 Gitee / GitHub，在新标签页打开对应仓库的新建 Issue 页。
+ * 顶栏问题反馈入口：点击后选择 Gitee / GitHub，在新窗口打开对应仓库的新建 Issue 页。
+ * 菜单项点击会被 rc-menu 的选中逻辑接管，故用 onClick 显式 window.open，确保新窗口打开。
  * 地址来自站点运行时配置；私有化部署可改成自己的仓库，或置空隐藏对应项（两项皆空则隐藏整个入口）。
  */
 export function FeedbackMenu() {
@@ -31,17 +33,17 @@ export function FeedbackMenu() {
     const giteeUrl = config.feedbackGiteeUrl.trim()
     const githubUrl = config.feedbackGithubUrl.trim()
 
+    /** 新窗口打开反馈地址；带 noopener 防止新页拿到 window.opener。 */
+    const openInNewWindow = (url: string) => window.open(url, "_blank", "noopener,noreferrer")
+
     const items: MenuProps["items"] = [
         ...(giteeUrl
             ? [
                   {
                       key: "gitee",
                       icon: <GiteeIcon />,
-                      label: (
-                          <a href={giteeUrl} target="_blank" rel="noopener noreferrer">
-                              Gitee 反馈
-                          </a>
-                      ),
+                      label: "Gitee 反馈",
+                      onClick: () => openInNewWindow(giteeUrl),
                   },
               ]
             : []),
@@ -49,12 +51,9 @@ export function FeedbackMenu() {
             ? [
                   {
                       key: "github",
-                      icon: <GithubOutlined />,
-                      label: (
-                          <a href={githubUrl} target="_blank" rel="noopener noreferrer">
-                              GitHub 反馈
-                          </a>
-                      ),
+                      icon: <LogoGithubFilledIcon />,
+                      label: "GitHub 反馈",
+                      onClick: () => openInNewWindow(githubUrl),
                   },
               ]
             : []),
@@ -65,7 +64,7 @@ export function FeedbackMenu() {
     return (
         <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items }}>
             <Tooltip title="问题反馈" placement="bottom">
-                <Button type="text" icon={<BugOutlined />} aria-label="问题反馈" />
+                <Button type="text" icon={<BugIcon />} aria-label="问题反馈" />
             </Tooltip>
         </Dropdown>
     )

@@ -13,6 +13,7 @@ import { Button, Dropdown, Modal } from "antd";
 import dayjs from "dayjs";
 
 import { HelpTip } from "@/components/page/help-tip";
+import { PageHeader } from "@/components/page/page-header";
 import { type PillTone, FORM_CONTROL_W, FORM_LABEL_W } from "@/components/page/styles";
 import {
     Btn,
@@ -638,8 +639,9 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     ];
     const tabs = kind === "sales" ? ["销项发票", "商品明细"] : ["进项发票", "商品明细", "暂不入账发票"];
     return (
-        <Page>
-            <SubTabs tabs={tabs} active={tab} onChange={setTab} />
+        <>
+            <PageHeader tabs={<SubTabs tabs={tabs} active={tab} onChange={setTab} />} />
+            <Page>
             <ToolRow
                 left={
                     <PeriodStepper
@@ -918,7 +920,8 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                 <InvoiceFetchDialog onClose={() => setShowFetch(false)} onFetched={() => void data.reload()} />
             )}
             {addToast && <Toast text={addToast} onClose={() => setAddToast(null)} />}
-        </Page>
+            </Page>
+        </>
     );
 }
 
@@ -1808,8 +1811,17 @@ function InvoiceGoodsTable({
     // 合计行在最后一行，；没有明细时只剩这一行，金额列显示 0.00。
     const rows: Row[] = [...flat, totalRow];
     return (
-        <Page>
-            <SubTabs tabs={kind === "sales" ? ["销项发票", "商品明细"] : ["进项发票", "商品明细", "暂不入账发票"]} active={1} onChange={onTab} />
+        <>
+            <PageHeader
+                tabs={
+                    <SubTabs
+                        tabs={kind === "sales" ? ["销项发票", "商品明细"] : ["进项发票", "商品明细", "暂不入账发票"]}
+                        active={1}
+                        onChange={onTab}
+                    />
+                }
+            />
+            <Page>
             <ToolRow
                 left={
                     <PeriodStepper
@@ -1832,7 +1844,8 @@ function InvoiceGoodsTable({
                 {loading && <div className="px-3 py-2 text-[13px] text-(--muted-foreground)">加载中…</div>}
                 <Table cols={cols} rows={rows} empty={<EmptyTip />} />
             </div>
-        </Page>
+            </Page>
+        </>
     );
 }
 
@@ -1992,8 +2005,11 @@ function InvoicePendingTable({ period, onTab, onStep }: { period: AccountingPeri
         __style: { background: "var(--table-zebra-bg)", fontWeight: 700, color: "var(--foreground)" },
     } as Row);
     return (
-        <Page>
-            <SubTabs tabs={["进项发票", "商品明细", "暂不入账发票"]} active={2} onChange={onTab} />
+        <>
+            <PageHeader
+                tabs={<SubTabs tabs={["进项发票", "商品明细", "暂不入账发票"]} active={2} onChange={onTab} />}
+            />
+            <Page>
             <WipNotice text="「入账」把发票恢复为「未入账」状态，恢复后需回到销项 / 进项发票页勾选并生成凭证。" />
             <ToolRow
                 left={
@@ -2043,6 +2059,7 @@ function InvoicePendingTable({ period, onTab, onStep }: { period: AccountingPeri
             </div>
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
         </Page>
+        </>
     );
 }
 
@@ -2118,9 +2135,10 @@ export function BankLink() {
     const [manualOpen, setManualOpen] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
     return (
-        <Page>
+        <>
+            <PageHeader tabs={<SubTabs tabs={BANK_TABS} active={bank} onChange={setBank} />} />
+            <Page>
             <WipNotice text="银企互联需对接银行直连服务，后端尚未提供端点，本页为签约流程示意（建设中），表单内容不会提交。" />
-            <SubTabs tabs={BANK_TABS} active={bank} onChange={setBank} />
             <div
                 className="mx-auto my-6 w-[1220px] rounded-2xl border border-(--border) bg-(--card) p-8"
                 style={{ maxWidth: "calc(100% - 32px)" }}
@@ -2223,5 +2241,6 @@ export function BankLink() {
             )}
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
         </Page>
+        </>
     );
 }

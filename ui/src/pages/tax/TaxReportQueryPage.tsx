@@ -12,14 +12,14 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, App, Button, DatePicker, Dropdown, Pagination, Table, Tooltip } from "antd";
 import type { MenuProps, TableColumnsType } from "antd";
 import {
-    DownOutlined,
-    DownloadOutlined,
-    ExclamationCircleFilled,
-    LoginOutlined,
-    PrinterOutlined,
-    ReloadOutlined,
-    RightOutlined,
-} from "@ant-design/icons";
+    ChevronDownIcon,
+    DownloadIcon,
+    ErrorCircleFilledIcon,
+    LoginIcon,
+    PrintIcon,
+    RefreshIcon,
+    ChevronRightIcon,
+} from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router";
 
@@ -161,7 +161,7 @@ export function TaxReportQueryPage() {
                                 )
                             }
                             icon={
-                                <RightOutlined
+                                <ChevronRightIcon
                                     className={cn(
                                         "text-[11px] transition-transform",
                                         expanded && "rotate-90",
@@ -205,7 +205,7 @@ export function TaxReportQueryPage() {
                         value={range}
                         format="YYYY-MM-DD"
                         separator="至"
-                        suffixIcon={<DownOutlined />}
+                        suffixIcon={<ChevronDownIcon />}
                         onChange={(value) => {
                             if (!value?.[0] || !value[1]) return;
                             setRange([value[0].startOf("day"), value[1].startOf("day")]);
@@ -214,7 +214,7 @@ export function TaxReportQueryPage() {
                 </span>
 
                 <div className="flex min-w-[320px] flex-1 items-start gap-2 rounded-md border border-(--warn-border) bg-(--warn-bg) px-3 py-2 text-[13px] leading-[22px] text-(--warn-text)">
-                    <ExclamationCircleFilled className="mt-[4px] shrink-0 text-[14px] text-(--warn-icon)" />
+                    <ErrorCircleFilledIcon className="mt-[4px] shrink-0 text-[14px] text-(--warn-icon)" />
                     <div>
                         <div>温馨提示：1、申报表数据不全或有变更，可以点击【更新报表】按钮进行更新</div>
                         <div className="pl-[76px]">
@@ -225,16 +225,16 @@ export function TaxReportQueryPage() {
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                     {needLogin && (
-                        <Button icon={<LoginOutlined />} onClick={() => setLoginOpen(true)}>
+                        <Button icon={<LoginIcon />} onClick={() => setLoginOpen(true)}>
                             登录电子税务局
                         </Button>
                     )}
                     <Button loading={loading} onClick={() => void load(range, { promptLogin: true })}>
                         更新报表
                     </Button>
-                    <Button icon={<PrinterOutlined />} onClick={() => message.info("打印封面需要税局回传申报表版式，暂未接入。")}>打印封面</Button>
+                    <Button icon={<PrintIcon />} onClick={() => message.info("打印封面需要税局回传申报表版式，暂未接入。")}>打印封面</Button>
                     <Button
-                        icon={<PrinterOutlined />}
+                        icon={<PrintIcon />}
                         onClick={() =>
                             selectedKeys.length === 0
                                 ? message.warning("请先勾选需要打印的申报表。")
@@ -247,8 +247,8 @@ export function TaxReportQueryPage() {
                         <StatusPill tone="amber">打印未接入</StatusPill>
                     </Tooltip>
                     <Dropdown menu={{ items: exportItems, onClick: ({ key }) => exportCsv(key === "selected") }}>
-                        <Button type="primary" icon={<DownloadOutlined />}>
-                            批量导出 <DownOutlined className="text-[9px]" />
+                        <Button type="primary" icon={<DownloadIcon />}>
+                            批量导出 <ChevronDownIcon className="text-[9px]" />
                         </Button>
                     </Dropdown>
                 </div>
@@ -313,7 +313,7 @@ export function TaxReportQueryPage() {
                             type="text"
                             aria-label="刷新"
                             onClick={() => void load(range, { promptLogin: true })}
-                            icon={<ReloadOutlined />}
+                            icon={<RefreshIcon />}
                         />
                     </Tooltip>
                 </div>

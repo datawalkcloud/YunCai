@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Radio, Table as AntTable } from "antd";
-import { ExclamationCircleFilled } from "@ant-design/icons";
+import { ErrorCircleFilledIcon } from "tdesign-icons-react";
 
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
@@ -65,7 +65,6 @@ import {
     PeriodStepper,
     Select,
     RefreshIcon,
-    SubTabs,
     Table,
     TextInput,
     Toast,
@@ -132,7 +131,7 @@ const CONVERT_TYPES = [
 function RateSourceHint() {
     return (
         <div className="flex items-start gap-2 pt-1 text-[12.5px] leading-5 text-(--muted-foreground)">
-            <ExclamationCircleFilled style={{ color: "var(--warn-icon)" }} className="mt-[3px] shrink-0 text-[13px]" />
+            <ErrorCircleFilledIcon style={{ color: "var(--warn-icon)" }} className="mt-[3px] shrink-0 text-[13px]" />
             <span>
                 1.中国外汇交易中心：
                 <a
@@ -1779,8 +1778,7 @@ export function Backup() {
     };
 
     return (
-        <Page>
-            <SubTabs tabs={BACKUP_TABS} active={tab} onChange={setTab} />
+        <Page tabs={BACKUP_TABS} active={tab} onTabChange={setTab}>
             {tab === 0 && (
                 <>
                     <ToolRow
@@ -2404,7 +2402,6 @@ export function Reinit() {
     return (
         <Page>
             <div className="flex flex-col items-center gap-6 px-6 py-8">
-                <h2 className="text-[18px] font-bold text-(--foreground)">重新初始化</h2>
                 <div className="w-full max-w-[1000px] rounded-xl border border-(--border) px-8 py-8">
                     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-5">
                         <Alert

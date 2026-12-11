@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, App, Button, Dropdown, Input, Modal, Radio, Table, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
-import { DownOutlined, FilterFilled, QuestionCircleOutlined } from "@ant-design/icons";
+import { ChevronDownIcon, FilterFilledIcon, HelpCircleIcon } from "tdesign-icons-react";
 import { useNavigate } from "react-router";
 
 import { useTaxPeriod } from "./tax-period";
@@ -230,7 +230,7 @@ export function TaxIitReportPage() {
         keyword: string,
         setKeyword: (value: string) => void,
     ) => ({
-        filterIcon: <FilterFilled style={{ color: keyword ? "var(--brand)" : "var(--muted-foreground)" }} />,
+        filterIcon: <FilterFilledIcon style={{ color: keyword ? "var(--brand)" : "var(--muted-foreground)" }} />,
         filterDropdown: ({ confirm }: { confirm: () => void }) => (
             <div className="w-[200px] p-2" onKeyDown={(event) => event.stopPropagation()}>
                 <Input
@@ -290,7 +290,7 @@ export function TaxIitReportPage() {
                         <span className="inline-flex items-center gap-1">
                             {spec.title}
                             <Tooltip title={spec.tip}>
-                                <QuestionCircleOutlined className="text-[11px] text-(--muted-foreground)" />
+                                <HelpCircleIcon className="text-[11px] text-(--muted-foreground)" />
                             </Tooltip>
                         </span>
                     ) : (
@@ -312,7 +312,7 @@ export function TaxIitReportPage() {
                 <span className="inline-flex items-center gap-1">
                     {leaf.title}
                     <Tooltip title="该列需登录电子税务局取回，本系统不计算，因此留空。">
-                        <QuestionCircleOutlined className="text-[11px] text-(--muted-foreground)" />
+                        <HelpCircleIcon className="text-[11px] text-(--muted-foreground)" />
                     </Tooltip>
                 </span>
             ),
@@ -417,7 +417,7 @@ export function TaxIitReportPage() {
                         }}
                     >
                         <Button>
-                            更多操作 <DownOutlined className="text-[9px]" />
+                            更多操作 <ChevronDownIcon className="text-[9px]" />
                         </Button>
                     </Dropdown>
                     <Button type="primary" disabled={rows.length === 0} onClick={openDeclare}>

@@ -28,10 +28,11 @@ import {
     Typography,
 } from "antd"
 import type { TableColumnsType } from "antd"
-import { ReloadOutlined, SearchOutlined } from "@ant-design/icons"
+import { RefreshIcon, SearchIcon } from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs"
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
+import { PageHeader } from "@/components/page/page-header"
 import { useAuth } from "@/auth/AuthContext"
 import {
     FundReportsApi,
@@ -431,16 +432,20 @@ export default function FundReportPage() {
 
     return (
         <div className="flex flex-col gap-3">
+            <PageHeader
+                tabs={
+                    <Tabs
+                        className="app-sub-tabs"
+                        activeKey={dimension}
+                        onChange={changeDimension}
+                        items={TABS.map((t) => ({ key: t.key, label: t.label }))}
+                        tabBarStyle={{ margin: 0, paddingInline: 20 }}
+                    />
+                }
+            />
             {error && <div className="rounded border border-(--danger-border) bg-(--table-neg-bg) px-3 py-2 text-[13px] text-(--danger)">{error}</div>}
 
             <Card>
-                <Tabs
-                    className="app-sub-tabs"
-                    activeKey={dimension}
-                    onChange={changeDimension}
-                    items={TABS.map((t) => ({ key: t.key, label: t.label }))}
-                    tabBarStyle={{ margin: 0, paddingInline: 16 }}
-                />
 
                 {/* 工具栏 */}
                 <div className="flex min-h-[56px] flex-wrap items-center justify-between gap-3 px-4 py-2.5" style={{ marginBottom: 16 }}>
@@ -474,7 +479,7 @@ export default function FundReportPage() {
                                                                allowClear
                                 className="w-[200px]"
                                 placeholder={dimension === "combo" ? `输入${nameLabel}或${secondaryLabel}搜索` : `输入${nameLabel}搜索`}
-                                prefix={<SearchOutlined className="text-(--muted-foreground)" />}
+                                prefix={<SearchIcon className="text-(--muted-foreground)" />}
                                 value={keyword}
                                 onChange={(e) => {
                                     setKeyword(e.target.value)
@@ -698,5 +703,5 @@ function shareUrl(dimension: Dimension, range: { start: string; end: string }): 
 
 /** 刷新图标：加载中旋转。 */
 function ReloadIcon({ spinning }: { spinning: boolean }) {
-    return <ReloadOutlined spin={spinning} />
+    return <RefreshIcon className={spinning ? "animate-spin" : undefined} />
 }

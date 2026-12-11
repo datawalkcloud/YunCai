@@ -14,15 +14,15 @@ import {
 } from "antd"
 import type { TableColumnsType } from "antd"
 import {
-    DownOutlined,
-    DownloadOutlined,
-    FileExcelOutlined,
-    PlusOutlined,
-    ReloadOutlined,
-    RightOutlined,
-    SearchOutlined,
-    UploadOutlined,
-} from "@ant-design/icons"
+    ChevronDownIcon,
+    DownloadIcon,
+    FileExcelIcon,
+    AddIcon,
+    RefreshIcon,
+    ChevronRightIcon,
+    SearchIcon,
+    UploadIcon,
+} from "tdesign-icons-react";
 
 import { useAccountSets, useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
@@ -749,7 +749,7 @@ export default function AccountsPage() {
                                 className="size-5 min-w-5 p-0"
                                 aria-label={expanded ? "收起下级科目" : "展开下级科目"}
                                 aria-expanded={expanded}
-                                icon={expanded ? <DownOutlined /> : <RightOutlined />}
+                                icon={expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
                                 onClick={() => toggleExpand(id)}
                             />
                         ) : (
@@ -869,7 +869,7 @@ export default function AccountsPage() {
                 >
                     <Input
                         allowClear
-                        prefix={<SearchOutlined className="text-(--muted-foreground)" />}
+                        prefix={<SearchIcon className="text-(--muted-foreground)" />}
                         placeholder="输入编码/名称/助记码/状态等关键字搜索"
                         value={keyword}
                         onChange={(e) => setKeyword(e.target.value)}
@@ -891,7 +891,7 @@ export default function AccountsPage() {
                         >
                             显示停用科目
                         </Checkbox>
-                        <Button type="primary" icon={<PlusOutlined />} disabled={!accountSetId} onClick={() => openDrawer()}>
+                        <Button type="primary" icon={<AddIcon />} disabled={!accountSetId} onClick={() => openDrawer()}>
                             新增科目
                         </Button>
                         <Button disabled={!accountSetId} onClick={openSchemeModal}>
@@ -900,14 +900,14 @@ export default function AccountsPage() {
                         <Button disabled={!accountSetId} onClick={() => void exportAccounts()}>
                             导出
                         </Button>
-                        <Button icon={<UploadOutlined />} disabled={!accountSetId} onClick={() => setImportOpen(true)}>
+                        <Button icon={<UploadIcon />} disabled={!accountSetId} onClick={() => setImportOpen(true)}>
                             导入
                         </Button>
                         <Button
                             type="text"
                             title="刷新"
                             aria-label="刷新"
-                            icon={<ReloadOutlined spin={loading} />}
+                            icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />}
                             disabled={!accountSetId || loading}
                             onClick={() => void load()}
                         />
@@ -935,7 +935,7 @@ export default function AccountsPage() {
                 footer={
                     <div className="flex justify-end gap-2">
                         <Button onClick={() => setOpen(false)}>取消</Button>
-                        <Button type="primary" loading={saving} icon={<PlusOutlined />} onClick={() => void addAccount()}>
+                        <Button type="primary" loading={saving} icon={<AddIcon />} onClick={() => void addAccount()}>
                             添加科目
                         </Button>
                     </div>
@@ -1178,7 +1178,7 @@ export default function AccountsPage() {
 
                 {/* 下载模板 */}
                 <div className="flex items-center gap-3">
-                    <Button icon={<DownloadOutlined />} disabled={!accountSetId} onClick={() => void downloadTemplate()}>
+                    <Button icon={<DownloadIcon />} disabled={!accountSetId} onClick={() => void downloadTemplate()}>
                         下载导入模板
                     </Button>
                 </div>
@@ -1202,7 +1202,7 @@ export default function AccountsPage() {
                         importDragging ? "border-(--brand-border) bg-(--brand-soft)" : "border-(--border)",
                     )}
                 >
-                    <FileExcelOutlined className="text-[40px]" style={ICON_STYLE.placeholder} />
+                    <FileExcelIcon className="text-[40px]" style={ICON_STYLE.placeholder} />
                     {importFile ? (
                         <div className="flex flex-col gap-1">
                             <span className="font-medium">{importFile.name}</span>
@@ -1229,7 +1229,7 @@ export default function AccountsPage() {
                     <Button
                         type="primary"
                         loading={importing}
-                        icon={importing ? undefined : <UploadOutlined />}
+                        icon={importing ? undefined : <UploadIcon />}
                         disabled={!importFile || !accountSetId}
                         onClick={() => void handleImport()}
                     >
@@ -1245,9 +1245,9 @@ export default function AccountsPage() {
                     <div className={cn(SOFT_PANEL, "flex flex-col gap-4 p-4")}>
                         <h3 className="text-[13px] font-semibold text-(--foreground)">导入结果</h3>
                         <div className="grid grid-cols-3 gap-3">
-                            <Tile label="解析行数" value={importResult.totalRows ?? 0} tone="blue" icon={FileExcelOutlined} />
-                            <Tile label="导入科目" value={importResult.importedAccounts ?? 0} tone="green" icon={PlusOutlined} />
-                            <Tile label="跳过科目" value={importResult.skippedAccounts ?? 0} tone="gray" icon={RightOutlined} />
+                            <Tile label="解析行数" value={importResult.totalRows ?? 0} tone="blue" icon={FileExcelIcon} />
+                            <Tile label="导入科目" value={importResult.importedAccounts ?? 0} tone="green" icon={AddIcon} />
+                            <Tile label="跳过科目" value={importResult.skippedAccounts ?? 0} tone="gray" icon={ChevronRightIcon} />
                         </div>
 
                         {importResult.warnings && importResult.warnings.length > 0 && (

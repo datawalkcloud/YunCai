@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Drawer, Dropdown, Radio, Segmented } from "antd";
-import { InfoCircleOutlined, SettingOutlined } from "@ant-design/icons";
+import { InfoCircleIcon, SettingIcon } from "tdesign-icons-react";
 
 import { HelpTip } from "@/components/page/help-tip";
 
@@ -32,7 +32,6 @@ import {
     RefreshIcon,
     Select,
     StateBar,
-    SubTabs,
     Table,
     TextInput,
     Toast,
@@ -604,7 +603,7 @@ function SalaryAccrueView() {
                 left={<PeriodStepper {...stepper} />}
                 right={
                     <Btn
-                        icon={<SettingOutlined />}
+                        icon={<SettingIcon />}
                         onClick={() => setSettingOpen(true)}
                         title="配置计提 / 发放凭证使用的科目与发放账户"
                     >
@@ -653,7 +652,7 @@ function SalaryAccrueView() {
                     />
                 </div>
                 <div className="mt-4 flex items-start gap-2 rounded-lg bg-(--table-zebra-bg) px-4 py-3 text-[12.5px] leading-5 text-(--muted-foreground) dark:bg-(--card)/5 dark:text-(--muted-foreground)">
-                    <InfoCircleOutlined className="mt-[3px]" style={ICON_STYLE.muted} />
+                    <InfoCircleIcon className="mt-[3px]" style={ICON_STYLE.muted} />
                     <span>
                         先计提、再发放。计提凭证：借 员工计提工资科目 / 贷 应付职工薪酬；发放凭证：借 应付职工薪酬 / 贷
                         银行存款、应交个人所得税及代扣个人款项。科目可在右上角「工资凭证设置」中指定，留空时按编码自动推断。
@@ -1268,8 +1267,7 @@ export function SalaryManage() {
 
     if (tab === 1)
         return (
-            <Page>
-                <SubTabs tabs={["工资列表", "计提工资、发放工资"]} active={1} onChange={setTab} />
+            <Page tabs={["工资列表", "计提工资、发放工资"]} active={1} onTabChange={setTab}>
                 <SalaryAccrueView />
             </Page>
         );
@@ -1348,8 +1346,7 @@ export function SalaryManage() {
             : []),
     ];
     return (
-        <Page>
-            <SubTabs tabs={["工资列表", "计提工资、发放工资"]} active={tab} onChange={setTab} />
+        <Page tabs={["工资列表", "计提工资、发放工资"]} active={tab} onTabChange={setTab}>
             <ToolRow
                 left={
                     <>

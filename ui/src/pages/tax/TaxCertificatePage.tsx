@@ -10,7 +10,7 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import type { Key } from "react";
 import { Card, App, Button, DatePicker, Pagination, Select, Table, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
-import { DownOutlined, LoginOutlined, QuestionCircleOutlined, ReloadOutlined } from "@ant-design/icons";
+import { ChevronDownIcon, LoginIcon, HelpCircleIcon, RefreshIcon } from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router";
 
@@ -154,7 +154,7 @@ export function TaxCertificatePage() {
                 <span className="flex items-center text-[13px] text-(--foreground)">
                     开具格式
                     <Tooltip title="表格式按缴款明细逐笔开具；文书式按查询区间汇总开具。">
-                        <QuestionCircleOutlined className="mx-1 text-[12px] text-(--muted-foreground)" />
+                        <HelpCircleIcon className="mx-1 text-[12px] text-(--muted-foreground)" />
                     </Tooltip>
                     ：
                 </span>
@@ -173,7 +173,7 @@ export function TaxCertificatePage() {
                         value={range}
                         format="YYYY-MM-DD"
                         separator="至"
-                        suffixIcon={<DownOutlined />}
+                        suffixIcon={<ChevronDownIcon />}
                         onChange={(value) => {
                             if (!value?.[0] || !value[1]) return;
                             setRange([value[0].startOf("day"), value[1].startOf("day")]);
@@ -192,7 +192,7 @@ export function TaxCertificatePage() {
                 </span>
                 <div className="ml-auto flex items-center gap-2">
                     {needLogin && (
-                        <Button icon={<LoginOutlined />} onClick={() => setLoginOpen(true)}>
+                        <Button icon={<LoginIcon />} onClick={() => setLoginOpen(true)}>
                             登录电子税务局
                         </Button>
                     )}
@@ -241,7 +241,7 @@ export function TaxCertificatePage() {
                     <Tooltip title="刷新">
                         <Button
                             type="text"
-                            icon={<ReloadOutlined />}
+                            icon={<RefreshIcon />}
                             aria-label="刷新"
                             loading={loading}
                             onClick={() => void load(range, { promptLogin: true })}

@@ -20,7 +20,7 @@ import {
     Tooltip,
 } from "antd";
 import type { TableColumnsType } from "antd";
-import { QuestionCircleOutlined } from "@ant-design/icons";
+import { HelpCircleIcon } from "tdesign-icons-react";
 
 import { cn } from "@/lib/utils";
 import { FORM_CONTROL_W } from "@/components/page/styles";
@@ -119,7 +119,7 @@ function SettingsSection({ title, children }: { title: string; children: ReactNo
 function HintIcon({ title }: { title: string }) {
     return (
         <Tooltip title={title}>
-            <QuestionCircleOutlined className="cursor-help text-[12px] text-(--pk-text-2)" />
+            <HelpCircleIcon className="cursor-help text-[12px] text-(--pk-text-2)" />
         </Tooltip>
     );
 }

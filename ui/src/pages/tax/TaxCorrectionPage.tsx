@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, App, Button, DatePicker, Pagination, Table, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
-import { DownOutlined, ExclamationCircleFilled, LoginOutlined, ReloadOutlined } from "@ant-design/icons";
+import { ChevronDownIcon, ErrorCircleFilledIcon, LoginIcon, RefreshIcon } from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router";
 
@@ -184,7 +184,7 @@ export function TaxCorrectionPage() {
                             value={range}
                             format="YYYY-MM-DD"
                             separator="至"
-                            suffixIcon={<DownOutlined />}
+                            suffixIcon={<ChevronDownIcon />}
                             onChange={(value) => {
                                 if (!value?.[0] || !value[1]) return;
                                 setRange([value[0].startOf("day"), value[1].startOf("day")]);
@@ -196,12 +196,12 @@ export function TaxCorrectionPage() {
                     搜索
                 </Button>
                 {needLogin && (
-                    <Button icon={<LoginOutlined />} onClick={() => setLoginOpen(true)}>
+                    <Button icon={<LoginIcon />} onClick={() => setLoginOpen(true)}>
                         登录电子税务局
                     </Button>
                 )}
                 <span className="flex items-center gap-1.5 text-[12.5px] text-(--warn-icon)">
-                    <ExclamationCircleFilled className="text-(--warn-icon)" />
+                    <ErrorCircleFilledIcon className="text-(--warn-icon)" />
                     作废成功后，请您及时重新申报，避免造成逾期未申报，被税务局处罚！
                 </span>
             </div>
@@ -242,7 +242,7 @@ export function TaxCorrectionPage() {
                     <Tooltip title="刷新">
                         <Button
                             type="text"
-                            icon={<ReloadOutlined />}
+                            icon={<RefreshIcon />}
                             aria-label="刷新"
                             loading={loading}
                             onClick={() => void load(range, { promptLogin: true })}

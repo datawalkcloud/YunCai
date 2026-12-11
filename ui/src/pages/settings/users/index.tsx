@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Alert, App, Button, Card, Form, Input, Modal, Popconfirm, Space, Table, Tag } from "antd"
 import type { TableColumnsType } from "antd"
-import { PlusOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons"
+import { AddIcon, RefreshIcon, SearchIcon } from "tdesign-icons-react";
 import dayjs from "dayjs"
 
 import { useAuth } from "@/auth/AuthContext"
@@ -229,8 +229,7 @@ export default function UsersPage() {
         <Card>
             <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
                 <div className="min-w-0">
-                    <h2 className="text-[15px] font-semibold text-(--foreground)">用户管理</h2>
-                    <p className="mt-1 text-[12.5px] leading-5 text-(--muted-foreground)">
+                    <p className="text-[12.5px] leading-5 text-(--muted-foreground)">
                         管理可登录系统的手机号账号。停用或重置密码会立即吊销该账号已签发的令牌；进入哪个账套仍由【权限设置】里的账套成员决定。
                     </p>
                 </div>
@@ -238,15 +237,15 @@ export default function UsersPage() {
                     <Input
                         allowClear
                         style={{ width: 220 }}
-                        prefix={<SearchOutlined style={{ color: "var(--icon-muted)" }} />}
+                        prefix={<SearchIcon style={{ color: "var(--icon-muted)" }} />}
                         placeholder="搜索姓名 / 手机号"
                         value={keyword}
                         onChange={(e) => setKeyword(e.target.value)}
                     />
-                    <Button icon={<ReloadOutlined spin={loading} />} onClick={() => void load()}>
+                    <Button icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />} onClick={() => void load()}>
                         刷新
                     </Button>
-                    <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+                    <Button type="primary" icon={<AddIcon />} onClick={() => setCreateOpen(true)}>
                         新增用户
                     </Button>
                 </Space>

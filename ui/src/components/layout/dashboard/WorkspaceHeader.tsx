@@ -1,18 +1,16 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useNavigation } from "react-router";
 import {
-    CheckOutlined,
-    DownOutlined,
-    KeyOutlined,
-    LogoutOutlined,
-    MenuOutlined,
-    QuestionCircleOutlined,
-    TeamOutlined,
-} from "@ant-design/icons";
-import {
-    BuildingOfficeIcon,
-    CalendarDaysIcon,
-} from "@heroicons/react/24/solid";
+    Building1Icon,
+    CalendarIcon,
+    CheckIcon,
+    ChevronDownIcon,
+    HelpCircleIcon,
+    KeyIcon,
+    LogoutIcon,
+    MenuIcon,
+    UsergroupIcon,
+} from "tdesign-icons-react";
 import { App, DatePicker, Dropdown, Tooltip } from "antd";
 import dayjs from "dayjs";
 
@@ -75,14 +73,14 @@ export function WorkspaceTopBar({
 
     return (
         <header className="relative shrink-0 border-b border-(--pk-border) bg-(--pk-surface)">
-            <div className="flex h-[52px] items-center gap-2 px-2 md:gap-3 md:px-4">
+            <div className="flex h-[48px] items-center gap-2 px-2 md:gap-3 md:px-4">
                 <button
                     type="button"
                     onClick={onOpenNav}
                     aria-label="打开菜单"
                     className="flex size-9 shrink-0 cursor-pointer items-center justify-center text-[17px] text-(--pk-text-2) hover:text-(--pk-brand-text) lg:hidden"
                 >
-                    <MenuOutlined />
+                    <MenuIcon />
                 </button>
                 <button
                     type="button"
@@ -90,18 +88,18 @@ export function WorkspaceTopBar({
                     className="flex shrink-0 cursor-pointer items-center gap-2.5"
                 >
                     <Logo />
-                    <span className="text-[17px] font-bold tracking-wide">云财</span>
+                    <span className="text-[16px] font-bold tracking-normal">云财</span>
                 </button>
                 {/* 分类菜单项（方案 B）：满高文字项、无底色，选中=品牌色加粗 + 底边指示条；
-                    指示条抬离底边 6px、随选中项滑动（left/width 过渡 300ms），线框图标。
-                    左缘=侧栏分割线右 10px（150/56 随折叠联动，过渡与侧栏同 200ms）；
+                    指示条 2px、贴住顶栏下沿（与控制台的 tab 下划线同位置），随选中项滑动（left/width 过渡 300ms），线框图标。
+                    左缘=侧栏分割线右 10px（200/56 随折叠联动，过渡与侧栏同 200ms）；
                     收起时分割线跑到品牌结尾左侧，用 max() 兜到品牌结尾后 12px（16+28+10+36+12≈102）避免压logo。 */}
                 {navLayout !== "side" && (
                     <div
                         className="absolute inset-y-0 hidden items-stretch gap-1 transition-[left] duration-200 lg:flex"
                         style={{
                             // 顶部布局无侧栏，菜单紧贴品牌右侧（102px）；其余布局按侧栏宽度让位。
-                            left: `max(${navLayout === "top" ? 0 : (sidebarCollapsed ? 56 : 150) + 10}px, 102px)`,
+                            left: `max(${navLayout === "top" ? 0 : (sidebarCollapsed ? 56 : 200) + 10}px, 102px)`,
                         }}
                     >
                         {categories.map((item) => {
@@ -130,7 +128,7 @@ export function WorkspaceTopBar({
                         {indicator && (
                             <span
                                 aria-hidden
-                                className="pointer-events-none absolute bottom-[6px] h-[3px] rounded-full bg-(--pk-brand-text) transition-[left,width] duration-300 ease-out"
+                                className="pointer-events-none absolute bottom-0 h-[2px] bg-(--pk-brand-text) transition-[left,width] duration-300 ease-out"
                                 style={{ left: indicator.left, width: indicator.width }}
                             />
                         )}
@@ -198,7 +196,7 @@ export function TopGroupNav({ groups, tabKey, accountSetId }: { groups: MenuGrou
                     >
                         <button type="button" className={itemClass(containsActive)}>
                             {group.label}
-                            <DownOutlined className="text-[10px]" />
+                            <ChevronDownIcon className="text-[10px]" />
                         </button>
                     </Dropdown>
                 );
@@ -218,12 +216,12 @@ function Logo() {
 function PeriodLabel() {
     const period = useDefaultAccountingPeriod();
     return (
-        <span className="flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-(--pk-border) px-3 text-[12px] whitespace-nowrap text-(--pk-text-2)">
-            <CalendarDaysIcon className="size-3.5" />
+        <span className="flex h-6 shrink-0 items-center gap-1.5 rounded-md border border-(--pk-border) px-2.5 text-[12px] whitespace-nowrap text-(--pk-text-2)">
+            <CalendarIcon className="size-3.5" />
             <span className="hidden md:inline">会计期间</span>
             {period.year}年{period.month}月
             <Tooltip title="账套当前会计期间：尚未结账的最新期间。">
-                <QuestionCircleOutlined className="cursor-help text-[11px]" />
+                <HelpCircleIcon className="cursor-help text-[11px]" />
             </Tooltip>
         </span>
     );
@@ -245,8 +243,8 @@ function TaxPeriodPicker() {
 
     return (
         <>
-            <span className="flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-(--pk-border) px-3 text-[12px] whitespace-nowrap text-(--pk-text-2)">
-                <CalendarDaysIcon className="size-3.5" />
+            <span className="flex h-6 shrink-0 items-center gap-1.5 rounded-md border border-(--pk-border) px-2.5 text-[12px] whitespace-nowrap text-(--pk-text-2)">
+                <CalendarIcon className="size-3.5" />
                 <span className="hidden md:inline">税款所属期</span>
                 <DatePicker
                     picker="month"
@@ -262,13 +260,13 @@ function TaxPeriodPicker() {
                     }}
                 />
                 <Tooltip title="默认按税费种认定里主税种的申报期限推算：按月申报取上月，按季申报取上一季度末月。认定可在【税费种管理】更新，也可以在这里直接改月份。">
-                    <QuestionCircleOutlined className="cursor-help text-[11px]" />
+                    <HelpCircleIcon className="cursor-help text-[11px]" />
                 </Tooltip>
             </span>
             <button
                 type="button"
                 onClick={() => setDetailOpen(true)}
-                className="hidden h-6 shrink-0 cursor-pointer items-center rounded-full border border-(--pk-border) px-3 text-[12px] whitespace-nowrap text-(--pk-text) hover:border-(--pk-brand-border) hover:text-(--pk-brand-text) md:flex"
+                className="hidden h-6 shrink-0 cursor-pointer items-center rounded-md border border-(--pk-border) px-2.5 text-[12px] whitespace-nowrap text-(--pk-text) hover:border-(--pk-brand-border) hover:text-(--pk-brand-text) md:flex"
             >
                 公司税务信息
             </button>
@@ -300,7 +298,7 @@ function UserMenu() {
     const items = [
         {
             key: "password",
-            icon: <KeyOutlined />,
+            icon: <KeyIcon />,
             label: "修改密码",
             onClick: () => setPwdOpen(true),
         },
@@ -308,14 +306,14 @@ function UserMenu() {
             ? [
                   {
                       key: "users",
-                      icon: <TeamOutlined />,
+                      icon: <UsergroupIcon />,
                       label: "用户管理",
                       onClick: () => navigate(setPath(accountSetId, "/settings/users")),
                   },
               ]
             : []),
         { type: "divider" as const },
-        { key: "logout", icon: <LogoutOutlined />, label: "退出登录", onClick: handleLogout },
+        { key: "logout", icon: <LogoutIcon />, label: "退出登录", onClick: handleLogout },
     ];
 
     return (
@@ -386,9 +384,9 @@ export function AccountSetSwitcher({ collapsed = false }: { collapsed?: boolean 
                 collapsed ? "items-center justify-center" : "items-center gap-1.5",
             )}
         >
-            <BuildingOfficeIcon className="size-3 shrink-0" />
+            <Building1Icon className="size-3 shrink-0" />
             {!collapsed && <span className="min-w-0 flex-1 truncate">{current?.name ?? "选择账套"}</span>}
-            {!collapsed && <DownOutlined className="text-[9px]" />}
+            {!collapsed && <ChevronDownIcon className="text-[9px]" />}
         </button>
     );
 
@@ -418,7 +416,7 @@ export function AccountSetSwitcher({ collapsed = false }: { collapsed?: boolean 
                                     )}
                                 </span>
                                 {set.id === accountSetId && (
-                                    <CheckOutlined className="shrink-0 text-(--pk-brand-text)" />
+                                    <CheckIcon className="shrink-0 text-(--pk-brand-text)" />
                                 )}
                             </span>
                         ),

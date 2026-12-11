@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
-import { WarningFilled } from "@ant-design/icons"
+import { ErrorTriangleFilledIcon } from "tdesign-icons-react";
 import { Button } from "antd"
 import { isRouteErrorResponse, useRouteError } from "react-router"
 
@@ -19,7 +19,7 @@ function ErrorFallback({ description, fullPage = true }: { description: string; 
                 fullPage ? "min-h-svh" : "min-h-full",
             )}
         >
-            <WarningFilled className="mb-1 text-[32px] text-(--danger)" />
+            <ErrorTriangleFilledIcon className="mb-1 text-[32px] text-(--danger)" />
             <h2 className="text-base font-medium text-(--foreground)">页面出错了</h2>
             <p className="max-w-md text-sm text-(--muted-foreground)">{description}</p>
             <p className="text-xs text-(--muted-foreground)">详细信息已输出到浏览器控制台，可反馈给技术支持。</p>

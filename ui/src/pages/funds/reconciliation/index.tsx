@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router"
 import { App, Button, Card, Checkbox, DatePicker, Select, Space, Table, Tooltip, Typography } from "antd"
 import type { TableColumnsType } from "antd"
-import { ReloadOutlined } from "@ant-design/icons"
+import { RefreshIcon } from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs"
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
@@ -248,7 +248,7 @@ export default function ReconciliationPage() {
                             导出
                         </Button>
                         <Tooltip title="刷新">
-                            <Button icon={<ReloadOutlined spin={loading} />} onClick={() => void load()} />
+                            <Button icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />} onClick={() => void load()} />
                         </Tooltip>
                     </Space>
                 </div>

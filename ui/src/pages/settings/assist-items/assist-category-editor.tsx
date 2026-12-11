@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { App, Button, Input, Modal, Switch, Tooltip } from "antd"
-import { DeleteOutlined, DragOutlined, PlusOutlined } from "@ant-design/icons"
+import { DeleteIcon, DragMoveIcon, AddIcon } from "tdesign-icons-react";
 
 import {
     AssistCategoriesApi,
@@ -164,7 +164,7 @@ export function AssistCategoryEditorModal({ open, category, accountSetId, token,
                             <Button
                                 type="primary"
                                 size="small"
-                                icon={<PlusOutlined />}
+                                icon={<AddIcon />}
                                 onClick={() =>
                                     setColumns((prev) => [
                                         ...prev,
@@ -193,7 +193,7 @@ export function AssistCategoryEditorModal({ open, category, accountSetId, token,
                                 }}
                                 className="flex items-center gap-3 border border-(--border) p-2"
                             >
-                                <DragOutlined className="cursor-move text-(--muted-foreground)" />
+                                <DragMoveIcon className="cursor-move text-(--muted-foreground)" />
                                 <Input
                                     size="small"
                                     className="min-w-0 flex-1"
@@ -214,7 +214,7 @@ export function AssistCategoryEditorModal({ open, category, accountSetId, token,
                                         type="text"
                                         size="small"
                                         danger
-                                        icon={<DeleteOutlined />}
+                                        icon={<DeleteIcon />}
                                         onClick={() => setColumns((prev) => prev.filter((_, i) => i !== index))}
                                     />
                                 )}

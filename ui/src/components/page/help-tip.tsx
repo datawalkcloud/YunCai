@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Tooltip } from "antd"
-import { InfoCircleOutlined, QuestionCircleOutlined } from "@ant-design/icons"
+import { InfoCircleIcon, HelpCircleIcon } from "tdesign-icons-react";
 
 /**
  * 字段/功能旁的说明图标：悬停或键盘聚焦时显示完整说明。
@@ -16,7 +16,7 @@ export function HelpTip({
     className?: string
 }) {
     if (!title) return null
-    const Icon = kind === "info" ? InfoCircleOutlined : QuestionCircleOutlined
+    const Icon = kind === "info" ? InfoCircleIcon : HelpCircleIcon
     return (
         <Tooltip title={title} trigger={["hover", "focus"]}>
             <Icon

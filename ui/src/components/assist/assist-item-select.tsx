@@ -1,6 +1,6 @@
 import { useMemo } from "react"
 
-import { LoadingOutlined } from "@ant-design/icons"
+import { LoadingIcon } from "tdesign-icons-react";
 import { Select } from "antd"
 
 import type { AssistItemDto } from "@/apis-gen"
@@ -65,7 +65,7 @@ export function AssistItemSelect({
             allowClear
             showSearch
             optionFilterProp="label"
-            suffixIcon={loading ? <LoadingOutlined spin /> : undefined}
+            suffixIcon={loading ? <LoadingIcon className="animate-spin" /> : undefined}
             value={value || undefined}
             onChange={(id) => onChange((id as string) ?? "")}
             options={options}

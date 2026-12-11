@@ -13,10 +13,7 @@ import { smallBusinessIncomeRows, smallBusinessIncomeTotal } from "@/lib/small-b
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Modal, QRCode, Table as AntTable } from "antd";
-import {
-    CheckCircleOutlined,
-    InfoCircleOutlined,
-} from "@ant-design/icons";
+import { CheckCircleIcon, InfoCircleIcon } from "tdesign-icons-react";
 
 import {
     Btn,
@@ -274,7 +271,7 @@ function item(
     return {
         item: (
             <span className={opts.indent ? "pl-6" : ""}>
-                {opts.check && <CheckCircleOutlined className="mr-1 text-[14px]" style={{ color: "var(--tone-green)" }} />}
+                {opts.check && <CheckCircleIcon className="mr-1 text-[14px]" style={{ color: "var(--tone-green)" }} />}
                 {label}
             </span>
         ),
@@ -321,7 +318,7 @@ function HelpButton({ label = "帮助", title, items }: { label?: string; title:
                 className="flex cursor-pointer items-center gap-1 text-[13px] text-(--muted-foreground) hover:text-(--brand)"
                 onClick={() => setOpen(true)}
             >
-                <InfoCircleOutlined className="text-[14px]" /> {label}
+                <InfoCircleIcon className="text-[14px]" /> {label}
             </button>
             <Modal open={open} title={title} width={620} footer={null} onCancel={() => setOpen(false)}>
                 <ul className="list-disc space-y-2 pl-5 text-[13px] leading-6 text-(--foreground)">

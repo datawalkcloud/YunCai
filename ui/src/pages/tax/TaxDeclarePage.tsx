@@ -10,14 +10,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, App, Button, Select, Table, Tag } from "antd";
 import type { TableColumnsType } from "antd";
-import {
-    AppstoreOutlined,
-    BookOutlined,
-    ContainerOutlined,
-    FileTextOutlined,
-    LoginOutlined,
-    ProfileOutlined,
-} from "@ant-design/icons";
+import { AppIcon, BookIcon, ComponentGridIcon, FileIcon, LoginIcon, CardIcon } from "tdesign-icons-react";
 import { useNavigate } from "react-router";
 
 import { useTaxPeriod } from "./tax-period";
@@ -51,21 +44,21 @@ const DIRECT_GROUPS: Array<{
         key: "quick",
         title: "快捷入口",
         color: "var(--warn-icon)",
-        icon: <AppstoreOutlined />,
+        icon: <AppIcon />,
         items: ["电子税务局", "税种核定（应申报税费种信息报告）", "征纳互动", "账户中心", "申报智能自检"],
     },
     {
         key: "common",
         title: "常办业务",
         color: "var(--brand)",
-        icon: <ProfileOutlined />,
+        icon: <CardIcon />,
         items: ["社保业务", "财产和行为税合并申报", "办税进度及结果查询", "出口退税申报"],
     },
     {
         key: "einvoice",
         title: "数电票业务",
         color: "var(--success)",
-        icon: <FileTextOutlined />,
+        icon: <FileIcon />,
         items: ["开票业务", "票种核定（发票用票需求申请）", "税务数字账户"],
     },
 ];
@@ -184,7 +177,7 @@ export function TaxDeclarePage() {
         <Card>
             <div className="flex flex-wrap items-start justify-between gap-4" style={{ marginBottom: 16 }}>
                 <div className="flex max-w-[860px] items-start gap-2 rounded-md border border-(--warn-border) bg-(--warn-bg) px-4 py-3 text-[13px] leading-6 text-(--warn-text)">
-                    <ContainerOutlined className="mt-1 shrink-0 text-[15px] text-(--warn-icon)" />
+                    <ComponentGridIcon className="mt-1 shrink-0 text-[15px] text-(--warn-icon)" />
                     <div>
                         <div>
                             温馨提示：1、当期税款所属期的申报时间在{" "}
@@ -223,7 +216,7 @@ export function TaxDeclarePage() {
                         onClick={() => message.info("申报前请先在【税费种管理】确认税费种核定，报税过程中请勿登录电子税务局。")}
                         icon={
                             <span className="flex h-4 w-4 items-center justify-center rounded-sm bg-(--success) text-[10px] text-white">
-                                <BookOutlined />
+                                <BookIcon />
                             </span>
                         }
                     >
@@ -234,7 +227,7 @@ export function TaxDeclarePage() {
                         <Select disabled className="w-[120px]" placeholder="未初始化" />
                     </span>
                     {needLogin && (
-                        <Button icon={<LoginOutlined />} onClick={() => setLoginOpen(true)}>
+                        <Button icon={<LoginIcon />} onClick={() => setLoginOpen(true)}>
                             登录电子税务局
                         </Button>
                     )}

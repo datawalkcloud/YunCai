@@ -11,13 +11,13 @@ import type { Key } from "react";
 import { Card, App, Button, DatePicker, InputNumber, Select, Table, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
 import {
-    LeftOutlined,
-    LoginOutlined,
-    ReloadOutlined,
-    RightOutlined,
-    StepBackwardOutlined,
-    StepForwardOutlined,
-} from "@ant-design/icons";
+    ChevronLeftIcon,
+    LoginIcon,
+    RefreshIcon,
+    ChevronRightIcon,
+    PreviousIcon,
+    NextIcon,
+} from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router";
 
@@ -159,7 +159,7 @@ export function TaxCertificateDownloadPage() {
                 </Button>
                 <div className="ml-auto flex items-center gap-2">
                     {needLogin && (
-                        <Button icon={<LoginOutlined />} onClick={() => setLoginOpen(true)}>
+                        <Button icon={<LoginIcon />} onClick={() => setLoginOpen(true)}>
                             登录电子税务局
                         </Button>
                     )}
@@ -212,14 +212,14 @@ export function TaxCertificateDownloadPage() {
                     />
                     <Button
                         type="text"
-                        icon={<StepBackwardOutlined />}
+                        icon={<PreviousIcon />}
                         aria-label="首页"
                         disabled={current <= 1}
                         onClick={() => setPage(1)}
                     />
                     <Button
                         type="text"
-                        icon={<LeftOutlined />}
+                        icon={<ChevronLeftIcon />}
                         aria-label="上一页"
                         disabled={current <= 1}
                         onClick={() => setPage(Math.max(1, current - 1))}
@@ -237,21 +237,21 @@ export function TaxCertificateDownloadPage() {
                     <span className="px-1">共{totalPages}页</span>
                     <Button
                         type="text"
-                        icon={<RightOutlined />}
+                        icon={<ChevronRightIcon />}
                         aria-label="下一页"
                         disabled={current >= totalPages}
                         onClick={() => setPage(Math.min(totalPages, current + 1))}
                     />
                     <Button
                         type="text"
-                        icon={<StepForwardOutlined />}
+                        icon={<NextIcon />}
                         aria-label="末页"
                         disabled={current >= totalPages}
                         onClick={() => setPage(totalPages)}
                     />
                     <Button
                         type="text"
-                        icon={<ReloadOutlined />}
+                        icon={<RefreshIcon />}
                         aria-label="刷新"
                         loading={querying}
                         onClick={() => void load(range, { promptLogin: true })}

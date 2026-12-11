@@ -9,15 +9,15 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, App, Button, DatePicker, InputNumber, Select, Table } from "antd";
 import type { TableColumnsType } from "antd";
 import {
-    DownOutlined,
-    InfoCircleOutlined,
-    LeftOutlined,
-    LoginOutlined,
-    ReloadOutlined,
-    RightOutlined,
-    VerticalLeftOutlined,
-    VerticalRightOutlined,
-} from "@ant-design/icons";
+    ChevronDownIcon,
+    InfoCircleIcon,
+    ChevronLeftIcon,
+    LoginIcon,
+    RefreshIcon,
+    ChevronRightIcon,
+    ChevronLeftDoubleIcon,
+    ChevronRightDoubleIcon,
+} from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router";
 
@@ -188,7 +188,7 @@ export function TaxPaymentPage() {
                         value={range}
                         format="YYYY-MM-DD"
                         separator="至"
-                        suffixIcon={<DownOutlined />}
+                        suffixIcon={<ChevronDownIcon />}
                         onChange={(value) => {
                             if (!value?.[0] || !value[1]) return;
                             setRange([value[0].startOf("day"), value[1].startOf("day")]);
@@ -197,12 +197,12 @@ export function TaxPaymentPage() {
                     />
                 </span>
                 <span className="flex items-center gap-1.5 text-[12.5px] text-(--muted-foreground)">
-                    <InfoCircleOutlined className="text-(--warn-icon)" />
+                    <InfoCircleIcon className="text-(--warn-icon)" />
                     温馨提示：如无数据，请点击【更新缴款信息】按钮进行更新
                 </span>
                 <div className="ml-auto flex items-center gap-2">
                     {needLogin && (
-                        <Button icon={<LoginOutlined />} onClick={() => setLoginOpen(true)}>
+                        <Button icon={<LoginIcon />} onClick={() => setLoginOpen(true)}>
                             登录电子税务局
                         </Button>
                     )}
@@ -251,14 +251,14 @@ export function TaxPaymentPage() {
                         aria-label="首页"
                         disabled={page <= 1}
                         onClick={() => setPage(1)}
-                        icon={<VerticalRightOutlined />}
+                        icon={<ChevronRightDoubleIcon />}
                     />
                     <Button
                         title="上一页"
                         aria-label="上一页"
                         disabled={page <= 1}
                         onClick={() => setPage(page - 1)}
-                        icon={<LeftOutlined />}
+                        icon={<ChevronLeftIcon />}
                     />
                     <span className="pl-1">第</span>
                     <InputNumber
@@ -277,18 +277,18 @@ export function TaxPaymentPage() {
                         aria-label="下一页"
                         disabled={page >= pageCount}
                         onClick={() => setPage(page + 1)}
-                        icon={<RightOutlined />}
+                        icon={<ChevronRightIcon />}
                     />
                     <Button
                         title="末页"
                         aria-label="末页"
                         disabled={page >= pageCount}
                         onClick={() => setPage(pageCount)}
-                        icon={<VerticalLeftOutlined />}
+                        icon={<ChevronLeftDoubleIcon />}
                     />
                     <Button
                         type="text"
-                        icon={<ReloadOutlined />}
+                        icon={<RefreshIcon />}
                         aria-label="刷新"
                         title="刷新"
                         loading={loading}

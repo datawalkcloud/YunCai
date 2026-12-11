@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { useLocation, useNavigate } from "react-router";
-import { ChevronDownIcon, ChevronRightIcon, HomeIcon } from "@heroicons/react/24/solid";
-import { MenuFoldOutlined, MenuUnfoldOutlined } from "@ant-design/icons";
+import { ChevronDownIcon, ChevronRightIcon, HomeIcon, MenuFoldIcon, MenuUnfoldIcon } from "tdesign-icons-react";
 import { Drawer, Popover, Tooltip } from "antd";
 
 import { WipTag } from "@/pages/business/components/ui";
@@ -10,6 +9,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { PermissionsProvider, usePermissions } from "@/accountSets/PermissionsContext";
 import { StepUpProvider } from "@/lib/step-up";
 import { useTheme } from "@/components/theme/theme-provider";
+import { PageHeaderOwnershipContext } from "@/components/page/page-header-ownership";
 import { cn } from "@/lib/utils";
 import "../parking/parking.css";
 import { KeepAliveOutlet } from "./KeepAliveOutlet";
@@ -17,6 +17,7 @@ import {
     filterGroupsByPermission,
     findCategoryOf,
     menuCategories,
+    ROUTE_TITLES,
     type MenuCategory,
     type MenuLeaf,
 } from "./menu-model";
@@ -49,6 +50,9 @@ function WorkspaceShell() {
     const path = location.pathname;
     const isDesktopNav = useMediaQuery("(min-width: 1024px)");
     const [navOpen, setNavOpen] = useState(false);
+    // 页面自带「白头条带」时把壳层标题让出来，避免同屏两遍标题。
+    // 占用与归还都由 PageHeader 自己按「当前是否激活」维护（见 page-header.tsx），壳层不主动重置。
+    const [pageHeaderOwned, setPageHeaderOwned] = useState(false);
     // 收起状态归外壳管：侧栏按它换宽度，页签条左端的按钮按它换图标。
     const { collapsed, toggle } = useSidebarCollapsed();
     // 导航布局：side 侧栏列全部分类，top 无侧栏（菜单都在顶栏），mixed 侧栏只列当前分类。
@@ -80,6 +84,7 @@ function WorkspaceShell() {
                     <Sidebar
                         className="hidden lg:flex"
                         collapsed={collapsed}
+                        onToggle={toggle}
                         mode={navLayout === "side" ? "all" : "category"}
                     />
                 )}
@@ -97,28 +102,47 @@ function WorkspaceShell() {
                     </Drawer>
                 )}
                 <div className="flex min-w-0 flex-1 flex-col">
-                    {showTabs ? (
-                        <RouteTabs
-                            leading={hasSidebar ? <CollapseButton collapsed={collapsed} onClick={toggle} /> : undefined}
-                        />
-                    ) : (
-                        // 关掉多标签后仍要能收起侧栏：桌面端补一条只放收起按钮的细工具条。
-                        hasSidebar &&
-                        isDesktopNav && (
-                            <div className="flex h-9 shrink-0 items-stretch border-b border-(--pk-border) bg-(--pk-surface)">
-                                <CollapseButton collapsed={collapsed} onClick={toggle} />
-                            </div>
-                        )
-                    )}
+                    {/* 收起/展开改到侧栏底部（见 SidebarCollapseRow），页签条不再挂收起按钮。 */}
+                    {showTabs && <RouteTabs />}
                     <main
                         ref={mainRef}
-                        className="min-h-0 flex-1 overflow-y-auto bg-(--pk-bg) p-3 md:p-4"
+                        className="min-h-0 flex-1 overflow-y-auto bg-(--pk-bg) p-4 md:p-5"
                         onScroll={(event) => scrollPositions.current.set(path, event.currentTarget.scrollTop)}
                     >
-                        <KeepAliveOutlet />
+                        <PageHeaderOwnershipContext value={{ setOwned: setPageHeaderOwned }}>
+                            {!pageHeaderOwned && <PageHeading />}
+                            <KeepAliveOutlet />
+                        </PageHeaderOwnershipContext>
                     </main>
                 </div>
             </div>
+        </div>
+    );
+}
+
+/* ------------------------------------------------------------------ */
+/*  页面主标题：控制台的层级由一条 20px 标题立起来，                   */
+/*  左侧导航与页签只负责定位，不再兼任标题。首页自带工作台，不重复出标题。 */
+/* ------------------------------------------------------------------ */
+
+function PageHeading() {
+    const location = useLocation();
+    const accountSetId = useCurrentAccountSetId() ?? "";
+    const { showBreadcrumb } = useTheme();
+    const tabKey = tabKeyOf(location.pathname, accountSetId);
+    if (!tabKey) return null;
+    const title = ROUTE_TITLES[tabKey] ?? findCategoryOf(tabKey).label;
+    return (
+        // 与控制台口径一致：标题落在一条通栏白带上（页内页签的页面用 PageHeader 出带页签的版本）。
+        <div className="-mx-4 -mt-4 mb-4 border-b border-(--pk-border) bg-(--pk-surface) px-5 pt-4 pb-3 md:-mx-5 md:-mt-5">
+            {showBreadcrumb && (
+                <div className="mb-1 flex items-center gap-1.5 text-[12px] text-(--pk-text-2)">
+                    <span>{findCategoryOf(tabKey).label}</span>
+                    <ChevronRightIcon className="size-3 opacity-60" />
+                    <span>{title}</span>
+                </div>
+            )}
+            <h1 className="truncate text-[20px] leading-7 font-semibold tracking-tight text-(--pk-text)">{title}</h1>
         </div>
     );
 }
@@ -143,10 +167,13 @@ function useSidebarCollapsed() {
 function Sidebar({
     className,
     collapsed,
+    onToggle,
     mode = "category",
 }: {
     className?: string;
     collapsed: boolean;
+    /** 底部「收起/展开」行的点击回调。 */
+    onToggle: () => void;
     /** category：只列当前分类的分组（混合布局）；all：列出全部分类及其分组（侧边布局）。 */
     mode?: "category" | "all";
 }) {
@@ -169,7 +196,7 @@ function Sidebar({
         <aside
             className={cn(
                 "flex shrink-0 flex-col overflow-hidden border-r border-(--pk-border) bg-(--pk-surface) transition-[width] duration-200",
-                collapsed ? "w-[56px]" : "w-[150px]",
+                collapsed ? "w-[56px]" : "w-[200px]",
                 className,
             )}
         >
@@ -180,7 +207,7 @@ function Sidebar({
                             (collapsed ? (
                                 <div className="my-1.5 mx-2 border-t border-(--pk-border)" />
                             ) : (
-                                <div className="px-3 pt-2.5 pb-1 text-[12px] font-medium text-(--pk-text-2)">
+                                <div className="px-3 pt-3 pb-1 text-[12px] font-medium text-(--pk-text-2)">
                                     {category.label}
                                 </div>
                             ))}
@@ -196,6 +223,7 @@ function Sidebar({
                 ))}
             </div>
             <AccountSetSwitcher collapsed={collapsed} />
+            <SidebarCollapseRow collapsed={collapsed} onClick={onToggle} />
         </aside>
     );
 }
@@ -223,7 +251,7 @@ function CategoryMenu({
         <>
             {category.home !== false && (
                 <SidebarLink
-                    icon={<HomeIcon className="size-[17px]" />}
+                    icon={<HomeIcon className="size-[18px]" />}
                     label="首页"
                     collapsed={collapsed}
                     active={tabKey === ""}
@@ -429,19 +457,37 @@ function MobileNavLink({
     );
 }
 
-/** 收起/展开：页签条最左端一格，紧贴侧栏右缘；手机端侧栏是覆盖层，这一格不出现。 */
-function CollapseButton({ collapsed, onClick }: { collapsed: boolean; onClick: () => void }) {
-    return (
-        <Tooltip title={collapsed ? "展开菜单" : "收起菜单"} placement="bottomLeft">
-            <button
-                type="button"
-                onClick={onClick}
-                aria-label={collapsed ? "展开菜单" : "收起菜单"}
-                className="hidden h-full w-9 shrink-0 cursor-pointer items-center justify-center border-r border-(--pk-border) text-[12px] text-(--pk-text-2) hover:bg-(--pk-surface) hover:text-(--pk-brand-text) lg:flex"
-            >
-                {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-            </button>
+/**
+ * 侧栏底部「收起/展开」行（参考腾讯云控制台）：通栏、上描边、图标 + 文字左对齐。
+ * 折叠成 56px 图标栏时只留居中图标，靠右侧 tooltip 补名称。手机端侧栏是覆盖层，不用这一行。
+ */
+function SidebarCollapseRow({ collapsed, onClick }: { collapsed: boolean; onClick: () => void }) {
+    const btn = (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-label={collapsed ? "展开菜单" : "收起菜单"}
+            className={cn(
+                "flex h-10 w-full shrink-0 cursor-pointer items-center border-t border-(--pk-border) text-[13px] text-(--pk-text-2) hover:bg-(--pk-gray-bg) hover:text-(--pk-brand-text)",
+                collapsed ? "justify-center" : "gap-2.5 px-3",
+            )}
+        >
+            {collapsed ? (
+                <MenuUnfoldIcon className="size-[18px]" />
+            ) : (
+                <>
+                    <MenuFoldIcon className="size-[18px]" />
+                    <span>收起</span>
+                </>
+            )}
+        </button>
+    );
+    return collapsed ? (
+        <Tooltip title="展开菜单" placement="right">
+            {btn}
         </Tooltip>
+    ) : (
+        btn
     );
 }
 
@@ -508,7 +554,7 @@ function SidebarGroup({
                                     setOpen(false);
                                 }}
                                 className={cn(
-                                    "group flex h-[36px] w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-[13px]",
+                                    "group flex h-[32px] w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13.5px]",
                                     active
                                         ? "bg-(--pk-brand-soft) font-medium text-(--pk-brand-text)"
                                         : "text-(--pk-text) hover:bg-(--pk-gray-bg) hover:text-(--pk-brand-text)",
@@ -535,7 +581,7 @@ function SidebarGroup({
                 type="button"
                 aria-label={label}
                 className={cn(
-                    "group flex h-[46px] w-full cursor-pointer items-center rounded-lg text-[14px] font-medium hover:text-(--pk-brand-text)",
+                    "group flex h-[36px] w-full cursor-pointer items-center rounded-md text-[14px] font-medium hover:text-(--pk-brand-text)",
                     collapsed ? "justify-center" : "gap-2.5 px-3",
                     containsActive
                         ? "bg-(--pk-brand-soft) text-(--pk-brand-text) hover:bg-(--pk-brand-soft)"
@@ -544,7 +590,7 @@ function SidebarGroup({
             >
                 <span
                     className={cn(
-                        "flex size-[17px] shrink-0 items-center justify-center group-hover:text-(--pk-brand-text)",
+                        "flex size-[18px] shrink-0 items-center justify-center group-hover:text-(--pk-brand-text)",
                         containsActive ? "text-(--pk-brand-text)" : "text-(--pk-text-2)",
                     )}
                 >
@@ -578,7 +624,7 @@ function SidebarLink({
             onClick={onClick}
             aria-label={label}
             className={cn(
-                "group relative flex h-[46px] w-full cursor-pointer items-center rounded-lg text-[14px]",
+                "group relative flex h-[36px] w-full cursor-pointer items-center rounded-md text-[14px]",
                 collapsed ? "justify-center" : "gap-2.5 px-3",
                 active
                     ? "bg-(--pk-brand-soft) font-medium text-(--pk-brand-text)"
@@ -587,7 +633,7 @@ function SidebarLink({
         >
             <span
                 className={cn(
-                    "flex size-[17px] shrink-0 items-center justify-center group-hover:text-(--pk-brand-text)",
+                    "flex size-[18px] shrink-0 items-center justify-center group-hover:text-(--pk-brand-text)",
                     active ? "text-(--pk-brand-text)" : "text-(--pk-text-2)",
                 )}
             >
@@ -595,7 +641,6 @@ function SidebarLink({
             </span>
             {!collapsed && <span className="flex-1 truncate text-left">{label}</span>}
             {!collapsed && wip && <WipTag className="shrink-0" />}
-            {active && <span className="absolute top-1/2 right-0 h-3.5 w-[3px] -translate-y-1/2 rounded-full bg-(--pk-brand-text)" />}
         </button>
     );
     // 图标栏下文字没了，靠 tooltip 补齐名称（含建设中口径）。

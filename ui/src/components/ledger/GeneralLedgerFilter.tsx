@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react"
 import dayjs from "dayjs"
-import { BookOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons"
+import { BookIcon, RefreshIcon, SearchIcon } from "tdesign-icons-react";
 import { Button, Checkbox, DatePicker, Input, InputNumber, Popover, Spin } from "antd"
 
 import type { AccountDto } from "@/apis-gen"
@@ -91,7 +91,7 @@ export function GeneralLedgerFilter({
             />
             <Button
                 type="text"
-                icon={<BookOutlined />}
+                icon={<BookIcon />}
                 disabled={disabled}
                 onClick={() => setPicker(field)}
                 title="选择科目"
@@ -186,7 +186,7 @@ export function GeneralLedgerFilter({
             </div>
 
             <div className="flex items-center gap-2 border-t border-(--border) pt-3">
-                <Button type="primary" htmlType="submit" disabled={disabled} icon={<SearchOutlined />}>
+                <Button type="primary" htmlType="submit" disabled={disabled} icon={<SearchIcon />}>
                     确定
                 </Button>
                 <Button type="default" disabled={disabled} onClick={close}>
@@ -195,7 +195,7 @@ export function GeneralLedgerFilter({
                 <Button
                     type="default"
                     disabled={disabled}
-                    icon={<ReloadOutlined />}
+                    icon={<RefreshIcon />}
                     onClick={() => {
                         submitted.current = true
                         onReset()

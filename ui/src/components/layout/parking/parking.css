@@ -1,6 +1,5 @@
-/* 停车平台主题（云中停·智慧停车 1:1 复刻）
-   配色与尺寸均从参考截图实测采样：默认主题色 #273CF3、选中底 #EEF0FE、
-   页面底/分组头 #F3F5F9、正文 #1A1A1A、次要 #686868。
+/* 后台壳层主题
+   配色与尺寸按控制台口径取整：页面底 #F2F3F5、卡片白底 + 1px 描边、次要文字 #646A73，
    品牌色六档全部走 index.css 的主题色派生变量，换「主题设置」里的主题色时一起跟随；
    作用域限定在 .parking-shell 内，不影响全站 shadcn/antd 主题。 */
 
@@ -13,12 +12,12 @@
     --pk-brand-tint: var(--brand-tint);
     --pk-brand-border: var(--brand-border);
     --pk-surface: #fff;
-    --pk-gray-bg: #f3f5f9;
-    /* 内容区底色：亮色与分组头同色，暗色下退到 antd 的 colorBgLayout。 */
+    --pk-gray-bg: #f5f6f8;
+    /* 内容区底色：比卡片灰半档，卡片靠 1px 描边而不是投影浮起。 */
     --pk-bg: #f3f5f9;
-    --pk-border: #e8e9ee;
-    --pk-text: #1a1a1a;
-    --pk-text-2: #686868;
+    --pk-border: #e5e6eb;
+    --pk-text: #1d2129;
+    --pk-text-2: #4e5969;
     --pk-red: #f53f3f;
     --pk-green: #21b05c;
     --pk-orange: #fc820a;
@@ -47,7 +46,7 @@
         "Microsoft YaHei",
         sans-serif;
     color: var(--pk-text);
-    font-size: 13px;
+    font-size: 14px;
 }
 
 /* ---------- 卡片 ---------- */
@@ -227,7 +226,7 @@
     height: 26px;
     border-radius: 13px;
     color: var(--pk-text-2);
-    font-size: 13px;
+    font-size: 14px;
     background: transparent;
     border: none;
     cursor: pointer;
@@ -460,7 +459,7 @@
 /* 页签：品牌色文字 + 2px 下划线 */
 .pk-scope .ant-tabs-tab {
     padding: 10px 4px;
-    font-size: 13px;
+    font-size: 14px;
     color: var(--pk-text-2);
 }
 

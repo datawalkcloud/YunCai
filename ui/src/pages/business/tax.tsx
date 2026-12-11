@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 
-import { CheckCircleFilled } from "@ant-design/icons";
+import { CheckCircleFilledIcon } from "tdesign-icons-react";
 import { Spin } from "antd";
 import { useNavigate } from "react-router";
 
@@ -352,7 +352,7 @@ export function TaxLogin() {
                     </span>
                 ) : sessionState === "valid" ? (
                     <span className="flex items-center gap-2 text-[13px] text-(--success)">
-                        <CheckCircleFilled /> 税局登录状态有效，可以直接取数
+                        <CheckCircleFilledIcon /> 税局登录状态有效，可以直接取数
                     </span>
                 ) : (
                     <span className="text-[13px] text-(--warn-text)">税局登录状态已失效，请重新登录</span>

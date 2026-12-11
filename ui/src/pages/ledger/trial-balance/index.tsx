@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
-import { PrinterOutlined } from "@ant-design/icons"
+import { PrintIcon } from "tdesign-icons-react";
 import { Button, Alert, Table } from "antd";
 import type { TableColumnsType, TableColumnType } from "antd"
 
@@ -304,7 +304,7 @@ export default function TrialBalancePage() {
                     loading={loading}
                     disabled={!accountSetId}
                     extra={
-                        <Button icon={<PrinterOutlined />} loading={printing} disabled={!accountSetId} onClick={() => void print()}>
+                        <Button icon={<PrintIcon />} loading={printing} disabled={!accountSetId} onClick={() => void print()}>
                             打印
                         </Button>
                     }

@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Alert, App, Button, Card, Drawer, Empty, Input, InputNumber, Select, Table, Tabs, Tag, Tooltip } from "antd"
 import type { TableColumnsType } from "antd"
-import {
-    BarChartOutlined,
-    DeleteOutlined,
-    EditOutlined,
-    PlusOutlined,
-    ReloadOutlined,
-} from "@ant-design/icons"
+import { ChartBarIcon, DeleteIcon, EditIcon, AddIcon, RefreshIcon } from "tdesign-icons-react";
 
 import { useAuth } from "@/auth/AuthContext"
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
@@ -304,7 +298,7 @@ export default function BudgetPage() {
                     <Button
                         type="link"
                         size="small"
-                        icon={<BarChartOutlined />}
+                        icon={<ChartBarIcon />}
                         onClick={() => {
                             setExecutionBudgetId(row.id)
                             setTab("execution")
@@ -317,7 +311,7 @@ export default function BudgetPage() {
                             <Button
                                 type="link"
                                 size="small"
-                                icon={<EditOutlined />}
+                                icon={<EditIcon />}
                                 onClick={() => void openEdit(row)}
                             >
                                 编辑
@@ -326,7 +320,7 @@ export default function BudgetPage() {
                                 type="link"
                                 size="small"
                                 danger
-                                icon={<DeleteOutlined />}
+                                icon={<DeleteIcon />}
                                 onClick={() => void remove(row)}
                             >
                                 删除
@@ -394,7 +388,7 @@ export default function BudgetPage() {
                         type="text"
                         danger
                         size="small"
-                        icon={<DeleteOutlined />}
+                        icon={<DeleteIcon />}
                         onClick={() => removeLine(line.key)}
                     />
                 </Tooltip>
@@ -520,7 +514,6 @@ export default function BudgetPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-[15px] font-semibold text-(--foreground)">预算管理</h2>
                             <StatusPill tone="blue">按科目编制 · 执行对比</StatusPill>
                         </div>
                         <p className="mt-1 text-[12.5px] leading-5 text-(--muted-foreground)">
@@ -534,11 +527,11 @@ export default function BudgetPage() {
                             options={yearOptions.map((value) => ({ value, label: `${value} 年` }))}
                             onChange={setYear}
                         />
-                        <Button icon={<ReloadOutlined spin={loading} />} onClick={() => void load()} disabled={loading}>
+                        <Button icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />} onClick={() => void load()} disabled={loading}>
                             刷新
                         </Button>
                         {canEdit && (
-                            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+                            <Button type="primary" icon={<AddIcon />} onClick={openCreate}>
                                 新建预算
                             </Button>
                         )}
@@ -601,7 +594,7 @@ export default function BudgetPage() {
                                             onChange={setThroughMonth}
                                         />
                                         <Button
-                                            icon={<ReloadOutlined spin={executionLoading} />}
+                                            icon={<RefreshIcon className={executionLoading ? "animate-spin" : undefined} />}
                                             onClick={() => void loadExecution()}
                                             disabled={!executionBudgetId || executionLoading}
                                         >
@@ -796,7 +789,7 @@ export default function BudgetPage() {
 
                 <div>
                     <Button
-                        icon={<PlusOutlined />}
+                        icon={<AddIcon />}
                         onClick={() =>
                             setLines((prev) => [...prev, { key: ++lineKeySeq, accountId: "", months: EMPTY_MONTHS() }])
                         }

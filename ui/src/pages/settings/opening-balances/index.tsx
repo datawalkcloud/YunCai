@@ -2,15 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Alert, Button, Spin, Table, Tabs } from "antd"
 import type { TableColumnsType } from "antd"
 import {
-    CalculatorOutlined,
-    CheckCircleOutlined,
-    CloseOutlined,
-    DownloadOutlined,
-    ReloadOutlined,
-    SaveOutlined,
-    UploadOutlined,
-    WarningFilled,
-} from "@ant-design/icons"
+    CalculatorIcon,
+    CheckCircleIcon,
+    CloseIcon,
+    DownloadIcon,
+    RefreshIcon,
+    SaveIcon,
+    UploadIcon,
+    ErrorTriangleFilledIcon,
+} from "tdesign-icons-react";
 
 import { useAuth } from "@/auth/AuthContext"
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
@@ -248,7 +248,7 @@ export default function OpeningBalancesPage() {
                         <Button
                             type="text"
                             title="关闭"
-                            icon={<CloseOutlined />}
+                            icon={<CloseIcon />}
                             onClick={() => setSavedTip(false)}
                         />
                     }
@@ -260,18 +260,18 @@ export default function OpeningBalancesPage() {
                 action={
                     <div className="flex flex-wrap items-center justify-end gap-2">
                         {/* 与「期初」一致：导出模板 / 导入 / 试算平衡 */}
-                        <Button icon={<DownloadOutlined />} onClick={() => void exportTemplate()} disabled={!accountSetId}>
+                        <Button icon={<DownloadIcon />} onClick={() => void exportTemplate()} disabled={!accountSetId}>
                             导出
                         </Button>
                         <Button
-                            icon={<UploadOutlined />}
+                            icon={<UploadIcon />}
                             onClick={() => importInputRef.current?.click()}
                             disabled={!accountSetId || importing}
                         >
                             导入
                         </Button>
                         <Button
-                            icon={<CalculatorOutlined />}
+                            icon={<CalculatorIcon />}
                             onClick={() =>
                                 setCheckMessage(
                                     totals.balanced
@@ -290,7 +290,7 @@ export default function OpeningBalancesPage() {
                             onChange={(e) => void importFile(e.target.files?.[0] ?? null)}
                         />
                         <Button
-                            icon={loading ? <ReloadOutlined spin /> : <ReloadOutlined />}
+                            icon={loading ? <RefreshIcon className="animate-spin" /> : <RefreshIcon />}
                             disabled={loading}
                             onClick={() => void load()}
                         >
@@ -298,7 +298,7 @@ export default function OpeningBalancesPage() {
                         </Button>
                         <Button
                             type="primary"
-                            icon={saving ? <SaveOutlined spin /> : <SaveOutlined />}
+                            icon={saving ? <SaveIcon className="animate-spin" /> : <SaveIcon />}
                             disabled={!dirty || saving}
                             onClick={() => void save()}
                         >
@@ -317,9 +317,9 @@ export default function OpeningBalancesPage() {
                 >
                     {checkMessage && <span className="sr-only">{checkMessage}</span>}
                 {totals.balanced ? (
-                        <CheckCircleOutlined className="text-[16px]" />
+                        <CheckCircleIcon className="text-[16px]" />
                     ) : (
-                        <WarningFilled className="text-[16px]" />
+                        <ErrorTriangleFilledIcon className="text-[16px]" />
                     )}
                     <span>
                         {totals.balanced

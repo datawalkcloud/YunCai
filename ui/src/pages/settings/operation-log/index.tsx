@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Alert, App, Button, Card, DatePicker, Input, Select, Table, Tooltip } from "antd"
 import type { TableColumnsType } from "antd"
-import {
-    ClockCircleOutlined,
-    DownloadOutlined,
-    ReloadOutlined,
-    SearchOutlined,
-    SafetyCertificateOutlined,
-} from "@ant-design/icons"
+import { TimeIcon, DownloadIcon, RefreshIcon, SearchIcon, SecuredIcon } from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs"
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
@@ -303,7 +297,7 @@ export default function OperationLogPage() {
 
     const emptyText = hasFilter ? (
         <div className="flex flex-col items-center gap-2 py-10">
-            <SearchOutlined style={{ fontSize: 26, color: "var(--icon-placeholder)" }} />
+            <SearchIcon style={{ fontSize: 26, color: "var(--icon-placeholder)" }} />
             <span className="text-[13px] text-(--muted-foreground)">没有匹配当前筛选条件的操作记录</span>
             <Button type="link" size="small" onClick={resetFilters}>
                 清除筛选条件
@@ -311,7 +305,7 @@ export default function OperationLogPage() {
         </div>
     ) : (
         <div className="flex flex-col items-center gap-2 py-10">
-            <ClockCircleOutlined style={{ fontSize: 28, color: "var(--icon-placeholder)" }} />
+            <TimeIcon style={{ fontSize: 28, color: "var(--icon-placeholder)" }} />
             <div className="text-center">
                 <div className="text-[13px] text-(--muted-foreground)">该时间范围内没有操作记录</div>
                 <div className="mt-1 text-[12px] text-(--muted-foreground)">调整时间范围，或下拉选择「近 30 天 / 上月」</div>
@@ -323,19 +317,18 @@ export default function OperationLogPage() {
         <Card>
             <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
                 <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-[15px] font-semibold text-(--foreground)">操作日志</h2>
-                        <StatusPill tone="gray">只读 · 审计留痕</StatusPill>
-                    </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <StatusPill tone="gray">只读 · 审计留痕</StatusPill>
+                        </div>
                     <p className="mt-1 text-[12.5px] leading-5 text-(--muted-foreground)">
                         记录凭证制单、修改、反过账、导入以及期末结转结账等关键操作。日志只增不改不删，可按时间、类型、模块与操作人筛选，并导出当前结果。
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button icon={<ReloadOutlined spin={loading} />} onClick={() => void load()} disabled={loading}>
+                    <Button icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />} onClick={() => void load()} disabled={loading}>
                         刷新
                     </Button>
-                    <Button icon={<DownloadOutlined />} onClick={exportCsv} disabled={filtered.length === 0}>
+                    <Button icon={<DownloadIcon />} onClick={exportCsv} disabled={filtered.length === 0}>
                         导出
                     </Button>
                 </div>
@@ -393,7 +386,7 @@ export default function OperationLogPage() {
                 <Input
                     allowClear
                     style={{ width: 240 }}
-                    prefix={<SearchOutlined style={{ color: "var(--icon-muted)" }} />}
+                    prefix={<SearchIcon style={{ color: "var(--icon-muted)" }} />}
                     placeholder="搜索操作内容 / 模块 / 操作人"
                     value={keyword}
                     onChange={(e) => {
@@ -456,7 +449,7 @@ export default function OperationLogPage() {
                     {" "}· 时间范围 {range[0].format("YYYY-MM-DD")} ~ {range[1].format("YYYY-MM-DD")}
                 </span>
                 <span className="inline-flex items-center gap-1 text-(--muted-foreground)">
-                    <SafetyCertificateOutlined />
+                    <SecuredIcon />
                     日志只增不改不删，导出为当前筛选结果
                 </span>
             </div>

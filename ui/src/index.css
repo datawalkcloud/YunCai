@@ -10,9 +10,9 @@
      实际取值由「主题设置」写成 <html> 内联样式（见 components/theme/theme-provider.tsx
      与 index.html 的防闪烁脚本），下面的品牌色档、@theme inline 里的 rounded-* 档位
      以及 main.tsx 的 antd token 全部由这两颗种子派生。 */
-  --seed-radius: 0px;
-  --seed-primary: #273cf3;
-  --background: #f4f6fb;
+  --seed-radius: 4px;
+  --seed-primary: #0064ff;
+  --background: #f3f5f9;
   --foreground: #1e293b;
   --card: #ffffff;
   --card-foreground: #1e293b;
@@ -27,17 +27,17 @@
   --brand-soft: color-mix(in srgb, var(--seed-primary) 8%, #fff);
   --brand-tint: color-mix(in srgb, var(--seed-primary) 14%, #fff);
   --brand-border: color-mix(in srgb, var(--seed-primary) 16%, #fff);
-  --secondary: #f1f5f9;
+  --secondary: #f5f6f8;
   --secondary-foreground: #334155;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
+  --muted: #f5f6f8;
+  --muted-foreground: #646a73;
   --accent: var(--brand-soft);
   --accent-foreground: #1e293b;
   --destructive: #ef4444;
-  --border: #eceff4;
+  --border: #e7e9ee;
   /* 凭证纸面的格线：默认档给全局（凭证详情、结转凭证都用它），记账纸样再就地覆盖。 */
   --sheet-line: #c0c0c0;
-  --input: #e2e8f0;
+  --input: #dcdfe6;
   --ring: var(--seed-primary);
   --chart-1: var(--seed-primary);
   --chart-2: #10b981;
@@ -52,8 +52,10 @@
   --sidebar-accent-foreground: #1e293b;
   --sidebar-border: #eceff4;
   --sidebar-ring: var(--seed-primary);
-  /* 表格行底色：斑马行与负数行是内联样式，走变量才能在暗色下跟随。 */
-  --table-zebra-bg: #fafbfd;
+  /* 表格行底色：斑马行与负数行是内联样式，走变量才能在暗色下跟随。
+     表头单独一档浅灰，与内容区、卡片正文拉开层次（antd Table 的 headerBg 取这个值）。 */
+  --table-zebra-bg: #f7f8fa;
+  --table-head-bg: #f7f8fa;
   --table-neg-bg: #fef2f2;
   /* 语义色档：警示提示块、成功/危险文字。页面只引用这些变量，不再各自写死色值。 */
   --warn-bg: #fff9ef;
@@ -68,9 +70,9 @@
   --danger-border: #fecaca;
   /* 六档状态色：文字档 / 标签浅底档 / 瓦片底色档。状态标签、瓦片、图标着色只从这里取，
      页面与公共常量模块不再各写一份色值。 */
-  --tone-blue: #3b82f6;
-  --tone-blue-soft: #dbeafe;
-  --tone-blue-bg: #dbe8fd;
+  --tone-blue: #0064ff;
+  --tone-blue-soft: #e8f1ff;
+  --tone-blue-bg: #dbe9ff;
   --tone-green: #10b981;
   --tone-green-soft: #d1fae5;
   --tone-green-bg: #caefe3;
@@ -134,6 +136,7 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
   --table-zebra-bg: #1c1c1c;
+  --table-head-bg: #1f1f1f;
   --table-neg-bg: rgb(248 113 113 / 0.12);
   --warn-icon: #e6a23c;
   --warn-bg: color-mix(in srgb, var(--warn-icon) 14%, transparent);

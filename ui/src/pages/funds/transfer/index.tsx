@@ -7,7 +7,15 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import dayjs from "dayjs"
 import { Alert, Button, Card, Checkbox, DatePicker, Dropdown, Input, InputNumber, Modal, Pagination, Select, Space, Table, Tooltip } from "antd"
 import type { TableColumnsType } from "antd"
-import { DownOutlined, DownloadOutlined, FilterFilled, FullscreenOutlined, PrinterOutlined, ReloadOutlined, SwapOutlined } from "@ant-design/icons"
+import {
+    ChevronDownIcon,
+    DownloadIcon,
+    FilterFilledIcon,
+    FullscreenIcon,
+    PrintIcon,
+    RefreshIcon,
+    SwapIcon,
+} from "tdesign-icons-react";
 
 import { useAccountSets, useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
@@ -422,7 +430,7 @@ export default function TransferPage() {
     /* ---------- 列 ---------- */
 
     const textFilter = (key: FilterKey) => ({
-        filterIcon: <FilterFilled style={{ color: filters[key] ? "var(--brand)" : "var(--muted-foreground)" }} />,
+        filterIcon: <FilterFilledIcon style={{ color: filters[key] ? "var(--brand)" : "var(--muted-foreground)" }} />,
         filteredValue: filters[key] ? [filters[key]] : null,
         filterDropdown: ({ confirm: apply }: { confirm: () => void }) => (
             <div className="w-[200px] p-2" onKeyDown={(e) => e.stopPropagation()}>
@@ -651,7 +659,7 @@ export default function TransferPage() {
             >
                 显示全部
             </Checkbox>
-            <Button icon={<PrinterOutlined />} disabled={!transfers.length} loading={printing} onClick={() => void printList()}>
+            <Button icon={<PrintIcon />} disabled={!transfers.length} loading={printing} onClick={() => void printList()}>
                 打印列表
             </Button>
             <Dropdown
@@ -668,8 +676,8 @@ export default function TransferPage() {
                         ),
                 }}
             >
-                <Button icon={<DownloadOutlined />}>
-                    导出 <DownOutlined className="text-[10px]" />
+                <Button icon={<DownloadIcon />}>
+                    导出 <ChevronDownIcon className="text-[10px]" />
                 </Button>
             </Dropdown>
             <Button onClick={() => setImportOpen(true)}>导入</Button>
@@ -678,10 +686,10 @@ export default function TransferPage() {
                 生成凭证
             </Button>
             <Tooltip title="刷新">
-                <Button icon={<ReloadOutlined spin={loading} />} onClick={() => void loadTransfers()} />
+                <Button icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />} onClick={() => void loadTransfers()} />
             </Tooltip>
             <Tooltip title="全屏">
-                <Button icon={<FullscreenOutlined />} onClick={() => void toggleFullscreen()} />
+                <Button icon={<FullscreenIcon />} onClick={() => void toggleFullscreen()} />
             </Tooltip>
         </Space>
     )
@@ -700,8 +708,7 @@ export default function TransferPage() {
             <Card>
                 <div className="mb-3 flex items-center justify-between gap-3">
                     <span className="flex items-center gap-2 text-[14px] font-semibold text-(--foreground)">
-                        <SwapOutlined className="text-(--brand)" />
-                        内部转账
+                        <SwapIcon className="text-(--brand)" />
                         <span className="text-[12px] font-normal text-(--muted-foreground)">
                             {currentSet?.name ?? ""}
                         </span>

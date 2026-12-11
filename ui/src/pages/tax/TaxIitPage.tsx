@@ -15,12 +15,12 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, Alert, App, Button, Checkbox, Dropdown, Input, Table, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
 import {
-    DownOutlined,
-    FilterFilled,
-    InfoCircleOutlined,
-    QuestionCircleOutlined,
-    ReloadOutlined,
-} from "@ant-design/icons";
+    ChevronDownIcon,
+    FilterFilledIcon,
+    InfoCircleIcon,
+    HelpCircleIcon,
+    RefreshIcon,
+} from "tdesign-icons-react";
 import { useNavigate } from "react-router";
 
 import { SalariesApi, type EmployeeDto } from "@/apis-gen";
@@ -401,7 +401,7 @@ export function TaxIitPage() {
     }
 
     const nameColumnFilter = {
-        filterIcon: <FilterFilled style={{ color: nameKeyword ? "var(--brand)" : "var(--muted-foreground)" }} />,
+        filterIcon: <FilterFilledIcon style={{ color: nameKeyword ? "var(--brand)" : "var(--muted-foreground)" }} />,
         filterDropdown: ({ confirm }: { confirm: () => void }) => (
             <div className="w-[200px] p-2" onKeyDown={(event) => event.stopPropagation()}>
                 <Input
@@ -430,7 +430,7 @@ export function TaxIitPage() {
     };
 
     const phoneColumnFilter = {
-        filterIcon: <FilterFilled style={{ color: phoneKeyword ? "var(--brand)" : "var(--muted-foreground)" }} />,
+        filterIcon: <FilterFilledIcon style={{ color: phoneKeyword ? "var(--brand)" : "var(--muted-foreground)" }} />,
         filterDropdown: ({ confirm }: { confirm: () => void }) => (
             <div className="w-[200px] p-2" onKeyDown={(event) => event.stopPropagation()}>
                 <Input
@@ -534,7 +534,7 @@ export function TaxIitPage() {
                     <span className="inline-flex items-center gap-1">
                         报送状态
                         <Tooltip title="点「同步税局人员信息」后取个税系统的报送状态；未同步时按待报送显示。">
-                            <QuestionCircleOutlined className="text-[11px] text-(--muted-foreground)" />
+                            <HelpCircleIcon className="text-[11px] text-(--muted-foreground)" />
                         </Tooltip>
                     </span>
                 ),
@@ -554,7 +554,7 @@ export function TaxIitPage() {
                     <span className="inline-flex items-center gap-1">
                         验证状态
                         <Tooltip title="未同步时按居民身份证校验位本地校验；同步后取个税系统的身份验证状态。">
-                            <QuestionCircleOutlined className="text-[11px] text-(--muted-foreground)" />
+                            <HelpCircleIcon className="text-[11px] text-(--muted-foreground)" />
                         </Tooltip>
                     </span>
                 ),
@@ -718,7 +718,7 @@ export function TaxIitPage() {
                 </div>
                 {tab === "people" && (
                     <div className="ml-6 flex min-w-0 flex-1 items-center gap-2 rounded-md border border-(--warn-border) bg-(--warn-bg) px-3 py-1.5 text-[12.5px] leading-5 text-(--warn-text)">
-                        <InfoCircleOutlined className="shrink-0 text-(--warn-icon)" />
+                        <InfoCircleIcon className="shrink-0 text-(--warn-icon)" />
                         <span>
                             人员信息列表数据与财务软件账套工资模块的员工信息数据为互通数据，新增或修改人员信息会同步更新工资模块的员工信息。
                         </span>
@@ -748,7 +748,7 @@ export function TaxIitPage() {
                             <Tooltip title="刷新">
                                 <Button
                                     type="text"
-                                    icon={<ReloadOutlined />}
+                                    icon={<RefreshIcon />}
                                     aria-label="刷新"
                                     onClick={() => void loadDeductions()}
                                 />
@@ -798,7 +798,7 @@ export function TaxIitPage() {
                             }}
                         >
                             <Button>
-                                筛选 <DownOutlined className="text-[9px]" />
+                                筛选 <ChevronDownIcon className="text-[9px]" />
                             </Button>
                         </Dropdown>
                         <Button
@@ -844,7 +844,7 @@ export function TaxIitPage() {
                                     同步税局人员信息
                                 </Button>
                                 <Tooltip title="从自然人电子税务局取回人员信息；需先登录个税。">
-                                    <QuestionCircleOutlined className="text-[12px] text-(--muted-foreground)" />
+                                    <HelpCircleIcon className="text-[12px] text-(--muted-foreground)" />
                                 </Tooltip>
                             </span>
                             <Button type="primary" onClick={openReport}>
@@ -872,13 +872,13 @@ export function TaxIitPage() {
                                 }}
                             >
                                 <Button>
-                                    更多操作 <DownOutlined className="text-[9px]" />
+                                    更多操作 <ChevronDownIcon className="text-[9px]" />
                                 </Button>
                             </Dropdown>
                             <Tooltip title="刷新">
                                 <Button
                                     type="text"
-                                    icon={<ReloadOutlined />}
+                                    icon={<RefreshIcon />}
                                     aria-label="刷新"
                                     onClick={() => void reload()}
                                 />

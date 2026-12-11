@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { useNavigate } from "react-router";
-import { CheckOutlined, DownOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
+import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon } from "tdesign-icons-react";
 import { Dropdown } from "antd";
 
 import { cn } from "@/lib/utils";
@@ -83,7 +83,7 @@ export function RouteTabs({ leading }: { leading?: ReactNode }) {
                                           label: (
                                               <span className="flex items-center justify-between gap-3">
                                                   首页
-                                                  {!activeKey && <CheckOutlined style={ICON_STYLE.brand} />}
+                                                  {!activeKey && <CheckIcon style={ICON_STYLE.brand} />}
                                               </span>
                                           ),
                                       },
@@ -93,7 +93,7 @@ export function RouteTabs({ leading }: { leading?: ReactNode }) {
                                 label: (
                                     <span className="flex items-center justify-between gap-3">
                                         {ROUTE_TITLES[key]}
-                                        {key === activeKey && <CheckOutlined style={ICON_STYLE.brand} />}
+                                        {key === activeKey && <CheckIcon style={ICON_STYLE.brand} />}
                                     </span>
                                 ),
                             })),
@@ -104,9 +104,9 @@ export function RouteTabs({ leading }: { leading?: ReactNode }) {
                     <button
                         type="button"
                         title="全部页签"
-                        className="mx-1.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-(--pk-border) bg-(--pk-surface) text-(--pk-text-2) hover:border-(--pk-brand-text) hover:text-(--pk-brand-text)"
+                        className="mx-1.5 flex size-6 shrink-0 items-center justify-center rounded-md border border-(--pk-border) bg-(--pk-surface) text-(--pk-text-2) hover:border-(--pk-brand-text) hover:text-(--pk-brand-text)"
                     >
-                        <DownOutlined className="text-[9px]" />
+                        <ChevronDownIcon className="text-[9px]" />
                     </button>
                 </Dropdown>
             )}
@@ -125,7 +125,7 @@ function ScrollArrow({ direction, onClick }: { direction: "left" | "right"; onCl
                 direction === "left" ? "border-r border-(--pk-border)" : "border-l border-(--pk-border)",
             )}
         >
-            {direction === "left" ? <LeftOutlined className="text-[10px]" /> : <RightOutlined className="text-[10px]" />}
+            {direction === "left" ? <ChevronLeftIcon className="text-[10px]" /> : <ChevronRightIcon className="text-[10px]" />}
         </button>
     );
 }
@@ -147,10 +147,11 @@ function TabChip({
         <div
             data-tab={tabKey ?? ""}
             className={cn(
-                "flex h-full shrink-0 items-center gap-1.5 border-r border-(--pk-border) bg-(--pk-surface) px-3.5 text-[13px] whitespace-nowrap",
-                active ? "text-(--pk-brand-text)" : "text-(--pk-text) hover:text-(--pk-brand-text)",
+                "relative flex h-full shrink-0 items-center gap-1.5 border-r border-(--pk-border) bg-(--pk-surface) px-3.5 text-[12.5px] whitespace-nowrap",
+                active ? "font-medium text-(--pk-brand-text)" : "text-(--pk-text) hover:text-(--pk-brand-text)",
             )}
         >
+            {active && <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] bg-(--pk-brand-text)" />}
             <button type="button" className="cursor-pointer" onClick={onClick}>
                 {label}
             </button>
@@ -158,13 +159,13 @@ function TabChip({
                 <button
                     type="button"
                     title={`关闭${label}`}
-                    className="flex size-4 cursor-pointer items-center justify-center text-[10px] text-(--pk-text-2) hover:text-(--pk-red)"
+                    className="flex size-4 cursor-pointer items-center justify-center text-(--pk-text-2) hover:text-(--pk-red)"
                     onClick={(e) => {
                         e.stopPropagation();
                         onClose();
                     }}
                 >
-                    ✕
+                    <CloseIcon className="size-3" />
                 </button>
             )}
         </div>

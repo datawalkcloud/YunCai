@@ -24,6 +24,18 @@ dayjs.locale('zh-cn')
 function ThemedRoot() {
   const { resolvedTheme, density, radius, primary } = useTheme()
 
+  // antd 的派生色（colorSplit / colorFill 系列）是从 colorBorderSecondary 等种子**算**出来的，
+  // 种子必须是可解析的具体色值——传 var(--border) 会让派生结果算成纯黑，
+  // 表现为表格贴底那类「黑边」（tableScrollBg 取的正是 colorSplit）。
+  // 因此这里按明暗给镜像的十六进制值，与 index.css 的 --border / --input 保持同一档灰。
+  const surface = useMemo(
+    () =>
+      resolvedTheme === 'dark'
+        ? { border: 'rgba(255, 255, 255, 0.16)', borderSecondary: 'rgba(255, 255, 255, 0.12)' }
+        : { border: '#dcdfe6', borderSecondary: '#e5e6eb' },
+    [resolvedTheme],
+  )
+
   const themeConfig = useMemo<ThemeConfig>(
     () => ({
       algorithm: [
@@ -36,13 +48,33 @@ function ThemedRoot() {
         colorPrimary: primary,
         colorInfo: primary,
         colorLink: primary,
+        colorBorder: surface.border,
+        colorBorderSecondary: surface.borderSecondary,
       },
       components: {
-        // 全站卡片只在这里定一次描边色（明暗由 index.css 的 --border 切换），页面不要再各自写内联边框。
-        Card: { colorBorderSecondary: 'var(--border)' },
+        // 全站卡片只在这里定一次描边色（明暗由上面的 surface 切换），页面不要再各自写内联边框。
+        // 卡片比控件圆角大一档（控件 4px / 卡片 8px），层级来自圆角而不是阴影。
+        Card: {
+          colorBorderSecondary: surface.borderSecondary,
+          borderRadiusLG: radius === 0 ? 0 : Math.min(radius + 4, 12),
+        },
+        // 表格：表头压成浅灰一条、无分隔竖线，行悬停只染一层极淡的品牌色，正文回到 13px。
+        Table: {
+          headerBg: 'var(--table-head-bg)',
+          headerColor: 'var(--muted-foreground)',
+          headerSplitColor: 'transparent',
+          borderColor: surface.borderSecondary,
+          rowHoverBg: 'var(--brand-soft)',
+          cellPaddingBlock: 12,
+          cellPaddingInline: 14,
+          cellPaddingBlockSM: 10,
+          cellPaddingInlineSM: 14,
+        },
+        // 按钮去掉 antd 默认的投影：控制台里按钮靠描边与色块区分，不靠浮起。
+        Button: { primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none' },
       },
     }),
-    [resolvedTheme, density, radius, primary],
+    [resolvedTheme, density, radius, primary, surface],
   )
 
   return (

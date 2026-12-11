@@ -8,20 +8,20 @@ import { useNavigate } from "react-router";
 import dayjs from "dayjs";
 import { App, Button, DatePicker, Dropdown, Empty, Input, Popover, Select as AntSelect, Table } from "antd";
 import {
-    CaretDownOutlined,
-    CaretRightOutlined,
-    CrownOutlined,
-    DeleteOutlined,
-    EditOutlined,
-    FileTextOutlined,
-    FolderOpenOutlined,
-    FolderOutlined,
-    LeftOutlined,
-    MoreOutlined,
-    PictureOutlined,
-    PlusOutlined,
-    RightOutlined,
-} from "@ant-design/icons";
+    ChevronDownIcon,
+    ChevronRightIcon,
+    UserVipIcon,
+    DeleteIcon,
+    EditIcon,
+    FileIcon,
+    FolderOpenIcon,
+    FolderIcon,
+    ChevronLeftIcon,
+    MoreIcon,
+    ImageIcon,
+    AddIcon,
+    ChevronRightIcon as RightIcon,
+} from "tdesign-icons-react";
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
@@ -37,7 +37,6 @@ import {
     Page,
     RefreshIcon,
     Select,
-    SubTabs,
     TextInput,
     Toast,
     ToolRow,
@@ -816,12 +815,12 @@ export default function ERecord() {
     /** 节点右侧 ⋮ 菜单：内置节点只能新增子节点，自建节点可增删改。 */
     const categoryMenu = (node: CategoryNode) => ({
         items: [
-            { key: "add", icon: <PlusOutlined />, label: "新增" },
+            { key: "add", icon: <AddIcon />, label: "新增" },
             ...(node.isSystem
                 ? []
                 : [
-                      { key: "rename", icon: <EditOutlined />, label: "重命名" },
-                      { key: "delete", icon: <DeleteOutlined />, label: "删除", danger: true },
+                      { key: "rename", icon: <EditIcon />, label: "重命名" },
+                      { key: "delete", icon: <DeleteIcon />, label: "删除", danger: true },
                   ]),
         ],
         onClick: ({ key }: { key: string }) => {
@@ -1211,15 +1210,15 @@ export default function ERecord() {
                                         toggleExpanded(node.key);
                                     }}
                                 >
-                                    {isOpen ? <CaretDownOutlined /> : <CaretRightOutlined />}
+                                    {isOpen ? <ChevronDownIcon /> : <ChevronRightIcon />}
                                 </span>
                             ) : (
                                 <span className="w-3 shrink-0" />
                             )}
                             {hasChildren && isOpen ? (
-                                <FolderOpenOutlined className="shrink-0 text-[14px]" style={ICON_STYLE.warn} />
+                                <FolderOpenIcon className="shrink-0 text-[14px]" style={ICON_STYLE.warn} />
                             ) : (
-                                <FolderOutlined className="shrink-0 text-[14px]" style={ICON_STYLE.warn} />
+                                <FolderIcon className="shrink-0 text-[14px]" style={ICON_STYLE.warn} />
                             )}
                             <span className="truncate">{node.name}</span>
                         </span>
@@ -1228,7 +1227,7 @@ export default function ERecord() {
                                 <Button
                                     type="text"
                                     size="small"
-                                    icon={<MoreOutlined style={{ transform: "rotate(90deg)" }} />}
+                                    icon={<MoreIcon style={{ transform: "rotate(90deg)" }} />}
                                     title="分类操作"
                                 />
                             </Dropdown>
@@ -1355,9 +1354,9 @@ export default function ERecord() {
                 title={`点击下载 ${name}`}
             >
                 {(it.fileName ?? "").toLowerCase().endsWith(".pdf") ? (
-                    <FileTextOutlined className="text-[14px] shrink-0" style={ICON_STYLE.danger} />
+                    <FileIcon className="text-[14px] shrink-0" style={ICON_STYLE.danger} />
                 ) : (
-                    <PictureOutlined className="text-[14px] shrink-0" style={{ color: "var(--tone-green)" }} />
+                    <ImageIcon className="text-[14px] shrink-0" style={{ color: "var(--tone-green)" }} />
                 )}
                 <span className="truncate text-(--brand) hover:underline">{name}</span>
             </span>
@@ -1447,8 +1446,7 @@ export default function ERecord() {
     const columns = tab === 1 ? archivedColumns : listColumns;
 
     return (
-        <Page>
-            <SubTabs tabs={["电子档案列表", "电子档案归档"]} active={tab} onChange={changeTab} />
+        <Page tabs={["电子档案列表", "电子档案归档"]} active={tab} onTabChange={changeTab}>
             <div style={{ marginBottom: 16 }}>{tab === 0 ? toolList : toolArchived}</div>
             <div className="flex min-h-0 flex-1">
                 <div className="flex min-w-0 flex-1 flex-col px-4">
@@ -1504,7 +1502,7 @@ export default function ERecord() {
                                 />
                                 <Button
                                     type="text"
-                                    icon={<LeftOutlined />}
+                                    icon={<ChevronLeftIcon />}
                                     disabled={current <= 1}
                                     onClick={() => setPage(current - 1)}
                                 />
@@ -1513,7 +1511,7 @@ export default function ERecord() {
                                 </span>
                                 <Button
                                     type="text"
-                                    icon={<RightOutlined />}
+                                    icon={<RightIcon />}
                                     disabled={current >= pageCount}
                                     onClick={() => setPage(current + 1)}
                                 />
@@ -1532,7 +1530,7 @@ export default function ERecord() {
                             {usage ? fmtBytes(usage.total) : "10.00 MB"} )
                         </div>
                         <HintBox className="mt-2 inline-flex cursor-pointer items-center gap-1">
-                            <CrownOutlined className="text-[14px]" /> 升级扩容
+                            <UserVipIcon className="text-[14px]" /> 升级扩容
                         </HintBox>
                         <div className="mt-4 flex flex-col text-[13px]">
                             {categoryTree.length === 0 ? (
@@ -1647,7 +1645,7 @@ export default function ERecord() {
                     onPaste={onPaste}
                     tabIndex={0}
                 >
-                    <FolderOpenOutlined className="mb-2 text-[26px]" />
+                    <FolderOpenIcon className="mb-2 text-[26px]" />
                     <div className="text-[13px]">将文件拖拽到此处，或按 Ctrl + V 粘贴上传</div>
                     <Button className="mt-2" onClick={() => addRef.current?.click()}>
                         选择文件

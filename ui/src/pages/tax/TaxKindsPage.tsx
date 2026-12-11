@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Card, App, Button, DatePicker, Form, Input, Modal, Select, Table, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
-import { BookOutlined, ExclamationCircleFilled, LoginOutlined, PlusOutlined, QuestionCircleOutlined } from "@ant-design/icons";
+import { BookIcon, ErrorCircleFilledIcon, LoginIcon, AddIcon, HelpCircleIcon } from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs";
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
@@ -209,7 +209,7 @@ export function TaxKindsPage() {
                 <span className="inline-flex items-center gap-1">
                     申报选项
                     <Tooltip title="申报选项用于区分自行申报、代扣代缴等申报方式，随税费种认定信息由税局下发。">
-                        <QuestionCircleOutlined className="text-[12px] text-(--muted-foreground)" />
+                        <HelpCircleIcon className="text-[12px] text-(--muted-foreground)" />
                     </Tooltip>
                 </span>
             ),
@@ -227,7 +227,7 @@ export function TaxKindsPage() {
             <Card>
                 <div className="flex flex-wrap items-start justify-between gap-4" style={{ marginBottom: 16 }}>
                     <div className="flex max-w-[1180px] items-start gap-2 rounded-md border border-(--warn-border) bg-(--warn-bg) px-4 py-3 text-[13px] leading-6 text-(--warn-text)">
-                        <ExclamationCircleFilled className="mt-1 shrink-0 text-[14px] text-(--warn-icon)" />
+                        <ErrorCircleFilledIcon className="mt-1 shrink-0 text-[14px] text-(--warn-icon)" />
                         <div>
                             温馨提示：1、若税费种认定信息或财务会计制度备案信息有
                             <span className="mx-1 font-medium text-(--warn-icon)">变更</span>，
@@ -246,7 +246,7 @@ export function TaxKindsPage() {
                                 type="text"
                                 aria-label="税费种认定说明"
                                 onClick={() => message.info("税费种认定以电子税务局核定为准；变更后请更新认定信息，取数不全时可手动新增。")}
-                                icon={<BookOutlined className="text-[14px]" />}
+                                icon={<BookIcon className="text-[14px]" />}
                             />
                         </Tooltip>
                     </div>
@@ -261,14 +261,14 @@ export function TaxKindsPage() {
                             </Tooltip>
                         )}
                         {needLogin && (
-                            <Button icon={<LoginOutlined />} onClick={() => setLoginOpen(true)}>
+                            <Button icon={<LoginIcon />} onClick={() => setLoginOpen(true)}>
                                 登录电子税务局
                             </Button>
                         )}
                         <Button type="primary" loading={refreshing} onClick={() => void refreshTaxKinds()}>
                             更新税费种认定
                         </Button>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={() => setAddOpen(true)}>新增</Button>
+                        <Button type="primary" icon={<AddIcon />} onClick={() => setAddOpen(true)}>新增</Button>
                         <Button onClick={removeSelected}>删除</Button>
                     </div>
                 </div>

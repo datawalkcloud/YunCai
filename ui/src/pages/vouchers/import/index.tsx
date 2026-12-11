@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { Alert, Button } from "antd"
-import { FileExcelOutlined, UploadOutlined } from "@ant-design/icons"
+import { FileExcelIcon, UploadIcon } from "tdesign-icons-react";
 
 import { useAccountSets, useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
@@ -106,7 +106,7 @@ export default function ImportVoucherPage() {
                         dragging ? "border-(--brand-border) bg-(--brand-soft)" : "border-border",
                     )}
                 >
-                    <FileExcelOutlined className="text-[40px]" style={ICON_STYLE.placeholder} />
+                    <FileExcelIcon className="text-[40px]" style={ICON_STYLE.placeholder} />
                     {file ? (
                         <div className="flex flex-col gap-1">
                             <span className="font-medium">{file.name}</span>
@@ -135,7 +135,7 @@ export default function ImportVoucherPage() {
                     <Button
                         type="primary"
                         loading={importing}
-                        icon={importing ? undefined : <UploadOutlined />}
+                        icon={importing ? undefined : <UploadIcon />}
                         disabled={!file || !accountSetId}
                         onClick={() => void handleImport()}
                     >

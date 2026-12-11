@@ -3,25 +3,25 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react"
 import { App, Button, DatePicker, Dropdown, Empty, Input, InputNumber, Modal, Popconfirm, Select, Switch, Table, Tooltip } from "antd"
 import type { InputRef, MenuProps } from "antd"
 import {
-    ArrowLeftOutlined,
-    ArrowRightOutlined,
-    CloseOutlined,
-    ControlOutlined,
-    CopyOutlined,
-    DeleteOutlined,
-    DownloadOutlined,
-    DownOutlined,
-    EditOutlined,
-    FileTextOutlined,
-    FullscreenExitOutlined,
-    FullscreenOutlined,
-    PlusCircleOutlined,
-    PrinterOutlined,
-    QuestionCircleOutlined,
-    UploadOutlined,
-    ZoomInOutlined,
-    ZoomOutOutlined,
-} from "@ant-design/icons"
+    ArrowLeftIcon,
+    ArrowRightIcon,
+    CloseIcon,
+    AdjustmentIcon,
+    CopyIcon,
+    DeleteIcon,
+    DownloadIcon,
+    ChevronDownIcon,
+    EditIcon,
+    FileIcon,
+    Fullscreen2Icon,
+    FullscreenIcon,
+    AddCircleIcon,
+    PrintIcon,
+    HelpCircleIcon,
+    UploadIcon,
+    ZoomInIcon,
+    ZoomOutIcon,
+} from "tdesign-icons-react";
 import dayjs from "dayjs"
 import { useNavigate } from "react-router"
 
@@ -1673,14 +1673,14 @@ export default function VoucherSheet({
                 size="small"
                 type="text"
                 title="在下方插入一行"
-                icon={<PlusCircleOutlined />}
+                icon={<AddCircleIcon />}
                 onClick={() => insertBelow(idx)}
             />
             <Button
                 size="small"
                 type="text"
                 title="复制本行"
-                icon={<CopyOutlined />}
+                icon={<CopyIcon />}
                 onClick={() => duplicateRow(idx)}
             />
             <Button
@@ -1689,7 +1689,7 @@ export default function VoucherSheet({
                 title="删除本行"
                 disabled={rows.length <= 1}
                 className={rows.length <= 1 ? "!text-(--muted-foreground)" : "!text-(--danger)"}
-                icon={<CloseOutlined />}
+                icon={<CloseIcon />}
                 onClick={() => removeRow(idx)}
             />
         </div>
@@ -1707,12 +1707,12 @@ export default function VoucherSheet({
                 <Button type="primary" disabled={!canSave} loading={saving} onClick={() => void save(false)}>
                     保存入账
                 </Button>
-                <Button icon={<PrinterOutlined />} disabled={!loadedId} onClick={() => setPrintVoucherId(loadedId)}>
+                <Button icon={<PrintIcon />} disabled={!loadedId} onClick={() => setPrintVoucherId(loadedId)}>
                     打印
                 </Button>
                 <Dropdown menu={{ items: moreItems, onClick: onMore }} trigger={["click"]}>
                     <Button>
-                        更多 <DownOutlined className="text-[10px]" />
+                        更多 <ChevronDownIcon className="text-[10px]" />
                     </Button>
                 </Dropdown>
                 {/* 平衡状态与不可保存的原因常驻显示，替代「按钮灰着但不说为什么」。 */}
@@ -1741,7 +1741,7 @@ export default function VoucherSheet({
                     <div className="ml-auto flex flex-wrap items-center justify-end gap-3 text-[13px] text-(--foreground)">
                         <Button
                             type="text"
-                            icon={<ControlOutlined />}
+                            icon={<AdjustmentIcon />}
                             onClick={() => setShortcutOpen(true)}
                         >
                             快捷键
@@ -1751,7 +1751,7 @@ export default function VoucherSheet({
                         </span>
                         <Button
                             type="text"
-                            icon={<ArrowLeftOutlined />}
+                            icon={<ArrowLeftIcon />}
                             iconPosition="end"
                             disabled={atFirst}
                             onClick={() => void loadSibling(-1)}
@@ -1760,7 +1760,7 @@ export default function VoucherSheet({
                         </Button>
                         <Button
                             type="text"
-                            icon={<ArrowRightOutlined />}
+                            icon={<ArrowRightIcon />}
                             disabled={atLast}
                             onClick={() => void loadSibling(1)}
                         >
@@ -1855,11 +1855,11 @@ export default function VoucherSheet({
                                 </Button>
                             )}
                             <Tooltip title="凭证备注随凭证一起保存；附件在保存凭证后上传">
-                                <QuestionCircleOutlined className="text-(--muted-foreground)" />
+                                <HelpCircleIcon className="text-(--muted-foreground)" />
                             </Tooltip>
                             <Button
                                 type="text"
-                                icon={zoom ? <ZoomOutOutlined /> : <ZoomInOutlined />}
+                                icon={zoom ? <ZoomOutIcon /> : <ZoomInIcon />}
                                 onClick={() => setZoom((v) => !v)}
                             >
                                 {zoom ? "缩小" : "放大"}
@@ -1867,7 +1867,7 @@ export default function VoucherSheet({
                             {!embedded && (
                                 <Button
                                     type="text"
-                                    icon={fullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+                                    icon={fullscreen ? <Fullscreen2Icon /> : <FullscreenIcon />}
                                     onClick={() => void toggleFullscreen()}
                                 >
                                     {fullscreen ? "退出全屏" : "全屏"}
@@ -2071,7 +2071,7 @@ export default function VoucherSheet({
                     {/* 制单人 */}
                     <div className="mt-4 flex items-center justify-between text-[13px] text-(--foreground)">
                         <span className="flex items-center gap-1.5">
-                            <EditOutlined className="text-(--brand)" />
+                            <EditIcon className="text-(--brand)" />
                             制单人：{user?.displayName || user?.username || "-"}
                         </span>
                         {loadedId && <span className="text-(--muted-foreground)">当前为已保存凭证，保存将更新原凭证并入账</span>}
@@ -2125,7 +2125,7 @@ export default function VoucherSheet({
                         />
                     </div>
                     <div className="flex justify-center gap-4 py-4">
-                        <Button icon={<DownloadOutlined />} onClick={downloadShortcuts}>
+                        <Button icon={<DownloadIcon />} onClick={downloadShortcuts}>
                             下载
                         </Button>
                     </div>
@@ -2256,7 +2256,7 @@ export default function VoucherSheet({
             >
                 <div className="flex flex-col gap-3">
                     <label className="flex h-9 w-fit cursor-pointer items-center gap-1 rounded border border-dashed border-(--brand) px-3 text-[13px] text-(--brand) hover:bg-(--brand-soft)">
-                        <UploadOutlined />
+                        <UploadIcon />
                         {attachUploading ? "上传中…" : "上传附件"}
                         <input
                             type="file"
@@ -2275,7 +2275,7 @@ export default function VoucherSheet({
                         <div className="flex flex-col divide-y divide-(--border) rounded border border-(--border)">
                             {attachments.map((a) => (
                                 <div key={a.id} className="flex items-center gap-2 px-3 py-2 text-[13px]">
-                                    <FileTextOutlined className="text-(--muted-foreground)" />
+                                    <FileIcon className="text-(--muted-foreground)" />
                                     <Button
                                         type="text"
                                         className="pk-link-flush max-w-[280px]"
@@ -2290,7 +2290,7 @@ export default function VoucherSheet({
                                     <Button
                                         type="text"
                                         title="下载"
-                                        icon={<DownloadOutlined />}
+                                        icon={<DownloadIcon />}
                                         onClick={() => void openAttachment(a.id ?? "", a.fileName ?? "附件", true)}
                                     />
                                     <Popconfirm
@@ -2302,7 +2302,7 @@ export default function VoucherSheet({
                                         <Button
                                             type="text"
                                             title="删除"
-                                            icon={<DeleteOutlined />}
+                                            icon={<DeleteIcon />}
                                         />
                                     </Popconfirm>
                                 </div>

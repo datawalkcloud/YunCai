@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, App, Button, Modal, Table, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
-import { BookOutlined } from "@ant-design/icons";
+import { BookIcon } from "tdesign-icons-react";
 import { useNavigate } from "react-router";
 
 import { useTaxPeriod } from "./tax-period";
@@ -364,7 +364,7 @@ export function TaxIitDeclarePage() {
                     </span>
                 </div>
                 <div className="ml-auto flex flex-wrap items-center gap-2">
-                    <Button type="text" icon={<BookOutlined className="text-(--brand)" />} onClick={() => setHelpOpen(true)}>
+                    <Button type="text" icon={<BookIcon className="text-(--brand)" />} onClick={() => setHelpOpen(true)}>
                         帮助手册
                     </Button>
                     <Tooltip title="完税证明由电子税务局开具，尚未接入">

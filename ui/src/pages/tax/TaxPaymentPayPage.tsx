@@ -11,12 +11,12 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, App, Button, DatePicker, Select, Table } from "antd";
 import type { TableColumnsType } from "antd";
 import {
-    CalendarOutlined,
-    DownOutlined,
-    ExclamationCircleFilled,
-    InfoCircleOutlined,
-    LoginOutlined,
-} from "@ant-design/icons";
+    CalendarIcon,
+    ChevronDownIcon,
+    ErrorCircleFilledIcon,
+    InfoCircleIcon,
+    LoginIcon,
+} from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router";
 
@@ -188,7 +188,7 @@ export function TaxPaymentPayPage() {
                         allowClear={false}
                         value={month}
                         format="YYYY-MM"
-                        suffixIcon={<CalendarOutlined />}
+                        suffixIcon={<CalendarIcon />}
                         className="w-[130px]"
                         onChange={(value) => {
                             if (value) {
@@ -203,7 +203,7 @@ export function TaxPaymentPayPage() {
                     <Select
                         value={status}
                         options={STATUS_OPTIONS}
-                        suffixIcon={<DownOutlined className="text-[10px]" />}
+                        suffixIcon={<ChevronDownIcon className="text-[10px]" />}
                         className="w-[200px]"
                         onChange={(value) => {
                             setStatus(value);
@@ -212,7 +212,7 @@ export function TaxPaymentPayPage() {
                     />
                 </span>
                 {needLogin && (
-                    <Button icon={<LoginOutlined />} onClick={() => setLoginOpen(true)}>
+                    <Button icon={<LoginIcon />} onClick={() => setLoginOpen(true)}>
                         登录电子税务局
                     </Button>
                 )}
@@ -220,7 +220,7 @@ export function TaxPaymentPayPage() {
                     搜索
                 </Button>
                 <span className="flex items-center gap-1.5 rounded-md border border-(--border) px-3 py-1 text-[12.5px] text-(--muted-foreground)">
-                    <ExclamationCircleFilled className="text-(--warn-icon)" />
+                    <ErrorCircleFilledIcon className="text-(--warn-icon)" />
                     仅支持当期税种进行缴税，往期或未开通三方协议的请前往税局缴款
                 </span>
                 <div className="ml-auto flex items-center gap-2">
@@ -233,7 +233,7 @@ export function TaxPaymentPayPage() {
 
             {hint && rows.length > 0 && (
                 <div className="mb-2 flex items-center gap-1.5 text-[12.5px] text-(--muted-foreground)">
-                    <InfoCircleOutlined className="text-(--brand)" />
+                    <InfoCircleIcon className="text-(--brand)" />
                     {hint}
                 </div>
             )}

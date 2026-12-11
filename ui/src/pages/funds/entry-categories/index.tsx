@@ -24,7 +24,7 @@ import {
     Upload,
 } from "antd"
 import type { TableColumnsType, UploadFile } from "antd"
-import { ReloadOutlined, SearchOutlined } from "@ant-design/icons"
+import { RefreshIcon, SearchIcon } from "tdesign-icons-react";
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
@@ -411,7 +411,7 @@ export default function EntryCategoriesPage() {
                                                        allowClear
                             className="w-[220px]"
                             value={keyword}
-                            prefix={<SearchOutlined className="text-(--muted-foreground)" />}
+                            prefix={<SearchIcon className="text-(--muted-foreground)" />}
                             onChange={(e) => setKeyword(e.target.value)}
                             onPressEnter={() => {
                                 setApplied(keyword)
@@ -441,7 +441,7 @@ export default function EntryCategoriesPage() {
                             新增
                         </Button>
                         <Tooltip title="刷新">
-                            <Button icon={<ReloadOutlined spin={loading} />} onClick={() => void load()} />
+                            <Button icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />} onClick={() => void load()} />
                         </Tooltip>
                     </Space>
                 </div>

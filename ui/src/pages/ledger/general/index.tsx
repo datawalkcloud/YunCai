@@ -1,4 +1,4 @@
-import { DownOutlined, RightOutlined } from "@ant-design/icons"
+import { ChevronDownIcon, ChevronRightIcon } from "tdesign-icons-react";
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "antd"
 import type { TableColumnsType } from "antd"
@@ -277,9 +277,9 @@ export default function GeneralLedgerPage() {
                 line.kind === "group" ? (
                     <span className="inline-flex items-center gap-1.5 font-medium">
                         {collapsed.has(line.code) ? (
-                            <RightOutlined className="text-[10px] text-(--muted-foreground)" />
+                            <ChevronRightIcon className="text-[10px] text-(--muted-foreground)" />
                         ) : (
-                            <DownOutlined className="text-[10px] text-(--muted-foreground)" />
+                            <ChevronDownIcon className="text-[10px] text-(--muted-foreground)" />
                         )}
                         {line.name}
                     </span>

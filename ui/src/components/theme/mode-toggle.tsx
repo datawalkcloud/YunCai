@@ -1,4 +1,4 @@
-import { MoonOutlined, SunOutlined } from "@ant-design/icons"
+import { MoonIcon, SunnyIcon } from "tdesign-icons-react";
 import { Button } from "antd"
 
 import { useTheme } from "./theme-provider"
@@ -12,7 +12,7 @@ export function ModeToggle() {
     <Button
       type="text"
       shape="circle"
-      icon={isDark ? <MoonOutlined /> : <SunOutlined />}
+      icon={isDark ? <MoonIcon /> : <SunnyIcon />}
       onClick={toggleTheme}
       title={isDark ? "切换到浅色" : "切换到深色"}
     />

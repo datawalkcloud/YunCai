@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { DownloadOutlined, PrinterOutlined } from "@ant-design/icons"
+import { DownloadIcon, PrintIcon } from "tdesign-icons-react";
 import { Button } from "antd"
 
 import { apiErrorMessage } from "@/lib/api-client"
@@ -125,7 +125,7 @@ export function LedgerExportButton({
                 loading={busy}
                 disabled={!accountSetId}
                 onClick={() => void download()}
-                icon={<DownloadOutlined />}
+                icon={<DownloadIcon />}
             >
                 {label}
             </Button>
@@ -162,7 +162,7 @@ export function LedgerPrintButton({ kind, label = "打印", accountSetId, token,
 
     return (
         <div className="flex items-center gap-2">
-            <Button loading={busy} disabled={!accountSetId} onClick={() => void print()} icon={<PrinterOutlined />}>
+            <Button loading={busy} disabled={!accountSetId} onClick={() => void print()} icon={<PrintIcon />}>
                 {label}
             </Button>
             {error && <span className="text-[12.5px] text-(--danger)">{error}</span>}

@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { App, Alert, Button, Drawer, Empty, Spin, Tabs } from "antd"
 import {
-    BankOutlined,
-    CheckCircleFilled,
-    CheckOutlined,
-    CopyOutlined,
-    EditOutlined,
-    PlusOutlined,
-    ReloadOutlined,
-    DeleteOutlined,
-} from "@ant-design/icons"
+    Building1Icon,
+    CheckCircleFilledIcon,
+    CheckIcon,
+    CopyIcon,
+    EditIcon,
+    AddIcon,
+    RefreshIcon,
+    DeleteIcon,
+} from "tdesign-icons-react";
 import dayjs from "dayjs"
 import { useNavigate } from "react-router"
 
@@ -257,17 +257,16 @@ export default function AccountSetsPage() {
     return (
         <div className="flex w-full flex-col gap-5">
             <SectionCard
-                title={<h3 className="text-[14px] font-semibold text-(--foreground)">账套列表</h3>}
                 action={
                     <div className="flex items-center gap-2">
                         <Button
-                            icon={loading ? <ReloadOutlined spin /> : <ReloadOutlined />}
+                            icon={loading ? <RefreshIcon className="animate-spin" /> : <RefreshIcon />}
                             disabled={loading}
                             onClick={() => void load()}
                         >
                             刷新
                         </Button>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+                        <Button type="primary" icon={<AddIcon />} onClick={openCreate}>
                             新建账套
                         </Button>
                     </div>
@@ -282,7 +281,7 @@ export default function AccountSetsPage() {
                     </div>
                 ) : sets.length === 0 ? (
                     <Empty
-                        image={<BankOutlined className="text-[40px]" style={ICON_STYLE.placeholder} />}
+                        image={<Building1Icon className="text-[40px]" style={ICON_STYLE.placeholder} />}
                         description="暂无账套，点击“新建账套”创建"
                     />
                 ) : (
@@ -298,7 +297,7 @@ export default function AccountSetsPage() {
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="flex min-w-0 items-center gap-2">
                                         <div className="flex size-9 shrink-0 items-center justify-center bg-(--brand-soft) text-[20px] text-(--brand)">
-                                            <BankOutlined />
+                                            <Building1Icon />
                                         </div>
                                         <div className="flex min-w-0 flex-col">
                                             <span className="truncate text-[13px] font-medium text-(--foreground)">{set.name}</span>
@@ -307,7 +306,7 @@ export default function AccountSetsPage() {
                                     </div>
                                     {set.isCurrent && (
                                         <StatusPill tone="green">
-                                            <CheckCircleFilled className="text-[12px]" />
+                                            <CheckCircleFilledIcon className="text-[12px]" />
                                             当前
                                         </StatusPill>
                                     )}
@@ -334,9 +333,9 @@ export default function AccountSetsPage() {
                                     <Button
                                         icon={
                                             busyId === set.id ? (
-                                                <ReloadOutlined spin />
+                                                <RefreshIcon className="animate-spin" />
                                             ) : (
-                                                <CheckOutlined />
+                                                <CheckIcon />
                                             )
                                         }
                                         disabled={set.isCurrent || busyId === set.id}
@@ -349,13 +348,13 @@ export default function AccountSetsPage() {
                                             type="text"
                                             onClick={() => openEdit(set)}
                                             title="编辑账套"
-                                            icon={<EditOutlined />}
+                                            icon={<EditIcon />}
                                         />
                                         <Button
                                             type="text"
                                             onClick={() => openCopy(set)}
                                             title="复制账套"
-                                            icon={<CopyOutlined />}
+                                            icon={<CopyIcon />}
                                         />
                                         <Button
                                             type="text"
@@ -363,7 +362,7 @@ export default function AccountSetsPage() {
                                             disabled={busyId === set.id}
                                             onClick={() => void removeSet(set)}
                                             title="删除账套"
-                                            icon={<DeleteOutlined />}
+                                            icon={<DeleteIcon />}
                                         />
                                     </div>
                                 </div>

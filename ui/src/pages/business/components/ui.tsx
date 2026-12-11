@@ -25,17 +25,18 @@ import {
 } from "antd";
 import type { ButtonProps, TableColumnsType } from "antd";
 import {
-    CalendarOutlined,
-    DownOutlined,
-    DownloadOutlined,
-    LeftOutlined,
-    PrinterOutlined,
-    ReloadOutlined,
-    RightOutlined,
-    SearchOutlined,
-} from "@ant-design/icons";
+    CalendarIcon,
+    ChevronDownIcon,
+    DownloadIcon,
+    ChevronLeftIcon,
+    PrintIcon,
+    RefreshIcon as TdRefreshIcon,
+    ChevronRightIcon,
+    SearchIcon,
+} from "tdesign-icons-react";
 
 import { ICON_STYLE } from "@/components/page/styles";
+import { PageHeader } from "@/components/page/page-header";
 import { makePeriod, type AccountingPeriod } from "@/accountSets/useCurrentAccountSet";
 import { cn } from "@/lib/utils";
 
@@ -87,7 +88,7 @@ export function Btn({
             onClick={onClick}
         >
             {children}
-            {dropdown && <DownOutlined className="ml-1 opacity-70" />}
+            {dropdown && <ChevronDownIcon className="ml-1 opacity-70" />}
         </Button>
     );
 }
@@ -97,11 +98,11 @@ export function Btn({
  * 其余属性与 Btn 一致，真有下拉菜单时仍可叠加 `dropdown`（功能图标在左、菜单箭头在右）。
  */
 export function ExportBtn(props: Omit<BtnProps, "icon">) {
-    return <Btn {...props} icon={<DownloadOutlined />} />;
+    return <Btn {...props} icon={<DownloadIcon />} />;
 }
 
 export function PrintBtn(props: Omit<BtnProps, "icon">) {
-    return <Btn {...props} icon={<PrinterOutlined />} />;
+    return <Btn {...props} icon={<PrintIcon />} />;
 }
 
 /** 主色分裂按钮（如「生成凭证 ▾」）。 */
@@ -110,7 +111,7 @@ export function SplitBtn({ children }: { children: ReactNode }) {
         <Button type="primary">
             {children}
             <span className="ml-2 border-l border-white/40 pl-2">
-                <DownOutlined className="text-[11px]" />
+                <ChevronDownIcon className="text-[11px]" />
             </span>
         </Button>
     );
@@ -129,7 +130,7 @@ export function PeriodBlock({
     onClick?: () => void;
 }) {
     return (
-        <Button type="primary" icon={<CalendarOutlined />} iconPosition="end" onClick={onClick}>
+        <Button type="primary" icon={<CalendarIcon />} iconPosition="end" onClick={onClick}>
             {range ? (
                 <>
                     {range[0]}
@@ -217,7 +218,7 @@ export function PeriodStepper({
                 disabled={!onPrev}
                 onClick={onPrev}
             >
-                <LeftOutlined />
+                <ChevronLeftIcon />
             </button>
             <span
                 style={{ height: h }}
@@ -268,7 +269,7 @@ export function PeriodStepper({
                 disabled={!onNext}
                 onClick={onNext}
             >
-                <RightOutlined />
+                <ChevronRightIcon />
             </button>
         </span>
     );
@@ -405,7 +406,7 @@ export function FakeSelect({ text, className = "", style }: { text: string; clas
             style={style}
             readOnly
             value={text}
-            suffix={<DownOutlined style={ICON_STYLE.muted} />}
+            suffix={<ChevronDownIcon style={ICON_STYLE.muted} />}
         />
     );
 }
@@ -422,7 +423,7 @@ export function SearchBox({ placeholder }: { placeholder: string }) {
             className="w-[260px]"
             readOnly
             placeholder={placeholder}
-            prefix={<SearchOutlined style={ICON_STYLE.muted} />}
+            prefix={<SearchIcon style={ICON_STYLE.muted} />}
         />
     );
 }
@@ -562,18 +563,42 @@ export function ToolRow({ left, right }: { left?: ReactNode; right?: ReactNode }
     );
 }
 
-/** 页面容器：白色卡片（工具行 + 表格 + 页脚同属一张卡；描边、圆角与投影由全站主题统一控制）。 */
-export function Page({ children, className = "" }: { children: ReactNode; className?: string }) {
+/**
+ * 页面容器：默认白色卡片（工具行 + 表格 + 页脚同属一张卡；描边、圆角与投影由全站主题统一控制）。
+ *
+ * 传 `tabs` 时，卡片上方先出一条「白头条带」（面包屑 + 标题 + 页签，见 PageHeader），
+ * 卡片只留正文——与控制台「标题带 + 内容卡」的结构一致，页签切换时位置不再跳动。
+ */
+export function Page({
+    children,
+    className = "",
+    tabs,
+    active,
+    onTabChange,
+    header,
+}: {
+    children: ReactNode;
+    className?: string;
+    /** 页内子页签文案；给了就自动在顶部条带里渲染。 */
+    tabs?: string[];
+    /** 当前页签下标。 */
+    active?: number;
+    onTabChange?: (index: number) => void;
+    /** 完全自定义的条带内容（默认按 tabs 生成）。 */
+    header?: ReactNode;
+}) {
+    const band = header ?? (tabs ? <PageHeader tabs={<SubTabs tabs={tabs} active={active} onChange={onTabChange} />} /> : null);
     return (
-        <Card className={className}>
-            {children}
-        </Card>
+        <>
+            {band}
+            <Card className={className}>{children}</Card>
+        </>
     );
 }
 
 /** 刷新图标按钮。 */
 export function RefreshIcon({ onClick }: { onClick?: () => void } = {}) {
-    return <ReloadOutlined className={`text-[15px] ${onClick ? "cursor-pointer" : ""}`} style={ICON_STYLE.muted} onClick={onClick} />;
+    return <TdRefreshIcon className={`text-[15px] ${onClick ? "cursor-pointer" : ""}`} style={ICON_STYLE.muted} onClick={onClick} />;
 }
 
 /** 页内子页签（主色字 + 主色下划线激活态）。传 active/on.onChange 即为受控模式。 */
@@ -593,7 +618,7 @@ export function SubTabs({
             activeKey={String(controlled ? active : 0)}
             onChange={(key) => onChange?.(Number(key))}
             items={tabs.map((t, i) => ({ key: String(i), label: t }))}
-            tabBarStyle={{ margin: 0, paddingInline: 16 }}
+            tabBarStyle={{ margin: 0, paddingInline: 20 }}
         />
     );
 }

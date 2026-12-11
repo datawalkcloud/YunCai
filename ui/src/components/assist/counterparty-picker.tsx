@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { App, Button, Flex, Input, Modal, Pagination, Space, Table, Tabs } from "antd"
 import type { TableColumnsType } from "antd"
-import { PlusOutlined } from "@ant-design/icons"
+import { AddIcon } from "tdesign-icons-react";
 
 import { AssistItemsApi, type AssistItemDto } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
@@ -215,7 +215,7 @@ export function CounterpartyPicker({ open, accountSetId, token, onSelect, onClea
                             查询
                         </Button>
                     </Space>
-                    <Button type="primary" icon={<PlusOutlined />} onClick={() => void openCreate()}>
+                    <Button type="primary" icon={<AddIcon />} onClick={() => void openCreate()}>
                         新增
                     </Button>
                 </Flex>

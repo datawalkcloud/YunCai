@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router"
-import { DownloadOutlined, PrinterOutlined, ReloadOutlined } from "@ant-design/icons";
+import { DownloadIcon, PrintIcon, RefreshIcon } from "tdesign-icons-react";
 import { Button, Popover, Table, Tooltip } from "antd"
 import type { TableColumnsType } from "antd"
 
@@ -473,14 +473,14 @@ export default function IncomeStatementPage() {
                     actions={
                         <>
                             <Button
-                                icon={<DownloadOutlined />}
+                                icon={<DownloadIcon />}
                                 onClick={() => void exportSheet()}
                                 disabled={!accountSetId || loading}
                             >
                                 导出
                             </Button>
                             <Button
-                                icon={<PrinterOutlined />}
+                                icon={<PrintIcon />}
                                 loading={printing}
                                 onClick={() => void printSheet()}
                                 disabled={!accountSetId || !period}
@@ -492,7 +492,7 @@ export default function IncomeStatementPage() {
                                     type="text"
                                     shape="circle"
                                     aria-label="刷新"
-                                    icon={<ReloadOutlined spin={loading} />}
+                                    icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />}
                                     onClick={() => void load()}
                                     disabled={loading || !accountSetId}
                                 />

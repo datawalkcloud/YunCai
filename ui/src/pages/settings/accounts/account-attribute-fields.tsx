@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react"
 import { App, Checkbox, Input, Radio, Select, Switch, Tooltip } from "antd"
-import { QuestionCircleOutlined } from "@ant-design/icons"
+import { HelpCircleIcon } from "tdesign-icons-react";
 
 import type { CurrencyDto } from "@/apis-gen"
 import { ASSIST_TYPES } from "@/components/assist/constants"
@@ -104,7 +104,7 @@ export function AccountAttributeFields({
                     <span className="flex items-center gap-1">
                         是否为现金科目
                         <Tooltip title="勾选后该科目计入现金流量表的现金及现金等价物口径">
-                            <QuestionCircleOutlined className="text-[13px]" />
+                            <HelpCircleIcon className="text-[13px]" />
                         </Tooltip>
                     </span>
                 </Checkbox>

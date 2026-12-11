@@ -27,19 +27,19 @@ import {
 } from "antd"
 import type { MenuProps, TableColumnsType } from "antd"
 import {
-    DeleteOutlined,
-    DownOutlined,
-    DownloadOutlined,
-    FileExcelOutlined,
-    FileTextOutlined,
-    PlusOutlined,
-    PrinterOutlined,
-    ReloadOutlined,
-    RightOutlined,
-    RollbackOutlined,
-    SearchOutlined,
-    UploadOutlined,
-} from "@ant-design/icons"
+    DeleteIcon,
+    ChevronDownIcon,
+    DownloadIcon,
+    FileExcelIcon,
+    FileIcon,
+    AddIcon,
+    PrintIcon,
+    RefreshIcon,
+    ChevronRightIcon,
+    BackwardIcon,
+    SearchIcon,
+    UploadIcon,
+} from "tdesign-icons-react";
 import dayjs from "dayjs"
 
 import { FilterTriggerButton } from "@/components/page/filter-trigger-button"
@@ -325,7 +325,7 @@ function toolbarDropdown(
         <Dropdown trigger={["click"]} menu={{ items, onClick }}>
             <Button icon={icon}>
                 {text}
-                <DownOutlined style={{ fontSize: 10 }} />
+                <ChevronDownIcon style={{ fontSize: 10 }} />
             </Button>
         </Dropdown>
     )
@@ -375,7 +375,7 @@ function FilterPanel({
                     >
                         <span className="inline-flex w-full cursor-pointer items-center justify-end gap-1 text-[13px] text-(--muted-foreground)">
                             {DATE_KIND_OPTIONS.find((o) => o.value === value.dateKind)?.label}
-                            <DownOutlined style={{ fontSize: 10 }} />
+                            <ChevronDownIcon style={{ fontSize: 10 }} />
                         </span>
                     </Dropdown>
                 }
@@ -1567,11 +1567,11 @@ export default function VoucherManagePage() {
                             </>
                         ) : (
                             <>
-                                <Button type="primary" icon={<PlusOutlined />} disabled={!accountSetId} onClick={handleCreate}>
+                                <Button type="primary" icon={<AddIcon />} disabled={!accountSetId} onClick={handleCreate}>
                                     新增凭证
                                 </Button>
                                 {/* 版式（纸张、边距、签章栏位）由后端统一渲染，前端不再有「打印设置」入口 */}
-                                <Button icon={<PrinterOutlined />} disabled={!accountSetId} onClick={printCurrentList}>
+                                <Button icon={<PrintIcon />} disabled={!accountSetId} onClick={printCurrentList}>
                                     打印
                                 </Button>
                                 <Tooltip title="跳到明细账，按当前期间查看电子账簿">
@@ -1585,7 +1585,7 @@ export default function VoucherManagePage() {
                                         { key: "all", label: "所有凭证" },
                                     ],
                                     ({ key }) => void handleExport(key as "ids" | "query" | "all"),
-                                    <DownloadOutlined />,
+                                    <DownloadIcon />,
                                 )}
                                 <Button disabled={!accountSetId} onClick={() => setImportOpen(true)}>
                                     导入凭证
@@ -1605,7 +1605,7 @@ export default function VoucherManagePage() {
                                     "批量操作",
                                     [
                                         { key: "copy", label: "批量复制", disabled: selectedKeys.length === 0 },
-                                        { key: "delete", label: "批量删除", icon: <DeleteOutlined />, disabled: selectedKeys.length === 0 },
+                                        { key: "delete", label: "批量删除", icon: <DeleteIcon />, disabled: selectedKeys.length === 0 },
                                         { key: "modify", label: "批量修改", disabled: selectedKeys.length === 0 },
                                         { key: "sort", label: "凭证号排序（可跨期）" },
                                         { key: "adjust", label: "凭证号调整", disabled: true },
@@ -1641,13 +1641,13 @@ export default function VoucherManagePage() {
                                 >
                                     <Button>
                                         更多
-                                        <DownOutlined style={{ fontSize: 10 }} />
+                                        <ChevronDownIcon style={{ fontSize: 10 }} />
                                     </Button>
                                 </Dropdown>
                                 <Button onClick={() => setRecycleMode(true)}>回收站</Button>
                                 <Tooltip title="刷新">
                                     <Button
-                                        icon={<ReloadOutlined spin={loading} />}
+                                        icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />}
                                         disabled={!accountSetId || loading}
                                         onClick={() => void load()}
                                     />
@@ -1697,7 +1697,7 @@ export default function VoucherManagePage() {
                         />
                         <Input
                             allowClear
-                            prefix={<SearchOutlined className="text-(--muted-foreground)" />}
+                            prefix={<SearchIcon className="text-(--muted-foreground)" />}
                             placeholder="搜索凭证号 / 摘要 / 科目 / 金额"
                             value={quickKeyword}
                             onChange={(event) => {
@@ -2069,7 +2069,7 @@ export default function VoucherManagePage() {
                         importDragging ? "border-(--brand-border) bg-(--brand-soft)" : "border-(--border)",
                     )}
                 >
-                    <FileExcelOutlined className="text-[40px]" style={ICON_STYLE.placeholder} />
+                    <FileExcelIcon className="text-[40px]" style={ICON_STYLE.placeholder} />
                     {importFile ? (
                         <div className="flex flex-col gap-1">
                             <span className="font-medium">{importFile.name}</span>
@@ -2096,7 +2096,7 @@ export default function VoucherManagePage() {
                     <Button
                         type="primary"
                         loading={importing}
-                        icon={importing ? undefined : <UploadOutlined />}
+                        icon={importing ? undefined : <UploadIcon />}
                         disabled={!importFile || !accountSetId}
                         onClick={() => void handleImport()}
                     >
@@ -2112,14 +2112,14 @@ export default function VoucherManagePage() {
                     <div className={cn(SOFT_PANEL, "flex flex-col gap-4 p-4")}>
                         <h3 className="text-[13px] font-semibold text-(--foreground)">导入结果</h3>
                         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                            <Tile label="解析行数" value={importResult.totalRows ?? 0} tone="blue" icon={FileExcelOutlined} />
-                            <Tile label="导入凭证" value={importResult.importedVouchers ?? 0} tone="green" icon={FileTextOutlined} />
-                            <Tile label="导入分录" value={importResult.importedEntries ?? 0} tone="purple" icon={FileTextOutlined} />
-                            <Tile label="新建科目" value={importResult.createdAccounts ?? 0} tone="amber" icon={PlusOutlined} />
+                            <Tile label="解析行数" value={importResult.totalRows ?? 0} tone="blue" icon={FileExcelIcon} />
+                            <Tile label="导入凭证" value={importResult.importedVouchers ?? 0} tone="green" icon={FileIcon} />
+                            <Tile label="导入分录" value={importResult.importedEntries ?? 0} tone="purple" icon={FileIcon} />
+                            <Tile label="新建科目" value={importResult.createdAccounts ?? 0} tone="amber" icon={AddIcon} />
                         </div>
                         <div className="grid grid-cols-2 gap-3">
-                            <Tile label="覆盖凭证" value={importResult.overwrittenVouchers ?? 0} tone="gray" icon={RollbackOutlined} />
-                            <Tile label="跳过凭证" value={importResult.skippedVouchers ?? 0} tone="gray" icon={RightOutlined} />
+                            <Tile label="覆盖凭证" value={importResult.overwrittenVouchers ?? 0} tone="gray" icon={BackwardIcon} />
+                            <Tile label="跳过凭证" value={importResult.skippedVouchers ?? 0} tone="gray" icon={ChevronRightIcon} />
                         </div>
 
                         {importResult.warnings && importResult.warnings.length > 0 && (

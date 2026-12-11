@@ -21,7 +21,7 @@ export const RADIUS_STEPS = [0, 4, 8, 12] as const
 export type Radius = (typeof RADIUS_STEPS)[number]
 
 /** 主题色种子（十六进制）：预设之外的颜色由取色器给出。 */
-export const DEFAULT_PRIMARY = "#273cf3"
+export const DEFAULT_PRIMARY = "#0064ff"
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 
 interface ThemeContextValue {
@@ -47,6 +47,9 @@ interface ThemeContextValue {
   /** 是否显示顶部多标签页签条（RouteTabs）。 */
   showTabs: boolean
   setShowTabs: (show: boolean) => void
+  /** 是否显示页面面包屑（分类 › 标题）；关闭后页面只留主标题。 */
+  showBreadcrumb: boolean
+  setShowBreadcrumb: (show: boolean) => void
 }
 
 const THEME_KEY = "yuncai.theme"
@@ -55,6 +58,7 @@ const RADIUS_KEY = "yuncai.radius"
 const PRIMARY_KEY = "yuncai.primary"
 const NAV_LAYOUT_KEY = "yuncai.navLayout"
 const SHOW_TABS_KEY = "yuncai.showTabs"
+const SHOW_BREADCRUMB_KEY = "yuncai.showBreadcrumb"
 const DARK_QUERY = "(prefers-color-scheme: dark)"
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
@@ -128,10 +132,11 @@ export function ThemeProvider({
   children,
   defaultTheme = "light",
   defaultDensity = "default",
-  defaultRadius = 0,
+  defaultRadius = 4,
   defaultPrimary = DEFAULT_PRIMARY,
   defaultNavLayout = DEFAULT_NAV_LAYOUT,
   defaultShowTabs = true,
+  defaultShowBreadcrumb = true,
 }: {
   children: ReactNode
   defaultTheme?: Theme
@@ -140,6 +145,7 @@ export function ThemeProvider({
   defaultPrimary?: string
   defaultNavLayout?: NavLayout
   defaultShowTabs?: boolean
+  defaultShowBreadcrumb?: boolean
 }) {
   const [theme, setThemeState] = useState<Theme>(() =>
     readStored(THEME_KEY, ["light", "dark", "system"] as const, defaultTheme),
@@ -158,6 +164,9 @@ export function ThemeProvider({
     readStored(NAV_LAYOUT_KEY, NAV_LAYOUTS, defaultNavLayout),
   )
   const [showTabs, setShowTabsState] = useState<boolean>(() => readStoredBool(SHOW_TABS_KEY, defaultShowTabs))
+  const [showBreadcrumb, setShowBreadcrumbState] = useState<boolean>(() =>
+    readStoredBool(SHOW_BREADCRUMB_KEY, defaultShowBreadcrumb),
+  )
 
   // 主题变化时更新 <html> 的 class。
   useEffect(() => {
@@ -209,6 +218,11 @@ export function ThemeProvider({
     setShowTabsState(next)
   }
 
+  const setShowBreadcrumb = (next: boolean) => {
+    writeStored(SHOW_BREADCRUMB_KEY, next ? "1" : "0")
+    setShowBreadcrumbState(next)
+  }
+
   const toggleTheme = () => {
     setTheme(resolvedTheme === "dark" ? "light" : "dark")
   }
@@ -230,6 +244,8 @@ export function ThemeProvider({
         setNavLayout,
         showTabs,
         setShowTabs,
+        showBreadcrumb,
+        setShowBreadcrumb,
       }}
     >
       {children}

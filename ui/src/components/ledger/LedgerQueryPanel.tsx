@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react"
 import dayjs from "dayjs"
-import { ReloadOutlined, SearchOutlined } from "@ant-design/icons"
+import { RefreshIcon, SearchIcon } from "tdesign-icons-react";
 import { Button, Checkbox, DatePicker, Input, Popover, Radio, Select, Spin } from "antd"
 
 import type { AccountDto, AssistItemDto } from "@/apis-gen"
@@ -291,7 +291,7 @@ export function LedgerQueryPanel({
             ) : null}
 
             <div className="flex items-center gap-2 border-t border-(--border) pt-3">
-                <Button type="primary" htmlType="submit" disabled={disabled} icon={<SearchOutlined />}>
+                <Button type="primary" htmlType="submit" disabled={disabled} icon={<SearchIcon />}>
                     确定
                 </Button>
                 <Button type="default" disabled={disabled} onClick={close}>
@@ -300,7 +300,7 @@ export function LedgerQueryPanel({
                 <Button
                     type="default"
                     disabled={disabled}
-                    icon={<ReloadOutlined />}
+                    icon={<RefreshIcon />}
                     onClick={() => {
                         submitted.current = true
                         onReset()

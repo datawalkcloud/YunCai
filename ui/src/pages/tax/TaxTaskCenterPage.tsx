@@ -10,12 +10,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, Button, DatePicker, Table } from "antd";
 import {
-    CheckCircleFilled,
-    CloseCircleFilled,
-    ExclamationCircleFilled,
-    LoadingOutlined,
-    ReloadOutlined,
-} from "@ant-design/icons";
+    CheckCircleFilledIcon,
+    CloseCircleFilledIcon,
+    ErrorCircleFilledIcon,
+    LoadingIcon,
+    RefreshIcon,
+} from "tdesign-icons-react";
 import type { TableColumnsType } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 
@@ -53,15 +53,15 @@ const columns: TableColumnsType<TaxTaskRow> = [
         render: (_: unknown, row) =>
             row.status === "running" ? (
                 <span className="inline-flex items-center gap-1.5 text-(--brand)">
-                    <LoadingOutlined spin />进行中
+                    <LoadingIcon className="animate-spin" />进行中
                 </span>
             ) : row.status === "success" ? (
                 <span className="inline-flex items-center gap-1.5 text-(--success)">
-                    <CheckCircleFilled />成功
+                    <CheckCircleFilledIcon />成功
                 </span>
             ) : (
                 <span className="inline-flex items-center gap-1.5 text-(--danger)">
-                    <CloseCircleFilled />失败
+                    <CloseCircleFilledIcon />失败
                 </span>
             ),
     },
@@ -131,11 +131,11 @@ export function TaxTaskCenterPage() {
                     format={DATE_FORMAT}
                     onChange={(value) => value && value[0] && value[1] && setRange([value[0], value[1]])}
                 />
-                <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void reload()}>
+                <Button icon={<RefreshIcon />} loading={loading} onClick={() => void reload()}>
                     刷新
                 </Button>
                 <div className="ml-auto flex items-center gap-2 rounded-md border border-(--warn-border) bg-(--warn-bg) px-3 py-1.5 text-[12.5px] text-(--warn-text)">
-                    <ExclamationCircleFilled />
+                    <ErrorCircleFilledIcon />
                     <span>如对任务结果有疑问，请先按「解决建议」处理，仍解决不了请联系技术支持。</span>
                 </div>
             </div>

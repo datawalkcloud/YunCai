@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { SearchOutlined } from "@ant-design/icons"
+import { SearchIcon } from "tdesign-icons-react";
 import { Input, Tree } from "antd"
 import type { TreeDataNode } from "antd"
 
@@ -130,7 +130,7 @@ export function QuickAccountSwitch({
                 <Input
                     size="small"
                     allowClear
-                    prefix={<SearchOutlined className="text-(--muted-foreground)" />}
+                    prefix={<SearchIcon className="text-(--muted-foreground)" />}
                     placeholder="搜索科目编码/名称"
                     value={keyword}
                     disabled={disabled}

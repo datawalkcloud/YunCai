@@ -32,14 +32,14 @@ import {
 } from "antd"
 import type { TableColumnsType, UploadFile } from "antd"
 import {
-    DownOutlined,
-    FilterFilled,
-    FullscreenOutlined,
-    PaperClipOutlined,
-    PlusOutlined,
-    QuestionCircleOutlined,
-    ReloadOutlined,
-} from "@ant-design/icons"
+    ChevronDownIcon,
+    FilterFilledIcon,
+    FullscreenIcon,
+    AttachIcon,
+    AddIcon,
+    HelpCircleIcon,
+    RefreshIcon,
+} from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs"
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
@@ -585,7 +585,7 @@ export function BillLedgerPage() {
     /* ---------- 列定义 ---------- */
 
     const filterIcon = (active: boolean) => (
-        <FilterFilled style={{ fontSize: 11, color: active ? "var(--brand)" : "var(--icon-placeholder)" }} />
+        <FilterFilledIcon style={{ fontSize: 11, color: active ? "var(--brand)" : "var(--icon-placeholder)" }} />
     )
 
     const columns: TableColumnsType<BillRow> = [
@@ -774,29 +774,29 @@ export function BillLedgerPage() {
                             className="text-[13px]"
                             onClick={() => setHelpOpen(true)}
                         >
-                            <QuestionCircleOutlined /> 如何管理票据？
+                            <HelpCircleIcon /> 如何管理票据？
                         </Typography.Link>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+                        <Button type="primary" icon={<AddIcon />} onClick={openCreate}>
                             新增
                         </Button>
                         <Dropdown menu={generateMenu} disabled={busy}>
                             <Button>
-                                生成凭证 <DownOutlined style={{ fontSize: 10 }} />
+                                生成凭证 <ChevronDownIcon style={{ fontSize: 10 }} />
                             </Button>
                         </Dropdown>
                         <Dropdown menu={importMenu}>
                             <Button>
-                                导入 <DownOutlined style={{ fontSize: 10 }} />
+                                导入 <ChevronDownIcon style={{ fontSize: 10 }} />
                             </Button>
                         </Dropdown>
                         <Button disabled={selectedKeys.length === 0} onClick={() => removeBills(selectedKeys.map(String))}>
                             删除
                         </Button>
                         <Tooltip title="刷新">
-                            <Button icon={<ReloadOutlined />} onClick={() => void load()} />
+                            <Button icon={<RefreshIcon />} onClick={() => void load()} />
                         </Tooltip>
                         <Tooltip title="全屏">
-                            <Button icon={<FullscreenOutlined />} onClick={() => void toggleFullscreen()} />
+                            <Button icon={<FullscreenIcon />} onClick={() => void toggleFullscreen()} />
                         </Tooltip>
                     </Space>
                 </Flex>
@@ -882,7 +882,7 @@ export function BillLedgerPage() {
                             onRemove={() => setPendingFile(null)}
                         >
                             <div className="flex h-[70px] w-[104px] cursor-pointer flex-col items-center justify-center rounded border border-dashed border-(--border) text-[12px] text-(--muted-foreground) hover:border-(--brand) hover:text-(--brand)">
-                                <PlusOutlined />
+                                <AddIcon />
                                 <span className="mt-1">上传票面</span>
                             </div>
                         </Upload>
@@ -1009,7 +1009,7 @@ export function BillLedgerPage() {
                             return false
                         }}
                     >
-                        <Button icon={<PaperClipOutlined />} loading={attachUploading}>
+                        <Button icon={<AttachIcon />} loading={attachUploading}>
                             上传附件
                         </Button>
                     </Upload>

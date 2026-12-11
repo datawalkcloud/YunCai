@@ -2,20 +2,21 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import type { ReactNode } from "react"
 import { Alert, Button, Checkbox, Drawer, Steps, Tabs, Tag } from "antd"
 import {
-    CheckCircleOutlined,
-    CloseCircleOutlined,
-    InfoCircleOutlined,
-    PrinterOutlined,
-    ProfileOutlined,
-    ReloadOutlined,
-    SettingOutlined,
-    ThunderboltOutlined,
-    UndoOutlined,
-} from "@ant-design/icons"
+    CheckCircleIcon,
+    CloseCircleIcon,
+    InfoCircleIcon,
+    PrintIcon,
+    CardIcon,
+    RefreshIcon,
+    SettingIcon,
+    FlashlightIcon,
+    BackwardIcon,
+} from "tdesign-icons-react";
 import { useNavigate } from "react-router"
 
 import { useAuth } from "@/auth/AuthContext"
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
+import { PageHeader } from "@/components/page/page-header"
 import { setPath } from "@/accountSets/url-id"
 import {
     cancelCarry,
@@ -157,9 +158,9 @@ function StateLegend() {
 
 /** 检查项图标（ok / warn / error 三种状态）。 */
 function CheckIcon({ status }: { status: string }) {
-    if (status === "ok") return <CheckCircleOutlined className="text-[16px]" style={ICON_STYLE.ok} />
-    if (status === "warn") return <InfoCircleOutlined className="text-[16px]" style={ICON_STYLE.warn} />
-    return <CloseCircleOutlined className="text-[16px]" style={ICON_STYLE.danger} />
+    if (status === "ok") return <CheckCircleIcon className="text-[16px]" style={ICON_STYLE.ok} />
+    if (status === "warn") return <InfoCircleIcon className="text-[16px]" style={ICON_STYLE.warn} />
+    return <CloseCircleIcon className="text-[16px]" style={ICON_STYLE.danger} />
 }
 
 function CheckRow({
@@ -524,7 +525,7 @@ function ClosingWizard({ accountSetId, token, period, initialStep, carriedThroug
                 <Button
                     key={voucher.id}
                     size="small"
-                    icon={<PrinterOutlined />}
+                    icon={<PrintIcon />}
                     onClick={() => setPrintVoucherId(voucher.id)}
                 >
                     {voucher.label}
@@ -539,21 +540,21 @@ function ClosingWizard({ accountSetId, token, period, initialStep, carriedThroug
             <div className="flex flex-wrap gap-2">
                 {step === 0 && (
                     <>
-                        <Button icon={<SettingOutlined />} onClick={() => setTemplatesOpen(true)}>
+                        <Button icon={<SettingIcon />} onClick={() => setTemplatesOpen(true)}>
                             自定义结转模板
                         </Button>
-                        <Button icon={<ReloadOutlined />} disabled={preCloseLoading} onClick={() => void loadPreClose()}>
+                        <Button icon={<RefreshIcon />} disabled={preCloseLoading} onClick={() => void loadPreClose()}>
                             重新检查
                         </Button>
                     </>
                 )}
                 {step === 1 && (
-                    <Button icon={<ReloadOutlined />} loading={previewLoading} onClick={() => void loadPreview()}>
+                    <Button icon={<RefreshIcon />} loading={previewLoading} onClick={() => void loadPreview()}>
                         重新检查
                     </Button>
                 )}
                 {step === 2 && (
-                    <Button icon={<ReloadOutlined />} loading={checksLoading} onClick={() => void loadChecks()}>
+                    <Button icon={<RefreshIcon />} loading={checksLoading} onClick={() => void loadChecks()}>
                         重新检查
                     </Button>
                 )}
@@ -583,7 +584,7 @@ function ClosingWizard({ accountSetId, token, period, initialStep, carriedThroug
                         {canUndoCarry && (
                             <Button
                                 danger
-                                icon={<UndoOutlined />}
+                                icon={<BackwardIcon />}
                                 loading={busy === "cancelCarry"}
                                 disabled={!!busy}
                                 onClick={() => void doCancelCarry()}
@@ -600,7 +601,7 @@ function ClosingWizard({ accountSetId, token, period, initialStep, carriedThroug
                 {step === 2 && (
                     <Button
                         type="primary"
-                        icon={<CheckCircleOutlined />}
+                        icon={<CheckCircleIcon />}
                         loading={busy === "close"}
                         disabled={!!busy || locked || !checks?.canClose}
                         title={checks?.canClose ? "结账后该期间凭证不可增删改" : "需先完成结转且检查项无阻断"}
@@ -677,7 +678,7 @@ function ClosingWizard({ accountSetId, token, period, initialStep, carriedThroug
                                             item.voucherId ? (
                                                 <Button
                                                     size="small"
-                                                    icon={<PrinterOutlined />}
+                                                    icon={<PrintIcon />}
                                                     onClick={() => setPrintVoucherId(item.voucherId as string)}
                                                 >
                                                     {item.source === "check" ? "查看凭证" : item.voucherLabel}
@@ -876,7 +877,7 @@ function ClosingWizard({ accountSetId, token, period, initialStep, carriedThroug
                                 ))}
                                 {checks && blockingItems.length === 0 && (
                                     <div className="flex items-center gap-2 px-4 py-4 text-[13px] text-(--success)">
-                                        <CheckCircleOutlined className="text-(--success)" />
+                                        <CheckCircleIcon className="text-(--success)" />
                                         全部检查通过，可以结账。
                                     </div>
                                 )}
@@ -1083,22 +1084,26 @@ export default function ClosingPage() {
 
     return (
         <div className="flex w-full flex-col gap-5">
-            <Tabs
-                activeKey={tab}
-                onChange={(key) => setTab(key as "process" | "reopen")}
-                items={[
-                    { key: "process", label: "期末处理" },
-                    { key: "reopen", label: "反结账" },
-                ]}
-                tabBarExtraContent={
+            <PageHeader
+                tabs={
+                    <Tabs
+                        activeKey={tab}
+                        onChange={(key) => setTab(key as "process" | "reopen")}
+                        items={[
+                            { key: "process", label: "期末处理" },
+                            { key: "reopen", label: "反结账" },
+                        ]}
+                    />
+                }
+                actions={
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button icon={<SettingOutlined />} onClick={() => setTemplatesOpen(true)}>
+                        <Button icon={<SettingIcon />} onClick={() => setTemplatesOpen(true)}>
                             结转模板
                         </Button>
                         {tab === "process" && (
                             <>
                                 <Button
-                                    icon={<ThunderboltOutlined />}
+                                    icon={<FlashlightIcon />}
                                     loading={busy === "carryBatch"}
                                     disabled={loading || !canCarryBatch || !!busy}
                                     title="把损益已为 0 的连续期间批量标记为已结转"
@@ -1107,7 +1112,7 @@ export default function ClosingPage() {
                                     批量标记已结转
                                 </Button>
                                 <Button
-                                    icon={busy === "batch" ? <ProfileOutlined spin /> : <ProfileOutlined />}
+                                    icon={busy === "batch" ? <CardIcon className="animate-spin" /> : <CardIcon />}
                                     disabled={loading || !canBatch || !!busy}
                                     title="从下一个待结期间连续结账至最新已结转期间"
                                     onClick={() => void doCloseBatch()}
@@ -1117,7 +1122,7 @@ export default function ClosingPage() {
                             </>
                         )}
                         <Button
-                            icon={loading ? <ReloadOutlined spin /> : <ReloadOutlined />}
+                            icon={loading ? <RefreshIcon className="animate-spin" /> : <RefreshIcon />}
                             disabled={loading}
                             onClick={() => void loadStatus(true)}
                         >
@@ -1182,7 +1187,7 @@ export default function ClosingPage() {
                     title={<h3 className="text-[14px] font-semibold text-(--foreground)">反结账</h3>}
                     action={
                         <Button
-                            icon={<UndoOutlined />}
+                            icon={<BackwardIcon />}
                             loading={busy === "cancel"}
                             disabled={!status?.canCancelCarry || !!busy}
                             title={status?.canCancelCarry ? `撤销结转（${status?.carriedPeriod}）` : "最近一次结转已被结账覆盖"}

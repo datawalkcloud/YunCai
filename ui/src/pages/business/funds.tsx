@@ -22,7 +22,6 @@ import {
     RefreshIcon,
     Select,
     StateBar,
-    SubTabs,
     Table,
     TextInput,
     Toast,
@@ -407,8 +406,7 @@ export function AccountSettings() {
                   opsCol,
               ];
     return (
-        <Page>
-            <SubTabs tabs={["现金", "银行存款"]} active={tab} onChange={setTab} />
+        <Page tabs={["现金", "银行存款"]} active={tab} onTabChange={setTab}>
             <ToolRow
                 left={
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

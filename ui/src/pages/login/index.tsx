@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
-  ArrowLeftOutlined,
-  EyeInvisibleOutlined,
-  EyeOutlined,
-  GithubOutlined,
-  MailOutlined,
-  MobileOutlined,
-  QqOutlined,
-  SafetyCertificateOutlined,
-  WechatWorkOutlined,
-} from "@ant-design/icons";
+    ArrowLeftIcon,
+    BrowseOffIcon,
+    BrowseIcon,
+    LogoGithubFilledIcon,
+    MailIcon,
+    MobileIcon,
+    LogoQqFilledIcon,
+    SecuredIcon,
+    LogoWechatStrokeIcon,
+} from "tdesign-icons-react";
 
 import { resetPassword, sendSmsCode } from "@/api/auth";
 import { useAuth } from "@/auth/AuthContext";
@@ -63,16 +63,16 @@ type LoginStep = "login" | "register" | "set-password" | "reset-password";
 
 type Channel = {
   key: string;
-  icon: typeof MobileOutlined;
+  icon: typeof MobileIcon;
   label: string;
 };
 
 const CHANNELS: Channel[] = [
-  { key: "wecom", icon: WechatWorkOutlined, label: "企业微信" },
-  { key: "phone", icon: MobileOutlined, label: "手机号" },
-  { key: "sso", icon: SafetyCertificateOutlined, label: "SSO" },
-  { key: "qq", icon: QqOutlined, label: "QQ" },
-  { key: "email", icon: MailOutlined, label: "邮箱" },
+  { key: "wecom", icon: LogoWechatStrokeIcon, label: "企业微信" },
+  { key: "phone", icon: MobileIcon, label: "手机号" },
+  { key: "sso", icon: SecuredIcon, label: "SSO" },
+  { key: "qq", icon: LogoQqFilledIcon, label: "QQ" },
+  { key: "email", icon: MailIcon, label: "邮箱" },
 ];
 
 export default function LoginPage() {
@@ -339,7 +339,7 @@ export default function LoginPage() {
             className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12.5px] font-normal transition-colors hover:bg-(--muted)"
             style={{ color: C.sub, borderColor: C.line }}
           >
-            <GithubOutlined />
+            <LogoGithubFilledIcon />
             GitHub
           </a>
           {showOfficialSite && (
@@ -348,7 +348,7 @@ export default function LoginPage() {
               className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12.5px] font-normal transition-colors hover:bg-(--muted)"
               style={{ color: C.sub, borderColor: C.line }}
             >
-              <ArrowLeftOutlined />
+              <ArrowLeftIcon />
               返回官网
             </a>
           )}
@@ -456,7 +456,7 @@ export default function LoginPage() {
                   className="ml-2 flex size-6 shrink-0 items-center justify-center text-[14px] transition-colors hover:text-(--foreground)!"
                   style={{ color: C.faint }}
                 >
-                  {showPwd ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+                  {showPwd ? <BrowseIcon /> : <BrowseOffIcon />}
                 </button>
               </div>
 
@@ -597,7 +597,7 @@ export default function LoginPage() {
                   className="ml-2 flex size-6 shrink-0 items-center justify-center text-[14px] transition-colors hover:text-(--foreground)!"
                   style={{ color: C.faint }}
                 >
-                  {showPwd ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+                  {showPwd ? <BrowseIcon /> : <BrowseOffIcon />}
                 </button>
               </div>
 
@@ -664,7 +664,7 @@ export default function LoginPage() {
                   className="ml-2 flex size-6 shrink-0 items-center justify-center text-[14px] transition-colors hover:text-(--foreground)!"
                   style={{ color: C.faint }}
                 >
-                  {showPwd ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+                  {showPwd ? <BrowseIcon /> : <BrowseOffIcon />}
                 </button>
               </div>
 

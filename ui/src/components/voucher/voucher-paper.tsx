@@ -1,6 +1,6 @@
 import { Table } from "antd"
 import type { TableColumnsType } from "antd"
-import { EditOutlined } from "@ant-design/icons"
+import { EditIcon } from "tdesign-icons-react";
 
 import { amountToChineseUppercase } from "@/lib/amount-uppercase"
 import { AmountCells, AmountHeaderCell } from "@/components/voucher/amount-grid"
@@ -158,7 +158,7 @@ export function VoucherPaper({
                 )}
             />
             <div className="flex items-center gap-1.5 px-3 py-2 text-[13px] text-(--foreground)">
-                <EditOutlined className="text-(--brand)" />
+                <EditIcon className="text-(--brand)" />
                 制单人：{preparer || "—"}
             </div>
         </div>

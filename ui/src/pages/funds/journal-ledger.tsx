@@ -32,7 +32,17 @@ import {
 import type { TableColumnsType } from "antd"
 import { FilterTriggerButton } from "@/components/page/filter-trigger-button"
 import { StatusPill } from "@/components/page/status-pill"
-import { DownOutlined, DownloadOutlined, EllipsisOutlined, FilterFilled, FullscreenOutlined, PlusOutlined, PrinterOutlined, ReloadOutlined, SettingOutlined } from "@ant-design/icons"
+import {
+    ChevronDownIcon,
+    DownloadIcon,
+    MoreIcon,
+    FilterFilledIcon,
+    FullscreenIcon,
+    AddIcon,
+    PrintIcon,
+    RefreshIcon,
+    SettingIcon,
+} from "tdesign-icons-react";
 import dayjs from "dayjs"
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
@@ -1216,7 +1226,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
     })
 
     const textFilter = (key: FilterKey) => ({
-        filterIcon: <FilterFilled style={{ color: filters[key] ? "var(--brand)" : "var(--muted-foreground)" }} />,
+        filterIcon: <FilterFilledIcon style={{ color: filters[key] ? "var(--brand)" : "var(--muted-foreground)" }} />,
         filteredValue: filters[key] ? [filters[key]] : null,
         filterDropdown: ({ confirm }: { confirm: () => void }) => (
             <div className="w-[200px] p-2" onKeyDown={(e) => e.stopPropagation()}>
@@ -1332,7 +1342,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                                         <Button
                                             type="link"
                                             size="small"
-                                            icon={<PlusOutlined />}
+                                            icon={<AddIcon />}
                                             block
                                             onClick={() => {
                                                 openCategoryQuick()
@@ -1366,7 +1376,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                                 <Button
                                     type="text"
                                     size="small"
-                                    icon={<EllipsisOutlined />}
+                                    icon={<MoreIcon />}
                                     title="选择往来单位"
                                     onClick={(e) => {
                                         e.stopPropagation()
@@ -1654,7 +1664,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                         </div>
                     )}
                 >
-                    <Button type="text" icon={<SettingOutlined />} title="设置列" />
+                    <Button type="text" icon={<SettingIcon />} title="设置列" />
                 </Dropdown>
             ),
             width: 48,
@@ -1798,7 +1808,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                             placeholder="请选择或输入"
                             onChange={(v) => setAdvDraft((prev) => ({ ...prev, counterparty: v ?? "" }))}
                         />
-                        <Button icon={<EllipsisOutlined />} title="选择往来单位" onClick={() => openPicker("filter")} />
+                        <Button icon={<MoreIcon />} title="选择往来单位" onClick={() => openPicker("filter")} />
                     </Space.Compact>,
                 )}
                 {advRow("票据号", advText("billNo", "输入票据号关键字"))}
@@ -1915,7 +1925,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
 
     const toolbarRight = (
         <Space size={8} wrap>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)} disabled={!accountSetId}>
+            <Button type="primary" icon={<AddIcon />} onClick={() => setCreateOpen(true)} disabled={!accountSetId}>
                 新增日记账
             </Button>
             <Dropdown
@@ -1931,8 +1941,8 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                     },
                 }}
             >
-                <Button icon={<PrinterOutlined />} disabled={!detail} loading={printing}>
-                    打印 <DownOutlined className="text-[10px]" />
+                <Button icon={<PrintIcon />} disabled={!detail} loading={printing}>
+                    打印 <ChevronDownIcon className="text-[10px]" />
                 </Button>
             </Dropdown>
             <Dropdown
@@ -1960,7 +1970,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 }}
             >
                 <Button disabled={!journalId}>
-                    导入 <DownOutlined className="text-[10px]" />
+                    导入 <ChevronDownIcon className="text-[10px]" />
                 </Button>
             </Dropdown>
             <Dropdown
@@ -1987,8 +1997,8 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                     },
                 }}
             >
-                <Button icon={<DownloadOutlined />} disabled={!journalId}>
-                    导出 <DownOutlined className="text-[10px]" />
+                <Button icon={<DownloadIcon />} disabled={!journalId}>
+                    导出 <ChevronDownIcon className="text-[10px]" />
                 </Button>
             </Dropdown>
             <Dropdown
@@ -2010,7 +2020,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 }}
             >
                 <Button>
-                    批量操作 <DownOutlined className="text-[10px]" />
+                    批量操作 <ChevronDownIcon className="text-[10px]" />
                 </Button>
             </Dropdown>
             <Dropdown
@@ -2024,7 +2034,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 }}
             >
                 <Button>
-                    关联凭证 <DownOutlined className="text-[10px]" />
+                    关联凭证 <ChevronDownIcon className="text-[10px]" />
                 </Button>
             </Dropdown>
             <Dropdown
@@ -2038,12 +2048,12 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                     <Button type="primary" onClick={() => openBatch(5)}>
                         智能生成凭证
                     </Button>
-                    <Button type="primary" icon={<DownOutlined className="text-[10px]" />} />
+                    <Button type="primary" icon={<ChevronDownIcon className="text-[10px]" />} />
                 </Space.Compact>
             </Dropdown>
             <Tooltip title="刷新">
                 <Button
-                    icon={<ReloadOutlined spin={loading || detailLoading} />}
+                    icon={<RefreshIcon className={loading || detailLoading ? "animate-spin" : undefined} />}
                     onClick={() => {
                         void loadJournals()
                         if (journalId) void loadDetail(journalId)
@@ -2051,7 +2061,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 />
             </Tooltip>
             <Tooltip title="全屏">
-                <Button icon={<FullscreenOutlined />} onClick={() => void toggleFullscreen()} />
+                <Button icon={<FullscreenIcon />} onClick={() => void toggleFullscreen()} />
             </Tooltip>
         </Space>
     )
@@ -2085,7 +2095,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                             description={accountSetId ? `还没有${typeLabel}，点击「新增日记账」创建。` : "请先选择账套。"}
                         />
                         {accountSetId && (
-                            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+                            <Button type="primary" icon={<AddIcon />} onClick={() => setCreateOpen(true)}>
                                 新增日记账
                             </Button>
                         )}
@@ -2348,7 +2358,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                                     <Button
                                         type="text"
                                         size="small"
-                                        icon={<EllipsisOutlined />}
+                                        icon={<MoreIcon />}
                                         title="选择往来单位"
                                         onClick={() => openPicker("bulk")}
                                     />

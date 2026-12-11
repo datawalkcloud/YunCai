@@ -6,7 +6,7 @@
  * 组件内只用 em 相对单位排「期间摘要 │ 漏斗 (条件数)」，竖线与徽标颜色同样取自 token，
  * 因此明暗主题 / 换主色时，触发按钮与筛选面板里的「确定」始终是同一颗主色。
  */
-import { FilterFilled } from "@ant-design/icons"
+import { FilterFilledIcon } from "tdesign-icons-react";
 import { Button, theme } from "antd"
 import type { ComponentPropsWithRef, ReactNode } from "react"
 
@@ -28,7 +28,7 @@ export function FilterTriggerButton({ label, count = 0, title = "高级筛选", 
             <span className="inline-flex items-center gap-[0.4em]">
                 <span className="tabular-nums">{label}</span>
                 <span aria-hidden className="h-[1em] w-px shrink-0 bg-current opacity-30" />
-                <FilterFilled />
+                <FilterFilledIcon />
                 {count > 0 ? (
                     <span
                         className="px-[0.35em] text-[0.8em] font-semibold leading-[1.5]"

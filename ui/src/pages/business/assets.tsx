@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Dropdown, Table as AntTable } from "antd";
-import { DownOutlined } from "@ant-design/icons";
+import { ChevronDownIcon } from "tdesign-icons-react";
 
 import { HelpTip } from "@/components/page/help-tip";
 import { ICON_STYLE, FORM_CONTROL_W, FORM_LABEL_W } from "@/components/page/styles";
@@ -27,7 +27,6 @@ import {
     RefreshIcon,
     Select,
     StateBar,
-    SubTabs,
     Table,
     TextInput,
     Toast,
@@ -1011,8 +1010,7 @@ export function AssetManage() {
     /* tab === 0 资产初始化 */
     if (tab === 0)
         return (
-            <Page>
-                <SubTabs tabs={ASSET_TABS} active={0} onChange={setTab} />
+            <Page tabs={ASSET_TABS} active={0} onTabChange={setTab}>
                 <ToolRow
                     left={<span className="text-[13px] text-(--muted-foreground)">资产启用期间：{periodLabel(period)}</span>}
                     right={
@@ -1100,8 +1098,7 @@ export function AssetManage() {
     /* tab === 2 变更记录及生成凭证 */
     if (tab === 2)
         return (
-            <Page>
-                <SubTabs tabs={ASSET_TABS} active={2} onChange={setTab} />
+            <Page tabs={ASSET_TABS} active={2} onTabChange={setTab}>
                 <ToolRow
                     left={<PeriodStepper {...stepper} />}
                     right={
@@ -1163,8 +1160,7 @@ export function AssetManage() {
             return start.getFullYear() * 100 + start.getMonth() + 1 === period.period;
         }).length;
         return (
-            <Page>
-                <SubTabs tabs={ASSET_TABS} active={3} onChange={setTab} />
+            <Page tabs={ASSET_TABS} active={3} onTabChange={setTab}>
                 <div className="mx-4 mt-2 rounded-lg bg-(--brand-soft) px-4 py-2.5 text-[13px] leading-5 text-(--brand)">
                     亲，点击“计提折旧”即可生成当期折旧摊销明细；再点击“生成凭证”按资产属性汇总生成一张折旧 / 摊销凭证。
                     科目可在“折旧凭证设置”中调整。
@@ -1288,8 +1284,7 @@ export function AssetManage() {
         { key: "ops", title: "操作", width: "150px" },
     ];
     return (
-        <Page>
-            <SubTabs tabs={ASSET_TABS} active={1} onChange={setTab} />
+        <Page tabs={ASSET_TABS} active={1} onTabChange={setTab}>
             <ToolRow
                 left={
                     <>
@@ -1753,8 +1748,7 @@ export function AssetSummary() {
         return row;
     });
     return (
-        <Page>
-            <SubTabs tabs={["按使用部门汇总", "按资产类别汇总"]} active={tab} onChange={setTab} />
+        <Page tabs={["按使用部门汇总", "按资产类别汇总"]} active={tab} onTabChange={setTab}>
             <ToolRow
                 left={
                     <>
@@ -2143,7 +2137,7 @@ export function AssetCheck() {
                             render: (_, r) =>
                                 r.kind === "group" ? (
                                     <span className="inline-flex items-center gap-1">
-                                        <DownOutlined className="text-[12px]" style={ICON_STYLE.muted} /> {r.groupName}
+                                        <ChevronDownIcon className="text-[12px]" style={ICON_STYLE.muted} /> {r.groupName}
                                     </span>
                                 ) : (
                                     <span className={r.item.isDiff ? "text-(--brand)" : undefined}>

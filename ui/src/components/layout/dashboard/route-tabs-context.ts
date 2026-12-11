@@ -16,9 +16,13 @@ export const RouteTabsContext = createContext<RouteTabsValue | null>(null);
 
 /** 路由第一段（账套）之后的页签键；首页为空串。 */
 export function tabKeyOf(pathname: string, accountSetId: string): string {
-    const base = setPath(accountSetId);
-    if (!pathname.startsWith(base)) return "";
-    return pathname.slice(base.length).replace(/^\//, "");
+    // 地址栏的标准形态是紧凑 id（setPath 去横杠）；历史/手抄链接可能仍是带横杠的 GUID，
+    // 两种形态都要认，否则页签、面包屑与左侧选中态会整片失效（都退回「首页」）。
+    const bases = [setPath(accountSetId), accountSetId ? `/${accountSetId}` : ""].filter(Boolean);
+    for (const base of bases) {
+        if (pathname.startsWith(base)) return pathname.slice(base.length).replace(/^\//, "");
+    }
+    return "";
 }
 
 export function useRouteTabs(): RouteTabsValue {

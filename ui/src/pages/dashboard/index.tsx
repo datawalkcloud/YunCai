@@ -4,28 +4,28 @@ import { useNavigate } from "react-router"
 import { Button } from "antd"
 
 import {
-    AccountBookOutlined,
-    ArrowDownOutlined,
-    ArrowRightOutlined,
-    ArrowUpOutlined,
-    BankOutlined,
-    CheckCircleFilled,
-    CheckCircleOutlined,
-    CloseCircleOutlined,
-    FileTextOutlined,
-    FundOutlined,
-    InfoCircleFilled,
-    LeftOutlined,
-    LineChartOutlined,
-    PieChartOutlined,
-    PlusOutlined,
-    ReloadOutlined,
-    RightOutlined,
-    RiseOutlined,
-    TableOutlined,
-    UploadOutlined,
-    WalletOutlined,
-} from "@ant-design/icons"
+    BookIcon,
+    ArrowDownIcon,
+    ArrowRightIcon,
+    ArrowUpIcon,
+    Building1Icon,
+    CheckCircleFilledIcon,
+    CheckCircleIcon,
+    CloseCircleIcon,
+    FileIcon,
+    MoneyIcon,
+    InfoCircleFilledIcon,
+    ChevronLeftIcon,
+    ChartLineIcon,
+    ChartPieIcon,
+    AddIcon,
+    RefreshIcon,
+    ChevronRightIcon,
+    ChartLineIcon as RiseIcon,
+    TableIcon,
+    UploadIcon,
+    WalletIcon,
+} from "tdesign-icons-react";
 
 import { fmtAmount } from "@/components/ledger/format"
 import {
@@ -162,7 +162,7 @@ function HeroBanner({
                                 onClick={() => onStepPeriod(-1)}
                                 className="flex size-6 cursor-pointer items-center justify-center rounded-full text-(--pk-text-2) transition-colors hover:bg-(--pk-surface) hover:text-(--pk-text)"
                             >
-                                <LeftOutlined className="text-[10px]" />
+                                <ChevronLeftIcon className="text-[10px]" />
                             </button>
                             <span className="min-w-[86px] text-center text-[12.5px] font-medium tabular-nums text-(--pk-text)">
                                 {period.year}年{period.month}月
@@ -173,7 +173,7 @@ function HeroBanner({
                                 onClick={() => onStepPeriod(1)}
                                 className="flex size-6 cursor-pointer items-center justify-center rounded-full text-(--pk-text-2) transition-colors hover:bg-(--pk-surface) hover:text-(--pk-text)"
                             >
-                                <RightOutlined className="text-[10px]" />
+                                <ChevronRightIcon className="text-[10px]" />
                             </button>
                         </div>
                         {counts.total === 0 ? (
@@ -193,7 +193,7 @@ function HeroBanner({
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`${base}/vouchers/new`)}>
+                    <Button type="primary" icon={<AddIcon />} onClick={() => navigate(`${base}/vouchers/new`)}>
                         新增凭证
                     </Button>
                     <button
@@ -201,7 +201,7 @@ function HeroBanner({
                         onClick={() => navigate(`${base}/vouchers/manage?import=1`)}
                         className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-(--pk-border) bg-(--pk-surface) px-3.5 text-[12.5px] text-(--pk-text) transition-colors hover:bg-(--pk-gray-bg)"
                     >
-                        <UploadOutlined className="text-[12px]" />
+                        <UploadIcon className="text-[12px]" />
                         导入凭证
                     </button>
                 </div>
@@ -244,7 +244,7 @@ function DeltaChip({ value, goodWhenUp }: { value: number | null; goodWhenUp: bo
             className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[11px] font-medium tabular-nums"
             style={{ color, background: `color-mix(in srgb, ${color} 10%, var(--pk-surface))` }}
         >
-            {up ? <ArrowUpOutlined className="text-[9px]" /> : <ArrowDownOutlined className="text-[9px]" />}
+            {up ? <ArrowUpIcon className="text-[9px]" /> : <ArrowDownIcon className="text-[9px]" />}
             {Math.abs(value).toFixed(2)}%
         </span>
     )
@@ -312,7 +312,7 @@ function KpiRow({ summary, onOpen }: { summary: FinancialSummaryDto | null; onOp
             change: findRow(summary, "资产总额")?.currentMomPercent ?? null,
             changeLabel: "较上月末",
             secondary: debtRatio == null ? "期末余额" : `资产负债率 ${pct(debtRatio)}`,
-            icon: WalletOutlined,
+            icon: WalletIcon,
             tone: "var(--pk-brand-text)",
             goodWhenUp: null,
             to: "reports/balance-sheet",
@@ -323,7 +323,7 @@ function KpiRow({ summary, onOpen }: { summary: FinancialSummaryDto | null; onOp
             change: findRow(summary, "负债总额")?.currentMomPercent ?? null,
             changeLabel: "较上月末",
             secondary: assets && assets !== 0 ? `占总资产 ${pct(((liabilities ?? 0) / assets) * 100)}` : "期末余额",
-            icon: BankOutlined,
+            icon: Building1Icon,
             tone: "var(--pk-orange)",
             goodWhenUp: false,
             to: "reports/balance-sheet",
@@ -334,7 +334,7 @@ function KpiRow({ summary, onOpen }: { summary: FinancialSummaryDto | null; onOp
             change: revenueRow?.currentMomPercent ?? null,
             changeLabel: "较上月",
             secondary: `本年累计 ${wan(revenueRow?.yearToDateAmount)} 万`,
-            icon: RiseOutlined,
+            icon: RiseIcon,
             tone: "var(--pk-green)",
             goodWhenUp: true,
             to: "reports/income-statement",
@@ -345,7 +345,7 @@ function KpiRow({ summary, onOpen }: { summary: FinancialSummaryDto | null; onOp
             change: profitRow?.currentMomPercent ?? null,
             changeLabel: "较上月",
             secondary: revenue && revenue !== 0 ? `净利率 ${pct(((profit ?? 0) / revenue) * 100)}` : "本期经营成果",
-            icon: FundOutlined,
+            icon: MoneyIcon,
             tone: "var(--pk-purple)",
             goodWhenUp: true,
             to: "reports/income-statement",
@@ -567,20 +567,20 @@ function TodoCard({
                                     : "var(--pk-gray-bg)",
                             }}
                         >
-                            {step.done ? <CheckCircleFilled className="text-[13px]" /> : <CheckCircleOutlined className="text-[13px]" />}
+                            {step.done ? <CheckCircleFilledIcon className="text-[13px]" /> : <CheckCircleIcon className="text-[13px]" />}
                         </span>
                         <span className="min-w-0 flex-1">
                             <span className="block truncate text-[12.5px] text-(--pk-text)">{step.label}</span>
                             <span className={"mt-0.5 block truncate text-[11.5px] " + MUTED}>{step.detail}</span>
                         </span>
-                        <RightOutlined className="text-[10px] text-(--pk-text-2) opacity-40 transition-opacity group-hover:opacity-90" />
+                        <ChevronRightIcon className="text-[10px] text-(--pk-text-2) opacity-40 transition-opacity group-hover:opacity-90" />
                     </button>
                 ))}
             </div>
 
             {counts.unposted > 0 && (
                 <div className="mt-2 flex items-start gap-1.5 rounded-md bg-[color-mix(in_srgb,var(--pk-orange)_8%,var(--pk-surface))] px-2.5 py-2 text-[11.5px] leading-4 text-(--pk-orange)">
-                    <InfoCircleFilled className="mt-0.5 shrink-0 text-[11px]" />
+                    <InfoCircleFilledIcon className="mt-0.5 shrink-0 text-[11px]" />
                     <span>还有 {counts.unposted} 张草稿未入账，账簿与报表只统计已入账凭证。</span>
                 </div>
             )}
@@ -622,17 +622,17 @@ function RecentVouchersCard({
                     className="inline-flex cursor-pointer items-center gap-0.5 text-[12px] text-(--pk-brand-text) hover:opacity-75"
                 >
                     全部凭证
-                    <ArrowRightOutlined className="text-[10px]" />
+                    <ArrowRightIcon className="text-[10px]" />
                 </button>
             </header>
 
             {rows.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-10">
                     <span className="flex size-10 items-center justify-center rounded-full bg-(--pk-gray-bg) text-[18px] text-(--pk-text-2)">
-                        <FileTextOutlined />
+                        <FileIcon />
                     </span>
                     <p className={"text-[12px] " + MUTED}>本期还没有凭证，新增第一张凭证开始记账。</p>
-                    <Button type="primary" icon={<PlusOutlined />} className="mt-1" onClick={() => navigate(`${base}/vouchers/new`)}>
+                    <Button type="primary" icon={<AddIcon />} className="mt-1" onClick={() => navigate(`${base}/vouchers/new`)}>
                         新增凭证
                     </Button>
                 </div>
@@ -678,12 +678,12 @@ function RecentVouchersCard({
 /* ------------------------------------------------------------------ */
 
 const QUICK_LINKS = [
-    { label: "新增凭证", to: "vouchers/new", icon: PlusOutlined },
-    { label: "凭证管理", to: "vouchers/manage", icon: FileTextOutlined },
-    { label: "科目余额表", to: "ledger/trial-balance", icon: TableOutlined },
-    { label: "资产负债表", to: "reports/balance-sheet", icon: PieChartOutlined },
-    { label: "利润表", to: "reports/income-statement", icon: LineChartOutlined },
-    { label: "期末结账", to: "closing", icon: CheckCircleOutlined },
+    { label: "新增凭证", to: "vouchers/new", icon: AddIcon },
+    { label: "凭证管理", to: "vouchers/manage", icon: FileIcon },
+    { label: "科目余额表", to: "ledger/trial-balance", icon: TableIcon },
+    { label: "资产负债表", to: "reports/balance-sheet", icon: ChartPieIcon },
+    { label: "利润表", to: "reports/income-statement", icon: ChartLineIcon },
+    { label: "期末结账", to: "closing", icon: CheckCircleIcon },
 ]
 
 function QuickLinksCard({ className }: { className?: string }) {
@@ -744,7 +744,7 @@ function BalanceCard({ summary, className }: { summary: FinancialSummaryDto | nu
                     className="inline-flex cursor-pointer items-center gap-0.5 text-[12px] text-(--pk-brand-text) hover:opacity-75"
                 >
                     财务概要
-                    <ArrowRightOutlined className="text-[10px]" />
+                    <ArrowRightIcon className="text-[10px]" />
                 </button>
             </header>
             <div className="mt-2 divide-y divide-(--pk-border)">
@@ -759,7 +759,7 @@ function BalanceCard({ summary, className }: { summary: FinancialSummaryDto | nu
                         <span className="text-[13px] font-medium tabular-nums text-(--pk-text)">
                             {"percent" in row && row.percent ? pct(row.value) : `${wan(row.value)} ${row.unit}`}
                         </span>
-                        <RightOutlined className="text-[10px] text-(--pk-text-2) opacity-40 transition-opacity group-hover:opacity-90" />
+                        <ChevronRightIcon className="text-[10px] text-(--pk-text-2) opacity-40 transition-opacity group-hover:opacity-90" />
                     </button>
                 ))}
             </div>
@@ -779,7 +779,7 @@ function OnboardingStrip() {
     return (
         <section className="flex flex-wrap items-center gap-3 rounded-md border border-(--pk-brand-border) bg-(--pk-brand-soft) px-4 py-3 text-[12.5px] text-(--pk-text)">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-(--pk-surface) text-(--pk-brand-text)">
-                <AccountBookOutlined className="text-[14px]" />
+                <BookIcon className="text-[14px]" />
             </span>
             <span className="min-w-0 flex-1 leading-5">
                 这个账套还没有数据。先录入期初余额，或新增第一张凭证（保存即入账），首页指标与趋势会实时更新。
@@ -792,7 +792,7 @@ function OnboardingStrip() {
                 >
                     录入期初
                 </button>
-                <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`${base}/vouchers/new`)}>
+                <Button type="primary" icon={<AddIcon />} onClick={() => navigate(`${base}/vouchers/new`)}>
                     新增凭证
                 </Button>
             </div>
@@ -829,7 +829,7 @@ function ErrorView({ message, onRetry }: { message: string; onRetry: () => void 
     return (
         <section className={CARD + " flex flex-col items-center gap-3 px-6 py-12 text-center"}>
             <span className="flex size-12 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--pk-red)_9%,var(--pk-surface))] text-[24px] text-(--pk-red)">
-                <CloseCircleOutlined />
+                <CloseCircleIcon />
             </span>
             <h3 className="text-[15px] font-semibold text-(--pk-text)">首页数据加载失败</h3>
             <p className={"max-w-md text-[13px] leading-5 " + MUTED}>{message}</p>
@@ -838,7 +838,7 @@ function ErrorView({ message, onRetry }: { message: string; onRetry: () => void 
                 onClick={onRetry}
                 className="mt-1 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-(--pk-border) bg-(--pk-surface) px-3.5 text-[12.5px] text-(--pk-text) hover:border-(--pk-brand-border) hover:text-(--pk-brand-text)"
             >
-                <ReloadOutlined className="text-[12px]" />
+                <RefreshIcon className="text-[12px]" />
                 重新加载
             </button>
         </section>

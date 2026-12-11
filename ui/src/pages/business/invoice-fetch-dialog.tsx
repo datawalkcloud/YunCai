@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Radio, Spin } from "antd";
-import { CheckCircleFilled } from "@ant-design/icons";
+import { CheckCircleFilledIcon } from "tdesign-icons-react";
 import dayjs from "dayjs";
 import { useNavigate } from "react-router";
 
@@ -462,7 +462,7 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
                         ) : syncState === "done" && result ? (
                             <>
                                 <div className="flex items-start gap-2 text-[13px] leading-6 text-(--foreground)">
-                                    <CheckCircleFilled
+                                    <CheckCircleFilledIcon
                                         className="mt-1 shrink-0 text-[15px]"
                                         style={{ color: "var(--success)" }}
                                     />

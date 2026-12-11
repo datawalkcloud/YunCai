@@ -1,12 +1,13 @@
 import {
-    BgColorsOutlined,
-    CheckOutlined,
-    CompressOutlined,
-    MoonOutlined,
-    ProfileOutlined,
-    SunOutlined,
-    SyncOutlined,
-} from "@ant-design/icons"
+    PaletteIcon,
+    CheckIcon,
+    ChevronRightIcon,
+    ShrinkHorizontalIcon,
+    MoonIcon,
+    CardIcon,
+    SunnyIcon,
+    RefreshIcon,
+} from "tdesign-icons-react";
 import { Button, ColorPicker, Dropdown, Segmented, Switch, Tooltip } from "antd"
 
 import {
@@ -45,7 +46,7 @@ export function ThemeMenu() {
     return (
         <Dropdown trigger={["click"]} placement="bottomRight" popupRender={() => <ThemePanel />}>
             <Tooltip title="主题设置" placement="bottom">
-                <Button type="text" icon={<BgColorsOutlined />} aria-label="主题设置" />
+                <Button type="text" icon={<PaletteIcon />} aria-label="主题设置" />
             </Tooltip>
         </Dropdown>
     )
@@ -65,6 +66,8 @@ function ThemePanel() {
         setNavLayout,
         showTabs,
         setShowTabs,
+        showBreadcrumb,
+        setShowBreadcrumb,
     } = useTheme()
 
     return (
@@ -74,15 +77,15 @@ function ThemePanel() {
                 value={theme}
                 onChange={(value) => setTheme(value as Theme)}
                 options={[
-                    { value: "system", label: "系统", icon: <SyncOutlined /> },
-                    { value: "light", label: "浅色", icon: <SunOutlined /> },
-                    { value: "dark", label: "暗黑", icon: <MoonOutlined /> },
+                    { value: "system", label: "系统", icon: <RefreshIcon /> },
+                    { value: "light", label: "浅色", icon: <SunnyIcon /> },
+                    { value: "dark", label: "暗黑", icon: <MoonIcon /> },
                 ]}
             />
 
             <div className="mt-4 flex items-center justify-between">
                 <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <CompressOutlined />
+                    <ShrinkHorizontalIcon />
                     紧凑主题
                 </span>
                 <Switch
@@ -93,10 +96,18 @@ function ThemePanel() {
 
             <div className="mt-3 flex items-center justify-between">
                 <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <ProfileOutlined />
+                    <CardIcon />
                     多标签Tab页
                 </span>
                 <Switch checked={showTabs} onChange={setShowTabs} />
+            </div>
+
+            <div className="mt-3 flex items-center justify-between">
+                <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <ChevronRightIcon />
+                    面包屑
+                </span>
+                <Switch checked={showBreadcrumb} onChange={setShowBreadcrumb} />
             </div>
 
             <SectionLabel>导航布局</SectionLabel>
@@ -137,7 +148,7 @@ function ThemePanel() {
                 >
                     <Tooltip title="自定义颜色">
                         <span className="flex size-5 cursor-pointer items-center justify-center rounded-full border border-(--border) text-(--muted-foreground)">
-                            <BgColorsOutlined style={{ fontSize: 12 }} />
+                            <PaletteIcon style={{ fontSize: 12 }} />
                         </span>
                     </Tooltip>
                 </ColorPicker>
@@ -222,7 +233,7 @@ function ColorSwatch({
             className="flex size-5 items-center justify-center rounded-full text-white"
             style={{ background: color, outline: active ? "2px solid var(--brand)" : "none", outlineOffset: 1 }}
         >
-            {active && <CheckOutlined style={{ fontSize: 11 }} />}
+            {active && <CheckIcon style={{ fontSize: 11 }} />}
         </button>
     )
 }

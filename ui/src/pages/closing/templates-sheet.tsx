@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Alert, Button, Checkbox, Drawer, Empty, Input, Modal, Select, Spin } from "antd"
-import {
-    AppstoreOutlined,
-    DeleteOutlined,
-    EditOutlined,
-    PlusOutlined,
-    ReloadOutlined,
-} from "@ant-design/icons"
+import { AppIcon, DeleteIcon, EditIcon, AddIcon, RefreshIcon } from "tdesign-icons-react";
 
 import {
     AccountsApi,
@@ -246,13 +240,13 @@ export function ClosingTemplatesSheet({
                     <span className="text-[12.5px] text-(--muted-foreground)">共 {templates.length} 个模板</span>
                     <div className="flex items-center gap-2">
                         <Button
-                            icon={loading ? <ReloadOutlined spin /> : <ReloadOutlined />}
+                            icon={loading ? <RefreshIcon className="animate-spin" /> : <RefreshIcon />}
                             onClick={() => void load()}
                             disabled={loading}
                         >
                             刷新
                         </Button>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={openNew}>
+                        <Button type="primary" icon={<AddIcon />} onClick={openNew}>
                             新建模板
                         </Button>
                     </div>
@@ -265,7 +259,7 @@ export function ClosingTemplatesSheet({
                         <Spin />
                     </div>
                 ) : templates.length === 0 ? (
-                    <Empty image={<AppstoreOutlined className="text-[40px]" style={ICON_STYLE.placeholder} />} description="暂无结转模板，点击「新建模板」创建" />
+                    <Empty image={<AppIcon className="text-[40px]" style={ICON_STYLE.placeholder} />} description="暂无结转模板，点击「新建模板」创建" />
                 ) : (
                     <div className="flex flex-col gap-2.5">
                         {templates.map((t) => (
@@ -279,7 +273,7 @@ export function ClosingTemplatesSheet({
                                         <Button
                                             type="text"
                                             title="编辑"
-                                            icon={<EditOutlined />}
+                                            icon={<EditIcon />}
                                             onClick={() => openEdit(t)}
                                         />
                                         <Button
@@ -287,7 +281,7 @@ export function ClosingTemplatesSheet({
                                             danger
                                             title="删除"
                                             disabled={busyId === t.id}
-                                            icon={<DeleteOutlined />}
+                                            icon={<DeleteIcon />}
                                             onClick={() => void remove(t)}
                                         />
                                     </div>
@@ -355,7 +349,7 @@ export function ClosingTemplatesSheet({
                                         type="text"
                                         danger
                                         title="删除该行"
-                                        icon={<DeleteOutlined />}
+                                        icon={<DeleteIcon />}
                                         onClick={() => setLines((rows) => rows.filter((r) => r.key !== l.key))}
                                     />
                                 </div>
@@ -428,7 +422,7 @@ export function ClosingTemplatesSheet({
                                 </div>
                             </div>
                         ))}
-                        <Button type="primary" icon={<PlusOutlined />} onClick={() => setLines((rows) => [...rows, newLine()])}>
+                        <Button type="primary" icon={<AddIcon />} onClick={() => setLines((rows) => [...rows, newLine()])}>
                             添加行
                         </Button>
                     </div>
