@@ -197,7 +197,13 @@ function Sidebar({
                 className,
             )}
         >
-            <div className="menu-slim-scrollbar min-h-0 flex-1 overflow-y-auto px-1">
+            {/* 顶部留 8px：菜单行不要贴死顶栏下沿（侧边布局首个元素是分类标题，已自带 pt-3，不再叠加）。 */}
+            <div
+                className={cn(
+                    "menu-slim-scrollbar min-h-0 flex-1 overflow-y-auto px-1",
+                    mode === "category" && "pt-2",
+                )}
+            >
                 {categories.map((category) => (
                     <div key={category.label}>
                         {mode === "all" &&
@@ -245,7 +251,8 @@ function CategoryMenu({
     const groups = useMemo(() => filterGroupsByPermission(category.groups, has), [category.groups, has]);
 
     return (
-        <>
+        // 菜单行之间留 4px：选中底色块互不粘连，行高仍是 36px。
+        <div className="flex flex-col gap-1">
             {category.home !== false && (
                 <SidebarLink
                     icon={<HomeIcon className="size-[18px]" />}
@@ -282,7 +289,7 @@ function CategoryMenu({
                     />
                 );
             })}
-        </>
+        </div>
     );
 }
 

@@ -135,8 +135,10 @@ export function ThemeProvider({
   defaultRadius = 4,
   defaultPrimary = DEFAULT_PRIMARY,
   defaultNavLayout = DEFAULT_NAV_LAYOUT,
-  defaultShowTabs = true,
-  defaultShowBreadcrumb = true,
+  // 默认不展示顶部的多标签页签条与面包屑：控制台的主线只留「侧栏 + 标题带」，
+  // 需要的人可在「主题设置」里各自打开（打开后写 localStorage，下次仍按用户选择）。
+  defaultShowTabs = false,
+  defaultShowBreadcrumb = false,
 }: {
   children: ReactNode
   defaultTheme?: Theme
