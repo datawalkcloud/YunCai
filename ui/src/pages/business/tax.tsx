@@ -23,6 +23,7 @@ import { AccountSetsApi } from "@/apis-gen";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
 import { resumeTaxPortalLogin, type TaxPortalLoginResponse } from "@/lib/tax-portal";
 import { downloadAssistant, launchAssistant, probeAssistant, requestTaxBrowserTicket } from "@/lib/tax-assistant";
+import { browserFetchViaPlugin, type BrowserFetchResult } from "@/lib/plugin-bridge";
 import { describeChannel, probeExtension, resolveTaxChannel, type ExtensionPresence } from "@/lib/tax-extension";
 import { TaxLoginPrompt } from "@/pages/tax/TaxLoginPrompt";
 import { DEFAULT_TAX_IDENTITY_TYPE, DEFAULT_TAX_LOGIN_TYPE, TAX_REGIONS } from "@/lib/tax-regions";
@@ -74,6 +75,9 @@ export function TaxLogin() {
     const [loginPromptOpen, setLoginPromptOpen] = useState(false);
     /** 浏览器插件在不在：决定取数走插件通道还是回落到服务器通道。 */
     const [plugin, setPlugin] = useState<ExtensionPresence | null>(null);
+    /** 浏览器取数进行中，以及最近一次结果。 */
+    const [fetchBusy, setFetchBusy] = useState(false);
+    const [fetchResult, setFetchResult] = useState<BrowserFetchResult | null>(null);
     /** 换账套时旧结果作废，重新回到「确认中」。 */
     const sessionState = sessionCheck && sessionCheck.accountSetId === accountSetId ? sessionCheck.state : "checking";
 
@@ -172,6 +176,36 @@ export function TaxLogin() {
             setEtaxBusy(false);
         }
     }, [accountSet, accountSetId, token]);
+
+    /**
+     * 浏览器取数：换票据 → 建任务 → 唤醒已装插件执行 → 轮询终态。
+     * 只在探测到插件在装时可用；读的是浏览器里已登录的税局页，与服务端税局登录态无关。
+     * 注意：当前插件只实现了 P1 探针，取回的是页面快照 / 明文摘要，不是结构化申报数据。
+     */
+    const browserFetch = useCallback(async () => {
+        if (!accountSetId) {
+            setToast("未识别当前账套，请从侧边栏重新选择账套后再试");
+            return;
+        }
+        if (!plugin?.ready || !plugin.extensionId) {
+            setToast("未检测到浏览器插件，请先安装「云财报税助手」并打开电子税务局页面。");
+            return;
+        }
+        setFetchBusy(true);
+        setFetchResult(null);
+        try {
+            const res = await browserFetchViaPlugin(plugin, accountSetId, token);
+            setFetchResult(res);
+            if (res.status === "succeeded") setToast("浏览器取数完成");
+            else if (res.status === "needs_human") setToast(res.suggestion ?? "请在浏览器里完成税局登录后重试");
+            else if (res.status === "waiting_environment") setToast(res.suggestion ?? "税局页面未就绪，已自动打开，登录后会续跑");
+            else setToast(res.suggestion ?? `浏览器取数未完成：${res.status}`);
+        } catch (err) {
+            setToast(err instanceof Error ? err.message : "浏览器取数失败，请重试。");
+        } finally {
+            setFetchBusy(false);
+        }
+    }, [accountSetId, plugin, token]);
 
     /**
      * 把税局资料写回账套。后端更新接口要求整包提交必填项，所以先按 apis-gen 的类型取回完整账套
@@ -307,6 +341,11 @@ export function TaxLogin() {
                 {sessionState === "valid" && accountSetId && (
                     <Btn onClick={() => navigate(setPath(accountSetId, "/tax/fetch"))}>进入智能报税</Btn>
                 )}
+                {accountSetId && plugin?.ready && (
+                    <Btn variant="plain" disabled={fetchBusy} onClick={() => void browserFetch()}>
+                        {fetchBusy ? "浏览器取数中…" : "浏览器取数"}
+                    </Btn>
+                )}
                 {sessionState === "checking" ? (
                     <span className="flex items-center gap-2 text-[13px] text-(--muted-foreground)">
                         <Spin size="small" /> 正在确认税局登录状态…
@@ -319,7 +358,10 @@ export function TaxLogin() {
                     <span className="text-[13px] text-(--warn-text)">税局登录状态已失效，请重新登录</span>
                 )}
                 <span className="text-[13px] text-(--muted-foreground)">
-                    {describeChannel(resolveTaxChannel(plugin, "taxKinds"), plugin)}
+                    {fetchResult
+                        ? fetchResult.suggestion ??
+                          `浏览器取数${fetchResult.status === "succeeded" ? "完成" : `：${fetchResult.status}`}`
+                        : describeChannel(resolveTaxChannel(plugin, "probe"), plugin)}
                 </span>
             </div>
 
