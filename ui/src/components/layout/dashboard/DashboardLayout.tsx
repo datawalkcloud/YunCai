@@ -8,6 +8,7 @@ import { WipTag } from "@/pages/business/components/ui";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { PermissionsProvider, usePermissions } from "@/accountSets/PermissionsContext";
 import { StepUpProvider } from "@/lib/step-up";
+import { TicketUnreadProvider } from "@/lib/ticket-unread";
 import { useTheme } from "@/components/theme/theme-provider";
 import { PageHeaderOwnershipContext } from "@/components/page/page-header-ownership";
 import { cn } from "@/lib/utils";
@@ -35,9 +36,11 @@ export default function DashboardLayout() {
     return (
         <StepUpProvider>
             <PermissionsProvider>
-                <RouteTabsProvider>
-                    <WorkspaceShell />
-                </RouteTabsProvider>
+                <TicketUnreadProvider>
+                    <RouteTabsProvider>
+                        <WorkspaceShell />
+                    </RouteTabsProvider>
+                </TicketUnreadProvider>
             </PermissionsProvider>
         </StepUpProvider>
     );

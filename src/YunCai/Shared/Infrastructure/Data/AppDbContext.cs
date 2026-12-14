@@ -16,6 +16,7 @@ using YunCai.Modules.Salary.Domain;
 using YunCai.Modules.Tax.Domain;
 using YunCai.TaxGateway.Contracts;
 using YunCai.Modules.Identity.Domain;
+using YunCai.Modules.Tickets.Domain;
 using YunCai.Modules.Vouchers.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -29,6 +30,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
         }
 
         public DbSet<User> Users { get; set; } = null!;
+
+        public DbSet<Ticket> Tickets { get; set; } = null!;
 
         public DbSet<AccountSet> AccountSets { get; set; } = null!;
 
@@ -1493,6 +1496,47 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                       .WithMany()
                       .HasForeignKey(e => e.AccountSetId)
                       .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<Ticket>(entity =>
+            {
+                entity.ToTable("tickets");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired().HasMaxLength(64);
+                entity.Property(e => e.Title).HasColumnName("title").IsRequired().HasMaxLength(Ticket.MaxTitleLength);
+                entity.Property(e => e.Description).HasColumnName("description").IsRequired();
+                entity.Property(e => e.Category).HasColumnName("category").HasConversion<int>().IsRequired();
+                entity.Property(e => e.Status).HasColumnName("status").HasConversion<int>().IsRequired();
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+                entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsRequired();
+                entity.Property(e => e.UserLastReadAt).HasColumnName("user_last_read_at").IsRequired();
+
+                entity.HasIndex(e => new { e.UserId, e.CreatedAt });
+                entity.HasIndex(e => e.Status);
+
+                // 对话线程：只读集合导航由私有字段 _messages 承载，级联删除。
+                entity.HasMany(t => t.Messages)
+                      .WithOne()
+                      .HasForeignKey(m => m.TicketId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.Metadata
+                      .FindNavigation(nameof(Ticket.Messages))!
+                      .SetPropertyAccessMode(PropertyAccessMode.Field);
+            });
+
+            modelBuilder.Entity<TicketMessage>(entity =>
+            {
+                entity.ToTable("ticket_messages");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.TicketId).HasColumnName("ticket_id").IsRequired();
+                entity.Property(e => e.Sender).HasColumnName("sender").HasConversion<int>().IsRequired();
+                entity.Property(e => e.Content).HasColumnName("content").IsRequired();
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+
+                entity.HasIndex(e => new { e.TicketId, e.CreatedAt });
             });
         }
     }

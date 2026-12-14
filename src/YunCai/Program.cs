@@ -102,6 +102,12 @@ builder.Services.Configure<YunCai.Modules.Marketing.Application.ContactOptions>(
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<YunCai.Modules.Marketing.Application.ContactService>();
 
+// 工单系统
+builder.Services.Configure<YunCai.Modules.Tickets.Application.TicketOptions>(
+    builder.Configuration.GetSection(YunCai.Modules.Tickets.Application.TicketOptions.SectionName));
+builder.Services.AddScoped<YunCai.Modules.Tickets.Domain.ITicketRepository, YunCai.Modules.Tickets.Infrastructure.TicketRepository>();
+builder.Services.AddScoped<YunCai.Modules.Tickets.Application.TicketService>();
+
 // 高危操作二次确认令牌用 Data Protection 签名，短时有效、无需落库。
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<YunCai.Modules.Identity.Application.StepUpService>();
