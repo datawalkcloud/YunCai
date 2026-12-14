@@ -1,7 +1,6 @@
 import {
     PaletteIcon,
     CheckIcon,
-    ChevronRightIcon,
     ShrinkHorizontalIcon,
     MoonIcon,
     CardIcon,
@@ -66,8 +65,6 @@ function ThemePanel() {
         setNavLayout,
         showTabs,
         setShowTabs,
-        showBreadcrumb,
-        setShowBreadcrumb,
     } = useTheme()
 
     return (
@@ -100,14 +97,6 @@ function ThemePanel() {
                     多标签Tab页
                 </span>
                 <Switch checked={showTabs} onChange={setShowTabs} />
-            </div>
-
-            <div className="mt-3 flex items-center justify-between">
-                <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <ChevronRightIcon />
-                    面包屑
-                </span>
-                <Switch checked={showBreadcrumb} onChange={setShowBreadcrumb} />
             </div>
 
             <SectionLabel>导航布局</SectionLabel>

@@ -47,9 +47,6 @@ interface ThemeContextValue {
   /** 是否显示顶部多标签页签条（RouteTabs）。 */
   showTabs: boolean
   setShowTabs: (show: boolean) => void
-  /** 是否显示页面面包屑（分类 › 标题）；关闭后页面只留主标题。 */
-  showBreadcrumb: boolean
-  setShowBreadcrumb: (show: boolean) => void
 }
 
 const THEME_KEY = "yuncai.theme"
@@ -58,7 +55,6 @@ const RADIUS_KEY = "yuncai.radius"
 const PRIMARY_KEY = "yuncai.primary"
 const NAV_LAYOUT_KEY = "yuncai.navLayout"
 const SHOW_TABS_KEY = "yuncai.showTabs"
-const SHOW_BREADCRUMB_KEY = "yuncai.showBreadcrumb"
 const DARK_QUERY = "(prefers-color-scheme: dark)"
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
@@ -135,10 +131,9 @@ export function ThemeProvider({
   defaultRadius = 4,
   defaultPrimary = DEFAULT_PRIMARY,
   defaultNavLayout = DEFAULT_NAV_LAYOUT,
-  // 默认不展示顶部的多标签页签条与面包屑：控制台的主线只留「侧栏 + 标题带」，
+  // 默认不展示顶部的多标签页签条：控制台的主线只留「侧栏 + 标题带」，
   // 需要的人可在「主题设置」里各自打开（打开后写 localStorage，下次仍按用户选择）。
   defaultShowTabs = false,
-  defaultShowBreadcrumb = false,
 }: {
   children: ReactNode
   defaultTheme?: Theme
@@ -147,7 +142,6 @@ export function ThemeProvider({
   defaultPrimary?: string
   defaultNavLayout?: NavLayout
   defaultShowTabs?: boolean
-  defaultShowBreadcrumb?: boolean
 }) {
   const [theme, setThemeState] = useState<Theme>(() =>
     readStored(THEME_KEY, ["light", "dark", "system"] as const, defaultTheme),
@@ -166,9 +160,6 @@ export function ThemeProvider({
     readStored(NAV_LAYOUT_KEY, NAV_LAYOUTS, defaultNavLayout),
   )
   const [showTabs, setShowTabsState] = useState<boolean>(() => readStoredBool(SHOW_TABS_KEY, defaultShowTabs))
-  const [showBreadcrumb, setShowBreadcrumbState] = useState<boolean>(() =>
-    readStoredBool(SHOW_BREADCRUMB_KEY, defaultShowBreadcrumb),
-  )
 
   // 主题变化时更新 <html> 的 class。
   useEffect(() => {
@@ -220,11 +211,6 @@ export function ThemeProvider({
     setShowTabsState(next)
   }
 
-  const setShowBreadcrumb = (next: boolean) => {
-    writeStored(SHOW_BREADCRUMB_KEY, next ? "1" : "0")
-    setShowBreadcrumbState(next)
-  }
-
   const toggleTheme = () => {
     setTheme(resolvedTheme === "dark" ? "light" : "dark")
   }
@@ -246,8 +232,6 @@ export function ThemeProvider({
         setNavLayout,
         showTabs,
         setShowTabs,
-        showBreadcrumb,
-        setShowBreadcrumb,
       }}
     >
       {children}

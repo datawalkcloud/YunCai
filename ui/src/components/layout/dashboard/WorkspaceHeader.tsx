@@ -27,7 +27,7 @@ import { ThemeMenu } from "@/components/theme/theme-menu";
 import { useTheme } from "@/components/theme/theme-provider";
 import { CompanyInfoModal } from "@/pages/tax/CompanyInfoModal";
 import { setTaxPeriod, useTaxPeriod } from "@/pages/tax/tax-period";
-import { filterGroupsByPermission, menuCategories, findCategoryOf, ROUTE_TITLES, type MenuGroup } from "./menu-model";
+import { filterGroupsByPermission, menuCategories, findCategoryOf, type MenuGroup } from "./menu-model";
 import { tabKeyOf } from "./route-tabs-context";
 import { setPath } from "@/accountSets/url-id";
 import { FeedbackMenu } from "./FeedbackMenu";
@@ -51,7 +51,7 @@ export function WorkspaceTopBar({
     const tabKey = tabKeyOf(location.pathname, accountSetId);
     const category = findCategoryOf(tabKey);
     const { has, loading: permissionsLoading } = usePermissions();
-    const { navLayout, showBreadcrumb } = useTheme();
+    const { navLayout } = useTheme();
     // 没有可用菜单的分类（如未开通税务权限的「报税」）不显示；加载中先按全集渲染，避免闪一下。
     const categories = useMemo(
         () =>
@@ -135,7 +135,7 @@ export function WorkspaceTopBar({
                     </div>
                 )}
                 <div className="min-w-0 flex-1" />
-                {/* 面包屑放在顶栏（控制台口径），标题带里不再单独占一行，保证两种标题带高度一致。 */}
+                {/* 面包屑已从主题中移除支持，页面不再展示。如需恢复请一并还原 theme-provider/theme-menu 的相关状态。
                 {showBreadcrumb && tabKey && (
                     <span className="hidden min-w-0 items-center gap-1.5 text-[12px] text-(--pk-text-2) lg:flex">
                         <span className="max-w-[140px] truncate">{category.label}</span>
@@ -145,6 +145,7 @@ export function WorkspaceTopBar({
                         </span>
                     </span>
                 )}
+                */}
                 {category.to ? <TaxPeriodPicker /> : <PeriodLabel />}
                 <ThemeMenu />
                 <FeedbackMenu />
