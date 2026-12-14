@@ -1,20 +1,25 @@
 import { apiRequest } from "./request";
 
-/** 工单分类（与后端 TicketCategory 枚举对齐）。 */
-export enum TicketCategory {
-    Feature = 0,
-    Bug = 1,
-    Question = 2,
-    Other = 3,
-}
+// 用 `as const` 对象 + 派生类型替代 enum（项目 tsconfig 开了 erasableSyntaxOnly，enum 属不可擦除语法）。
+// 数值与后端同名枚举严格对齐。
+
+/** 工单分类（与后端 TicketCategory 对齐）。 */
+export const TicketCategory = {
+    Feature: 0,
+    Bug: 1,
+    Question: 2,
+    Other: 3,
+} as const;
+export type TicketCategory = (typeof TicketCategory)[keyof typeof TicketCategory];
 
 /** 工单状态。 */
-export enum TicketStatus {
-    Pending = 0,
-    InProgress = 1,
-    Replied = 2,
-    Closed = 3,
-}
+export const TicketStatus = {
+    Pending: 0,
+    InProgress: 1,
+    Replied: 2,
+    Closed: 3,
+} as const;
+export type TicketStatus = (typeof TicketStatus)[keyof typeof TicketStatus];
 
 export const CATEGORY_LABELS: Record<TicketCategory, string> = {
     [TicketCategory.Feature]: "功能需求",
@@ -31,10 +36,11 @@ export const STATUS_LABELS: Record<TicketStatus, string> = {
 };
 
 /** 对话消息发送方（与后端 TicketSenderType 对齐）。 */
-export enum TicketSenderType {
-    User = 0,
-    Admin = 1,
-}
+export const TicketSenderType = {
+    User: 0,
+    Admin: 1,
+} as const;
+export type TicketSenderType = (typeof TicketSenderType)[keyof typeof TicketSenderType];
 
 export interface TicketMessageDto {
     sender: TicketSenderType;
