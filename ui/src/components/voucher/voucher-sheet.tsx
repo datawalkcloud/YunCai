@@ -74,17 +74,28 @@ function SheetHeadTitle({ text }: { text: string }) {
     )
 }
 
-/** 分录行：金额以字符串保存，便于「12.」这类半成品输入；assists 为「辅助核算类别 → 档案 id」。 */
+/** 分录行：金额以字符串保存，便于「12.」这类半成品输入；assists 为「辅助核算类别 → 档案 id」；quantity/unitPrice 仅数量核算科目使用。 */
 interface EntryRow {
     key: number
     summary: string
     accountId: string
     debit: string
     credit: string
+    quantity: string
+    unitPrice: string
     assists: Record<number, string>
 }
 
-const blankRow = (key: number): EntryRow => ({ key, summary: "", accountId: "", debit: "", credit: "", assists: {} })
+const blankRow = (key: number): EntryRow => ({
+    key,
+    summary: "",
+    accountId: "",
+    debit: "",
+    credit: "",
+    quantity: "",
+    unitPrice: "",
+    assists: {},
+})
 const blankRows = () => [0, 1, 2, 3, 4].map(blankRow)
 
 /** 金额文本 → 数值（空串 / 非法输入按 0）。 */
@@ -1057,6 +1068,8 @@ export default function VoucherSheet({
                 accountId: e.accountId ?? "",
                 debit: e.debit ? String(e.debit) : "",
                 credit: e.credit ? String(e.credit) : "",
+                quantity: e.quantity ? String(e.quantity) : "",
+                unitPrice: e.unitPrice ? String(e.unitPrice) : "",
                 assists: assistsOf(e),
             }))
             clearHistory()
@@ -1107,6 +1120,8 @@ export default function VoucherSheet({
                     accountId: r.accountId,
                     debit: toAmount(r.debit),
                     credit: toAmount(r.credit),
+                    quantity: toAmount(r.quantity) || undefined,
+                    unitPrice: toAmount(r.unitPrice) || undefined,
                     assists: assists.length > 0 ? assists : undefined,
                 }
             })
@@ -1299,6 +1314,8 @@ export default function VoucherSheet({
                 accountId: line.accountId ?? "",
                 debit: "",
                 credit: "",
+                quantity: "",
+                unitPrice: "",
                 assists: {},
             })),
         )
@@ -1651,9 +1668,16 @@ export default function VoucherSheet({
                 setFocusInfo({ rowKey: r.key, col: side })
                 setAssistPanelRow(null)
             }}
-            onChange={(v) =>
-                patchRow(r.key, side === "debit" ? { debit: v, credit: "" } : { credit: v, debit: "" })
-            }
+            onChange={(v) => {
+                const patch: Partial<EntryRow> =
+                    side === "debit" ? { debit: v, credit: "" } : { credit: v, debit: "" }
+                const qty = toAmount(r.quantity)
+                if (qty !== 0) {
+                    const amount = toAmount(v)
+                    patch.unitPrice = amount === 0 ? "" : String(Math.round((amount / qty) * 1e4) / 1e4)
+                }
+                patchRow(r.key, patch)
+            }}
             inputAttrs={{
                 "data-nav": side,
                 "data-col": side,
@@ -1662,6 +1686,68 @@ export default function VoucherSheet({
             }}
         />
     )
+
+    /**
+     * 数量 / 单价 / 金额三者满足「金额 = 数量 × 单价」。
+     * 录数量 + 单价 → 自动算金额；录数量 + 金额 → 自动反算单价。
+     * 金额落在该行当前的一侧（贷方有值走贷方，否则走借方）。
+     */
+    const applyQuantityPrice = (r: EntryRow, next: { quantity?: string; unitPrice?: string; amount?: string }) => {
+        const quantity = next.quantity ?? r.quantity
+        const unitPrice = next.unitPrice ?? r.unitPrice
+        const qty = toAmount(quantity)
+        const price = toAmount(unitPrice)
+        const patch: Partial<EntryRow> = { ...next }
+        if (next.amount !== undefined) {
+            const amount = toAmount(next.amount)
+            if (qty !== 0) patch.unitPrice = String(Math.round((amount / qty) * 1e4) / 1e4)
+        } else if (qty !== 0 && price !== 0) {
+            // 数量与单价齐备 → 反算金额。
+            const amount = String(Math.round(qty * price * 1e2) / 1e2)
+            const toCredit = r.credit !== "" && r.debit === ""
+            patch.debit = toCredit ? "" : amount
+            patch.credit = toCredit ? amount : ""
+        }
+        patchRow(r.key, patch)
+    }
+
+    /** 数量核算科目在聚焦时于科目格右侧浮出「数量 · 单价」输入（金额随二者自动联动）。 */
+    const renderQuantityPanel = (r: EntryRow) => {
+        const account = accountsById.get(r.accountId)
+        if (!account?.isQuantityAccounted) return null
+        return (
+            <div className="absolute left-full top-full z-30 ml-1 w-[220px] rounded border border-(--border) bg-(--card) p-2 shadow-lg">
+                <div className="mb-1 text-[12px] text-(--muted-foreground)">
+                    数量金额{account.unit ? `（单位：${account.unit}）` : ""}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                    <label className="flex items-center gap-2 text-[12px]">
+                        <span className="w-8 shrink-0 text-(--muted-foreground)">数量</span>
+                        <Input
+                            className="flex-1"
+                            inputMode="decimal"
+                            value={r.quantity}
+                            placeholder="0"
+                            onChange={(e) => applyQuantityPrice(r, { quantity: e.target.value })}
+                        />
+                    </label>
+                    <label className="flex items-center gap-2 text-[12px]">
+                        <span className="w-8 shrink-0 text-(--muted-foreground)">单价</span>
+                        <Input
+                            className="flex-1"
+                            inputMode="decimal"
+                            value={r.unitPrice}
+                            placeholder="0"
+                            onChange={(e) => applyQuantityPrice(r, { unitPrice: e.target.value })}
+                        />
+                    </label>
+                    <p className="text-[11.5px] leading-4 text-(--muted-foreground)">
+                        金额自动 = 数量 × 单价；也可先填金额，再由数量反算单价。
+                    </p>
+                </div>
+            </div>
+        )
+    }
 
     /** 行操作浮标：悬停本行时出现在纸面左侧槽位，不占表体列宽。 */
     const renderRowTools = (idx: number) => (
@@ -1993,7 +2079,7 @@ export default function VoucherSheet({
                                                     }}
                                                     // 换科目后原辅助核算取值不再适用，清空重选。
                                                     onChange={(v) => {
-                                                        patchRow(r.key, { accountId: v, assists: {} })
+                                                        patchRow(r.key, { accountId: v, assists: {}, quantity: "", unitPrice: "" })
                                                         if (v) setAssistPanelRow(r.key)
                                                     }}
                                                 />
@@ -2025,10 +2111,11 @@ export default function VoucherSheet({
                                                                     }
                                                                 />
                                                             </div>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                            </div>
+                                                         ))}
+                                                     </div>
+                                                 )}
+                                                 {assistPanelRow === r.key && renderQuantityPanel(r)}
+                                             </div>
                                         )
                                     },
                                 },

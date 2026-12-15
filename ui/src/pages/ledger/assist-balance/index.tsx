@@ -31,8 +31,10 @@ type AmountKey =
     | "endingDebit"
     | "endingCredit"
 
+type QtyKey = "openingQty" | "periodInQty" | "periodOutQty" | "endingQty"
+
 const FIELDS: readonly LedgerField[] = ["date", "accountRange", "assistType", "assistItem"]
-const SWITCHES = ["hideZeroBalance", "hideNoActivity", "includeIdleAccounts"] as const
+const SWITCHES = ["showQtyAmount", "hideZeroBalance", "hideNoActivity", "includeIdleAccounts"] as const
 
 /** 后端把 assistType 作为必填参数，未选类别时不发请求。 */
 const canQuery = (conditions: LedgerConditions) => Boolean(conditions.assistType)
@@ -45,9 +47,17 @@ const amount = (dataIndex: AmountKey, title: string): TableColumnType<BalanceRow
     ...AMOUNT_COL,
 })
 
-/** 档案两列的表头跟着类别中文名走，例如「客户编码」「客户名称」。 */
-function buildColumns(assistTypeText: string): TableColumnsType<BalanceRow> {
-    return [
+/** 数量叶子列：0 显示为空，非 0 千分位。 */
+const qtyCol = (dataIndex: QtyKey, title: string): TableColumnType<BalanceRow> => ({
+    title,
+    dataIndex,
+    render: (v) => (v ? fmtAmount(v) : ""),
+    ...AMOUNT_COL,
+})
+
+/** 档案两列的表头跟着类别中文名走，例如「客户编码」「客户名称」。开启数量金额式再追加「数量」分组四列。 */
+function buildColumns(assistTypeText: string, showQty: boolean): TableColumnsType<BalanceRow> {
+    const cols: TableColumnsType<BalanceRow> = [
         { title: `${assistTypeText}编码`, dataIndex: "code" },
         { title: `${assistTypeText}名称`, dataIndex: "name" },
         {
@@ -65,8 +75,20 @@ function buildColumns(assistTypeText: string): TableColumnsType<BalanceRow> {
             title: "期末余额",
             children: [amount("endingDebit", "借方"), amount("endingCredit", "贷方")],
         },
-
     ]
+    if (showQty) {
+        cols.push({
+            key: "qty",
+            title: "数量",
+            children: [
+                qtyCol("openingQty", "期初"),
+                qtyCol("periodInQty", "收入"),
+                qtyCol("periodOutQty", "发出"),
+                qtyCol("endingQty", "结存"),
+            ],
+        })
+    }
+    return cols
 }
 
 export default function AssistBalancePage() {
@@ -90,6 +112,7 @@ export default function AssistBalancePage() {
                 hideZeroBalance: conditions.hideZeroBalance,
                 hideNoActivity: conditions.hideNoActivity,
                 includeIdleAccounts: conditions.includeIdleAccounts,
+                showQtyAmount: conditions.showQtyAmount,
             }),
     })
 
@@ -119,7 +142,10 @@ export default function AssistBalancePage() {
 
     // 未选类别时按「客户」展示表头，与默认页签一致
     const assistTypeText = query.data?.assistTypeText || assistTypeLabel(assistType) || "客户"
-    const columns = useMemo(() => buildColumns(assistTypeText), [assistTypeText])
+    const columns = useMemo(
+        () => buildColumns(assistTypeText, query.conditions.showQtyAmount ?? false),
+        [assistTypeText, query.conditions.showQtyAmount],
+    )
     const accounts = query.data?.accounts ?? []
 
     return (

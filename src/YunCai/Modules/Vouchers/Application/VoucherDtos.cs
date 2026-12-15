@@ -91,6 +91,12 @@ namespace YunCai.Modules.Vouchers.Application
 
         public decimal Credit { get; init; }
 
+        /// <summary>数量；仅数量核算科目填写，非数量科目应为 0。</summary>
+        public decimal Quantity { get; init; }
+
+        /// <summary>单价；仅数量核算科目填写，非数量科目应为 0。</summary>
+        public decimal UnitPrice { get; init; }
+
         /// <summary>该分录登记的辅助核算取值（未启用辅助核算时为空集合）。</summary>
         public IReadOnlyList<VoucherEntryAssistDto> Assists { get; init; } = [];
 
@@ -104,6 +110,8 @@ namespace YunCai.Modules.Vouchers.Application
             AccountName = account?.Name ?? string.Empty,
             Debit = entry.Debit,
             Credit = entry.Credit,
+            Quantity = entry.Quantity,
+            UnitPrice = entry.UnitPrice,
             Assists = entry.Assists
                 .Select(a => VoucherEntryAssistDto.FromDomain(a, assistItemsById.GetValueOrDefault(a.AssistItemId)))
                 .ToList(),
@@ -222,6 +230,12 @@ namespace YunCai.Modules.Vouchers.Application
         public decimal Debit { get; init; }
 
         public decimal Credit { get; init; }
+
+        /// <summary>数量；仅数量核算科目可填，非数量科目填了会被拒绝。</summary>
+        public decimal Quantity { get; init; }
+
+        /// <summary>单价；仅数量核算科目可填，非数量科目填了会被拒绝。</summary>
+        public decimal UnitPrice { get; init; }
 
         /// <summary>该分录挂载的辅助核算取值；为空表示不挂任何维度。</summary>
         public IReadOnlyList<VoucherEntryAssistRequest> Assists { get; init; } = [];

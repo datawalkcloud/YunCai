@@ -330,14 +330,15 @@ public sealed class LedgerDataSetFactoryTests : IDisposable
     }
 
     [Fact]
-    public async Task LoadAsync_QtyAmountNotImplemented_ThrowsChineseHint()
+    public async Task LoadAsync_QtyAmountEnabled_LoadsSuccessfully()
     {
-        var error = await Assert.ThrowsAsync<LedgerException>(() => _factory.LoadAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        // 数量金额式已启用：ShowQtyAmount=true 不再被硬拦，正常装载。
+        var dataSet = await _factory.LoadAsync(_h.AccountSet.Id, new LedgerQueryOptions
         {
             ShowQtyAmount = true,
-        }));
+        });
 
-        Assert.Equal("数量金额式尚未启用，请先在科目上设置计量单位。", error.Message);
+        Assert.NotNull(dataSet);
     }
 
     [Fact]

@@ -19,8 +19,17 @@ namespace YunCai.Modules.Accounting.Application
 
         public bool IsLeaf { get; init; }
 
+        /// <summary>该科目是否开启数量核算；为真时期初可录数量、并在数量金额式账页展示。</summary>
+        public bool IsQuantityAccounted { get; init; }
+
+        /// <summary>数量核算的计量单位（未开启时为空）。</summary>
+        public string? Unit { get; init; }
+
         /// <summary>期初余额（按科目余额方向为正，反方向为负）。非末级科目为下级汇总值。</summary>
         public decimal OpeningBalance { get; init; }
+
+        /// <summary>期初数量（数量核算科目专用，按科目余额方向为正）。非数量科目为 0。</summary>
+        public decimal OpeningQuantity { get; init; }
 
         /// <summary>借方列示金额（净额为借方时）。</summary>
         public decimal Debit { get; init; }
@@ -59,5 +68,8 @@ namespace YunCai.Modules.Accounting.Application
         public Guid AccountId { get; init; }
 
         public decimal Amount { get; init; }
+
+        /// <summary>期初数量（数量核算科目可选，按余额方向为正）。</summary>
+        public decimal Quantity { get; init; }
     }
 }

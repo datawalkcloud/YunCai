@@ -32,6 +32,24 @@ namespace YunCai.Modules.Reports.Application
 
         /// <summary>期末余额（贷方）。</summary>
         public decimal EndingCredit { get; init; }
+
+        /// <summary>该科目是否数量核算（上级只要子树含数量科目即为真）。</summary>
+        public bool IsQuantityAccounted { get; init; }
+
+        /// <summary>计量单位（子树单位唯一时给出，跨单位为空）。</summary>
+        public string? Unit { get; init; }
+
+        /// <summary>期初数量（按科目余额方向为正；数量金额式专用）。</summary>
+        public decimal OpeningQty { get; init; }
+
+        /// <summary>本期收入数量（借方发生数量合计）。</summary>
+        public decimal PeriodInQty { get; init; }
+
+        /// <summary>本期发出数量（贷方发生数量合计）。</summary>
+        public decimal PeriodOutQty { get; init; }
+
+        /// <summary>结存数量（期初 + 收入 - 发出，按科目余额方向为正）。</summary>
+        public decimal EndingQty { get; init; }
     }
 
     /// <summary>科目余额表：选定日期范围及其各科目余额行。</summary>

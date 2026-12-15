@@ -286,6 +286,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.IsForeignCurrencyAccounted).HasColumnName("is_foreign_currency_accounted").IsRequired().HasDefaultValue(false);
                 entity.Property(e => e.Mnemonic).HasColumnName("mnemonic").HasMaxLength(50);
                 entity.Property(e => e.OpeningBalance).HasColumnName("opening_balance").HasColumnType("numeric(18,2)").IsRequired().HasDefaultValue(0m);
+                entity.Property(e => e.OpeningQuantity).HasColumnName("opening_quantity").HasColumnType("numeric(20,8)").IsRequired().HasDefaultValue(0m);
 
                 // 科目编码在同一账套内唯一。
                 entity.HasIndex(e => new { e.AccountSetId, e.Code }).IsUnique();
@@ -439,6 +440,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.AccountId).HasColumnName("account_id").IsRequired();
                 entity.Property(e => e.Debit).HasColumnName("debit").HasColumnType("numeric(18,2)").IsRequired();
                 entity.Property(e => e.Credit).HasColumnName("credit").HasColumnType("numeric(18,2)").IsRequired();
+                entity.Property(e => e.Quantity).HasColumnName("quantity").HasColumnType("numeric(20,8)").IsRequired().HasDefaultValue(0m);
+                entity.Property(e => e.UnitPrice).HasColumnName("unit_price").HasColumnType("numeric(20,8)").IsRequired().HasDefaultValue(0m);
 
                 entity.HasIndex(e => e.VoucherId);
                 entity.HasIndex(e => e.AccountId);

@@ -64,6 +64,7 @@ namespace YunCai.Modules.Ledgers.Api
             [FromQuery] bool? hideNoActivity,
             [FromQuery] bool? hideTotalsNoActivity,
             [FromQuery] bool? includeIdleAccounts,
+            [FromQuery] bool? showQtyAmount,
             CancellationToken cancellationToken)
         {
             var options = new LedgerQueryOptions
@@ -83,6 +84,7 @@ namespace YunCai.Modules.Ledgers.Api
                 HideNoActivity = hideNoActivity ?? false,
                 HideTotalsNoActivity = hideTotalsNoActivity ?? false,
                 IncludeIdleAccounts = includeIdleAccounts ?? false,
+                ShowQtyAmount = showQtyAmount ?? false,
             };
 
             try
@@ -231,10 +233,11 @@ namespace YunCai.Modules.Ledgers.Api
             [FromQuery] bool? hideZeroBalance,
             [FromQuery] bool? hideNoActivity,
             [FromQuery] bool? includeIdleAccounts,
+            [FromQuery] bool? showQtyAmount,
             CancellationToken cancellationToken)
         {
             var options = AssistOptions(assistType, startDate, endDate, accountFrom, accountTo, assistItemId,
-                hideZeroBalance, hideNoActivity, includeIdleAccounts);
+                hideZeroBalance, hideNoActivity, includeIdleAccounts, showQtyAmount);
 
             try
             {
@@ -262,10 +265,11 @@ namespace YunCai.Modules.Ledgers.Api
             [FromQuery] bool? showCounterAccount,
             [FromQuery] bool? hideZeroBalance,
             [FromQuery] bool? hideNoActivity,
+            [FromQuery] bool? showQtyAmount,
             CancellationToken cancellationToken)
         {
             var options = AssistOptions(assistType, startDate, endDate, accountFrom, accountTo, assistItemId,
-                hideZeroBalance, hideNoActivity, includeIdleAccounts: null) with
+                hideZeroBalance, hideNoActivity, includeIdleAccounts: null, showQtyAmount: showQtyAmount) with
             {
                 SummaryKeyword = summaryKeyword,
                 ShowCounterAccount = showCounterAccount ?? true,
@@ -508,7 +512,8 @@ namespace YunCai.Modules.Ledgers.Api
             Guid? assistItemId,
             bool? hideZeroBalance,
             bool? hideNoActivity,
-            bool? includeIdleAccounts) => new()
+            bool? includeIdleAccounts,
+            bool? showQtyAmount) => new()
         {
             StartDate = startDate,
             EndDate = endDate,
@@ -519,6 +524,7 @@ namespace YunCai.Modules.Ledgers.Api
             HideZeroBalance = hideZeroBalance ?? false,
             HideNoActivity = hideNoActivity ?? false,
             IncludeIdleAccounts = includeIdleAccounts ?? false,
+            ShowQtyAmount = showQtyAmount ?? false,
         };
     }
 }

@@ -124,6 +124,7 @@ namespace YunCai.Modules.Vouchers.Infrastructure
                 .Append("table.sign { width: 100%; border-collapse: collapse; margin-top: 2mm; }")
                 .Append("table.sign td { border: 0; padding: 0 1mm; }")
                 .Append(".attach { margin-top: 2mm; }")
+                .Append(".qty { font-size: 3.2mm; color: #555; }")
                 .ToString();
 
             var html = new StringBuilder("<html><head><title>记账凭证</title></head><body>");
@@ -185,7 +186,7 @@ namespace YunCai.Modules.Vouchers.Infrastructure
                 var e = i < entries.Count ? entries[i] : null;
                 sb.Append("<tr>")
                   .Append("<td class='c'>").Append(e is null ? string.Empty : Esc(e.Summary)).Append("</td>")
-                  .Append("<td class='c'>").Append(e is null ? string.Empty : Esc(AccountText(e, opt))).Append("</td>")
+                  .Append("<td class='c'>").Append(e is null ? string.Empty : Esc(AccountText(e, opt))).Append(QuantitySuffix(e)).Append("</td>")
                   .Append("<td class='n'>").Append(Amount(e?.Debit ?? 0m)).Append("</td>")
                   .Append("<td class='n'>").Append(Amount(e?.Credit ?? 0m)).Append("</td>")
                   .Append("</tr>");
@@ -223,6 +224,15 @@ namespace YunCai.Modules.Vouchers.Infrastructure
 
         private static string AccountText(VoucherEntryDto entry, VoucherPdfOptions opt) =>
             opt.ShowAccountCode ? $"{entry.AccountCode} {entry.AccountName}" : entry.AccountName;
+
+        /// <summary>数量核算分录在科目格内追加「数量 / 单价」小字（非数量分录留空，不改表列结构）。</summary>
+        private static string QuantitySuffix(VoucherEntryDto? entry)
+        {
+            if (entry is null || entry.Quantity == 0m) return string.Empty;
+            var qty = entry.Quantity.ToString("#,##0.####", CultureInfo.InvariantCulture);
+            var price = entry.UnitPrice.ToString("#,##0.####", CultureInfo.InvariantCulture);
+            return $"<div class='qty'>数量 {qty}　单价 {price}</div>";
+        }
 
         /// <summary>金额格式化：0 显示为空（套打留白），force 时始终显示两位小数。</summary>
         private static string Amount(decimal value, bool force = false)

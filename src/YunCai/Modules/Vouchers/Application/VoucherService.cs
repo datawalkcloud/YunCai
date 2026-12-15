@@ -257,9 +257,14 @@ namespace YunCai.Modules.Vouchers.Application
                         throw new VoucherException($"科目「{account.Code} {account.Name}」已停用，不能用于记账。");
                     }
 
+                    if (!account.IsQuantityAccounted && (entry.Quantity != 0m || entry.UnitPrice != 0m))
+                    {
+                        throw new VoucherException($"科目「{account.Code} {account.Name}」未设置数量核算，不能录入数量或单价。");
+                    }
+
                     var references = ToAssistReferences(entry.Assists);
                     lines.Add(new AssistLine(account, references));
-                    voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, references);
+                    voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, references, entry.Quantity, entry.UnitPrice);
                 }
 
                 // 末级科目与借贷平衡之外，还要按科目的辅助核算维度配置逐条校验（设计文档 A2）。
@@ -347,9 +352,14 @@ namespace YunCai.Modules.Vouchers.Application
                         throw new VoucherException($"科目「{account.Code} {account.Name}」已停用，不能用于记账。");
                     }
 
+                    if (!account.IsQuantityAccounted && (entry.Quantity != 0m || entry.UnitPrice != 0m))
+                    {
+                        throw new VoucherException($"科目「{account.Code} {account.Name}」未设置数量核算，不能录入数量或单价。");
+                    }
+
                     var references = ToAssistReferences(entry.Assists);
                     lines.Add(new AssistLine(account, references));
-                    voucher.UpdateEntry(existingEntries[i].Id, entry.Summary, entry.AccountId, entry.Debit, entry.Credit, references);
+                    voucher.UpdateEntry(existingEntries[i].Id, entry.Summary, entry.AccountId, entry.Debit, entry.Credit, references, entry.Quantity, entry.UnitPrice);
                 }
 
                 // 新增多余分录
@@ -372,9 +382,14 @@ namespace YunCai.Modules.Vouchers.Application
                         throw new VoucherException($"科目「{account.Code} {account.Name}」已停用，不能用于记账。");
                     }
 
+                    if (!account.IsQuantityAccounted && (entry.Quantity != 0m || entry.UnitPrice != 0m))
+                    {
+                        throw new VoucherException($"科目「{account.Code} {account.Name}」未设置数量核算，不能录入数量或单价。");
+                    }
+
                     var references = ToAssistReferences(entry.Assists);
                     lines.Add(new AssistLine(account, references));
-                    voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, references);
+                    voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, references, entry.Quantity, entry.UnitPrice);
                 }
 
                 // 删除多余分录

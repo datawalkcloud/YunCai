@@ -63,6 +63,42 @@ export interface SubsidiaryLedgerRowDto {
     credit?: number;
     /**
      * 
+     * @type {number}
+     * @memberof SubsidiaryLedgerRowDto
+     */
+    debitQty?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof SubsidiaryLedgerRowDto
+     */
+    debitPrice?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof SubsidiaryLedgerRowDto
+     */
+    creditQty?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof SubsidiaryLedgerRowDto
+     */
+    creditPrice?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof SubsidiaryLedgerRowDto
+     */
+    balanceQty?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof SubsidiaryLedgerRowDto
+     */
+    balancePrice?: number;
+    /**
+     * 
      * @type {string}
      * @memberof SubsidiaryLedgerRowDto
      */
@@ -99,6 +135,12 @@ export function SubsidiaryLedgerRowDtoFromJSONTyped(json: any, ignoreDiscriminat
         'counterAccount': json['counterAccount'] == null ? undefined : json['counterAccount'],
         'debit': json['debit'] == null ? undefined : json['debit'],
         'credit': json['credit'] == null ? undefined : json['credit'],
+        'debitQty': json['debitQty'] == null ? undefined : json['debitQty'],
+        'debitPrice': json['debitPrice'] == null ? undefined : json['debitPrice'],
+        'creditQty': json['creditQty'] == null ? undefined : json['creditQty'],
+        'creditPrice': json['creditPrice'] == null ? undefined : json['creditPrice'],
+        'balanceQty': json['balanceQty'] == null ? undefined : json['balanceQty'],
+        'balancePrice': json['balancePrice'] == null ? undefined : json['balancePrice'],
         'direction': json['direction'] == null ? undefined : json['direction'],
         'balance': json['balance'] == null ? undefined : json['balance'],
     };
@@ -122,6 +164,12 @@ export function SubsidiaryLedgerRowDtoToJSONTyped(value?: SubsidiaryLedgerRowDto
         'counterAccount': value['counterAccount'],
         'debit': value['debit'],
         'credit': value['credit'],
+        'debitQty': value['debitQty'],
+        'debitPrice': value['debitPrice'],
+        'creditQty': value['creditQty'],
+        'creditPrice': value['creditPrice'],
+        'balanceQty': value['balanceQty'],
+        'balancePrice': value['balancePrice'],
         'direction': value['direction'],
         'balance': value['balance'],
     };

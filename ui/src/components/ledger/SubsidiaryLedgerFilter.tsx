@@ -13,6 +13,7 @@ const SWITCH_ORDER: readonly LedgerSwitch[] = [
     "showAssist",
     "showOnlyLeaf",
     "showCounterAccount",
+    "showQtyAmount",
     "hideZeroBalance",
     "hideNoActivity",
     "hideTotalsNoActivity",

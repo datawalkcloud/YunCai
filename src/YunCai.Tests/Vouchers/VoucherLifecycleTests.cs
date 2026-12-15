@@ -620,6 +620,109 @@ public sealed class VoucherLifecycleTests : IDisposable
         Assert.Equal(3, all.Single(v => v.Date == new DateOnly(2026, 3, 20)).Number);
         Assert.Equal(all.Select(v => (v.Word, v.Number)).Distinct().Count(), all.Count);
     }
+
+    // —— 数量核算（分录数量/单价）——
+
+    /// <summary>建一个已开启数量核算（计量单位「件」）的末级科目。</summary>
+    private Account AddQuantityAccount(string code, string name)
+    {
+        var account = _db.AddAccount(_accountSet, code, name);
+        account.SetQuantityAccounting(true, "件");
+        _db.Context.SaveChanges();
+        return account;
+    }
+
+    [Fact]
+    public void AddEntry_QtyTimesPriceMatchesAmount_Ok()
+    {
+        var voucher = Voucher.Create(_accountSet.Id, "记", 1, new DateOnly(2026, 2, 15), "制单人");
+        var entry = voucher.AddEntry("采购材料", _cash.Id, 200m, 0m, null, quantity: 10m, unitPrice: 20m);
+
+        Assert.Equal(10m, entry.Quantity);
+        Assert.Equal(20m, entry.UnitPrice);
+    }
+
+    [Fact]
+    public void AddEntry_QtyTimesPriceMismatchAmount_Throws()
+    {
+        var voucher = Voucher.Create(_accountSet.Id, "记", 1, new DateOnly(2026, 2, 15), "制单人");
+        var ex = Assert.Throws<ArgumentException>(
+            () => voucher.AddEntry("采购材料", _cash.Id, 200m, 0m, null, quantity: 10m, unitPrice: 21m));
+        Assert.Contains("数量 × 单价", ex.Message);
+    }
+
+    [Fact]
+    public void AddEntry_QuantityWithoutUnitPrice_Throws()
+    {
+        var voucher = Voucher.Create(_accountSet.Id, "记", 1, new DateOnly(2026, 2, 15), "制单人");
+        var ex = Assert.Throws<ArgumentException>(
+            () => voucher.AddEntry("采购材料", _cash.Id, 200m, 0m, null, quantity: 10m, unitPrice: 0m));
+        Assert.Contains("同时填写", ex.Message);
+    }
+
+    [Fact]
+    public async Task Create_QuantityAccountedEntry_PersistsQuantity()
+    {
+        var material = AddQuantityAccount("1403", "原材料");
+        var request = NewRequest(entries:
+        [
+            new CreateVoucherEntryRequest { Summary = "入库", AccountId = material.Id, Debit = 200m, Quantity = 10m, UnitPrice = 20m },
+            new CreateVoucherEntryRequest { Summary = "入库", AccountId = _counter.Id, Credit = 200m },
+        ]);
+
+        var created = await _service.CreateAsync(_accountSet.Id, "制单人", request);
+
+        var line = created.Entries.Single(e => e.AccountId == material.Id);
+        Assert.Equal(10m, line.Quantity);
+        Assert.Equal(20m, line.UnitPrice);
+    }
+
+    [Fact]
+    public async Task Create_NonQuantityAccountWithQuantity_Rejected()
+    {
+        var request = NewRequest(entries:
+        [
+            new CreateVoucherEntryRequest { Summary = "误填", AccountId = _cash.Id, Debit = 200m, Quantity = 10m, UnitPrice = 20m },
+            new CreateVoucherEntryRequest { Summary = "误填", AccountId = _counter.Id, Credit = 200m },
+        ]);
+
+        var ex = await Assert.ThrowsAsync<VoucherException>(() => _service.CreateAsync(_accountSet.Id, "制单人", request));
+        Assert.Contains("未设置数量核算", ex.Message);
+    }
+
+    [Fact]
+    public async Task Reverse_NegatesQuantityKeepingUnitPrice()
+    {
+        var material = AddQuantityAccount("1403", "原材料");
+        var created = await _service.CreateAsync(_accountSet.Id, "制单人", NewRequest(entries:
+        [
+            new CreateVoucherEntryRequest { Summary = "入库", AccountId = material.Id, Debit = 200m, Quantity = 10m, UnitPrice = 20m },
+            new CreateVoucherEntryRequest { Summary = "入库", AccountId = _counter.Id, Credit = 200m },
+        ]));
+
+        var reversed = await _service.ReverseAsync(_accountSet.Id, created.Id, "制单人");
+
+        var line = reversed.Entries.Single(e => e.AccountId == material.Id);
+        Assert.Equal(-10m, line.Quantity);
+        Assert.Equal(20m, line.UnitPrice);
+    }
+
+    [Fact]
+    public async Task Copy_PreservesQuantity()
+    {
+        var material = AddQuantityAccount("1403", "原材料");
+        var created = await _service.CreateAsync(_accountSet.Id, "制单人", NewRequest(entries:
+        [
+            new CreateVoucherEntryRequest { Summary = "入库", AccountId = material.Id, Debit = 200m, Quantity = 10m, UnitPrice = 20m },
+            new CreateVoucherEntryRequest { Summary = "入库", AccountId = _counter.Id, Credit = 200m },
+        ]));
+
+        var copied = await _service.CopyAsync(_accountSet.Id, created.Id, "制单人");
+
+        var line = copied.Entries.Single(e => e.AccountId == material.Id);
+        Assert.Equal(10m, line.Quantity);
+        Assert.Equal(20m, line.UnitPrice);
+    }
 }
 
 /// <summary>测试辅助：替换请求中指定位置分录的科目。</summary>

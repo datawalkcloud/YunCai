@@ -63,6 +63,7 @@ namespace YunCai.Modules.Reports.Application
         /// <summary>科目余额表：编码/名称 + 期初余额、本期发生额、期末余额三组借贷列，末行合计只累加一级科目。</summary>
         private static PrintSheet TrialBalance(TrialBalanceDto dto, PrintContext context, LedgerQueryOptions? options)
         {
+            var showQty = options?.ShowQtyAmount ?? false;
             var columns = new List<PrintColumn>
             {
                 new("科目编码", Width: "13%", Align: PdfAlign.Center),
@@ -74,6 +75,14 @@ namespace YunCai.Modules.Reports.Application
                 new("借方", "期末余额", "11%", PdfAlign.Right),
                 new("贷方", "期末余额", "11%", PdfAlign.Right),
             };
+            if (showQty)
+            {
+                var qw = "7%";
+                columns.Add(new PrintColumn("期初数量", "数量", qw, PdfAlign.Right));
+                columns.Add(new PrintColumn("收入数量", "数量", qw, PdfAlign.Right));
+                columns.Add(new PrintColumn("发出数量", "数量", qw, PdfAlign.Right));
+                columns.Add(new PrintColumn("结存数量", "数量", qw, PdfAlign.Right));
+            }
 
             var rows = new List<PrintRow>();
             decimal openingDebit = 0m;
@@ -95,29 +104,48 @@ namespace YunCai.Modules.Reports.Application
                     endingCredit += row.EndingCredit;
                 }
 
-                rows.Add(new PrintRow(
-                [
-                    new PrintCell(row.Code, Align: PdfAlign.Center),
-                    new PrintCell(row.Name, Css: IndentOfLevel(row.Level)),
-                    new PrintCell(row.OpeningDebit),
-                    new PrintCell(row.OpeningCredit),
-                    new PrintCell(row.PeriodDebit),
-                    new PrintCell(row.PeriodCredit),
-                    new PrintCell(row.EndingDebit),
-                    new PrintCell(row.EndingCredit),
-                ]));
+                var cells = new List<PrintCell>
+                {
+                    new(row.Code, Align: PdfAlign.Center),
+                    new(row.Name, Css: IndentOfLevel(row.Level)),
+                    new(row.OpeningDebit),
+                    new(row.OpeningCredit),
+                    new(row.PeriodDebit),
+                    new(row.PeriodCredit),
+                    new(row.EndingDebit),
+                    new(row.EndingCredit),
+                };
+                if (showQty)
+                {
+                    cells.Add(QtyCell(row.OpeningQty));
+                    cells.Add(QtyCell(row.PeriodInQty));
+                    cells.Add(QtyCell(row.PeriodOutQty));
+                    cells.Add(QtyCell(row.EndingQty));
+                }
+
+                rows.Add(new PrintRow(cells));
             }
 
-            rows.Add(new PrintRow(
-            [
-                new PrintCell("合计", ColSpan: 2, Css: PdfCss.Strong),
-                new PrintCell(PdfText.AmountAlways(openingDebit)),
-                new PrintCell(PdfText.AmountAlways(openingCredit)),
-                new PrintCell(PdfText.AmountAlways(periodDebit)),
-                new PrintCell(PdfText.AmountAlways(periodCredit)),
-                new PrintCell(PdfText.AmountAlways(endingDebit)),
-                new PrintCell(PdfText.AmountAlways(endingCredit)),
-            ], PdfCss.Strong));
+            var totalCells = new List<PrintCell>
+            {
+                new("合计", ColSpan: 2, Css: PdfCss.Strong),
+                new(PdfText.AmountAlways(openingDebit)),
+                new(PdfText.AmountAlways(openingCredit)),
+                new(PdfText.AmountAlways(periodDebit)),
+                new(PdfText.AmountAlways(periodCredit)),
+                new(PdfText.AmountAlways(endingDebit)),
+                new(PdfText.AmountAlways(endingCredit)),
+            };
+            // 数量跨科目、跨单位相加无意义，合计行数量列留白。
+            if (showQty)
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    totalCells.Add(PrintCell.Blank);
+                }
+            }
+
+            rows.Add(new PrintRow(totalCells, PdfCss.Strong));
 
             var balanced = SameMoney(openingDebit, openingCredit)
                            && SameMoney(periodDebit, periodCredit)
@@ -998,5 +1026,9 @@ namespace YunCai.Modules.Reports.Application
 
         /// <summary>金额按分比较，规避累计误差（页面的试算平衡同口径）。</summary>
         private static bool SameMoney(decimal left, decimal right) => Math.Round(left, 2) == Math.Round(right, 2);
+
+        /// <summary>数量单元格：0 留白，非 0 按数值输出（最多 4 位小数）。</summary>
+        private static PrintCell QtyCell(decimal value) =>
+            value == 0m ? PrintCell.Blank : new PrintCell(Math.Round(value, 4), Align: PdfAlign.Right);
     }
 }

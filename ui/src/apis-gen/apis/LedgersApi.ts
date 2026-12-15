@@ -68,6 +68,7 @@ export interface AccountsetsAccountSetIdLedgersAssistBalanceGetRequest {
     hideZeroBalance?: boolean;
     hideNoActivity?: boolean;
     includeIdleAccounts?: boolean;
+    showQtyAmount?: boolean;
 }
 
 export interface AccountsetsAccountSetIdLedgersAssistCombineGetRequest {
@@ -94,6 +95,7 @@ export interface AccountsetsAccountSetIdLedgersAssistSubsidiaryGetRequest {
     showCounterAccount?: boolean;
     hideZeroBalance?: boolean;
     hideNoActivity?: boolean;
+    showQtyAmount?: boolean;
 }
 
 export interface AccountsetsAccountSetIdLedgersGeneralGetRequest {
@@ -141,6 +143,7 @@ export interface AccountsetsAccountSetIdLedgersKindExportGetRequest {
     hideNoActivity?: boolean;
     hideTotalsNoActivity?: boolean;
     includeIdleAccounts?: boolean;
+    showQtyAmount?: boolean;
     showAccount?: boolean;
     showPrimaryTotal?: boolean;
     assistType?: number;
@@ -168,6 +171,7 @@ export interface AccountsetsAccountSetIdLedgersKindPdfGetRequest {
     hideNoActivity?: boolean;
     hideTotalsNoActivity?: boolean;
     includeIdleAccounts?: boolean;
+    showQtyAmount?: boolean;
     showAccount?: boolean;
     showPrimaryTotal?: boolean;
     assistType?: number;
@@ -202,6 +206,7 @@ export interface AccountsetsAccountSetIdLedgersSubsidiaryGetRequest {
     hideNoActivity?: boolean;
     hideTotalsNoActivity?: boolean;
     includeIdleAccounts?: boolean;
+    showQtyAmount?: boolean;
 }
 
 export interface AccountsetsAccountSetIdLedgersVoucherSummaryGetRequest {
@@ -268,6 +273,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideZeroBalance] 
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
+     * @param {boolean} [showQtyAmount] 
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
      */
@@ -285,6 +291,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideZeroBalance] 
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
+     * @param {boolean} [showQtyAmount] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
@@ -345,6 +352,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [showCounterAccount] 
      * @param {boolean} [hideZeroBalance] 
      * @param {boolean} [hideNoActivity] 
+     * @param {boolean} [showQtyAmount] 
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
      */
@@ -363,6 +371,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [showCounterAccount] 
      * @param {boolean} [hideZeroBalance] 
      * @param {boolean} [hideNoActivity] 
+     * @param {boolean} [showQtyAmount] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
@@ -472,6 +481,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [hideTotalsNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
+     * @param {boolean} [showQtyAmount] 
      * @param {boolean} [showAccount] 
      * @param {boolean} [showPrimaryTotal] 
      * @param {number} [assistType] 
@@ -503,6 +513,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [hideTotalsNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
+     * @param {boolean} [showQtyAmount] 
      * @param {boolean} [showAccount] 
      * @param {boolean} [showPrimaryTotal] 
      * @param {number} [assistType] 
@@ -539,6 +550,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [hideTotalsNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
+     * @param {boolean} [showQtyAmount] 
      * @param {boolean} [showAccount] 
      * @param {boolean} [showPrimaryTotal] 
      * @param {number} [assistType] 
@@ -570,6 +582,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [hideTotalsNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
+     * @param {boolean} [showQtyAmount] 
      * @param {boolean} [showAccount] 
      * @param {boolean} [showPrimaryTotal] 
      * @param {number} [assistType] 
@@ -634,6 +647,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [hideTotalsNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
+     * @param {boolean} [showQtyAmount] 
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
      */
@@ -657,6 +671,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [hideTotalsNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
+     * @param {boolean} [showQtyAmount] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
@@ -827,6 +842,10 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
             queryParameters['includeIdleAccounts'] = requestParameters['includeIdleAccounts'];
         }
 
+        if (requestParameters['showQtyAmount'] != null) {
+            queryParameters['showQtyAmount'] = requestParameters['showQtyAmount'];
+        }
+
         const headerParameters: runtime.HTTPHeaders = {};
 
 
@@ -983,6 +1002,10 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
 
         if (requestParameters['hideNoActivity'] != null) {
             queryParameters['hideNoActivity'] = requestParameters['hideNoActivity'];
+        }
+
+        if (requestParameters['showQtyAmount'] != null) {
+            queryParameters['showQtyAmount'] = requestParameters['showQtyAmount'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};
@@ -1257,6 +1280,10 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
             queryParameters['IncludeIdleAccounts'] = requestParameters['includeIdleAccounts'];
         }
 
+        if (requestParameters['showQtyAmount'] != null) {
+            queryParameters['ShowQtyAmount'] = requestParameters['showQtyAmount'];
+        }
+
         if (requestParameters['showAccount'] != null) {
             queryParameters['ShowAccount'] = requestParameters['showAccount'];
         }
@@ -1393,6 +1420,10 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
 
         if (requestParameters['includeIdleAccounts'] != null) {
             queryParameters['IncludeIdleAccounts'] = requestParameters['includeIdleAccounts'];
+        }
+
+        if (requestParameters['showQtyAmount'] != null) {
+            queryParameters['ShowQtyAmount'] = requestParameters['showQtyAmount'];
         }
 
         if (requestParameters['showAccount'] != null) {
@@ -1583,6 +1614,10 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
 
         if (requestParameters['includeIdleAccounts'] != null) {
             queryParameters['includeIdleAccounts'] = requestParameters['includeIdleAccounts'];
+        }
+
+        if (requestParameters['showQtyAmount'] != null) {
+            queryParameters['showQtyAmount'] = requestParameters['showQtyAmount'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};

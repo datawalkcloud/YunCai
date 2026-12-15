@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
-import { PrintIcon } from "tdesign-icons-react";
+import { DownloadIcon, PrintIcon } from "tdesign-icons-react";
 import { Button, Alert, Table } from "antd";
 import type { TableColumnsType, TableColumnType } from "antd"
 
@@ -58,26 +58,52 @@ const amount = (dataIndex: AmountKey, title: string): TableColumnType<TreeRow> =
     ...AMOUNT_COL,
 })
 
-/** 多级表头：编码、名称为单层列，三组余额各带借方/贷方两个子列。 */
-const columns: TableColumnsType<TreeRow> = [
-    { title: "科目编码", dataIndex: "code" },
-    { title: "科目名称", dataIndex: "name" },
-    {
-        key: "opening",
-        title: "期初余额",
-        children: [amount("openingDebit", "借方"), amount("openingCredit", "贷方")],
-    },
-    {
-        key: "period",
-        title: "本期发生额",
-        children: [amount("periodDebit", "借方"), amount("periodCredit", "贷方")],
-    },
-    {
-        key: "ending",
-        title: "期末余额",
-        children: [amount("endingDebit", "借方"), amount("endingCredit", "贷方")],
-    },
-]
+/** 数量金额式数量列（仅数量核算科目有值，其余留白）。 */
+const QTY_KEYS = ["openingQty", "periodInQty", "periodOutQty", "endingQty"] as const
+type QtyKey = (typeof QTY_KEYS)[number]
+
+const qtyCol = (dataIndex: QtyKey, title: string): TableColumnType<TreeRow> => ({
+    title,
+    dataIndex,
+    render: (v) => (v ? fmtAmount(v) : ""),
+    ...AMOUNT_COL,
+})
+
+/** 多级表头：编码、名称为单层列，三组余额各带借方/贷方两个子列；开启数量金额式再追加「数量」分组四列。 */
+function buildColumns(showQty: boolean): TableColumnsType<TreeRow> {
+    const base: TableColumnsType<TreeRow> = [
+        { title: "科目编码", dataIndex: "code" },
+        { title: "科目名称", dataIndex: "name" },
+        {
+            key: "opening",
+            title: "期初余额",
+            children: [amount("openingDebit", "借方"), amount("openingCredit", "贷方")],
+        },
+        {
+            key: "period",
+            title: "本期发生额",
+            children: [amount("periodDebit", "借方"), amount("periodCredit", "贷方")],
+        },
+        {
+            key: "ending",
+            title: "期末余额",
+            children: [amount("endingDebit", "借方"), amount("endingCredit", "贷方")],
+        },
+    ]
+    if (showQty) {
+        base.push({
+            key: "qty",
+            title: "数量",
+            children: [
+                qtyCol("openingQty", "期初"),
+                qtyCol("periodInQty", "收入"),
+                qtyCol("periodOutQty", "发出"),
+                qtyCol("endingQty", "结存"),
+            ],
+        })
+    }
+    return base
+}
 
 export default function TrialBalancePage() {
     const { token } = useAuth()
@@ -107,6 +133,9 @@ export default function TrialBalancePage() {
     const [expandedKeys, setExpandedKeys] = useState<string[]>([])
     const [printing, setPrinting] = useState(false)
     const [printError, setPrintError] = useState<string | null>(null)
+
+    const showQty = committed.showQtyAmount ?? false
+    const columns = useMemo(() => buildColumns(showQty), [showQty])
 
     // 账套当前会计期间就绪或切换账套后：期间仍是代填的默认值时跟随更新并重查；
     // 用户手动改过期间则不再覆盖。
@@ -141,6 +170,7 @@ export default function TrialBalancePage() {
                 maxLevel: committed.maxLevel,
                 hideZeroBalance: committed.hideZeroBalance,
                 hideNoActivity: committed.hideNoActivity,
+                showQtyAmount: committed.showQtyAmount,
             })
             .then((res) => {
                 if (cancelled) return
@@ -266,11 +296,47 @@ export default function TrialBalancePage() {
             if (committed.maxLevel != null) params.set("maxLevel", String(committed.maxLevel))
             if (committed.hideZeroBalance != null) params.set("hideZeroBalance", String(committed.hideZeroBalance))
             if (committed.hideNoActivity != null) params.set("hideNoActivity", String(committed.hideNoActivity))
+            if (committed.showQtyAmount != null) params.set("showQtyAmount", String(committed.showQtyAmount))
             await printPdf(`/api/accountsets/${accountSetId}/Reports/pdf?${params.toString()}`, token)
         } catch (err) {
             setPrintError(err instanceof Error ? err.message : "生成打印稿失败，请重试。")
         } finally {
             setPrinting(false)
+        }
+    }
+
+    // 导出 Excel：与打印同一口径，带当前「显示数量金额」。科目余额表按年/月导出，取已提交区间的起始月。
+    const [exporting, setExporting] = useState(false)
+    async function exportXlsx() {
+        if (!accountSetId || exporting) return
+        setExporting(true)
+        try {
+            const params = new URLSearchParams({ kind: "trial-balance" })
+            const m = committed.startDate?.match(/^(\d{4})-(\d{2})/)
+            if (m) {
+                params.set("year", m[1])
+                params.set("month", String(Number(m[2])))
+            }
+            if (committed.showQtyAmount) params.set("showQtyAmount", "true")
+            const res = await fetch(`/api/accountsets/${accountSetId}/Reports/export?${params.toString()}`, {
+                headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+            })
+            if (!res.ok) {
+                setError(await apiErrorMessage(res, "导出失败，请重试。"))
+                return
+            }
+            const disposition = res.headers.get("Content-Disposition") ?? ""
+            const match = /filename\*=UTF-8''([^;]+)/i.exec(disposition)
+            const url = URL.createObjectURL(await res.blob())
+            const a = document.createElement("a")
+            a.href = url
+            a.download = match ? decodeURIComponent(match[1]) : "科目余额表.xlsx"
+            a.click()
+            URL.revokeObjectURL(url)
+        } catch (err) {
+            setError(await apiErrorMessage(err, "导出失败，请重试。"))
+        } finally {
+            setExporting(false)
         }
     }
 
@@ -304,9 +370,14 @@ export default function TrialBalancePage() {
                     loading={loading}
                     disabled={!accountSetId}
                     extra={
-                        <Button icon={<PrintIcon />} loading={printing} disabled={!accountSetId} onClick={() => void print()}>
-                            打印
-                        </Button>
+                        <>
+                            <Button icon={<DownloadIcon />} loading={exporting} disabled={!accountSetId} onClick={() => void exportXlsx()}>
+                                导出
+                            </Button>
+                            <Button icon={<PrintIcon />} loading={printing} disabled={!accountSetId} onClick={() => void print()}>
+                                打印
+                            </Button>
+                        </>
                     }
                 />
 
@@ -342,6 +413,11 @@ export default function TrialBalancePage() {
                                     {fmtAmount(totals[key], true)}
                                 </Table.Summary.Cell>
                             ))}
+                            {/* 数量跨科目、跨单位相加无意义，合计行数量列留白。 */}
+                            {showQty &&
+                                QTY_KEYS.map((key, i) => (
+                                    <Table.Summary.Cell key={key} index={8 + i} />
+                                ))}
                         </Table.Summary.Row>
                     }
                 />

@@ -209,4 +209,59 @@ public sealed class SubsidiaryLedgerServiceTests : IDisposable
         Assert.Equal(5m, entries[0].Balance);
         Assert.Equal(105m, entries[1].Balance);
     }
+
+    [Fact]
+    public async Task GetAsync_ShowQtyAmount_RendersQuantityUnitPriceColumns()
+    {
+        // 原材料：期初 100 件 / 2000 元（单价 20）；入库 100 件×30；出库 50 件×30。
+        var material = _h.AddAccount("1403", "原材料", AccountCategory.Asset, BalanceDirection.Debit,
+            opening: 2000m, quantityUnit: "件", openingQty: 100m);
+        _h.AddVoucher(new DateOnly(2026, 10, 10), VoucherStatus.Posted,
+            _h.QtyEntry("采购入库", material.Id, 3000m, 0m, 100m, 30m),
+            _h.Entry("采购入库", _cash.Id, 0m, 3000m));
+        _h.AddVoucher(new DateOnly(2026, 10, 20), VoucherStatus.Posted,
+            _h.Entry("领用", _cash.Id, 1500m, 0m),
+            _h.QtyEntry("生产领用", material.Id, 0m, 1500m, 50m, 30m));
+
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = new DateOnly(2026, 10, 1),
+            EndDate = new DateOnly(2026, 10, 31),
+            AccountFrom = "1403",
+            AccountTo = "1403",
+            ShowQtyAmount = true,
+        });
+
+        var section = Assert.Single(dto.Accounts);
+        var opening = section.Rows.Single(r => r.Kind == SubsidiaryRowKind.Opening);
+        Assert.Equal(100m, opening.BalanceQty);
+        Assert.Equal(20m, opening.BalancePrice); // 2000 / 100
+
+        var entries = section.Rows.Where(r => r.Kind == SubsidiaryRowKind.Entry).ToList();
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(100m, entries[0].DebitQty);   // 入库数量
+        Assert.Equal(30m, entries[0].DebitPrice);
+        Assert.Equal(200m, entries[0].BalanceQty); // 100 + 100
+        Assert.Equal(25m, entries[0].BalancePrice); // 5000 / 200
+
+        Assert.Equal(50m, entries[1].CreditQty);    // 出库数量
+        Assert.Equal(30m, entries[1].CreditPrice);
+        Assert.Equal(150m, entries[1].BalanceQty);  // 200 - 50
+        Assert.Equal(23.3333m, entries[1].BalancePrice); // 3500 / 150
+    }
+
+    [Fact]
+    public async Task GetAsync_WithoutQtyAmount_QtyColumnsStayZero()
+    {
+        var material = _h.AddAccount("1403", "原材料", AccountCategory.Asset, BalanceDirection.Debit,
+            opening: 2000m, quantityUnit: "件", openingQty: 100m);
+        _h.AddVoucher(new DateOnly(2026, 10, 10), VoucherStatus.Posted,
+            _h.QtyEntry("采购入库", material.Id, 3000m, 0m, 100m, 30m),
+            _h.Entry("采购入库", _cash.Id, 0m, 3000m));
+
+        var section = Assert.Single((await GetAsync("1403")).Accounts);
+        var entry = Assert.Single(section.Rows, r => r.Kind == SubsidiaryRowKind.Entry);
+        Assert.Equal(0m, entry.DebitQty);
+        Assert.Equal(0m, entry.BalanceQty);
+    }
 }

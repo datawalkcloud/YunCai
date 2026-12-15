@@ -175,13 +175,13 @@ namespace YunCai.Modules.Vouchers.Domain
             return entry;
         }
 
-        /// <summary>新增一条分录（仅暂存状态可用）。传入辅助核算取值时按科目配置登记。</summary>
-        public VoucherEntry AddEntry(string summary, Guid accountId, decimal debit, decimal credit, IReadOnlyCollection<AssistRef>? assists = null)
+        /// <summary>新增一条分录（仅暂存状态可用）。传入辅助核算取值时按科目配置登记。数量/单价仅数量核算科目使用。</summary>
+        public VoucherEntry AddEntry(string summary, Guid accountId, decimal debit, decimal credit, IReadOnlyCollection<AssistRef>? assists = null, decimal quantity = 0m, decimal unitPrice = 0m)
         {
             EnsureDraft();
-            GuardEntry(summary, accountId, debit, credit);
+            GuardEntry(summary, accountId, debit, credit, quantity, unitPrice);
 
-            var entry = new VoucherEntry(Guid.NewGuid(), Id, summary.Trim(), accountId, debit, credit);
+            var entry = new VoucherEntry(Guid.NewGuid(), Id, summary.Trim(), accountId, debit, credit, quantity, unitPrice);
             _entries.Add(entry);
             if (assists is { Count: > 0 })
             {
@@ -191,15 +191,15 @@ namespace YunCai.Modules.Vouchers.Domain
             return entry;
         }
 
-        /// <summary>修改一条分录（仅暂存状态可用）。传入空集合表示清除该分录的辅助核算取值。</summary>
-        public void UpdateEntry(Guid entryId, string summary, Guid accountId, decimal debit, decimal credit, IReadOnlyCollection<AssistRef>? assists = null)
+        /// <summary>修改一条分录（仅暂存状态可用）。传入空集合表示清除该分录的辅助核算取值。数量/单价仅数量核算科目使用。</summary>
+        public void UpdateEntry(Guid entryId, string summary, Guid accountId, decimal debit, decimal credit, IReadOnlyCollection<AssistRef>? assists = null, decimal quantity = 0m, decimal unitPrice = 0m)
         {
             EnsureDraft();
             var entry = _entries.FirstOrDefault(e => e.Id == entryId)
                         ?? throw new InvalidOperationException("凭证分录不存在。");
 
-            GuardEntry(summary, accountId, debit, credit);
-            entry.Update(summary.Trim(), accountId, debit, credit);
+            GuardEntry(summary, accountId, debit, credit, quantity, unitPrice);
+            entry.Update(summary.Trim(), accountId, debit, credit, quantity, unitPrice);
             entry.SetAssists(assists ?? []);
             Reindex();
         }
@@ -296,7 +296,9 @@ namespace YunCai.Modules.Vouchers.Domain
                 var summary = string.IsNullOrEmpty(summaryPrefix) ? entry.Summary : summaryPrefix + entry.Summary;
                 var debit = negateAmounts ? -entry.Debit : entry.Debit;
                 var credit = negateAmounts ? -entry.Credit : entry.Credit;
-                var cloned = new VoucherEntry(Guid.NewGuid(), copy.Id, summary, entry.AccountId, debit, credit);
+                // 红冲时数量随金额取反，单价不变，保持「数量×单价=金额」自洽。
+                var quantity = negateAmounts ? -entry.Quantity : entry.Quantity;
+                var cloned = new VoucherEntry(Guid.NewGuid(), copy.Id, summary, entry.AccountId, debit, credit, quantity, entry.UnitPrice);
                 cloned.SetLineNumber(entry.LineNumber);
                 copy._entries.Add(cloned);
                 if (entry.Assists.Count > 0)
@@ -330,7 +332,7 @@ namespace YunCai.Modules.Vouchers.Domain
 
             foreach (var entry in source._entries.OrderBy(e => e.LineNumber))
             {
-                var appended = new VoucherEntry(Guid.NewGuid(), Id, entry.Summary, entry.AccountId, entry.Debit, entry.Credit);
+                var appended = new VoucherEntry(Guid.NewGuid(), Id, entry.Summary, entry.AccountId, entry.Debit, entry.Credit, entry.Quantity, entry.UnitPrice);
                 _entries.Add(appended);
                 if (entry.Assists.Count > 0)
                 {
@@ -353,7 +355,7 @@ namespace YunCai.Modules.Vouchers.Domain
 
             foreach (var entry in _entries)
             {
-                entry.Update(text, entry.AccountId, entry.Debit, entry.Credit);
+                entry.Update(text, entry.AccountId, entry.Debit, entry.Credit, entry.Quantity, entry.UnitPrice);
             }
         }
 
@@ -441,7 +443,7 @@ namespace YunCai.Modules.Vouchers.Domain
             }
         }
 
-        private static void GuardEntry(string summary, Guid accountId, decimal debit, decimal credit)
+        private static void GuardEntry(string summary, Guid accountId, decimal debit, decimal credit, decimal quantity, decimal unitPrice)
         {
             if (string.IsNullOrWhiteSpace(summary))
             {
@@ -457,6 +459,21 @@ namespace YunCai.Modules.Vouchers.Domain
             if ((debit != 0m) == (credit != 0m))
             {
                 throw new ArgumentException("每条分录只能填写借方或贷方其一，且金额不能为零。");
+            }
+
+            // 数量核算：数量与单价须同时填或同时不填；填写时金额 = 数量 × 单价（按金额 2 位小数自洽）。
+            if (quantity != 0m || unitPrice != 0m)
+            {
+                if (quantity == 0m || unitPrice == 0m)
+                {
+                    throw new ArgumentException("数量核算分录的数量与单价需同时填写。");
+                }
+
+                var amount = debit != 0m ? debit : credit;
+                if (Math.Round(quantity * unitPrice, 2) != Math.Round(amount, 2))
+                {
+                    throw new ArgumentException("数量核算分录的金额应等于数量 × 单价，请核对数量、单价与金额。");
+                }
             }
         }
     }

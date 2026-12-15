@@ -63,10 +63,28 @@ export interface OpeningBalanceRowDto {
     isLeaf?: boolean;
     /**
      * 
+     * @type {boolean}
+     * @memberof OpeningBalanceRowDto
+     */
+    isQuantityAccounted?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof OpeningBalanceRowDto
+     */
+    unit?: string | null;
+    /**
+     * 
      * @type {number}
      * @memberof OpeningBalanceRowDto
      */
     openingBalance?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof OpeningBalanceRowDto
+     */
+    openingQuantity?: number;
     /**
      * 
      * @type {number}
@@ -111,7 +129,10 @@ export function OpeningBalanceRowDtoFromJSONTyped(json: any, ignoreDiscriminator
         'direction': json['direction'] == null ? undefined : json['direction'],
         'level': json['level'] == null ? undefined : json['level'],
         'isLeaf': json['isLeaf'] == null ? undefined : json['isLeaf'],
+        'isQuantityAccounted': json['isQuantityAccounted'] == null ? undefined : json['isQuantityAccounted'],
+        'unit': json['unit'] == null ? undefined : json['unit'],
         'openingBalance': json['openingBalance'] == null ? undefined : json['openingBalance'],
+        'openingQuantity': json['openingQuantity'] == null ? undefined : json['openingQuantity'],
         'debit': json['debit'] == null ? undefined : json['debit'],
         'credit': json['credit'] == null ? undefined : json['credit'],
         'yearOpeningBalance': json['yearOpeningBalance'] == null ? undefined : json['yearOpeningBalance'],
@@ -136,7 +157,10 @@ export function OpeningBalanceRowDtoToJSONTyped(value?: OpeningBalanceRowDto | n
         'direction': value['direction'],
         'level': value['level'],
         'isLeaf': value['isLeaf'],
+        'isQuantityAccounted': value['isQuantityAccounted'],
+        'unit': value['unit'],
         'openingBalance': value['openingBalance'],
+        'openingQuantity': value['openingQuantity'],
         'debit': value['debit'],
         'credit': value['credit'],
         'yearOpeningBalance': value['yearOpeningBalance'],

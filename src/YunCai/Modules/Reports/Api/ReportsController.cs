@@ -93,6 +93,7 @@ namespace YunCai.Modules.Reports.Api
             [FromQuery] int? month,
             [FromQuery] int? quarter,
             [FromQuery] string? method,
+            [FromQuery] bool? showQtyAmount,
             CancellationToken cancellationToken)
         {
             if (!ReportExportKindText.TryParse(kind ?? string.Empty, out var exportKind))
@@ -122,7 +123,7 @@ namespace YunCai.Modules.Reports.Api
                     return File(xls, CashFlowXlsBuilder.ContentType, xlsName);
                 }
 
-                var book = await _reportExportService.ExportAsync(accountSetId, exportKind, year, month, quarter, cancellationToken);
+                var book = await _reportExportService.ExportAsync(accountSetId, exportKind, year, month, quarter, showQtyAmount ?? false, cancellationToken);
                 return File(FlatWorkbookBuilder.Build(book), FlatWorkbook.XlsxContentType, book.FileName);
             }
             catch (ReportException ex)
@@ -153,6 +154,7 @@ namespace YunCai.Modules.Reports.Api
             [FromQuery] int? maxLevel,
             [FromQuery] bool? hideZeroBalance,
             [FromQuery] bool? hideNoActivity,
+            [FromQuery] bool? showQtyAmount,
             [FromQuery] string? method,
             [FromQuery] bool showLastYear = false,
             CancellationToken cancellationToken = default)
@@ -184,6 +186,7 @@ namespace YunCai.Modules.Reports.Api
                     MaxLevel = maxLevel,
                     HideZeroBalance = hideZeroBalance ?? false,
                     HideNoActivity = hideNoActivity ?? false,
+                    ShowQtyAmount = showQtyAmount ?? false,
                 };
 
                 object page = printKind switch
@@ -278,6 +281,7 @@ namespace YunCai.Modules.Reports.Api
             [FromQuery] int? maxLevel,
             [FromQuery] bool? hideZeroBalance,
             [FromQuery] bool? hideNoActivity,
+            [FromQuery] bool? showQtyAmount,
             CancellationToken cancellationToken)
         {
             try
@@ -292,6 +296,7 @@ namespace YunCai.Modules.Reports.Api
                     MaxLevel = maxLevel,
                     HideZeroBalance = hideZeroBalance ?? false,
                     HideNoActivity = hideNoActivity ?? false,
+                    ShowQtyAmount = showQtyAmount ?? false,
                 }, cancellationToken);
                 return Ok(result);
             }

@@ -22,7 +22,9 @@ namespace YunCai.Modules.Vouchers.Domain
             string summary,
             Guid accountId,
             decimal debit,
-            decimal credit)
+            decimal credit,
+            decimal quantity = 0m,
+            decimal unitPrice = 0m)
         {
             Id = id;
             VoucherId = voucherId;
@@ -30,6 +32,8 @@ namespace YunCai.Modules.Vouchers.Domain
             AccountId = accountId;
             Debit = debit;
             Credit = credit;
+            Quantity = quantity;
+            UnitPrice = unitPrice;
         }
 
         /// <summary>分录标识。</summary>
@@ -53,6 +57,12 @@ namespace YunCai.Modules.Vouchers.Domain
         /// <summary>贷方金额。</summary>
         public decimal Credit { get; private set; }
 
+        /// <summary>数量。仅数量核算科目使用；非数量科目恒为 0。</summary>
+        public decimal Quantity { get; private set; }
+
+        /// <summary>单价。仅数量核算科目使用；非数量科目恒为 0。</summary>
+        public decimal UnitPrice { get; private set; }
+
         /// <summary>该分录登记的辅助核算取值（未启用辅助核算时为空集合）。</summary>
         public IReadOnlyList<VoucherEntryAssist> Assists => _assists;
 
@@ -63,7 +73,7 @@ namespace YunCai.Modules.Vouchers.Domain
         /// 由所属凭证更新分录内容。科目变更会使原有辅助核算维度失效，故一并清空取值，
         /// 由调用方随后通过 <see cref="SetAssists"/> 重新登记。
         /// </summary>
-        internal void Update(string summary, Guid accountId, decimal debit, decimal credit)
+        internal void Update(string summary, Guid accountId, decimal debit, decimal credit, decimal quantity = 0m, decimal unitPrice = 0m)
         {
             if (accountId != AccountId)
             {
@@ -74,6 +84,8 @@ namespace YunCai.Modules.Vouchers.Domain
             AccountId = accountId;
             Debit = debit;
             Credit = credit;
+            Quantity = quantity;
+            UnitPrice = unitPrice;
         }
 
         /// <summary>由所属凭证整体覆盖辅助核算取值（同一「类别 + 档案」只保留一条）。</summary>

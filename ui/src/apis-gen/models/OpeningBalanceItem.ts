@@ -31,6 +31,12 @@ export interface OpeningBalanceItem {
      * @memberof OpeningBalanceItem
      */
     amount?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof OpeningBalanceItem
+     */
+    quantity?: number;
 }
 
 /**
@@ -52,6 +58,7 @@ export function OpeningBalanceItemFromJSONTyped(json: any, ignoreDiscriminator: 
         
         'accountId': json['accountId'] == null ? undefined : json['accountId'],
         'amount': json['amount'] == null ? undefined : json['amount'],
+        'quantity': json['quantity'] == null ? undefined : json['quantity'],
     };
 }
 
@@ -68,6 +75,7 @@ export function OpeningBalanceItemToJSONTyped(value?: OpeningBalanceItem | null,
         
         'accountId': value['accountId'],
         'amount': value['amount'],
+        'quantity': value['quantity'],
     };
 }
 

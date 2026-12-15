@@ -24,9 +24,18 @@ import { VoucherDetailSheet } from "@/components/ledger/VoucherDetailSheet"
 /** 明细账的一行了加上稳定行键与所属科目。 */
 type SubRow = SubsidiaryLedgerRowDto & { rowKey: string; accountLabel: string }
 
-function buildColumns(showCounterAccount: boolean): TableColumnsType<SubRow> {
+/** 数量列格式化：去掉多余的尾随零，最多保留录入精度。 */
+function fmtQty(value?: number): string {
+    if (value == null || value === 0) return value === 0 ? "0" : ""
+    return String(Number(value.toFixed(4)))
+}
+
+const QTY_COL = { width: 88, align: "right" as const }
+const PRICE_COL = { width: 96, align: "right" as const }
+
+function buildColumns(showCounterAccount: boolean, showQty: boolean): TableColumnsType<SubRow> {
     const nowrap = { style: { whiteSpace: "nowrap" as const } }
-    return [
+    const base: TableColumnsType<SubRow> = [
         { title: "日期", dataIndex: "date", width: 108, onCell: () => nowrap },
         {
             title: "凭证字号",
@@ -38,11 +47,34 @@ function buildColumns(showCounterAccount: boolean): TableColumnsType<SubRow> {
         // 科目列按分录行重复显示所属科目编码与名称
         { title: "科目", dataIndex: "accountLabel", width: 180 },
         { title: "摘要", dataIndex: "summary" },
-        ...(showCounterAccount ? [{ title: "对方科目", dataIndex: "counterAccount" }] : []),
-        { title: "借方", dataIndex: "debit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
-        { title: "贷方", dataIndex: "credit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+    ]
+    if (showCounterAccount) {
+        base.push({ title: "对方科目", dataIndex: "counterAccount" })
+    }
+
+    if (!showQty) {
+        return [
+            ...base,
+            { title: "借方", dataIndex: "debit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+            { title: "贷方", dataIndex: "credit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+            { title: "方向", dataIndex: "direction", width: 64, align: "center" as const, onCell: () => nowrap },
+            { title: "余额", dataIndex: "balance", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+        ]
+    }
+
+    // 数量金额式：借/贷/结存各拆成「数量·单价·金额」三栏。
+    return [
+        ...base,
+        { title: "借方数量", dataIndex: "debitQty", render: (v) => fmtQty(v), ...QTY_COL },
+        { title: "借方单价", dataIndex: "debitPrice", render: (v) => fmtAmount(v), ...PRICE_COL },
+        { title: "借方金额", dataIndex: "debit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+        { title: "贷方数量", dataIndex: "creditQty", render: (v) => fmtQty(v), ...QTY_COL },
+        { title: "贷方单价", dataIndex: "creditPrice", render: (v) => fmtAmount(v), ...PRICE_COL },
+        { title: "贷方金额", dataIndex: "credit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
         { title: "方向", dataIndex: "direction", width: 64, align: "center" as const, onCell: () => nowrap },
-        { title: "余额", dataIndex: "balance", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+        { title: "结存数量", dataIndex: "balanceQty", render: (v) => fmtQty(v), ...QTY_COL },
+        { title: "结存单价", dataIndex: "balancePrice", render: (v) => fmtAmount(v), ...PRICE_COL },
+        { title: "结存金额", dataIndex: "balance", render: (v) => fmtAmount(v), ...AMOUNT_COL },
     ]
 }
 
@@ -73,6 +105,7 @@ function SubsidiaryLedger({ initial }: { initial: LedgerConditions }) {
                 hideNoActivity: conditions.hideNoActivity,
                 hideTotalsNoActivity: conditions.hideTotalsNoActivity,
                 includeIdleAccounts: conditions.includeIdleAccounts,
+                showQtyAmount: conditions.showQtyAmount,
             }),
     })
 
@@ -81,7 +114,11 @@ function SubsidiaryLedger({ initial }: { initial: LedgerConditions }) {
     const allAccounts = useAccounts(accountSetId, token)
 
     const showCounterAccount = query.conditions.showCounterAccount ?? false
-    const columns = useMemo(() => buildColumns(showCounterAccount), [showCounterAccount])
+    const showQtyAmount = query.conditions.showQtyAmount ?? false
+    const columns = useMemo(
+        () => buildColumns(showCounterAccount, showQtyAmount),
+        [showCounterAccount, showQtyAmount],
+    )
     const accounts = useMemo(() => query.data?.accounts ?? [], [query.data])
 
     // 右侧快速切换只列示本期借/贷有发生额的科目，不随「余额为0不显示」等开关变化；
@@ -206,16 +243,34 @@ function SubsidiaryLedger({ initial }: { initial: LedgerConditions }) {
                 }}
                 footer={
                     <Table.Summary.Row>
-                        <Table.Summary.Cell index={0} colSpan={showCounterAccount ? 5 : 4} className="font-medium">
+                        <Table.Summary.Cell index={0} colSpan={4 + (showCounterAccount ? 1 : 0)} className="font-medium">
                             合计
                         </Table.Summary.Cell>
-                        <Table.Summary.Cell index={showCounterAccount ? 5 : 4} {...AMOUNT_COL} className="font-medium tabular-nums">
-                            {fmtAmount(totals.debit, true)}
-                        </Table.Summary.Cell>
-                        <Table.Summary.Cell index={showCounterAccount ? 6 : 5} {...AMOUNT_COL} className="font-medium tabular-nums">
-                            {fmtAmount(totals.credit, true)}
-                        </Table.Summary.Cell>
-                        <Table.Summary.Cell index={showCounterAccount ? 7 : 6} colSpan={2} />
+                        {showQtyAmount ? (
+                            <>
+                                <Table.Summary.Cell index={1} />
+                                <Table.Summary.Cell index={2} />
+                                <Table.Summary.Cell index={3} {...AMOUNT_COL} className="font-medium tabular-nums">
+                                    {fmtAmount(totals.debit, true)}
+                                </Table.Summary.Cell>
+                                <Table.Summary.Cell index={4} />
+                                <Table.Summary.Cell index={5} />
+                                <Table.Summary.Cell index={6} {...AMOUNT_COL} className="font-medium tabular-nums">
+                                    {fmtAmount(totals.credit, true)}
+                                </Table.Summary.Cell>
+                                <Table.Summary.Cell index={7} colSpan={4} />
+                            </>
+                        ) : (
+                            <>
+                                <Table.Summary.Cell index={1} {...AMOUNT_COL} className="font-medium tabular-nums">
+                                    {fmtAmount(totals.debit, true)}
+                                </Table.Summary.Cell>
+                                <Table.Summary.Cell index={2} {...AMOUNT_COL} className="font-medium tabular-nums">
+                                    {fmtAmount(totals.credit, true)}
+                                </Table.Summary.Cell>
+                                <Table.Summary.Cell index={3} colSpan={2} />
+                            </>
+                        )}
                     </Table.Summary.Row>
                 }
             />

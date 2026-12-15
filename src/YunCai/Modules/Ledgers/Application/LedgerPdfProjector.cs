@@ -33,7 +33,7 @@ namespace YunCai.Modules.Ledgers.Application
             LedgerExportKind.General => General((GeneralLedgerDto)page, options, yearTotals),
             LedgerExportKind.VoucherSummary => VoucherSummary((VoucherSummaryDto)page, options),
             LedgerExportKind.MultiColumn => MultiColumn((MultiColumnDto)page),
-            LedgerExportKind.AssistBalance => AssistBalance((AssistBalanceDto)page),
+            LedgerExportKind.AssistBalance => AssistBalance((AssistBalanceDto)page, options),
             LedgerExportKind.AssistSubsidiary => AssistSubsidiary((AssistSubsidiaryDto)page, options),
             LedgerExportKind.AssistCombine => AssistCombine((AssistCombineDto)page),
             _ => throw new LedgerException("该账页暂不支持打印。"),
@@ -43,18 +43,36 @@ namespace YunCai.Modules.Ledgers.Application
         private static PrintSheet Subsidiary(SubsidiaryLedgerDto dto, LedgerQueryOptions? options)
         {
             var showCounterAccount = options?.ShowCounterAccount ?? true;
+            var showQty = options?.ShowQtyAmount ?? false;
             var columns = new List<PrintColumn>
             {
-                new("日期", Width: "11%", Align: PdfAlign.Center),
-                new("凭证字号", Width: "10%", Align: PdfAlign.Center),
-                new("科目", Width: "20%"),
+                new("日期", Width: showQty ? "8%" : "11%", Align: PdfAlign.Center),
+                new("凭证字号", Width: showQty ? "7%" : "10%", Align: PdfAlign.Center),
+                new("科目", Width: showQty ? "13%" : "20%"),
                 new("摘要"),
             };
-            if (showCounterAccount) columns.Add(new PrintColumn("对方科目", Width: "14%"));
-            columns.Add(new PrintColumn("借方", Width: "11%", Align: PdfAlign.Right));
-            columns.Add(new PrintColumn("贷方", Width: "11%", Align: PdfAlign.Right));
-            columns.Add(new PrintColumn("方向", Width: "6%", Align: PdfAlign.Center));
-            columns.Add(new PrintColumn("余额", Width: "11%", Align: PdfAlign.Right));
+            if (showCounterAccount) columns.Add(new PrintColumn("对方科目", Width: showQty ? "12%" : "14%"));
+
+            if (showQty)
+            {
+                columns.Add(new PrintColumn("数量", "借方", "7%", PdfAlign.Right));
+                columns.Add(new PrintColumn("单价", "借方", "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("金额", "借方", "10%", PdfAlign.Right));
+                columns.Add(new PrintColumn("数量", "贷方", "7%", PdfAlign.Right));
+                columns.Add(new PrintColumn("单价", "贷方", "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("金额", "贷方", "10%", PdfAlign.Right));
+                columns.Add(new PrintColumn("方向", null, "5%", PdfAlign.Center));
+                columns.Add(new PrintColumn("数量", "余额", "7%", PdfAlign.Right));
+                columns.Add(new PrintColumn("单价", "余额", "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("金额", "余额", "10%", PdfAlign.Right));
+            }
+            else
+            {
+                columns.Add(new PrintColumn("借方", Width: "11%", Align: PdfAlign.Right));
+                columns.Add(new PrintColumn("贷方", Width: "11%", Align: PdfAlign.Right));
+                columns.Add(new PrintColumn("方向", Width: "6%", Align: PdfAlign.Center));
+                columns.Add(new PrintColumn("余额", Width: "11%", Align: PdfAlign.Right));
+            }
 
             var rows = new List<PrintRow>();
             decimal totalDebit = 0m;
@@ -70,21 +88,49 @@ namespace YunCai.Modules.Ledgers.Application
                         totalCredit += row.Credit;
                     }
 
-                    rows.Add(new PrintRow(CellList(row.Date, row.VoucherNo, label, row.Summary,
-                        showCounterAccount ? row.CounterAccount : null,
-                        row.Debit, row.Credit, row.Direction, row.Balance)));
+                    if (showQty)
+                    {
+                        rows.Add(new PrintRow(CellList(
+                            row.Date, row.VoucherNo, label, row.Summary,
+                            showCounterAccount ? row.CounterAccount : null,
+                            NullIfZero(row.DebitQty), NullIfZero(row.DebitPrice), row.Debit,
+                            NullIfZero(row.CreditQty), NullIfZero(row.CreditPrice), row.Credit,
+                            row.Direction,
+                            NullIfZero(row.BalanceQty), NullIfZero(row.BalancePrice), row.Balance)));
+                    }
+                    else
+                    {
+                        rows.Add(new PrintRow(CellList(row.Date, row.VoucherNo, label, row.Summary,
+                            showCounterAccount ? row.CounterAccount : null,
+                            row.Debit, row.Credit, row.Direction, row.Balance)));
+                    }
                 }
             }
 
             // 合计行的借贷金额排在方向、余额之前，与页面表尾一致。
-            var span = showCounterAccount ? 5 : 4;
-            rows.Add(new PrintRow(
-            [
-                new PrintCell("合计", ColSpan: span, Css: PdfCss.Strong),
-                new PrintCell(totalDebit, Align: PdfAlign.Right, Css: PdfCss.Strong),
-                new PrintCell(totalCredit, Align: PdfAlign.Right, Css: PdfCss.Strong),
-                new PrintCell(null, ColSpan: 2),
-            ]));
+            var span = 4 + (showCounterAccount ? 1 : 0);
+            if (showQty)
+            {
+                // 借方[数量 单价 金额] 贷方[数量 单价 金额] 方向 余额[数量 单价 金额]
+                rows.Add(new PrintRow(
+                [
+                    new PrintCell("合计", ColSpan: span, Css: PdfCss.Strong),
+                    PrintCell.Blank, PrintCell.Blank, new(totalDebit, Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    PrintCell.Blank, PrintCell.Blank, new(totalCredit, Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    PrintCell.Blank,
+                    PrintCell.Blank, PrintCell.Blank, PrintCell.Blank,
+                ]));
+            }
+            else
+            {
+                rows.Add(new PrintRow(
+                [
+                    new PrintCell("合计", ColSpan: span, Css: PdfCss.Strong),
+                    new PrintCell(totalDebit, Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    new PrintCell(totalCredit, Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    new PrintCell(null, ColSpan: 2),
+                ]));
+            }
 
             var single = dto.Accounts.Count == 1 ? dto.Accounts[0] : null;
             return Sheet(
@@ -94,6 +140,13 @@ namespace YunCai.Modules.Ledgers.Application
                 rows,
                 subject: SubjectOf(options, dto.Accounts.Select(a => (a.Code, a.Name))));
         }
+
+        /// <summary>数量/单价为 0 时打印留白，避免满屏 0.00。</summary>
+        private static decimal? NullIfZero(decimal value) => value == 0m ? null : value;
+
+        /// <summary>数量单元格：0 留白，非 0 右对齐按数值输出（最多 4 位）。</summary>
+        private static PrintCell QtyCell(decimal value) =>
+            value == 0m ? PrintCell.Blank : new PrintCell(Math.Round(value, 4), Align: PdfAlign.Right);
 
         /// <summary>总账：每科目一段（科目名称行 + 期初余额 / 本期合计 / 本年累计三行），与页面行序一致。</summary>
         private static PrintSheet General(GeneralLedgerDto dto, LedgerQueryOptions? options, GeneralYearTotals? yearTotals)
@@ -223,9 +276,17 @@ namespace YunCai.Modules.Ledgers.Application
         }
 
         /// <summary>核算项目余额表：维度编码/名称 + 期初余额 / 本期发生额 / 期末余额三组借贷列。</summary>
-        private static PrintSheet AssistBalance(AssistBalanceDto dto)
+        private static PrintSheet AssistBalance(AssistBalanceDto dto, LedgerQueryOptions? options)
         {
+            var showQty = options?.ShowQtyAmount ?? false;
             var columns = BalanceColumns(dto.AssistTypeText);
+            if (showQty)
+            {
+                columns.Add(new PrintColumn("期初数量", "数量", "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("收入数量", "数量", "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("发出数量", "数量", "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("结存数量", "数量", "8%", PdfAlign.Right));
+            }
             var rows = new List<PrintRow>();
             foreach (var account in dto.Accounts)
             {
@@ -233,8 +294,20 @@ namespace YunCai.Modules.Ledgers.Application
                 rows.Add(new PrintRow([new PrintCell($"{account.Code} {account.Name}", ColSpan: columns.Count, Css: PdfCss.Strong)]));
                 foreach (var row in account.Rows)
                 {
-                    rows.Add(new PrintRow(CellList(row.Code, row.Name,
-                        row.OpeningDebit, row.OpeningCredit, row.PeriodDebit, row.PeriodCredit, row.EndingDebit, row.EndingCredit)));
+                    var cells = new List<PrintCell>
+                    {
+                        new(row.Code), new(row.Name),
+                        new(row.OpeningDebit), new(row.OpeningCredit), new(row.PeriodDebit), new(row.PeriodCredit), new(row.EndingDebit), new(row.EndingCredit),
+                    };
+                    if (showQty)
+                    {
+                        cells.Add(QtyCell(row.OpeningQty));
+                        cells.Add(QtyCell(row.PeriodInQty));
+                        cells.Add(QtyCell(row.PeriodOutQty));
+                        cells.Add(QtyCell(row.EndingQty));
+                    }
+
+                    rows.Add(new PrintRow(cells));
                 }
             }
 
@@ -246,6 +319,7 @@ namespace YunCai.Modules.Ledgers.Application
         private static PrintSheet AssistSubsidiary(AssistSubsidiaryDto dto, LedgerQueryOptions? options)
         {
             var showCounterAccount = options?.ShowCounterAccount ?? true;
+            var showQty = options?.ShowQtyAmount ?? false;
             var columns = new List<PrintColumn>
             {
                 new("日期", Width: "10%", Align: PdfAlign.Center),
@@ -254,10 +328,26 @@ namespace YunCai.Modules.Ledgers.Application
                 new("摘要"),
             };
             if (showCounterAccount) columns.Add(new PrintColumn("对方科目", Width: "13%"));
-            columns.Add(new PrintColumn("借方", Width: "10%", Align: PdfAlign.Right));
-            columns.Add(new PrintColumn("贷方", Width: "10%", Align: PdfAlign.Right));
-            columns.Add(new PrintColumn("方向", Width: "6%", Align: PdfAlign.Center));
-            columns.Add(new PrintColumn("余额", Width: "10%", Align: PdfAlign.Right));
+            if (showQty)
+            {
+                columns.Add(new PrintColumn("数量", "借方", "7%", PdfAlign.Right));
+                columns.Add(new PrintColumn("单价", "借方", "7%", PdfAlign.Right));
+                columns.Add(new PrintColumn("金额", "借方", "9%", PdfAlign.Right));
+                columns.Add(new PrintColumn("数量", "贷方", "7%", PdfAlign.Right));
+                columns.Add(new PrintColumn("单价", "贷方", "7%", PdfAlign.Right));
+                columns.Add(new PrintColumn("金额", "贷方", "9%", PdfAlign.Right));
+                columns.Add(new PrintColumn("方向", null, "5%", PdfAlign.Center));
+                columns.Add(new PrintColumn("数量", "余额", "7%", PdfAlign.Right));
+                columns.Add(new PrintColumn("单价", "余额", "7%", PdfAlign.Right));
+                columns.Add(new PrintColumn("金额", "余额", "9%", PdfAlign.Right));
+            }
+            else
+            {
+                columns.Add(new PrintColumn("借方", Width: "10%", Align: PdfAlign.Right));
+                columns.Add(new PrintColumn("贷方", Width: "10%", Align: PdfAlign.Right));
+                columns.Add(new PrintColumn("方向", Width: "6%", Align: PdfAlign.Center));
+                columns.Add(new PrintColumn("余额", Width: "10%", Align: PdfAlign.Right));
+            }
 
             var rows = new List<PrintRow>();
             foreach (var account in dto.Accounts)
@@ -271,9 +361,21 @@ namespace YunCai.Modules.Ledgers.Application
                         ColSpan: columns.Count, Css: PdfCss.Strong)]));
                     foreach (var row in item.Rows)
                     {
-                        rows.Add(new PrintRow(CellList(row.Date, row.VoucherNo, accountLabel, row.Summary,
-                            showCounterAccount ? row.CounterAccount : null,
-                            row.Debit, row.Credit, row.Direction, row.Balance)));
+                        if (showQty)
+                        {
+                            rows.Add(new PrintRow(CellList(row.Date, row.VoucherNo, accountLabel, row.Summary,
+                                showCounterAccount ? row.CounterAccount : null,
+                                NullIfZero(row.DebitQty), NullIfZero(row.DebitPrice), row.Debit,
+                                NullIfZero(row.CreditQty), NullIfZero(row.CreditPrice), row.Credit,
+                                row.Direction,
+                                NullIfZero(row.BalanceQty), NullIfZero(row.BalancePrice), row.Balance)));
+                        }
+                        else
+                        {
+                            rows.Add(new PrintRow(CellList(row.Date, row.VoucherNo, accountLabel, row.Summary,
+                                showCounterAccount ? row.CounterAccount : null,
+                                row.Debit, row.Credit, row.Direction, row.Balance)));
+                        }
                     }
                 }
             }

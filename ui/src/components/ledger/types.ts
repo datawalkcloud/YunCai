@@ -36,6 +36,8 @@ export interface LedgerConditions {
     hideTotalsNoActivity?: boolean
     /** 列示区间内无发生额且余额为零的科目（这些科目默认被过滤掉）。 */
     includeIdleAccounts?: boolean
+    /** 数量金额式：明细账在借/贷/结存各带数量、单价、金额三栏（仅数量核算科目有值）。 */
+    showQtyAmount?: boolean
     /** 辅助核算类别，取值见 ASSIST_TYPES。 */
     assistType?: number
     /** 组合表的次类别。 */
@@ -92,6 +94,7 @@ export type LedgerSwitch =
     | "hideNoActivity"
     | "hideTotalsNoActivity"
     | "includeIdleAccounts"
+    | "showQtyAmount"
     | "showAccount"
     | "showPrimaryTotal"
 
@@ -103,6 +106,7 @@ export const SWITCH_LABELS: Record<LedgerSwitch, string> = {
     hideNoActivity: "无发生额且余额为0不显示",
     hideTotalsNoActivity: "无发生额不显示本期合计、本年累计",
     includeIdleAccounts: "包含无发生额科目",
+    showQtyAmount: "显示数量金额",
     showAccount: "显示科目",
     showPrimaryTotal: "显示主辅助类别合计",
 }

@@ -23,6 +23,7 @@ namespace YunCai.Modules.Ledgers.Application
         public bool? HideNoActivity { get; set; }
         public bool? HideTotalsNoActivity { get; set; }
         public bool? IncludeIdleAccounts { get; set; }
+        public bool? ShowQtyAmount { get; set; }
         public bool? ShowAccount { get; set; }
         public bool? ShowPrimaryTotal { get; set; }
         public AssistType? AssistType { get; set; }
@@ -76,6 +77,7 @@ namespace YunCai.Modules.Ledgers.Application
             HideNoActivity = HideNoActivity ?? false,
             HideTotalsNoActivity = HideTotalsNoActivity ?? false,
             IncludeIdleAccounts = IncludeIdleAccounts ?? false,
+            ShowQtyAmount = ShowQtyAmount ?? false,
             ShowAccount = ShowAccount ?? false,
             ShowPrimaryTotal = ShowPrimaryTotal ?? false,
             AssistType = AssistType,

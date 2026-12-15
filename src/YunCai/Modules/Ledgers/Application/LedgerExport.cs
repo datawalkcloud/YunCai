@@ -38,8 +38,8 @@ namespace YunCai.Modules.Ledgers.Application
             LedgerExportKind.General => General((GeneralLedgerDto)page, options),
             LedgerExportKind.Journal => Journal((VoucherJournalDto)page),
             LedgerExportKind.VoucherSummary => VoucherSummary((VoucherSummaryDto)page),
-            LedgerExportKind.AssistBalance => AssistBalance((AssistBalanceDto)page),
-            LedgerExportKind.AssistSubsidiary => AssistSubsidiary((AssistSubsidiaryDto)page),
+            LedgerExportKind.AssistBalance => AssistBalance((AssistBalanceDto)page, options),
+            LedgerExportKind.AssistSubsidiary => AssistSubsidiary((AssistSubsidiaryDto)page, options),
             LedgerExportKind.AssistCombine => AssistCombine((AssistCombineDto)page),
             LedgerExportKind.MultiColumn => MultiColumn((MultiColumnDto)page),
             LedgerExportKind.Ageing => Ageing((AgeingAnalysisDto)page),
@@ -50,11 +50,27 @@ namespace YunCai.Modules.Ledgers.Application
         {
             // 页面上关掉「显示对方科目」时导出也不出这一列，。
             var showCounterAccount = options?.ShowCounterAccount ?? true;
+            var showQty = options?.ShowQtyAmount ?? false;
             var columns = new List<string> { "日期", "凭证字号", "科目编码", "科目名称", "摘要" };
-            columns.AddRange(new[] { "借方", "贷方", "方向", "余额" });
             if (showCounterAccount)
             {
-                columns.Insert(5, "对方科目");
+                columns.Add("对方科目");
+            }
+
+            if (showQty)
+            {
+                // 数量金额式：借/贷/余额各带 数量·单价·金额（列名含「借/贷/余额」以继承金额右对齐样式）。
+                columns.AddRange(new[]
+                {
+                    "借方数量", "借方单价", "借方金额",
+                    "贷方数量", "贷方单价", "贷方金额",
+                    "方向",
+                    "余额数量", "余额单价", "余额金额",
+                });
+            }
+            else
+            {
+                columns.AddRange(new[] { "借方", "贷方", "方向", "余额" });
             }
 
             var rows = new List<IReadOnlyList<object?>>();
@@ -68,7 +84,21 @@ namespace YunCai.Modules.Ledgers.Application
                         cells.Add(row.CounterAccount);
                     }
 
-                    cells.AddRange(new object?[] { row.Debit, row.Credit, row.Direction, row.Balance });
+                    if (showQty)
+                    {
+                        cells.AddRange(new object?[]
+                        {
+                            ZeroToNull(row.DebitQty), ZeroToNull(row.DebitPrice), row.Debit,
+                            ZeroToNull(row.CreditQty), ZeroToNull(row.CreditPrice), row.Credit,
+                            row.Direction,
+                            ZeroToNull(row.BalanceQty), ZeroToNull(row.BalancePrice), row.Balance,
+                        });
+                    }
+                    else
+                    {
+                        cells.AddRange(new object?[] { row.Debit, row.Credit, row.Direction, row.Balance });
+                    }
+
                     rows.Add(cells);
                 }
             }
@@ -82,6 +112,9 @@ namespace YunCai.Modules.Ledgers.Application
                 title: single is null ? null : $"{single.Name} 明细账",
                 subject: SubjectOf(options, dto.Accounts.Select(a => (a.Code, a.Name))));
         }
+
+        /// <summary>数量/单价导出留白而非 0，避免满屏 0.00。</summary>
+        private static decimal? ZeroToNull(decimal value) => value == 0m ? null : value;
 
         private static LedgerExportSheet General(GeneralLedgerDto dto, LedgerQueryOptions? options)
         {
@@ -144,37 +177,55 @@ namespace YunCai.Modules.Ledgers.Application
                 new KeyValuePair<string, string>[] { new("附件张数", dto.AttachmentCount.ToString()) });
         }
 
-        private static LedgerExportSheet AssistBalance(AssistBalanceDto dto)
+        private static LedgerExportSheet AssistBalance(AssistBalanceDto dto, LedgerQueryOptions? options)
         {
-            var columns = new[]
+            var showQty = options?.ShowQtyAmount ?? false;
+            var cols = new List<string>
             {
                 "科目编码", "科目名称", $"{dto.AssistTypeText}编码", $"{dto.AssistTypeText}名称",
                 "期初余额-借方", "期初余额-贷方", "本期发生-借方", "本期发生-贷方", "期末余额-借方", "期末余额-贷方", "方向",
             };
+            if (showQty)
+            {
+                cols.AddRange(new[] { "期初数量", "收入数量", "发出数量", "结存数量" });
+            }
+            var columns = cols.ToArray();
             var rows = new List<IReadOnlyList<object?>>();
 
             foreach (var account in dto.Accounts)
             {
                 foreach (var row in account.Rows)
                 {
-                    rows.Add(new object?[]
+                    var cells = new List<object?>
                     {
                         account.Code, account.Name, row.Code, row.Name,
                         row.OpeningDebit, row.OpeningCredit, row.PeriodDebit, row.PeriodCredit, row.EndingDebit, row.EndingCredit, row.Direction,
-                    });
+                    };
+                    if (showQty)
+                    {
+                        cells.AddRange(new object?[] { ZeroToNull(row.OpeningQty), ZeroToNull(row.PeriodInQty), ZeroToNull(row.PeriodOutQty), ZeroToNull(row.EndingQty) });
+                    }
+
+                    rows.Add(cells);
                 }
             }
 
             return Sheet(LedgerExportKind.AssistBalance, dto.Meta, columns, rows);
         }
 
-        private static LedgerExportSheet AssistSubsidiary(AssistSubsidiaryDto dto)
+        private static LedgerExportSheet AssistSubsidiary(AssistSubsidiaryDto dto, LedgerQueryOptions? options)
         {
-            var columns = new[]
+            var showQty = options?.ShowQtyAmount ?? false;
+            var cols = new List<string>
             {
                 "科目编码", "科目名称", $"{dto.AssistTypeText}编码", $"{dto.AssistTypeText}名称",
                 "日期", "凭证号", "摘要", "对方科目", "借方", "贷方", "方向", "余额",
             };
+            if (showQty)
+            {
+                cols.AddRange(new[] { "借方数量", "借方单价", "贷方数量", "贷方单价", "余额数量", "余额单价" });
+            }
+            var columns = cols.ToArray();
             var rows = new List<IReadOnlyList<object?>>();
 
             foreach (var account in dto.Accounts)
@@ -183,11 +234,22 @@ namespace YunCai.Modules.Ledgers.Application
                 {
                     foreach (var row in item.Rows)
                     {
-                        rows.Add(new object?[]
+                        var cells = new List<object?>
                         {
                             account.Code, account.Name, item.Code, item.Name,
                             row.Date, row.VoucherNo, row.Summary, row.CounterAccount, row.Debit, row.Credit, row.Direction, row.Balance,
-                        });
+                        };
+                        if (showQty)
+                        {
+                            cells.AddRange(new object?[]
+                            {
+                                ZeroToNull(row.DebitQty), ZeroToNull(row.DebitPrice),
+                                ZeroToNull(row.CreditQty), ZeroToNull(row.CreditPrice),
+                                ZeroToNull(row.BalanceQty), ZeroToNull(row.BalancePrice),
+                            });
+                        }
+
+                        rows.Add(cells);
                     }
 
                     rows.Add(new object?[]

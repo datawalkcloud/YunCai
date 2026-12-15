@@ -34,23 +34,47 @@ const FIELDS: readonly LedgerField[] = [
     "assistType",
     "assistItem",
 ]
-const SWITCHES = ["showCounterAccount", "hideZeroBalance", "hideNoActivity"] as const
+const SWITCHES = ["showCounterAccount", "showQtyAmount", "hideZeroBalance", "hideNoActivity"] as const
 
 /** 后端把 assistType 作为必填参数，未选类别时不发请求。 */
 const canQuery = (conditions: LedgerConditions) => Boolean(conditions.assistType)
 
-function buildColumns(showCounterAccount: boolean, accountLabel = ""): TableColumnsType<AssistRow> {
-    return [
+function fmtQty(value?: number): string {
+    if (value == null || value === 0) return value === 0 ? "0" : ""
+    return String(Number(value.toFixed(4)))
+}
+
+function buildColumns(showCounterAccount: boolean, accountLabel = "", showQty = false): TableColumnsType<AssistRow> {
+    const base: TableColumnsType<AssistRow> = [
         { title: "日期", dataIndex: "date" },
         { title: "凭证字号", dataIndex: "voucherNo" },
         // 科目列按分录行重复显示所属科目编码与名称
         { title: "科目", width: "180px", render: () => accountLabel },
         { title: "摘要", dataIndex: "summary" },
         ...(showCounterAccount ? [{ title: "对方科目", dataIndex: "counterAccount" }] : []),
-        { title: "借方", dataIndex: "debit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
-        { title: "贷方", dataIndex: "credit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+    ]
+    if (!showQty) {
+        return [
+            ...base,
+            { title: "借方", dataIndex: "debit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+            { title: "贷方", dataIndex: "credit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+            { title: "方向", dataIndex: "direction" },
+            { title: "余额", dataIndex: "balance", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+        ]
+    }
+    // 数量金额式：借 / 贷 / 结存各带 数量·单价·金额。
+    return [
+        ...base,
+        { title: "借方数量", dataIndex: "debitQty", render: (v) => fmtQty(v), width: 88, ...AMOUNT_COL },
+        { title: "借方单价", dataIndex: "debitPrice", render: (v) => fmtAmount(v), width: 96, ...AMOUNT_COL },
+        { title: "借方金额", dataIndex: "debit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+        { title: "贷方数量", dataIndex: "creditQty", render: (v) => fmtQty(v), width: 88, ...AMOUNT_COL },
+        { title: "贷方单价", dataIndex: "creditPrice", render: (v) => fmtAmount(v), width: 96, ...AMOUNT_COL },
+        { title: "贷方金额", dataIndex: "credit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
         { title: "方向", dataIndex: "direction" },
-        { title: "余额", dataIndex: "balance", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+        { title: "结存数量", dataIndex: "balanceQty", render: (v) => fmtQty(v), width: 88, ...AMOUNT_COL },
+        { title: "结存单价", dataIndex: "balancePrice", render: (v) => fmtAmount(v), width: 96, ...AMOUNT_COL },
+        { title: "结存金额", dataIndex: "balance", render: (v) => fmtAmount(v), ...AMOUNT_COL },
     ]
 }
 
@@ -76,6 +100,7 @@ export default function AssistSubsidiaryPage() {
                 showCounterAccount: conditions.showCounterAccount ?? true,
                 hideZeroBalance: conditions.hideZeroBalance,
                 hideNoActivity: conditions.hideNoActivity,
+                showQtyAmount: conditions.showQtyAmount,
             }),
     })
 
@@ -107,7 +132,8 @@ export default function AssistSubsidiaryPage() {
     const [voucherId, setVoucherId] = useState<string | null>(null)
 
     const showCounterAccount = query.conditions.showCounterAccount ?? false
-    const columns = useMemo(() => buildColumns(showCounterAccount), [showCounterAccount])
+    const showQty = query.conditions.showQtyAmount ?? false
+    const columns = useMemo(() => buildColumns(showCounterAccount, "", showQty), [showCounterAccount, showQty])
     const accounts = query.data?.accounts ?? []
 
     return (
@@ -191,7 +217,7 @@ export default function AssistSubsidiaryPage() {
                                         }
                                     >
                                         <LedgerTable
-                                            columns={buildColumns(showCounterAccount, accountLabel)}
+                                            columns={buildColumns(showCounterAccount, accountLabel, showQty)}
                                             data={rows}
                                             loading={query.loading}
                                             emptyText="本档案该期间无发生额。"

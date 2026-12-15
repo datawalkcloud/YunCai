@@ -56,8 +56,9 @@ export default function OpeningBalancesPage() {
     /** 期初导入：文件选择框与导入中标记。 */
     const importInputRef = useRef<HTMLInputElement>(null)
     const [importing, setImporting] = useState(false)
-    // 本地未保存的修改：accountId -> 期初余额。
+    // 本地未保存的修改：accountId -> 期初余额 / 期初数量。
     const [edits, setEdits] = useState<Record<string, number>>({})
+    const [qtyEdits, setQtyEdits] = useState<Record<string, number>>({})
     /** 当前科目类别页签 */
     const [activeCategory, setActiveCategory] = useState(1)
 
@@ -69,6 +70,7 @@ export default function OpeningBalancesPage() {
             const dto = await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsOpeningBalancesGet({ accountSetId })
             setData(dto)
             setEdits({})
+            setQtyEdits({})
         } catch (err) {
             setError(await apiErrorMessage(err, "加载期初余额失败，请重试。"))
         } finally {
@@ -80,7 +82,7 @@ export default function OpeningBalancesPage() {
         void load()
     }, [load])
 
-    const dirty = Object.keys(edits).length > 0
+    const dirty = Object.keys(edits).length > 0 || Object.keys(qtyEdits).length > 0
 
     // 本地实时试算：以末级科目的（编辑值优先）期初余额按方向换算净借方后汇总。
     const totals = useMemo(() => {
@@ -102,14 +104,26 @@ export default function OpeningBalancesPage() {
         setError(null)
         setSavedTip(false)
         try {
+            const rowsById = new Map((data?.rows ?? []).map((r) => [r.accountId ?? "", r]))
+            const changedIds = new Set([...Object.keys(edits), ...Object.keys(qtyEdits)])
+            const items = [...changedIds]
+                .map((accountId) => {
+                    const row = rowsById.get(accountId)
+                    if (!row) return null
+                    // 数量科目回传现值兜底：只改金额时不会被清成 0；非数量科目 quantity 恒 0。
+                    const quantity = row.isQuantityAccounted
+                        ? (qtyEdits[accountId] ?? row.openingQuantity ?? 0)
+                        : 0
+                    return { accountId, amount: edits[accountId] ?? row.openingBalance ?? 0, quantity }
+                })
+                .filter((x): x is NonNullable<typeof x> => x !== null)
             const dto = await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsOpeningBalancesPut({
                 accountSetId,
-                saveOpeningBalancesRequest: {
-                    items: Object.entries(edits).map(([accountId, amount]) => ({ accountId, amount })),
-                },
+                saveOpeningBalancesRequest: { items },
             })
             setData(dto)
             setEdits({})
+            setQtyEdits({})
             setSavedTip(true)
         } catch (err) {
             setError(await apiErrorMessage(err, "保存期初余额失败，请重试。"))
@@ -166,6 +180,34 @@ export default function OpeningBalancesPage() {
                 },
             },
             {
+                title: "期初数量",
+                dataIndex: "openingQuantity",
+                align: "right",
+                render: (_, row) => {
+                    // 仅数量核算的末级科目可录期初数量；其余留空。
+                    if (!row.isQuantityAccounted || !row.isLeaf || !row.accountId) {
+                        return row.isQuantityAccounted && !row.isLeaf
+                            ? <span className="text-(--muted-foreground)">{row.openingQuantity ?? ""}</span>
+                            : <span className="text-(--muted-foreground)">—</span>
+                    }
+                    const id = row.accountId
+                    return (
+                        <div className="flex items-center justify-end gap-1">
+                            <NumberField
+                                className="w-28"
+                                precision={4}
+                                value={qtyEdits[id] ?? row.openingQuantity ?? 0}
+                                onChange={(value) => {
+                                    setQtyEdits((prev) => ({ ...prev, [id]: value ?? 0 }))
+                                    setSavedTip(false)
+                                }}
+                            />
+                            {row.unit ? <span className="text-[12px] text-(--muted-foreground)">{row.unit}</span> : null}
+                        </div>
+                    )
+                },
+            },
+            {
                 title: "借方累计",
                 dataIndex: "debit",
                 align: "right",
@@ -188,7 +230,7 @@ export default function OpeningBalancesPage() {
                 render: (v) => fmtAmount(v),
             },
         ],
-        [edits],
+        [edits, qtyEdits],
     )
 
                     /** 导出期初模板（后端生成 xlsx，含科目与期初列）。 */

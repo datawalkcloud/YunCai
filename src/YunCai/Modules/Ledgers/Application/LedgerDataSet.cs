@@ -46,8 +46,14 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>期初净额（借 - 贷）：科目启用期初 + 起始日之前已过账分录累计。</summary>
         public required IReadOnlyDictionary<Guid, decimal> OpeningByAccount { get; init; }
 
+        /// <summary>期初净数量（借 - 贷）：数量核算科目启用期初数量 + 起始日之前已过账分录累计。非数量科目无键。</summary>
+        public IReadOnlyDictionary<Guid, decimal> OpeningQtyByAccount { get; init; } = new Dictionary<Guid, decimal>();
+
         /// <summary>期初净额（借 - 贷）：起始日之前已过账分录按「科目 × 档案」累计。</summary>
         public required IReadOnlyDictionary<BalanceKey, decimal> OpeningByAccountAssist { get; init; }
+
+        /// <summary>期初净数量（借 - 贷）：起始日之前已过账分录按「科目 × 档案」累计的数量，仅数量核算分录有键。</summary>
+        public IReadOnlyDictionary<BalanceKey, decimal> OpeningQtyByAccountAssist { get; init; } = new Dictionary<BalanceKey, decimal>();
 
         /// <summary>区间内未过账凭证张数，供页头提示「有 N 张凭证未过账，未纳入账簿」。</summary>
         public required int UnpostedVoucherCount { get; init; }
@@ -137,6 +143,25 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>两级聚合结果（惰性计算并缓存）。</summary>
         public LedgerBalances Balances => _balances ??= BuildBalances();
 
+        /// <summary>
+        /// 取科目数量余额（数量金额式）：明细科目取自身，上级取整棵子树合计，与 <see cref="GetAccountBalance"/> 同口径。
+        /// 返回 期初净数量 / 本期收入数量 / 本期发出数量 / 结存净数量。结存单价由调用方按 结存金额 ÷ 结存数量 计算。
+        /// </summary>
+        public (decimal Opening, decimal In, decimal Out, decimal Ending) GetAccountBalanceQty(Account account)
+        {
+            var ids = SubtreeAccountIds(account);
+            decimal opening = 0m, periodIn = 0m, periodOut = 0m;
+            foreach (var id in ids)
+            {
+                opening += OpeningQtyByAccount.GetValueOrDefault(id);
+                var qty = Balances.ByAccountQty.GetValueOrDefault(id);
+                periodIn += qty.PeriodIn;
+                periodOut += qty.PeriodOut;
+            }
+
+            return (opening, periodIn, periodOut, opening + periodIn - periodOut);
+        }
+
         /// <summary>同一凭证内的全部事实（保持装载顺序），供「显示对方科目」等需要按凭证取邻行数据的投影复用。</summary>
         public IReadOnlyList<LedgerFact> FactsOfVoucher(Guid voucherId)
         {
@@ -199,13 +224,30 @@ namespace YunCai.Modules.Ledgers.Application
         {
             var periodDebit = new Dictionary<Guid, decimal>();
             var periodCredit = new Dictionary<Guid, decimal>();
+            var periodQtyIn = new Dictionary<Guid, decimal>();
+            var periodQtyOut = new Dictionary<Guid, decimal>();
             var assistDebit = new Dictionary<BalanceKey, decimal>();
             var assistCredit = new Dictionary<BalanceKey, decimal>();
+            var assistQtyIn = new Dictionary<BalanceKey, decimal>();
+            var assistQtyOut = new Dictionary<BalanceKey, decimal>();
 
             foreach (var fact in Facts)
             {
                 periodDebit[fact.AccountId] = periodDebit.GetValueOrDefault(fact.AccountId) + fact.Debit;
                 periodCredit[fact.AccountId] = periodCredit.GetValueOrDefault(fact.AccountId) + fact.Credit;
+
+                // 数量核算分录按发生侧累计收入 / 发出数量（红字保留在对应侧）。
+                if (fact.Quantity != 0m)
+                {
+                    if (fact.Debit != 0m)
+                    {
+                        periodQtyIn[fact.AccountId] = periodQtyIn.GetValueOrDefault(fact.AccountId) + fact.Quantity;
+                    }
+                    else
+                    {
+                        periodQtyOut[fact.AccountId] = periodQtyOut.GetValueOrDefault(fact.AccountId) + fact.Quantity;
+                    }
+                }
 
                 // 同一分录挂同一类别的多个档案时，各档案分别计一次全额（多选辅助核算的通行口径）。
                 foreach (var assist in fact.Assists)
@@ -213,6 +255,18 @@ namespace YunCai.Modules.Ledgers.Application
                     var key = new BalanceKey(fact.AccountId, assist.Type, assist.ItemId);
                     assistDebit[key] = assistDebit.GetValueOrDefault(key) + fact.Debit;
                     assistCredit[key] = assistCredit.GetValueOrDefault(key) + fact.Credit;
+
+                    if (fact.Quantity != 0m)
+                    {
+                        if (fact.Debit != 0m)
+                        {
+                            assistQtyIn[key] = assistQtyIn.GetValueOrDefault(key) + fact.Quantity;
+                        }
+                        else
+                        {
+                            assistQtyOut[key] = assistQtyOut.GetValueOrDefault(key) + fact.Quantity;
+                        }
+                    }
                 }
             }
 
@@ -232,10 +286,24 @@ namespace YunCai.Modules.Ledgers.Application
                     assistCredit.GetValueOrDefault(key));
             }
 
+            var byAccountQty = new Dictionary<Guid, BalanceQty>();
+            foreach (var accountId in UnionKeys(periodQtyIn.Keys, periodQtyOut.Keys, Array.Empty<Guid>()))
+            {
+                byAccountQty[accountId] = new BalanceQty(periodQtyIn.GetValueOrDefault(accountId), periodQtyOut.GetValueOrDefault(accountId));
+            }
+
+            var byAccountAssistQty = new Dictionary<BalanceKey, BalanceQty>();
+            foreach (var key in UnionKeys(assistQtyIn.Keys, assistQtyOut.Keys, Array.Empty<BalanceKey>()))
+            {
+                byAccountAssistQty[key] = new BalanceQty(assistQtyIn.GetValueOrDefault(key), assistQtyOut.GetValueOrDefault(key));
+            }
+
             return new LedgerBalances
             {
                 ByAccount = byAccount,
                 ByAccountAssist = byAccountAssist,
+                ByAccountQty = byAccountQty,
+                ByAccountAssistQty = byAccountAssistQty,
             };
         }
 

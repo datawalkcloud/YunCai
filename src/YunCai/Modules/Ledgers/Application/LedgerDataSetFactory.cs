@@ -75,7 +75,9 @@ namespace YunCai.Modules.Ledgers.Application
             AssistItemsById = source.AssistItemsById,
             Facts = source.Facts,
             OpeningByAccount = source.OpeningByAccount,
+            OpeningQtyByAccount = source.OpeningQtyByAccount,
             OpeningByAccountAssist = source.OpeningByAccountAssist,
+            OpeningQtyByAccountAssist = source.OpeningQtyByAccountAssist,
             UnpostedVoucherCount = source.UnpostedVoucherCount,
         };
 
@@ -91,10 +93,13 @@ namespace YunCai.Modules.Ledgers.Application
             var assistItems = await _assistItemRepository.GetAllAsync(accountSetId, cancellationToken);
             var facts = await _source.GetFactsAsync(accountSetId, start, end, cancellationToken);
             var openingFromVouchers = await _source.GetOpeningNetByAccountAsync(accountSetId, start, cancellationToken);
+            var openingQtyFromVouchers = await _source.GetOpeningNetQtyByAccountAsync(accountSetId, start, cancellationToken);
             var openingFromAssist = await _source.GetOpeningNetByAssistAsync(accountSetId, start, cancellationToken);
+            var openingQtyFromAssist = await _source.GetOpeningNetQtyByAssistAsync(accountSetId, start, cancellationToken);
             var unposted = await _source.CountUnpostedAsync(accountSetId, start, end, cancellationToken);
 
             var opening = MergeAccountOpening(accounts, openingFromVouchers);
+            var openingQty = MergeAccountOpeningQty(accounts, openingQtyFromVouchers);
 
             return new LedgerDataSet
             {
@@ -107,7 +112,9 @@ namespace YunCai.Modules.Ledgers.Application
                 AssistItemsById = assistItems.ToDictionary(i => i.Id),
                 Facts = SortFacts(facts, options.SortBy),
                 OpeningByAccount = opening,
+                OpeningQtyByAccount = openingQty,
                 OpeningByAccountAssist = openingFromAssist,
+                OpeningQtyByAccountAssist = openingQtyFromAssist,
                 UnpostedVoucherCount = unposted,
             };
         }
@@ -135,6 +142,34 @@ namespace YunCai.Modules.Ledgers.Application
 
                 var netDebit = account.Direction == BalanceDirection.Debit ? account.OpeningBalance : -account.OpeningBalance;
                 opening[account.Id] = opening.GetValueOrDefault(account.Id) + netDebit;
+            }
+
+            return opening;
+        }
+
+        /// <summary>
+        /// 科目期初数量（净借方视角）= 科目录入的启用期初数量（按余额方向换算）+ 起始日之前分录的累计净数量。
+        /// 仅数量核算的明细科目录入期初数量，其余无键。
+        /// </summary>
+        private static Dictionary<Guid, decimal> MergeAccountOpeningQty(
+            IReadOnlyList<Account> accounts,
+            IReadOnlyDictionary<Guid, decimal> openingQtyFromVouchers)
+        {
+            var opening = new Dictionary<Guid, decimal>(openingQtyFromVouchers.Count);
+            foreach (var pair in openingQtyFromVouchers)
+            {
+                opening[pair.Key] = pair.Value;
+            }
+
+            foreach (var account in accounts)
+            {
+                if (!account.IsLeaf || account.OpeningQuantity == 0m)
+                {
+                    continue;
+                }
+
+                var netQty = account.Direction == BalanceDirection.Debit ? account.OpeningQuantity : -account.OpeningQuantity;
+                opening[account.Id] = opening.GetValueOrDefault(account.Id) + netQty;
             }
 
             return opening;

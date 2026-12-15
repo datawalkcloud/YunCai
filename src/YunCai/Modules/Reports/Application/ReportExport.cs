@@ -1,4 +1,5 @@
 using YunCai.Modules.AccountSets.Domain;
+using YunCai.Modules.Ledgers.Application;
 using YunCai.Modules.Reports.Domain;
 using YunCai.SharedKernel.Infrastructure.Excel;
 
@@ -96,6 +97,7 @@ namespace YunCai.Modules.Reports.Application
             int? year,
             int? month,
             int? quarter,
+            bool showQty = false,
             CancellationToken cancellationToken = default)
         {
             var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
@@ -104,7 +106,7 @@ namespace YunCai.Modules.Reports.Application
 
             FlatWorkbook book = kind switch
             {
-                ReportExportKind.TrialBalance => await TrialBalanceAsync(accountSetId, setName, year, month, cancellationToken),
+                ReportExportKind.TrialBalance => await TrialBalanceAsync(accountSetId, setName, year, month, showQty, cancellationToken),
                 // 资产负债表按账套准则导出两栏 .xls，由 BalanceSheetXlsExportService 处理。
                 ReportExportKind.BalanceSheet => throw new ReportException("资产负债表导出使用专用 .xls 版式。"),
                 ReportExportKind.IncomeStatement => await IncomeAsync(accountSetId, setName, false, year, month, quarter, accountSet.Standard, cancellationToken),
@@ -143,17 +145,34 @@ namespace YunCai.Modules.Reports.Application
                 $"{Sanitize(reportName)}_{Sanitize(setName)}_{Sanitize(periodText)}.xlsx");
         }
 
-        private async Task<FlatWorkbook> TrialBalanceAsync(Guid accountSetId, string setName, int? year, int? month, CancellationToken ct)
+        private async Task<FlatWorkbook> TrialBalanceAsync(Guid accountSetId, string setName, int? year, int? month, bool showQty, CancellationToken ct)
         {
             // 试算平衡表按日期区间取数，导出侧把年/月换算成当月首尾日。
             var start = year is { } y && month is { } m ? new DateOnly(y, m, 1) : (DateOnly?)null;
-            var dto = await _trialBalanceService.GetAsync(accountSetId, start, start?.AddMonths(1).AddDays(-1), ct);
-            var columns = new[] { "科目编码", "科目名称", "期初借方", "期初贷方", "本期借方发生", "本期贷方发生", "期末借方", "期末贷方" };
+            var dto = await _trialBalanceService.GetAsync(accountSetId, new LedgerQueryOptions
+            {
+                StartDate = start,
+                EndDate = start?.AddMonths(1).AddDays(-1),
+                ShowQtyAmount = showQty,
+            }, ct);
+            var columns = new List<string> { "科目编码", "科目名称", "期初借方", "期初贷方", "本期借方发生", "本期贷方发生", "期末借方", "期末贷方" };
+            if (showQty)
+            {
+                columns.AddRange(new[] { "期初数量", "收入数量", "发出数量", "结存数量" });
+            }
             var rows = new List<IReadOnlyList<object?>>();
             decimal[] totals = new decimal[6];
             foreach (var r in dto.Rows ?? [])
             {
-                rows.Add(new object?[] { r.Code, r.Name, r.OpeningDebit, r.OpeningCredit, r.PeriodDebit, r.PeriodCredit, r.EndingDebit, r.EndingCredit });
+                var cells = new List<object?> { r.Code, r.Name, r.OpeningDebit, r.OpeningCredit, r.PeriodDebit, r.PeriodCredit, r.EndingDebit, r.EndingCredit };
+                if (showQty)
+                {
+                    cells.Add(ZeroToNull(r.OpeningQty));
+                    cells.Add(ZeroToNull(r.PeriodInQty));
+                    cells.Add(ZeroToNull(r.PeriodOutQty));
+                    cells.Add(ZeroToNull(r.EndingQty));
+                }
+                rows.Add(cells);
                 // 上级行已含下级合计，合计只累加一级科目，否则会重复计入。
                 if (r.ParentCode is not null)
                 {
@@ -165,9 +184,20 @@ namespace YunCai.Modules.Reports.Application
                 totals[4] += r.EndingDebit; totals[5] += r.EndingCredit;
             }
 
-            rows.Add(new object?[] { "", "合计", totals[0], totals[1], totals[2], totals[3], totals[4], totals[5] });
+            var totalCells = new List<object?> { "", "合计", totals[0], totals[1], totals[2], totals[3], totals[4], totals[5] };
+            // 数量跨科目、跨单位相加无意义，合计行数量列留白。
+            if (showQty)
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    totalCells.Add(null);
+                }
+            }
+            rows.Add(totalCells);
             return Wrap("科目余额表", dto.PeriodText ?? "", setName, columns, rows, $"{dto.StartDate} 至 {dto.EndDate}，仅统计正常凭证");
         }
+
+        private static object? ZeroToNull(decimal value) => value == 0m ? null : value;
 
         private async Task<FlatWorkbook> IncomeAsync(Guid accountSetId, string setName, bool quarter, int? year, int? month, int? quarterNo, AccountingStandard standard, CancellationToken ct)
         {

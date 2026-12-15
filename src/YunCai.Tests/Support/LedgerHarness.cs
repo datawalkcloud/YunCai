@@ -45,18 +45,30 @@ internal sealed class LedgerHarness : IDisposable
         new AssistItemRepository(Context),
         new LedgerSource(Context));
 
-    /// <summary>建根科目。<c>opening</c> 为期初余额（按科目方向为正，录在末级科目上）。</summary>
+    /// <summary>建根科目。<c>opening</c> 为期初余额（按科目方向为正，录在末级科目上）；<c>quantityUnit</c> 非空则开启数量核算，<c>openingQty</c> 为期初数量。</summary>
     public Account AddAccount(
         string code,
         string name,
         AccountCategory category,
         BalanceDirection direction,
-        decimal opening = 0m)
+        decimal opening = 0m,
+        string? quantityUnit = null,
+        decimal openingQty = 0m)
     {
         var account = Account.CreateRoot(AccountSet.Id, code, name, category, direction);
+        if (quantityUnit is not null)
+        {
+            account.SetQuantityAccounting(true, quantityUnit);
+        }
+
         if (opening != 0m)
         {
             account.SetOpeningBalance(opening);
+        }
+
+        if (openingQty != 0m)
+        {
+            account.SetOpeningQuantity(openingQty);
         }
 
         Context.Accounts.Add(account);
@@ -110,11 +122,15 @@ internal sealed class LedgerHarness : IDisposable
         return item;
     }
 
-    /// <summary>分录种子：摘要 + 科目 + 借/贷 + 可选辅助核算取值。</summary>
-    internal sealed record SeedEntry(string Summary, Guid AccountId, decimal Debit, decimal Credit, IReadOnlyList<AssistRef> Assists);
+    /// <summary>分录种子：摘要 + 科目 + 借/贷 + 可选辅助核算取值 + 可选数量/单价。</summary>
+    internal sealed record SeedEntry(string Summary, Guid AccountId, decimal Debit, decimal Credit, IReadOnlyList<AssistRef> Assists, decimal Quantity = 0m, decimal UnitPrice = 0m);
 
     public SeedEntry Entry(string summary, Guid accountId, decimal debit, decimal credit, params AssistRef[] assists)
         => new(summary, accountId, debit, credit, assists);
+
+    /// <summary>数量核算分录种子：借或贷一侧带数量与单价（金额需 = 数量 × 单价）。</summary>
+    public SeedEntry QtyEntry(string summary, Guid accountId, decimal debit, decimal credit, decimal quantity, decimal unitPrice)
+        => new(summary, accountId, debit, credit, Array.Empty<AssistRef>(), quantity, unitPrice);
 
     public AssistRef Ref(AssistType type, AssistItem item) => new(type, item.Id);
 
@@ -130,7 +146,7 @@ internal sealed class LedgerHarness : IDisposable
         var voucher = Voucher.Create(AccountSet.Id, word, _nextNumber++, date, "测试制单人");
         foreach (var entry in entries)
         {
-            voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, entry.Assists);
+            voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, entry.Assists, entry.Quantity, entry.UnitPrice);
         }
 
         if (status == VoucherStatus.Posted)
@@ -150,7 +166,7 @@ internal sealed class LedgerHarness : IDisposable
         var voucher = Voucher.Create(target.Id, "记", _nextNumber++, date, "测试制单人");
         foreach (var entry in entries)
         {
-            voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, entry.Assists);
+            voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, entry.Assists, entry.Quantity, entry.UnitPrice);
         }
 
         if (status == VoucherStatus.Posted)

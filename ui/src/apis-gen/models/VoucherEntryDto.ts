@@ -77,6 +77,18 @@ export interface VoucherEntryDto {
     credit?: number;
     /**
      * 
+     * @type {number}
+     * @memberof VoucherEntryDto
+     */
+    quantity?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof VoucherEntryDto
+     */
+    unitPrice?: number;
+    /**
+     * 
      * @type {Array<VoucherEntryAssistDto>}
      * @memberof VoucherEntryDto
      */
@@ -108,6 +120,8 @@ export function VoucherEntryDtoFromJSONTyped(json: any, ignoreDiscriminator: boo
         'accountName': json['accountName'] == null ? undefined : json['accountName'],
         'debit': json['debit'] == null ? undefined : json['debit'],
         'credit': json['credit'] == null ? undefined : json['credit'],
+        'quantity': json['quantity'] == null ? undefined : json['quantity'],
+        'unitPrice': json['unitPrice'] == null ? undefined : json['unitPrice'],
         'assists': json['assists'] == null ? undefined : ((json['assists'] as Array<any>).map(VoucherEntryAssistDtoFromJSON)),
     };
 }
@@ -131,6 +145,8 @@ export function VoucherEntryDtoToJSONTyped(value?: VoucherEntryDto | null, ignor
         'accountName': value['accountName'],
         'debit': value['debit'],
         'credit': value['credit'],
+        'quantity': value['quantity'],
+        'unitPrice': value['unitPrice'],
         'assists': value['assists'] == null ? undefined : ((value['assists'] as Array<any>).map(VoucherEntryAssistDtoToJSON)),
     };
 }

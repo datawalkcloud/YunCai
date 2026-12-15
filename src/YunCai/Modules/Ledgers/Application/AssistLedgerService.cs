@@ -31,6 +31,24 @@ namespace YunCai.Modules.Ledgers.Application
 
         /// <summary>余额方向：借 / 贷 / 平。</summary>
         public required string Direction { get; init; }
+
+        /// <summary>该档案在本科目下是否涉及数量核算（分录带数量即为真）。</summary>
+        public bool IsQuantityAccounted { get; init; }
+
+        /// <summary>计量单位（取自科目，跨单位为空）。</summary>
+        public string? Unit { get; init; }
+
+        /// <summary>期初数量（按科目方向为正；数量金额式专用）。</summary>
+        public decimal OpeningQty { get; init; }
+
+        /// <summary>本期收入数量（借方发生数量合计）。</summary>
+        public decimal PeriodInQty { get; init; }
+
+        /// <summary>本期发出数量（贷方发生数量合计）。</summary>
+        public decimal PeriodOutQty { get; init; }
+
+        /// <summary>结存数量（期初 + 收入 - 发出）。</summary>
+        public decimal EndingQty { get; init; }
     }
 
     /// <summary>核算项目余额表的一个科目段。</summary>
@@ -249,6 +267,17 @@ namespace YunCai.Modules.Ledgers.Application
 
                     var openingSplit = BalanceAmounts.SplitBySign(balance.OpeningNet);
                     var endingSplit = BalanceAmounts.SplitBySign(balance.EndingNet);
+
+                    bool isQty = false;
+                    string? unit = null;
+                    decimal openQ = 0m, inQ = 0m, outQ = 0m, endQ = 0m;
+                    if (options.ShowQtyAmount)
+                    {
+                        (openQ, inQ, outQ, endQ) = SumBalanceQty(dataSet, type, itemId, subtreeIds);
+                        isQty = openQ != 0m || inQ != 0m || outQ != 0m || endQ != 0m || account.IsQuantityAccounted;
+                        unit = account.IsQuantityAccounted ? account.Unit : null;
+                    }
+
                     rows.Add(new AssistBalanceRowDto
                     {
                         Code = code,
@@ -260,6 +289,12 @@ namespace YunCai.Modules.Ledgers.Application
                         EndingDebit = endingSplit.Debit,
                         EndingCredit = endingSplit.Credit,
                         Direction = LedgerDirectionText.Of(balance.EndingNet),
+                        IsQuantityAccounted = isQty,
+                        Unit = unit,
+                        OpeningQty = openQ,
+                        PeriodInQty = inQ,
+                        PeriodOutQty = outQ,
+                        EndingQty = endQ,
                     });
                 }
 
@@ -329,8 +364,10 @@ namespace YunCai.Modules.Ledgers.Application
                 {
                     var facts = SubsidiaryLedgerService.OrderFacts(factsByItem[itemId]);
                     var priorNet = facts.Where(f => f.Date < rangeStart).Sum(f => f.NetDebit);
+                    var priorQty = facts.Where(f => f.Date < rangeStart).Sum(f => f.Debit != 0m ? f.Quantity : -f.Quantity);
                     var inRange = facts.Where(f => f.Date >= rangeStart).ToList();
                     var openingNet = subtreeIds.Sum(id => dataSet.OpeningByAccountAssist.GetValueOrDefault(new BalanceKey(id, type, itemId))) + priorNet;
+                    var openingQty = subtreeIds.Sum(id => dataSet.OpeningQtyByAccountAssist.GetValueOrDefault(new BalanceKey(id, type, itemId))) + priorQty;
                     var endingNet = openingNet + inRange.Sum(f => f.NetDebit);
 
                     if (options.HideZeroBalance && endingNet == 0m)
@@ -349,7 +386,7 @@ namespace YunCai.Modules.Ledgers.Application
                         Name = name,
                         TotalDebit = inRange.Sum(f => f.Debit),
                         TotalCredit = inRange.Sum(f => f.Credit),
-                        Rows = SubsidiaryLedgerService.BuildRows(dataSet, facts, rangeStart, rangeEnd, openingNet, keyword, options.ShowCounterAccount, nature: account.Direction),
+                        Rows = SubsidiaryLedgerService.BuildRows(dataSet, facts, rangeStart, rangeEnd, openingNet, keyword, options.ShowCounterAccount, nature: account.Direction, showQty: options.ShowQtyAmount, openingQty: openingQty),
                     });
                 }
 
@@ -552,6 +589,23 @@ namespace YunCai.Modules.Ledgers.Application
             }
 
             return new BalanceAmounts(opening, debit, credit);
+        }
+
+        /// <summary>某档案在若干科目下的数量：期初净数量 + 本期收入 / 发出数量 + 结存净数量（与金额 SumBalance 同口径）。</summary>
+        private static (decimal Opening, decimal In, decimal Out, decimal Ending) SumBalanceQty(
+            LedgerDataSet dataSet, AssistType type, Guid itemId, IReadOnlyList<Guid> accountIds)
+        {
+            decimal opening = 0m, inQty = 0m, outQty = 0m;
+            foreach (var accountId in accountIds)
+            {
+                var key = new BalanceKey(accountId, type, itemId);
+                opening += dataSet.OpeningQtyByAccountAssist.GetValueOrDefault(key);
+                var qty = dataSet.Balances.ByAccountAssistQty.GetValueOrDefault(key);
+                inQty += qty.PeriodIn;
+                outQty += qty.PeriodOut;
+            }
+
+            return (opening, inQty, outQty, opening + inQty - outQty);
         }
 
         /// <summary>把档案标识换成编码与名称并按编码排序；档案不存在（已删除）时排在最后。</summary>

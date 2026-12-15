@@ -37,6 +37,8 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                     x.AccountId,
                     x.Debit,
                     x.Credit,
+                    x.Quantity,
+                    x.UnitPrice,
                     x.Preparer,
                     x.Reviewer,
                     x.AttachmentCount,
@@ -63,6 +65,8 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                     AccountId = row.AccountId,
                     Debit = row.Debit,
                     Credit = row.Credit,
+                    Quantity = row.Quantity,
+                    UnitPrice = row.UnitPrice,
                     Preparer = row.Preparer,
                     Reviewer = row.Reviewer,
                     AttachmentCount = row.AttachmentCount,
@@ -95,6 +99,28 @@ namespace YunCai.Modules.Ledgers.Infrastructure
             return rows.ToDictionary(r => r.AccountId, r => r.Net);
         }
 
+        public async Task<IReadOnlyDictionary<Guid, decimal>> GetOpeningNetQtyByAccountAsync(
+            Guid accountSetId, DateOnly beforeDate, CancellationToken cancellationToken = default)
+        {
+            // 净数量口径与净额一致：借方分录数量为正、贷方分录数量为负，由数据库端聚合。
+            var rows = await (
+                from entry in _context.VoucherEntries.AsNoTracking()
+                join voucher in _context.Vouchers.AsNoTracking() on entry.VoucherId equals voucher.Id
+                where voucher.AccountSetId == accountSetId
+                      && voucher.Status == VoucherStatus.Posted
+                      && voucher.Date < beforeDate
+                      && entry.Quantity != 0m
+                group entry by entry.AccountId into grouped
+                select new
+                {
+                    AccountId = grouped.Key,
+                    NetQty = grouped.Sum(e => e.Debit != 0m ? e.Quantity : -e.Quantity),
+                })
+                .ToListAsync(cancellationToken);
+
+            return rows.ToDictionary(r => r.AccountId, r => r.NetQty);
+        }
+
         public async Task<IReadOnlyDictionary<BalanceKey, decimal>> GetOpeningNetByAssistAsync(
             Guid accountSetId, DateOnly beforeDate, CancellationToken cancellationToken = default)
         {
@@ -118,6 +144,32 @@ namespace YunCai.Modules.Ledgers.Infrastructure
             return rows.ToDictionary(
                 r => new BalanceKey(r.AccountId, r.Type, r.AssistItemId),
                 r => r.Net);
+        }
+
+        public async Task<IReadOnlyDictionary<BalanceKey, decimal>> GetOpeningNetQtyByAssistAsync(
+            Guid accountSetId, DateOnly beforeDate, CancellationToken cancellationToken = default)
+        {
+            var rows = await (
+                from assist in _context.VoucherEntryAssists.AsNoTracking()
+                join entry in _context.VoucherEntries.AsNoTracking() on assist.VoucherEntryId equals entry.Id
+                join voucher in _context.Vouchers.AsNoTracking() on entry.VoucherId equals voucher.Id
+                where voucher.AccountSetId == accountSetId
+                      && voucher.Status == VoucherStatus.Posted
+                      && voucher.Date < beforeDate
+                      && entry.Quantity != 0m
+                group entry by new { assist.AccountId, assist.Type, assist.AssistItemId } into grouped
+                select new
+                {
+                    grouped.Key.AccountId,
+                    grouped.Key.Type,
+                    grouped.Key.AssistItemId,
+                    NetQty = grouped.Sum(e => e.Debit != 0m ? e.Quantity : -e.Quantity),
+                })
+                .ToListAsync(cancellationToken);
+
+            return rows.ToDictionary(
+                r => new BalanceKey(r.AccountId, r.Type, r.AssistItemId),
+                r => r.NetQty);
         }
 
         public async Task<IReadOnlyDictionary<AssistPairKey, decimal>> GetOpeningNetByAssistPairAsync(
@@ -201,6 +253,8 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                        entry.AccountId,
                        entry.Debit,
                        entry.Credit,
+                       entry.Quantity,
+                       entry.UnitPrice,
                        voucher.Preparer,
                        voucher.Reviewer,
                        voucher.AttachmentCount,
@@ -235,6 +289,8 @@ namespace YunCai.Modules.Ledgers.Infrastructure
             Guid AccountId,
             decimal Debit,
             decimal Credit,
+            decimal Quantity,
+            decimal UnitPrice,
             string Preparer,
             string? Reviewer,
             int AttachmentCount,

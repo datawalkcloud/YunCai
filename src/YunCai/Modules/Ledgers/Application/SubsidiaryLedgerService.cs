@@ -45,6 +45,24 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>贷方金额。</summary>
         public decimal Credit { get; init; }
 
+        /// <summary>借方数量（数量金额式；非数量行 / 未开启为 0）。</summary>
+        public decimal DebitQty { get; init; }
+
+        /// <summary>借方单价（数量金额式）。</summary>
+        public decimal DebitPrice { get; init; }
+
+        /// <summary>贷方数量（数量金额式）。</summary>
+        public decimal CreditQty { get; init; }
+
+        /// <summary>贷方单价（数量金额式）。</summary>
+        public decimal CreditPrice { get; init; }
+
+        /// <summary>结存数量（数量金额式；按科目自然方向带符号）。</summary>
+        public decimal BalanceQty { get; init; }
+
+        /// <summary>结存单价（数量金额式；= 结存金额 ÷ 结存数量，结存数量为 0 时为 0）。</summary>
+        public decimal BalancePrice { get; init; }
+
         /// <summary>余额方向：借 / 贷 / 平。</summary>
         public string? Direction { get; init; }
 
@@ -187,12 +205,14 @@ namespace YunCai.Modules.Ledgers.Application
             var factsByAccount = dataSet.FactsByAccount;
             var facts = OrderFacts(dataSet.SubtreeAccountIds(account).SelectMany(id => factsByAccount[id]));
             var priorNet = facts.Where(f => f.Date < rangeStart).Sum(f => f.NetDebit);
+            var priorQty = facts.Where(f => f.Date < rangeStart).Sum(f => f.Debit != 0m ? f.Quantity : -f.Quantity);
             var inRange = facts.Where(f => f.Date >= rangeStart).ToList();
             var periodDebit = inRange.Sum(f => f.Debit);
             var periodCredit = inRange.Sum(f => f.Credit);
 
             // 期初 = 本年 1 月 1 日的期初（含启用期初与各下级）+ 查询起始月之前的累计净额。
             var openingNet = dataSet.SubtreeAccountIds(account).Sum(id => dataSet.OpeningByAccount.GetValueOrDefault(id)) + priorNet;
+            var openingQty = dataSet.SubtreeAccountIds(account).Sum(id => dataSet.OpeningQtyByAccount.GetValueOrDefault(id)) + priorQty;
             var endingNet = openingNet + periodDebit - periodCredit;
 
             if (options.HideZeroBalance && endingNet == 0m)
@@ -216,7 +236,7 @@ namespace YunCai.Modules.Ledgers.Application
                 Name = account.Name,
                 TotalDebit = periodDebit,
                 TotalCredit = periodCredit,
-                Rows = BuildRows(dataSet, facts, rangeStart, rangeEnd, openingNet, keyword, options.ShowCounterAccount, options.HideTotalsNoActivity, account.Direction),
+                Rows = BuildRows(dataSet, facts, rangeStart, rangeEnd, openingNet, keyword, options.ShowCounterAccount, options.HideTotalsNoActivity, account.Direction, options.ShowQtyAmount, openingQty),
             };
         }
 
@@ -268,11 +288,15 @@ namespace YunCai.Modules.Ledgers.Application
             string? keyword,
             bool showCounterAccount,
             bool hideTotalsNoActivity = false,
-            BalanceDirection nature = BalanceDirection.Debit)
+            BalanceDirection nature = BalanceDirection.Debit,
+            bool showQty = false,
+            decimal openingQty = 0m)
         {
             var running = openingNet;
+            var runningQty = openingQty;
             var year = rangeStart.Year;
             decimal yearDebit = 0m, yearCredit = 0m;
+            decimal yearQtyDebit = 0m, yearQtyCredit = 0m;
             var index = 0;
 
             // openingNet 已是查询起始日的余额，查询起始月之前的事实只补进「本年累计」，不重复滚入余额。
@@ -280,6 +304,14 @@ namespace YunCai.Modules.Ledgers.Application
             {
                 yearDebit += facts[index].Debit;
                 yearCredit += facts[index].Credit;
+                if (facts[index].Debit != 0m)
+                {
+                    yearQtyDebit += facts[index].Quantity;
+                }
+                else
+                {
+                    yearQtyCredit += facts[index].Quantity;
+                }
                 index++;
             }
 
@@ -295,6 +327,10 @@ namespace YunCai.Modules.Ledgers.Application
                     Credit = yearCredit,
                     Direction = LedgerDirectionText.OfNature(nature, openingNet),
                     Balance = LedgerDirectionText.NatureSigned(nature, openingNet),
+                    DebitQty = showQty ? yearQtyDebit : 0m,
+                    CreditQty = showQty ? yearQtyCredit : 0m,
+                    BalanceQty = showQty ? runningQty : 0m,
+                    BalancePrice = showQty ? UnitPriceOf(openingNet, runningQty) : 0m,
                 },
             };
 
@@ -306,20 +342,35 @@ namespace YunCai.Modules.Ledgers.Application
                     year = monthStart.Year;
                     yearDebit = 0m;
                     yearCredit = 0m;
+                    yearQtyDebit = 0m;
+                    yearQtyCredit = 0m;
                 }
 
                 var period = monthStart.Year * 100 + monthStart.Month;
                 decimal monthDebit = 0m, monthCredit = 0m;
+                decimal monthQtyDebit = 0m, monthQtyCredit = 0m;
 
                 while (index < facts.Count && facts[index].Period == period)
                 {
                     var fact = facts[index++];
                     // 逐笔滚动始终按全量事实推进，摘要过滤只影响是否列示该行。
+                    var sideDebit = fact.Debit != 0m;
                     running += fact.NetDebit;
+                    runningQty += sideDebit ? fact.Quantity : -fact.Quantity;
                     monthDebit += fact.Debit;
                     monthCredit += fact.Credit;
                     yearDebit += fact.Debit;
                     yearCredit += fact.Credit;
+                    if (sideDebit)
+                    {
+                        monthQtyDebit += fact.Quantity;
+                        yearQtyDebit += fact.Quantity;
+                    }
+                    else
+                    {
+                        monthQtyCredit += fact.Quantity;
+                        yearQtyCredit += fact.Quantity;
+                    }
 
                     if (keyword is { Length: > 0 } && !fact.Summary.Contains(keyword, StringComparison.Ordinal))
                     {
@@ -337,6 +388,12 @@ namespace YunCai.Modules.Ledgers.Application
                         Credit = fact.Credit,
                         Direction = LedgerDirectionText.OfNature(nature, running),
                         Balance = LedgerDirectionText.NatureSigned(nature, running),
+                        DebitQty = showQty && sideDebit ? fact.Quantity : 0m,
+                        DebitPrice = showQty && sideDebit ? fact.UnitPrice : 0m,
+                        CreditQty = showQty && !sideDebit ? fact.Quantity : 0m,
+                        CreditPrice = showQty && !sideDebit ? fact.UnitPrice : 0m,
+                        BalanceQty = showQty ? runningQty : 0m,
+                        BalancePrice = showQty ? UnitPriceOf(running, runningQty) : 0m,
                     });
                 }
 
@@ -344,13 +401,17 @@ namespace YunCai.Modules.Ledgers.Application
                 // 无发生额时按条件跳过「本月合计」「本年累计」，避免空月份仍堆两行合计。
                 if (!hideTotalsNoActivity || monthDebit != 0m || monthCredit != 0m)
                 {
-                    rows.Add(TotalRow(SubsidiaryRowKind.MonthTotal, "本月合计", monthEnd, monthDebit, monthCredit, running, nature));
-                    rows.Add(TotalRow(SubsidiaryRowKind.YearTotal, "本年累计", monthEnd, yearDebit, yearCredit, running, nature));
+                    rows.Add(TotalRow(SubsidiaryRowKind.MonthTotal, "本月合计", monthEnd, monthDebit, monthCredit, running, nature, showQty, monthQtyDebit, monthQtyCredit, runningQty));
+                    rows.Add(TotalRow(SubsidiaryRowKind.YearTotal, "本年累计", monthEnd, yearDebit, yearCredit, running, nature, showQty, yearQtyDebit, yearQtyCredit, runningQty));
                 }
             }
 
             return rows;
         }
+
+        /// <summary>结存单价 = 结存净额 ÷ 结存数量；数量为 0 时返回 0（避免除零）。</summary>
+        private static decimal UnitPriceOf(decimal netAmount, decimal netQty) =>
+            netQty == 0m ? 0m : Math.Round(netAmount / netQty, 4);
 
         private static SubsidiaryLedgerRowDto TotalRow(
             SubsidiaryRowKind kind,
@@ -359,7 +420,11 @@ namespace YunCai.Modules.Ledgers.Application
             decimal debit,
             decimal credit,
             decimal running,
-            BalanceDirection nature)
+            BalanceDirection nature,
+            bool showQty,
+            decimal qtyDebit,
+            decimal qtyCredit,
+            decimal runningQty)
         {
             return new SubsidiaryLedgerRowDto
             {
@@ -370,6 +435,10 @@ namespace YunCai.Modules.Ledgers.Application
                 Credit = credit,
                 Direction = LedgerDirectionText.OfNature(nature, running),
                 Balance = LedgerDirectionText.NatureSigned(nature, running),
+                DebitQty = showQty ? qtyDebit : 0m,
+                CreditQty = showQty ? qtyCredit : 0m,
+                BalanceQty = showQty ? runningQty : 0m,
+                BalancePrice = showQty ? UnitPriceOf(running, runningQty) : 0m,
             };
         }
 

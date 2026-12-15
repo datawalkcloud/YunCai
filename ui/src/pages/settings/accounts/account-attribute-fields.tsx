@@ -229,7 +229,7 @@ export function AccountAttributeFields({
                         />
                     </div>
                     <p className="text-[12.5px] text-(--muted-foreground)">
-                        计量单位已保存在科目上，但数量与单价尚未接入凭证分录，数量金额式账页也未启用，此设置当前不影响账簿。
+                        开启后该科目期初可录入数量，明细账可勾选「显示数量金额」按数量·单价·金额展示；计量单位用于数量金额式账页。
                     </p>
                 </div>
             )}

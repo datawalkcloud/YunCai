@@ -73,6 +73,42 @@ export interface AssistBalanceRowDto {
      * @memberof AssistBalanceRowDto
      */
     direction: string;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof AssistBalanceRowDto
+     */
+    isQuantityAccounted?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof AssistBalanceRowDto
+     */
+    unit?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistBalanceRowDto
+     */
+    openingQty?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistBalanceRowDto
+     */
+    periodInQty?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistBalanceRowDto
+     */
+    periodOutQty?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistBalanceRowDto
+     */
+    endingQty?: number;
 }
 
 /**
@@ -104,6 +140,12 @@ export function AssistBalanceRowDtoFromJSONTyped(json: any, ignoreDiscriminator:
         'endingDebit': json['endingDebit'] == null ? undefined : json['endingDebit'],
         'endingCredit': json['endingCredit'] == null ? undefined : json['endingCredit'],
         'direction': json['direction'],
+        'isQuantityAccounted': json['isQuantityAccounted'] == null ? undefined : json['isQuantityAccounted'],
+        'unit': json['unit'] == null ? undefined : json['unit'],
+        'openingQty': json['openingQty'] == null ? undefined : json['openingQty'],
+        'periodInQty': json['periodInQty'] == null ? undefined : json['periodInQty'],
+        'periodOutQty': json['periodOutQty'] == null ? undefined : json['periodOutQty'],
+        'endingQty': json['endingQty'] == null ? undefined : json['endingQty'],
     };
 }
 
@@ -127,6 +169,12 @@ export function AssistBalanceRowDtoToJSONTyped(value?: AssistBalanceRowDto | nul
         'endingDebit': value['endingDebit'],
         'endingCredit': value['endingCredit'],
         'direction': value['direction'],
+        'isQuantityAccounted': value['isQuantityAccounted'],
+        'unit': value['unit'],
+        'openingQty': value['openingQty'],
+        'periodInQty': value['periodInQty'],
+        'periodOutQty': value['periodOutQty'],
+        'endingQty': value['endingQty'],
     };
 }
 

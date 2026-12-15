@@ -106,6 +106,9 @@ namespace YunCai.Modules.Accounting.Domain
         /// <summary>期初余额（账套启用期间的期初，按科目余额方向为正）。仅末级科目持有，上级由下级汇总。</summary>
         public decimal OpeningBalance { get; private set; }
 
+        /// <summary>期初数量（数量核算科目专用，按科目余额方向为正）。非数量科目恒为 0。</summary>
+        public decimal OpeningQuantity { get; private set; }
+
         /// <summary>上级科目导航属性。</summary>
         public Account? Parent { get; private set; }
 
@@ -253,6 +256,7 @@ namespace YunCai.Modules.Accounting.Domain
             {
                 IsQuantityAccounted = false;
                 Unit = null;
+                OpeningQuantity = 0m;
                 return;
             }
 
@@ -325,6 +329,28 @@ namespace YunCai.Modules.Accounting.Domain
             }
 
             OpeningBalance = amount;
+        }
+
+        /// <summary>
+        /// 设置期初数量（数量核算科目专用，按科目余额方向为正）。仅末级科目允许录入；
+        /// 未开启数量核算的科目不接受非零期初数量。
+        /// </summary>
+        public void SetOpeningQuantity(decimal quantity)
+        {
+            if (quantity != 0m)
+            {
+                if (!IsLeaf)
+                {
+                    throw new InvalidOperationException($"科目「{Code} {Name}」非末级科目，期初数量须录在末级科目上。");
+                }
+
+                if (!IsQuantityAccounted)
+                {
+                    throw new InvalidOperationException($"科目「{Code} {Name}」未设置数量核算，不能录入期初数量。");
+                }
+            }
+
+            OpeningQuantity = quantity;
         }
 
         /// <summary>启用科目。</summary>

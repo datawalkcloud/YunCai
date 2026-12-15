@@ -179,6 +179,7 @@ export interface AccountsetsAccountSetIdReportsExportGetRequest {
     month?: number;
     quarter?: number;
     method?: string;
+    showQtyAmount?: boolean;
 }
 
 export interface AccountsetsAccountSetIdReportsFinancialSummaryGetRequest {
@@ -220,6 +221,7 @@ export interface AccountsetsAccountSetIdReportsPdfGetRequest {
     maxLevel?: number;
     hideZeroBalance?: boolean;
     hideNoActivity?: boolean;
+    showQtyAmount?: boolean;
     method?: string;
     showLastYear?: boolean;
 }
@@ -250,6 +252,7 @@ export interface AccountsetsAccountSetIdReportsTrialBalanceGetRequest {
     maxLevel?: number;
     hideZeroBalance?: boolean;
     hideNoActivity?: boolean;
+    showQtyAmount?: boolean;
 }
 
 /**
@@ -661,6 +664,7 @@ export interface ReportsApiInterface {
      * @param {number} [month] 
      * @param {number} [quarter] 
      * @param {string} [method] 
+     * @param {boolean} [showQtyAmount] 
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
      */
@@ -674,6 +678,7 @@ export interface ReportsApiInterface {
      * @param {number} [month] 
      * @param {number} [quarter] 
      * @param {string} [method] 
+     * @param {boolean} [showQtyAmount] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
@@ -801,6 +806,7 @@ export interface ReportsApiInterface {
      * @param {number} [maxLevel] 
      * @param {boolean} [hideZeroBalance] 
      * @param {boolean} [hideNoActivity] 
+     * @param {boolean} [showQtyAmount] 
      * @param {string} [method] 
      * @param {boolean} [showLastYear] 
      * @throws {RequiredError}
@@ -823,6 +829,7 @@ export interface ReportsApiInterface {
      * @param {number} [maxLevel] 
      * @param {boolean} [hideZeroBalance] 
      * @param {boolean} [hideNoActivity] 
+     * @param {boolean} [showQtyAmount] 
      * @param {string} [method] 
      * @param {boolean} [showLastYear] 
      * @param {*} [options] Override http request option.
@@ -917,6 +924,7 @@ export interface ReportsApiInterface {
      * @param {number} [maxLevel] 
      * @param {boolean} [hideZeroBalance] 
      * @param {boolean} [hideNoActivity] 
+     * @param {boolean} [showQtyAmount] 
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
      */
@@ -933,6 +941,7 @@ export interface ReportsApiInterface {
      * @param {number} [maxLevel] 
      * @param {boolean} [hideZeroBalance] 
      * @param {boolean} [hideNoActivity] 
+     * @param {boolean} [showQtyAmount] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
@@ -1792,6 +1801,10 @@ export class ReportsApi extends runtime.BaseAPI implements ReportsApiInterface {
             queryParameters['method'] = requestParameters['method'];
         }
 
+        if (requestParameters['showQtyAmount'] != null) {
+            queryParameters['showQtyAmount'] = requestParameters['showQtyAmount'];
+        }
+
         const headerParameters: runtime.HTTPHeaders = {};
 
 
@@ -2090,6 +2103,10 @@ export class ReportsApi extends runtime.BaseAPI implements ReportsApiInterface {
             queryParameters['hideNoActivity'] = requestParameters['hideNoActivity'];
         }
 
+        if (requestParameters['showQtyAmount'] != null) {
+            queryParameters['showQtyAmount'] = requestParameters['showQtyAmount'];
+        }
+
         if (requestParameters['method'] != null) {
             queryParameters['method'] = requestParameters['method'];
         }
@@ -2315,6 +2332,10 @@ export class ReportsApi extends runtime.BaseAPI implements ReportsApiInterface {
 
         if (requestParameters['hideNoActivity'] != null) {
             queryParameters['hideNoActivity'] = requestParameters['hideNoActivity'];
+        }
+
+        if (requestParameters['showQtyAmount'] != null) {
+            queryParameters['showQtyAmount'] = requestParameters['showQtyAmount'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};

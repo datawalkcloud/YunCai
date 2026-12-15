@@ -89,7 +89,8 @@ namespace YunCai.Modules.Ledgers.Application
         public bool ShowPrimaryTotal { get; init; }
 
         /// <summary>
-        /// 数量金额式。依赖尚未实现的数量核算，一期恒为假，仅保留字段以免日后重写九张账页的条件模型。
+        /// 数量金额式：明细账在借/贷/结存各带数量、单价、金额三栏。仅对已设置数量核算的科目产生数量列，
+        /// 其余科目数量列为 0。结存单价 = 结存金额 ÷ 结存数量（移动加权平均等计价引擎为后续批次）。
         /// </summary>
         public bool ShowQtyAmount { get; init; }
 
@@ -146,11 +147,6 @@ namespace YunCai.Modules.Ledgers.Application
             if (MaxLevel is { } level && level < 1)
             {
                 return "科目级次必须不小于 1。";
-            }
-
-            if (ShowQtyAmount)
-            {
-                return "数量金额式尚未启用，请先在科目上设置计量单位。";
             }
 
             if (AssistType is { } type && (int)type <= 0)

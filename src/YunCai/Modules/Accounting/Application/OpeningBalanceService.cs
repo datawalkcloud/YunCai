@@ -58,6 +58,7 @@ namespace YunCai.Modules.Accounting.Application
                 try
                 {
                     account.SetOpeningBalance(item.Amount);
+                    account.SetOpeningQuantity(item.Quantity);
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -74,6 +75,8 @@ namespace YunCai.Modules.Accounting.Application
         {
             // 净借方余额（借-贷视角）：末级科目按方向换算，再沿上级链路向上累计。
             var netDebitById = new Dictionary<Guid, decimal>();
+            // 净借方数量（借-贷视角）：同口径向上累计，供数量核算科目汇总期初数量。
+            var netQtyById = new Dictionary<Guid, decimal>();
             var accountsById = accounts.ToDictionary(a => a.Id, a => a);
 
             foreach (var account in accounts.Where(a => a.IsLeaf))
@@ -81,11 +84,15 @@ namespace YunCai.Modules.Accounting.Application
                 var netDebit = account.Direction == BalanceDirection.Debit
                     ? account.OpeningBalance
                     : -account.OpeningBalance;
+                var netQty = account.Direction == BalanceDirection.Debit
+                    ? account.OpeningQuantity
+                    : -account.OpeningQuantity;
 
                 var current = account;
                 while (current is not null)
                 {
                     netDebitById[current.Id] = netDebitById.GetValueOrDefault(current.Id) + netDebit;
+                    netQtyById[current.Id] = netQtyById.GetValueOrDefault(current.Id) + netQty;
                     current = current.ParentId is { } parentId ? accountsById.GetValueOrDefault(parentId) : null;
                 }
             }
@@ -104,9 +111,14 @@ namespace YunCai.Modules.Accounting.Application
                         Direction = a.Direction,
                         Level = a.Level,
                         IsLeaf = a.IsLeaf,
+                        IsQuantityAccounted = a.IsQuantityAccounted,
+                        Unit = a.Unit,
                         OpeningBalance = a.IsLeaf
                             ? a.OpeningBalance
                             : (a.Direction == BalanceDirection.Debit ? netDebit : -netDebit),
+                        OpeningQuantity = a.IsLeaf
+                            ? a.OpeningQuantity
+                            : (a.Direction == BalanceDirection.Debit ? netQtyById.GetValueOrDefault(a.Id) : -netQtyById.GetValueOrDefault(a.Id)),
                         Debit = netDebit > 0m ? netDebit : 0m,
                         Credit = netDebit < 0m ? -netDebit : 0m,
                         // 年初余额：期初余额扣掉本年累计借贷发生额（当前无跨年累计，与期初余额一致）

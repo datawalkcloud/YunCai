@@ -312,4 +312,53 @@ public sealed class TrialBalanceServiceTests : IDisposable
 
         Assert.Equal("指定的账套不存在。", error.Message);
     }
+
+    [Fact]
+    public async Task GetAsync_ShowQtyAmount_PopulatesQuantityColumns()
+    {
+        var material = _h.AddAccount("1403", "原材料", AccountCategory.Asset, BalanceDirection.Debit,
+            opening: 2000m, quantityUnit: "件", openingQty: 100m);
+        _h.AddVoucher(new DateOnly(2026, 3, 5), VoucherStatus.Posted,
+            _h.QtyEntry("采购入库", material.Id, 3000m, 0m, 100m, 30m),
+            _h.Entry("采购入库", _cash.Id, 0m, 3000m));
+        _h.AddVoucher(new DateOnly(2026, 3, 15), VoucherStatus.Posted,
+            _h.Entry("生产领用", _expense.Id, 1500m, 0m),
+            _h.QtyEntry("生产领用", material.Id, 0m, 1500m, 50m, 30m));
+
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = new DateOnly(2026, 3, 1),
+            EndDate = new DateOnly(2026, 3, 31),
+            ShowQtyAmount = true,
+        });
+
+        var row = Row(dto, "1403");
+        Assert.True(row.IsQuantityAccounted);
+        Assert.Equal("件", row.Unit);
+        Assert.Equal(100m, row.OpeningQty);
+        Assert.Equal(100m, row.PeriodInQty);
+        Assert.Equal(50m, row.PeriodOutQty);
+        Assert.Equal(150m, row.EndingQty);
+    }
+
+    [Fact]
+    public async Task GetAsync_WithoutQtyAmount_QuantityColumnsStayZero()
+    {
+        var material = _h.AddAccount("1403", "原材料", AccountCategory.Asset, BalanceDirection.Debit,
+            opening: 2000m, quantityUnit: "件", openingQty: 100m);
+        _h.AddVoucher(new DateOnly(2026, 3, 5), VoucherStatus.Posted,
+            _h.QtyEntry("采购入库", material.Id, 3000m, 0m, 100m, 30m),
+            _h.Entry("采购入库", _cash.Id, 0m, 3000m));
+
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = new DateOnly(2026, 3, 1),
+            EndDate = new DateOnly(2026, 3, 31),
+            ShowQtyAmount = false,
+        });
+
+        var row = Row(dto, "1403");
+        Assert.False(row.IsQuantityAccounted);
+        Assert.Equal(0m, row.EndingQty);
+    }
 }

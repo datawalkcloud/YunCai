@@ -496,6 +496,12 @@ namespace YunCai.Migrations
                         .HasDefaultValue(0m)
                         .HasColumnName("opening_balance");
 
+                    b.Property<decimal>("OpeningQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(20,8)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("opening_quantity");
+
                     b.Property<Guid?>("ParentId")
                         .HasColumnType("uuid")
                         .HasColumnName("parent_id");
@@ -11586,11 +11592,23 @@ namespace YunCai.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
 
+                    b.Property<decimal>("Quantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(20,8)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("quantity");
+
                     b.Property<string>("Summary")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("summary");
+
+                    b.Property<decimal>("UnitPrice")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(20,8)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("unit_price");
 
                     b.Property<Guid>("VoucherId")
                         .HasColumnType("uuid")

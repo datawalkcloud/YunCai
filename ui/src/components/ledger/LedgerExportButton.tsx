@@ -61,6 +61,7 @@ function buildQuery(conditions: LedgerConditions): string {
         hideNoActivity: conditions.hideNoActivity,
         hideTotalsNoActivity: conditions.hideTotalsNoActivity,
         includeIdleAccounts: conditions.includeIdleAccounts,
+        showQtyAmount: conditions.showQtyAmount,
         showAccount: conditions.showAccount,
         showPrimaryTotal: conditions.showPrimaryTotal,
     })) {

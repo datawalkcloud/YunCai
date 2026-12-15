@@ -1,3 +1,4 @@
+using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Ledgers.Application;
 using YunCai.Modules.Reports.Domain;
 
@@ -89,6 +90,17 @@ namespace YunCai.Modules.Reports.Application
                 var (endingDebit, endingCredit) = BalanceAmounts.SplitBySign(balance.EndingNet);
 
                 var parent = account.ParentId is { } parentId ? dataSet.AccountsById[parentId] : null;
+
+                // 数量金额式：仅在开启时算子树数量、单位与是否数量核算；否则留默认（0 / null / 假）。
+                bool isQty = false;
+                string? unit = null;
+                decimal openingQty = 0m, inQty = 0m, outQty = 0m, endingQty = 0m;
+                if (options.ShowQtyAmount)
+                {
+                    (isQty, unit) = QuantityScope(dataSet, account);
+                    (openingQty, inQty, outQty, endingQty) = dataSet.GetAccountBalanceQty(account);
+                }
+
                 allRows.Add(new TrialBalanceRowDto
                 {
                     Code = account.Code,
@@ -101,6 +113,12 @@ namespace YunCai.Modules.Reports.Application
                     PeriodCredit = balance.PeriodCredit,
                     EndingDebit = endingDebit,
                     EndingCredit = endingCredit,
+                    IsQuantityAccounted = isQty,
+                    Unit = unit,
+                    OpeningQty = openingQty,
+                    PeriodInQty = inQty,
+                    PeriodOutQty = outQty,
+                    EndingQty = endingQty,
                 });
             }
 
@@ -127,6 +145,27 @@ namespace YunCai.Modules.Reports.Application
                 PeriodText = dataSet.PeriodText,
                 Rows = rows,
             };
+        }
+
+        /// <summary>科目子树的数量核算范围：是否含数量核算的明细科目；单位在子树内唯一时给出，跨单位返回 null。</summary>
+        private static (bool IsQuantityAccounted, string? Unit) QuantityScope(LedgerDataSet dataSet, Account account)
+        {
+            var any = false;
+            var distinct = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var id in dataSet.SubtreeAccountIds(account))
+            {
+                var leaf = dataSet.AccountsById.GetValueOrDefault(id);
+                if (leaf is { IsLeaf: true, IsQuantityAccounted: true })
+                {
+                    any = true;
+                    if (!string.IsNullOrWhiteSpace(leaf.Unit))
+                    {
+                        distinct.Add(leaf.Unit!);
+                    }
+                }
+            }
+
+            return (any, distinct.Count == 1 ? distinct.First() : null);
         }
 
         private static string NameInTree(string name, string? parentName)

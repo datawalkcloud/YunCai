@@ -12,7 +12,7 @@ export const VOUCHER_ROW_H = 70
 /** 借 / 贷金额栏：11 个分位格，每格 20px。 */
 export const VOUCHER_AMOUNT_WIDTH = 220
 
-/** 分录行（只读）：余额为该行过账后的科目余额，不传则不显示。 */
+/** 分录行（只读）：余额为该行过账后的科目余额，不传则不显示；quantity/unitPrice 为数量核算分录的数量与单价。 */
 export interface VoucherPaperLine {
     key: string
     summary: string
@@ -21,6 +21,9 @@ export interface VoucherPaperLine {
     debit: number
     credit: number
     balance?: number
+    quantity?: number
+    unitPrice?: number
+    unit?: string
 }
 
 export interface VoucherPaperProps {
@@ -78,6 +81,13 @@ const columns: TableColumnsType<VoucherPaperLine> = [
                 <span className="truncate" title={`${row.accountCode} ${row.accountName}`}>
                     {row.accountCode} {row.accountName}
                 </span>
+                {row.quantity != null && row.quantity !== 0 && (
+                    <span className="text-[12px] leading-4 tabular-nums text-(--muted-foreground)">
+                        数量：{Number(row.quantity.toFixed(4))}
+                        {row.unit ? row.unit : ""}
+                        {row.unitPrice != null ? `　单价：${Number(row.unitPrice.toFixed(4))}` : ""}
+                    </span>
+                )}
                 {row.balance != null && (
                     <span className="text-[12px] leading-4 tabular-nums text-(--muted-foreground)">
                         余额：{row.balance.toFixed(2)}

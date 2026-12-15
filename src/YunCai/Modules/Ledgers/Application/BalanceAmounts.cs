@@ -46,5 +46,18 @@ namespace YunCai.Modules.Ledgers.Application
 
         /// <summary>科目 × 档案级余额。</summary>
         public required IReadOnlyDictionary<BalanceKey, BalanceAmounts> ByAccountAssist { get; init; }
+
+        /// <summary>科目级本期发生数量（借方分录数量为正、贷方分录数量为负，仅数量核算分录有值）。</summary>
+        public IReadOnlyDictionary<Guid, BalanceQty> ByAccountQty { get; init; } = new Dictionary<Guid, BalanceQty>();
+
+        /// <summary>科目 × 档案级本期发生数量（收入=借方分录数量、发出=贷方分录数量），供核算项目数量金额式。</summary>
+        public IReadOnlyDictionary<BalanceKey, BalanceQty> ByAccountAssistQty { get; init; } = new Dictionary<BalanceKey, BalanceQty>();
+    }
+
+    /// <summary>一个科目在选定期间内的本期发生数量（收入=借方数量、发出=贷方数量，均取分录登记的正值）。</summary>
+    public readonly record struct BalanceQty(decimal PeriodIn, decimal PeriodOut)
+    {
+        /// <summary>本期净数量（收入 - 发出）。</summary>
+        public decimal Net => PeriodIn - PeriodOut;
     }
 }

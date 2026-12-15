@@ -10,7 +10,7 @@ import { SWITCH_LABELS, type LedgerConditions, type LedgerSwitch } from "./types
 import { AccountPicker } from "./SubsidiaryLedgerFilter"
 
 /** 科目余额表筛选面板专用的复选框顺序（无「无发生额不显示本期合计本年累计」）。 */
-const SWITCH_ORDER: readonly LedgerSwitch[] = ["showAssist", "hideZeroBalance", "hideNoActivity"]
+const SWITCH_ORDER: readonly LedgerSwitch[] = ["showAssist", "showQtyAmount", "hideZeroBalance", "hideNoActivity"]
 
 interface TrialBalanceFilterProps {
     value: LedgerConditions

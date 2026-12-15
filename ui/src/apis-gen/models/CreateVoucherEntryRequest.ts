@@ -53,6 +53,18 @@ export interface CreateVoucherEntryRequest {
     credit?: number;
     /**
      * 
+     * @type {number}
+     * @memberof CreateVoucherEntryRequest
+     */
+    quantity?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof CreateVoucherEntryRequest
+     */
+    unitPrice?: number;
+    /**
+     * 
      * @type {Array<VoucherEntryAssistRequest>}
      * @memberof CreateVoucherEntryRequest
      */
@@ -80,6 +92,8 @@ export function CreateVoucherEntryRequestFromJSONTyped(json: any, ignoreDiscrimi
         'accountId': json['accountId'] == null ? undefined : json['accountId'],
         'debit': json['debit'] == null ? undefined : json['debit'],
         'credit': json['credit'] == null ? undefined : json['credit'],
+        'quantity': json['quantity'] == null ? undefined : json['quantity'],
+        'unitPrice': json['unitPrice'] == null ? undefined : json['unitPrice'],
         'assists': json['assists'] == null ? undefined : ((json['assists'] as Array<any>).map(VoucherEntryAssistRequestFromJSON)),
     };
 }
@@ -99,6 +113,8 @@ export function CreateVoucherEntryRequestToJSONTyped(value?: CreateVoucherEntryR
         'accountId': value['accountId'],
         'debit': value['debit'],
         'credit': value['credit'],
+        'quantity': value['quantity'],
+        'unitPrice': value['unitPrice'],
         'assists': value['assists'] == null ? undefined : ((value['assists'] as Array<any>).map(VoucherEntryAssistRequestToJSON)),
     };
 }

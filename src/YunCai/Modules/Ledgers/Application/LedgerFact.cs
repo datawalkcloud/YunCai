@@ -48,6 +48,12 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>贷方金额。</summary>
         public required decimal Credit { get; init; }
 
+        /// <summary>数量（数量核算分录才有值，非数量分录为 0）。符号跟随发生方向：借方为正、贷方为负。</summary>
+        public decimal Quantity { get; init; }
+
+        /// <summary>单价（数量核算分录才有值）。</summary>
+        public decimal UnitPrice { get; init; }
+
         /// <summary>净额（借 - 贷），账簿内部一律以此口径累计。</summary>
         public decimal NetDebit => Debit - Credit;
 

@@ -271,7 +271,7 @@ export function FunctionParamsFields({ values, editing, onChange }: AccountSetFi
                 <Row
                     label="单价/数量/汇率小数"
                     htmlFor="account-set-unit-decimals"
-                    tip="小数位已按账套保存，但数量核算与外币核算尚未接入制单，此参数当前不影响记账。"
+                    tip="小数位按账套保存，用于数量、单价、汇率的精度；数量金额式账页与数量核算科目按此口径展示。"
                 >
                     <Select
                         id="account-set-unit-decimals"

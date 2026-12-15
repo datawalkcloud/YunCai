@@ -17,8 +17,14 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>起始日之前的已过账分录按科目累计净额（借 - 贷），由数据库端聚合。</summary>
         Task<IReadOnlyDictionary<Guid, decimal>> GetOpeningNetByAccountAsync(Guid accountSetId, DateOnly beforeDate, CancellationToken cancellationToken = default);
 
+        /// <summary>起始日之前的已过账分录按科目累计净数量（借方分录为正、贷方分录为负），供数量金额式账页期初数量。</summary>
+        Task<IReadOnlyDictionary<Guid, decimal>> GetOpeningNetQtyByAccountAsync(Guid accountSetId, DateOnly beforeDate, CancellationToken cancellationToken = default);
+
         /// <summary>起始日之前的已过账分录按「科目 × 辅助核算档案」累计净额（借 - 贷），由数据库端聚合。</summary>
         Task<IReadOnlyDictionary<BalanceKey, decimal>> GetOpeningNetByAssistAsync(Guid accountSetId, DateOnly beforeDate, CancellationToken cancellationToken = default);
+
+        /// <summary>起始日之前的已过账分录按「科目 × 辅助核算档案」累计净数量（借方分录数量为正、贷方为负），供核算项目数量金额式期初。</summary>
+        Task<IReadOnlyDictionary<BalanceKey, decimal>> GetOpeningNetQtyByAssistAsync(Guid accountSetId, DateOnly beforeDate, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// 起始日之前的已过账分录按「科目 × 主档案 × 次档案」累计净额（借 - 贷），由数据库端聚合。
