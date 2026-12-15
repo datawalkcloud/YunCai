@@ -1,0 +1,120 @@
+import { Dropdown } from "antd";
+import { Outlet, useLocation, useNavigate } from "react-router";
+import { LogoutIcon, ArrowLeftIcon } from "tdesign-icons-react";
+
+import { useAuth } from "@/auth/AuthContext";
+import { BrandLockup } from "@/components/brand/BrandLogo";
+import { ThemeMenu } from "@/components/theme/theme-menu";
+import { cn } from "@/lib/utils";
+import "../parking/parking.css";
+import { ADMIN_TITLES, adminNavItems } from "./admin-nav";
+
+/* ------------------------------------------------------------------ */
+/*  管理后台外壳：独立于 C 端记账工作区的顶栏 + 侧栏 + 内容区。           */
+/*  只有系统管理员能进入（由路由 RequireSystemAdmin 把关）。             */
+/* ------------------------------------------------------------------ */
+
+export default function AdminLayout() {
+    const location = useLocation();
+    const navigate = useNavigate();
+    const { user, logout } = useAuth();
+
+    // /admin/users → "users"，用于侧栏高亮与标题。
+    const activeKey = location.pathname.replace(/^\/admin\/?/, "").split("/")[0];
+    const title = ADMIN_TITLES[activeKey] ?? "平台管理";
+    const name = user?.displayName || user?.username || "";
+
+    const userItems = [
+        {
+            key: "back",
+            icon: <ArrowLeftIcon />,
+            label: "返回工作台",
+            onClick: () => navigate("/app"),
+        },
+        { type: "divider" as const },
+        {
+            key: "logout",
+            icon: <LogoutIcon />,
+            label: "退出登录",
+            onClick: () => {
+                logout();
+                navigate("/login", { replace: true });
+            },
+        },
+    ];
+
+    return (
+        <div className="parking-shell flex h-dvh w-full flex-col overflow-hidden bg-(--pk-bg)">
+            {/* 顶栏：品牌 + 后台标识，右侧主题 / 用户。与 C 端顶栏区分——加了「管理后台」徽标。 */}
+            <header className="flex h-[52px] shrink-0 items-center gap-3 border-b border-(--pk-border) bg-(--pk-surface) px-4">
+                <button
+                    type="button"
+                    onClick={() => navigate(`/admin/${adminNavItems[0]?.to ?? ""}`)}
+                    className="flex shrink-0 cursor-pointer items-center text-(--pk-text)"
+                    aria-label="平台管理首页"
+                >
+                    <BrandLockup markSize={28} />
+                </button>
+                <span className="rounded-md bg-(--pk-brand-soft) px-2 py-0.5 text-[12px] font-medium text-(--pk-brand-text)">
+                    平台管理
+                </span>
+                <div className="flex-1" />
+                <ThemeMenu />
+                <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: userItems }}>
+                    <button type="button" className="flex shrink-0 cursor-pointer items-center gap-2">
+                        <span className="flex size-7 items-center justify-center rounded-full bg-(--pk-brand) text-[12px] font-medium text-white">
+                            {name.slice(0, 1)}
+                        </span>
+                        <span className="hidden text-[13px] text-(--pk-text) md:inline">{name}</span>
+                    </button>
+                </Dropdown>
+            </header>
+
+            <div className="flex min-h-0 flex-1">
+                {/* 左侧导航：仅平台级管理项。 */}
+                <aside className="flex w-[200px] shrink-0 flex-col border-r border-(--pk-border) bg-(--pk-surface)">
+                    <nav className="menu-slim-scrollbar min-h-0 flex-1 overflow-y-auto p-2">
+                        <div className="flex flex-col gap-1">
+                            {adminNavItems.map((item) => {
+                                const active = item.to === activeKey;
+                                return (
+                                    <button
+                                        key={item.to}
+                                        type="button"
+                                        onClick={() => navigate(`/admin/${item.to}`)}
+                                        className={cn(
+                                            "flex h-[36px] w-full cursor-pointer items-center gap-2.5 rounded-md px-3 text-[14px]",
+                                            active
+                                                ? "bg-(--pk-brand-soft) font-medium text-(--pk-brand-text)"
+                                                : "text-(--pk-text) hover:bg-(--pk-gray-bg) hover:text-(--pk-brand-text)",
+                                        )}
+                                    >
+                                        <span
+                                            className={cn(
+                                                "flex size-[18px] shrink-0 items-center justify-center",
+                                                active ? "text-(--pk-brand-text)" : "text-(--pk-text-2)",
+                                            )}
+                                        >
+                                            {item.icon}
+                                        </span>
+                                        <span className="flex-1 truncate text-left">{item.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </nav>
+                </aside>
+
+                {/* 内容区：标题带 + 路由出口。 */}
+                <div className="flex min-w-0 flex-1 flex-col">
+                    <div className="flex h-12 shrink-0 items-center border-b border-(--pk-border) bg-(--pk-surface) px-5">
+                        <h1 className="truncate text-[16px] font-semibold tracking-tight text-(--pk-text)">{title}</h1>
+                    </div>
+                    <main className="menu-slim-scrollbar min-h-0 flex-1 overflow-y-auto bg-(--pk-bg) p-4 md:p-5">
+                        <Outlet />
+                    </main>
+                </div>
+            </div>
+        </div>
+    );
+}

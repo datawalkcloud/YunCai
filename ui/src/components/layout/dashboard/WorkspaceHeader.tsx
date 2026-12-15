@@ -302,10 +302,10 @@ function UserMenu() {
         ...(user?.isSystemAdmin
             ? [
                   {
-                      key: "users",
+                      key: "admin",
                       icon: <UsergroupIcon />,
-                      label: "用户管理",
-                      onClick: () => navigate(setPath(accountSetId, "/settings/users")),
+                      label: "平台管理",
+                      onClick: () => navigate("/admin"),
                   },
               ]
             : []),

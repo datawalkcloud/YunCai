@@ -1,4 +1,4 @@
-import { createBrowserRouter, Outlet, useLocation, useNavigate } from "react-router";
+import { createBrowserRouter, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useEffect, useRef } from "react";
 import type { ComponentType, ReactNode } from "react";
 
@@ -6,6 +6,7 @@ import NoAccountSetGuide from "@/pages/onboarding";
 import { PrivacyPage, TermsPage } from "@/pages/legal";
 import LoginPage from "@/pages/login";
 import DashboardLayout from "@/components/layout/dashboard/DashboardLayout";
+import AdminLayout from "@/components/layout/admin/AdminLayout";
 import { ContentErrorElement, ErrorBoundary, RouteErrorElement } from "@/components/error/ErrorBoundary";
 import { useAuth } from "@/auth/AuthContext";
 import { AccountSetsProvider, useAccountSets } from "@/accountSets/AccountSetsContext";
@@ -51,6 +52,16 @@ function RequireAuth({ children }: { children: ReactNode }) {
     useRedirect(shouldRedirect ? "/login" : null, shouldRedirect ? { from: location.pathname } : undefined);
 
     if (status === "loading" || shouldRedirect) return <AppLoading />;
+    return <>{children}</>;
+}
+
+/**
+ * 仅系统管理员可进入管理后台；非管理员（含令牌里 sysadmin 缺失）回落到 C 端工作区。
+ * 需嵌在 RequireAuth 之内，此处假定已登录。
+ */
+function RequireSystemAdmin({ children }: { children: ReactNode }) {
+    const { user } = useAuth();
+    if (!user?.isSystemAdmin) return <Navigate to="/app" replace />;
     return <>{children}</>;
 }
 
@@ -250,13 +261,31 @@ const router = createBrowserRouter([
                     { path: "settings/log", ...lazyRoute(() => import("./groups/settings"), "OperationLog") },
                     { path: "settings/tickets", ...lazyRoute(() => import("./groups/settings"), "Tickets") },
                     { path: "settings/tickets/:ticketId", ...lazyRoute(() => import("./groups/settings"), "TicketDetail") },
-                    { path: "settings/users", ...lazyRoute(() => import("./groups/settings"), "Users") },
                     { path: "settings/eis-relation", ...lazyRoute(() => import("./groups/settings"), "EisRelation") },
                     { path: "settings/scm-relation", ...lazyRoute(() => import("./groups/settings"), "ScmRelation") },
                     { path: "settings/import-old", ...lazyRoute(() => import("./groups/settings"), "ImportOld") },
                     { path: "settings/reinit", ...lazyRoute(() => import("./groups/settings"), "Reinit") },
                 ],
             },
+        ],
+    },
+    {
+        // 管理后台：独立入口，不与 C 端记账工作区共用外壳/上下文。仅系统管理员可进入。
+        path: "/admin",
+        element: (
+            <ErrorBoundary>
+                <RequireAuth>
+                    <RequireSystemAdmin>
+                        <AdminLayout />
+                    </RequireSystemAdmin>
+                </RequireAuth>
+            </ErrorBoundary>
+        ),
+        errorElement: <RouteErrorElement />,
+        hydrateFallbackElement: <AppLoading />,
+        children: [
+            { index: true, element: <Navigate to="users" replace /> },
+            { path: "users", ...lazyRoute(() => import("./groups/admin"), "Users") },
         ],
     },
     {
