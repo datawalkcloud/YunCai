@@ -300,6 +300,7 @@ namespace YunCai.Modules.Ledgers.Api
             [FromQuery] string? accountTo,
             [FromQuery] bool? showAccount,
             [FromQuery] bool? showPrimaryTotal,
+            [FromQuery] bool? showQtyAmount,
             CancellationToken cancellationToken)
         {
             var options = new LedgerQueryOptions
@@ -312,6 +313,7 @@ namespace YunCai.Modules.Ledgers.Api
                 SecondaryAssistType = secondaryAssistType,
                 ShowAccount = showAccount ?? false,
                 ShowPrimaryTotal = showPrimaryTotal ?? false,
+                ShowQtyAmount = showQtyAmount ?? false,
             };
 
             try

@@ -128,9 +128,9 @@ internal sealed class LedgerHarness : IDisposable
     public SeedEntry Entry(string summary, Guid accountId, decimal debit, decimal credit, params AssistRef[] assists)
         => new(summary, accountId, debit, credit, assists);
 
-    /// <summary>数量核算分录种子：借或贷一侧带数量与单价（金额需 = 数量 × 单价）。</summary>
-    public SeedEntry QtyEntry(string summary, Guid accountId, decimal debit, decimal credit, decimal quantity, decimal unitPrice)
-        => new(summary, accountId, debit, credit, Array.Empty<AssistRef>(), quantity, unitPrice);
+    /// <summary>数量核算分录种子：借或贷一侧带数量与单价（金额需 = 数量 × 单价），可再挂辅助核算档案。</summary>
+    public SeedEntry QtyEntry(string summary, Guid accountId, decimal debit, decimal credit, decimal quantity, decimal unitPrice, params AssistRef[] assists)
+        => new(summary, accountId, debit, credit, assists, quantity, unitPrice);
 
     public AssistRef Ref(AssistType type, AssistItem item) => new(type, item.Id);
 

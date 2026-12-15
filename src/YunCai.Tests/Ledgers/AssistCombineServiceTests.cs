@@ -50,7 +50,7 @@ public sealed class AssistCombineServiceTests : IDisposable
 
     public void Dispose() => _h.Dispose();
 
-    private Task<AssistCombineDto> GetAsync(DateOnly start, DateOnly end, bool showAccount = false, bool showPrimaryTotal = false)
+    private Task<AssistCombineDto> GetAsync(DateOnly start, DateOnly end, bool showAccount = false, bool showPrimaryTotal = false, bool showQty = false)
         => _service.GetCombineAsync(_h.AccountSet.Id, new LedgerQueryOptions
         {
             StartDate = start,
@@ -59,6 +59,7 @@ public sealed class AssistCombineServiceTests : IDisposable
             SecondaryAssistType = AssistType.Vendor,
             ShowAccount = showAccount,
             ShowPrimaryTotal = showPrimaryTotal,
+            ShowQtyAmount = showQty,
         });
 
     private AssistRef Customer(AssistItem item) => _h.Ref(AssistType.Customer, item);
@@ -177,5 +178,28 @@ public sealed class AssistCombineServiceTests : IDisposable
             new LedgerQueryOptions { StartDate = Jan1, EndDate = Jan31, AssistType = AssistType.Customer }));
 
         Assert.Equal("组合表需要同时指定主、次两个辅助核算类别。", error.Message);
+    }
+
+    [Fact]
+    public async Task GetCombineAsync_ShowQtyAmount_PopulatesPairQuantity()
+    {
+        _h.AddVoucher(Feb1, VoucherStatus.Posted,
+            _h.QtyEntry("甲向丙采购", _arA.Id, 3000m, 0m, 100m, 30m, Customer(_custA), Vendor(_vendorA)),
+            _h.Entry("甲向丙采购", _revenue.Id, 0m, 3000m));
+        _h.AddVoucher(new DateOnly(2026, 2, 10), VoucherStatus.Posted,
+            _h.QtyEntry("退回", _arA.Id, 0m, 900m, 30m, 30m, Customer(_custA), Vendor(_vendorA)),
+            _h.Entry("退回", _revenue.Id, 900m, 0m));
+
+        var dto = await GetAsync(Feb1, Feb28, showQty: true);
+        var row = Assert.Single(dto.Rows);
+        Assert.True(dto.ShowQtyAmount);
+        Assert.Equal(100m, row.PeriodInQty);
+        Assert.Equal(30m, row.PeriodOutQty);
+        Assert.Equal(0m, row.OpeningQty);
+        Assert.Equal(70m, row.EndingQty);
+
+        // 未开启时数量列保持为 0，不影响既有口径。
+        var plain = Assert.Single((await GetAsync(Feb1, Feb28)).Rows);
+        Assert.Equal(0m, plain.EndingQty);
     }
 }

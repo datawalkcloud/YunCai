@@ -97,6 +97,30 @@ export interface AssistCombineRowDto {
      * @memberof AssistCombineRowDto
      */
     endingCredit?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistCombineRowDto
+     */
+    openingQty?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistCombineRowDto
+     */
+    periodInQty?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistCombineRowDto
+     */
+    periodOutQty?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistCombineRowDto
+     */
+    endingQty?: number;
 }
 
 /**
@@ -131,6 +155,10 @@ export function AssistCombineRowDtoFromJSONTyped(json: any, ignoreDiscriminator:
         'periodCredit': json['periodCredit'] == null ? undefined : json['periodCredit'],
         'endingDebit': json['endingDebit'] == null ? undefined : json['endingDebit'],
         'endingCredit': json['endingCredit'] == null ? undefined : json['endingCredit'],
+        'openingQty': json['openingQty'] == null ? undefined : json['openingQty'],
+        'periodInQty': json['periodInQty'] == null ? undefined : json['periodInQty'],
+        'periodOutQty': json['periodOutQty'] == null ? undefined : json['periodOutQty'],
+        'endingQty': json['endingQty'] == null ? undefined : json['endingQty'],
     };
 }
 
@@ -158,6 +186,10 @@ export function AssistCombineRowDtoToJSONTyped(value?: AssistCombineRowDto | nul
         'periodCredit': value['periodCredit'],
         'endingDebit': value['endingDebit'],
         'endingCredit': value['endingCredit'],
+        'openingQty': value['openingQty'],
+        'periodInQty': value['periodInQty'],
+        'periodOutQty': value['periodOutQty'],
+        'endingQty': value['endingQty'],
     };
 }
 

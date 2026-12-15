@@ -66,6 +66,12 @@ export interface AssistCombineDto {
     showPrimaryTotal?: boolean;
     /**
      * 
+     * @type {boolean}
+     * @memberof AssistCombineDto
+     */
+    showQtyAmount?: boolean;
+    /**
+     * 
      * @type {Array<AssistCombineRowDto>}
      * @memberof AssistCombineDto
      */
@@ -133,6 +139,7 @@ export function AssistCombineDtoFromJSONTyped(json: any, ignoreDiscriminator: bo
         'secondaryAssistTypeText': json['secondaryAssistTypeText'],
         'showAccount': json['showAccount'] == null ? undefined : json['showAccount'],
         'showPrimaryTotal': json['showPrimaryTotal'] == null ? undefined : json['showPrimaryTotal'],
+        'showQtyAmount': json['showQtyAmount'] == null ? undefined : json['showQtyAmount'],
         'rows': json['rows'] == null ? undefined : ((json['rows'] as Array<any>).map(AssistCombineRowDtoFromJSON)),
         'totalOpeningDebit': json['totalOpeningDebit'] == null ? undefined : json['totalOpeningDebit'],
         'totalOpeningCredit': json['totalOpeningCredit'] == null ? undefined : json['totalOpeningCredit'],
@@ -159,6 +166,7 @@ export function AssistCombineDtoToJSONTyped(value?: AssistCombineDto | null, ign
         'secondaryAssistTypeText': value['secondaryAssistTypeText'],
         'showAccount': value['showAccount'],
         'showPrimaryTotal': value['showPrimaryTotal'],
+        'showQtyAmount': value['showQtyAmount'],
         'rows': value['rows'] == null ? undefined : ((value['rows'] as Array<any>).map(AssistCombineRowDtoToJSON)),
         'totalOpeningDebit': value['totalOpeningDebit'],
         'totalOpeningCredit': value['totalOpeningCredit'],

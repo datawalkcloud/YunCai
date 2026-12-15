@@ -173,9 +173,21 @@ namespace YunCai.Modules.Ledgers.Application
 
         /// <summary>期末余额（贷方）。</summary>
         public decimal EndingCredit { get; init; }
+
+        /// <summary>期初数量（按科目余额方向为正；数量金额式专用）。</summary>
+        public decimal OpeningQty { get; init; }
+
+        /// <summary>本期收入数量（借方发生数量合计）。</summary>
+        public decimal PeriodInQty { get; init; }
+
+        /// <summary>本期发出数量（贷方发生数量合计）。</summary>
+        public decimal PeriodOutQty { get; init; }
+
+        /// <summary>结存数量（期初 + 收入 - 发出）。</summary>
+        public decimal EndingQty { get; init; }
     }
 
-    /// <summary>核算项目组合表：主维度 × 次维度（可选再按科目拆一层）的期初 / 本期 / 期末。</summary>
+    /// <summary>核算项目组合表：主、次档案编码与名称（勾选显示科目时再按科目拆一层）的期初 / 本期 / 期末。</summary>
     public sealed class AssistCombineDto
     {
         /// <summary>页头公共信息。</summary>
@@ -192,6 +204,9 @@ namespace YunCai.Modules.Ledgers.Application
 
         /// <summary>本次是否列出主档案合计行。</summary>
         public bool ShowPrimaryTotal { get; init; }
+
+        /// <summary>本次是否数量金额式（回显开关，前端据此决定是否出数量四列）。</summary>
+        public bool ShowQtyAmount { get; init; }
 
         /// <summary>明细行（按「主档案编码 → 次档案编码 → 科目编码」排序），每个主档案之后可跟一条合计行。</summary>
         public IReadOnlyList<AssistCombineRowDto> Rows { get; init; } = [];
@@ -423,7 +438,9 @@ namespace YunCai.Modules.Ledgers.Application
             var listedIds = dataSet.SelectAccounts().SelectMany(a => dataSet.SubtreeAccountIds(a)).ToHashSet();
 
             // 本期发生额：区间内分录按「科目 × 主档案 × 次档案」累计毛借贷（红字保留，不按净额抵消）。
+            // qtyByPair 同时累计收入（借方分录数量）/ 发出（贷方分录数量），供数量金额式。
             var periodByPair = new Dictionary<AssistPairKey, (decimal Debit, decimal Credit)>();
+            var qtyByPair = new Dictionary<AssistPairKey, (decimal In, decimal Out)>();
             foreach (var fact in dataSet.Facts)
             {
                 if (!listedIds.Contains(fact.AccountId))
@@ -445,6 +462,14 @@ namespace YunCai.Modules.Ledgers.Application
                         var key = new AssistPairKey(fact.AccountId, p, s);
                         var current = periodByPair.GetValueOrDefault(key);
                         periodByPair[key] = (current.Debit + fact.Debit, current.Credit + fact.Credit);
+
+                        if (fact.Quantity != 0m)
+                        {
+                            var qty = qtyByPair.GetValueOrDefault(key);
+                            qtyByPair[key] = fact.Debit != 0m
+                                ? (qty.In + fact.Quantity, qty.Out)
+                                : (qty.In, qty.Out + fact.Quantity);
+                        }
                     }
                 }
             }
@@ -460,18 +485,36 @@ namespace YunCai.Modules.Ledgers.Application
                 }
             }
 
+            // 期初净数量（仅数量金额式取数，避免平时多跑一次聚合）。
+            var showQty = options.ShowQtyAmount;
+            var openingQtyByPair = new Dictionary<AssistPairKey, decimal>();
+            if (showQty)
+            {
+                foreach (var (key, netQty) in await _source.GetOpeningNetQtyByAssistPairAsync(accountSetId, primary, secondary, dataSet.StartDate, cancellationToken))
+                {
+                    if (netQty != 0m && listedIds.Contains(key.AccountId))
+                    {
+                        openingQtyByPair[key] = netQty;
+                    }
+                }
+            }
+
             // 不拆科目时把同组合下各科目并成一行（聚合键的科目置空）；只过期初、本期无发生额的对也要出行。
             var showAccount = options.ShowAccount;
-            var merged = new Dictionary<(Guid Primary, Guid Secondary, Guid Account), (decimal Opening, decimal Debit, decimal Credit)>();
+            var merged = new Dictionary<(Guid Primary, Guid Secondary, Guid Account), (decimal Opening, decimal Debit, decimal Credit, decimal OpeningQty, decimal InQty, decimal OutQty)>();
             foreach (var key in periodByPair.Keys.Concat(openingByPair.Keys).Distinct())
             {
                 var period = periodByPair.GetValueOrDefault(key);
+                var qty = qtyByPair.GetValueOrDefault(key);
                 var bucket = (key.PrimaryItemId, key.SecondaryItemId, showAccount ? key.AccountId : Guid.Empty);
                 var current = merged.GetValueOrDefault(bucket);
                 merged[bucket] = (
                     current.Opening + openingByPair.GetValueOrDefault(key),
                     current.Debit + period.Debit,
-                    current.Credit + period.Credit);
+                    current.Credit + period.Credit,
+                    current.OpeningQty + openingQtyByPair.GetValueOrDefault(key),
+                    current.InQty + qty.In,
+                    current.OutQty + qty.Out);
             }
 
             var ordered = merged
@@ -487,12 +530,14 @@ namespace YunCai.Modules.Ledgers.Application
             {
                 var primaryId = ordered[index].Key.Primary;
                 decimal groupOpening = 0m, groupDebit = 0m, groupCredit = 0m;
+                decimal groupOpeningQty = 0m, groupInQty = 0m, groupOutQty = 0m;
                 for (; index < ordered.Count && ordered[index].Key.Primary == primaryId; index++)
                 {
-                    var (opening, debit, credit) = ordered[index].Value;
+                    var (opening, debit, credit, openingQty, inQty, outQty) = ordered[index].Value;
                     var openingSplit = BalanceAmounts.SplitBySign(opening);
                     // 一条分录在主维度挂多个档案时会计入多个组合，合计与明细行同源，故按显示值累加。
                     var endingSplit = BalanceAmounts.SplitBySign(opening + debit - credit);
+                    var endingQty = openingQty + inQty - outQty;
                     rows.Add(new AssistCombineRowDto
                     {
                         Kind = AssistCombineRowKind.Detail,
@@ -508,6 +553,10 @@ namespace YunCai.Modules.Ledgers.Application
                         PeriodCredit = credit,
                         EndingDebit = endingSplit.Debit,
                         EndingCredit = endingSplit.Credit,
+                        OpeningQty = showQty ? openingQty : 0m,
+                        PeriodInQty = showQty ? inQty : 0m,
+                        PeriodOutQty = showQty ? outQty : 0m,
+                        EndingQty = showQty ? endingQty : 0m,
                     });
 
                     openingDebit += openingSplit.Debit;
@@ -519,6 +568,9 @@ namespace YunCai.Modules.Ledgers.Application
                     groupOpening += opening;
                     groupDebit += debit;
                     groupCredit += credit;
+                    groupOpeningQty += openingQty;
+                    groupInQty += inQty;
+                    groupOutQty += outQty;
                 }
 
                 if (!options.ShowPrimaryTotal)
@@ -540,6 +592,10 @@ namespace YunCai.Modules.Ledgers.Application
                     PeriodCredit = groupCredit,
                     EndingDebit = groupEndingSplit.Debit,
                     EndingCredit = groupEndingSplit.Credit,
+                    OpeningQty = showQty ? groupOpeningQty : 0m,
+                    PeriodInQty = showQty ? groupInQty : 0m,
+                    PeriodOutQty = showQty ? groupOutQty : 0m,
+                    EndingQty = showQty ? groupOpeningQty + groupInQty - groupOutQty : 0m,
                 });
             }
 
@@ -550,6 +606,7 @@ namespace YunCai.Modules.Ledgers.Application
                 SecondaryAssistTypeText = AssistTypeText.Of(secondary),
                 ShowAccount = showAccount,
                 ShowPrimaryTotal = options.ShowPrimaryTotal,
+                ShowQtyAmount = showQty,
                 Rows = rows,
                 TotalOpeningDebit = openingDebit,
                 TotalOpeningCredit = openingCredit,

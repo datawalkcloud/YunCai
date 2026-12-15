@@ -40,7 +40,7 @@ namespace YunCai.Modules.Ledgers.Application
             LedgerExportKind.VoucherSummary => VoucherSummary((VoucherSummaryDto)page),
             LedgerExportKind.AssistBalance => AssistBalance((AssistBalanceDto)page, options),
             LedgerExportKind.AssistSubsidiary => AssistSubsidiary((AssistSubsidiaryDto)page, options),
-            LedgerExportKind.AssistCombine => AssistCombine((AssistCombineDto)page),
+            LedgerExportKind.AssistCombine => AssistCombine((AssistCombineDto)page, options),
             LedgerExportKind.MultiColumn => MultiColumn((MultiColumnDto)page),
             LedgerExportKind.Ageing => Ageing((AgeingAnalysisDto)page),
             _ => throw new LedgerException("不支持导出的账页类型。"),
@@ -261,9 +261,9 @@ namespace YunCai.Modules.Ledgers.Application
 
             return Sheet(LedgerExportKind.AssistSubsidiary, dto.Meta, columns, rows);
         }
-
-        private static LedgerExportSheet AssistCombine(AssistCombineDto dto)
+        private static LedgerExportSheet AssistCombine(AssistCombineDto dto, LedgerQueryOptions? options)
         {
+            var showQty = dto.ShowQtyAmount || (options?.ShowQtyAmount ?? false);
             // 一行一个「主档案 × 次档案」组合，勾选显示科目时前面多出科目两列；列顺序与页面表格一致。
             var columns = new List<string>();
             if (dto.ShowAccount)
@@ -277,6 +277,10 @@ namespace YunCai.Modules.Ledgers.Application
                 $"{dto.SecondaryAssistTypeText}编码", $"{dto.SecondaryAssistTypeText}名称",
                 "期初余额-借方", "期初余额-贷方", "本期发生-借方", "本期发生-贷方", "期末余额-借方", "期末余额-贷方",
             });
+            if (showQty)
+            {
+                columns.AddRange(new[] { "期初数量", "收入数量", "发出数量", "结存数量" });
+            }
 
             var rows = dto.Rows
                 .Select(row =>
@@ -293,17 +297,30 @@ namespace YunCai.Modules.Ledgers.Application
                         row.PrimaryCode, row.PrimaryName, row.SecondaryCode, row.SecondaryName,
                         row.OpeningDebit, row.OpeningCredit, row.PeriodDebit, row.PeriodCredit, row.EndingDebit, row.EndingCredit,
                     });
+                    if (showQty)
+                    {
+                        cells.AddRange(new object?[]
+                        {
+                            ZeroToNull(row.OpeningQty), ZeroToNull(row.PeriodInQty), ZeroToNull(row.PeriodOutQty), ZeroToNull(row.EndingQty),
+                        });
+                    }
 
                     return (IReadOnlyList<object?>)cells;
                 })
                 .ToList();
 
+            // 合计行：借贷/发生额各合计置于 6 个金额列，「合计」占首列、前面主/次档案列留空；数量跨单位不相加，数量列留白。
+            var prefixCount = (dto.ShowAccount ? 2 : 0) + 4;
             var total = new List<object?> { "合计" };
-            total.AddRange(Enumerable.Repeat<object?>(null, columns.Count - 7));
+            total.AddRange(Enumerable.Repeat<object?>(null, prefixCount - 1));
             total.AddRange(new object?[]
             {
                 dto.TotalOpeningDebit, dto.TotalOpeningCredit, dto.TotalPeriodDebit, dto.TotalPeriodCredit, dto.TotalEndingDebit, dto.TotalEndingCredit,
             });
+            if (showQty)
+            {
+                total.AddRange(Enumerable.Repeat<object?>(null, 4));
+            }
             rows.Add(total);
 
             return Sheet(LedgerExportKind.AssistCombine, dto.Meta, columns, rows,

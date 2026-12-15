@@ -35,7 +35,7 @@ namespace YunCai.Modules.Ledgers.Application
             LedgerExportKind.MultiColumn => MultiColumn((MultiColumnDto)page),
             LedgerExportKind.AssistBalance => AssistBalance((AssistBalanceDto)page, options),
             LedgerExportKind.AssistSubsidiary => AssistSubsidiary((AssistSubsidiaryDto)page, options),
-            LedgerExportKind.AssistCombine => AssistCombine((AssistCombineDto)page),
+            LedgerExportKind.AssistCombine => AssistCombine((AssistCombineDto)page, options),
             _ => throw new LedgerException("该账页暂不支持打印。"),
         };
 
@@ -388,32 +388,53 @@ namespace YunCai.Modules.Ledgers.Application
         /// 核算项目组合表：主、次档案编码与名称（勾选显示科目时前面多出科目两列）+ 期初 / 本期 / 期末三组借贷列，
         /// 每个主档案的合计行与末行全表合计加粗。
         /// </summary>
-        private static PrintSheet AssistCombine(AssistCombineDto dto)
+        private static PrintSheet AssistCombine(AssistCombineDto dto, LedgerQueryOptions? options)
         {
+            var showQty = dto.ShowQtyAmount || (options?.ShowQtyAmount ?? false);
             var columns = new List<PrintColumn>();
             if (dto.ShowAccount)
             {
-                columns.Add(new PrintColumn("科目编码", null, "9%", PdfAlign.Center));
-                columns.Add(new PrintColumn("科目名称", null, "13%"));
+                columns.Add(new PrintColumn("科目编码", null, "8%", PdfAlign.Center));
+                columns.Add(new PrintColumn("科目名称", null, "12%"));
             }
 
-            columns.Add(new PrintColumn($"{dto.AssistTypeText}编码", null, "9%", PdfAlign.Center));
-            columns.Add(new PrintColumn($"{dto.AssistTypeText}名称", null, "14%"));
-            columns.Add(new PrintColumn($"{dto.SecondaryAssistTypeText}编码", null, "9%", PdfAlign.Center));
-            columns.Add(new PrintColumn($"{dto.SecondaryAssistTypeText}名称", null, "13%"));
+            columns.Add(new PrintColumn($"{dto.AssistTypeText}编码", null, "8%", PdfAlign.Center));
+            columns.Add(new PrintColumn($"{dto.AssistTypeText}名称", null, "12%"));
+            columns.Add(new PrintColumn($"{dto.SecondaryAssistTypeText}编码", null, "8%", PdfAlign.Center));
+            columns.Add(new PrintColumn($"{dto.SecondaryAssistTypeText}名称", null, "12%"));
             foreach (var group in new[] { "期初余额", "本期发生额", "期末余额" })
             {
-                columns.Add(new PrintColumn("借方", group, "9%", PdfAlign.Right));
-                columns.Add(new PrintColumn("贷方", group, "9%", PdfAlign.Right));
+                columns.Add(new PrintColumn("借方", group, "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("贷方", group, "8%", PdfAlign.Right));
+            }
+            if (showQty)
+            {
+                columns.Add(new PrintColumn("期初数量", "数量", "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("收入数量", "数量", "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("发出数量", "数量", "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("结存数量", "数量", "8%", PdfAlign.Right));
             }
 
             var rows = dto.Rows
-                .Select(row => new PrintRow(CellList(
-                    dto.ShowAccount ? row.AccountCode : null,
-                    dto.ShowAccount ? row.AccountName : null,
-                    row.PrimaryCode, row.PrimaryName, row.SecondaryCode, row.SecondaryName,
-                    row.OpeningDebit, row.OpeningCredit, row.PeriodDebit, row.PeriodCredit, row.EndingDebit, row.EndingCredit),
-                    row.Kind == AssistCombineRowKind.PrimaryTotal ? PdfCss.Strong : ""))
+                .Select(row =>
+                {
+                    var cells = new List<PrintCell>
+                    {
+                        new(dto.ShowAccount ? row.AccountCode : null),
+                        new(dto.ShowAccount ? row.AccountName : null),
+                        new(row.PrimaryCode), new(row.PrimaryName), new(row.SecondaryCode), new(row.SecondaryName),
+                        new(row.OpeningDebit), new(row.OpeningCredit), new(row.PeriodDebit), new(row.PeriodCredit), new(row.EndingDebit), new(row.EndingCredit),
+                    };
+                    if (showQty)
+                    {
+                        cells.Add(QtyCell(row.OpeningQty));
+                        cells.Add(QtyCell(row.PeriodInQty));
+                        cells.Add(QtyCell(row.PeriodOutQty));
+                        cells.Add(QtyCell(row.EndingQty));
+                    }
+
+                    return new PrintRow(cells, row.Kind == AssistCombineRowKind.PrimaryTotal ? PdfCss.Strong : "");
+                })
                 .ToList();
 
             var total = new List<PrintCell>
@@ -426,6 +447,14 @@ namespace YunCai.Modules.Ledgers.Application
                 new(dto.TotalEndingDebit, Align: PdfAlign.Right),
                 new(dto.TotalEndingCredit, Align: PdfAlign.Right),
             };
+            // 数量跨单位不相加，合计行数量列留白。
+            if (showQty)
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    total.Add(PrintCell.Blank);
+                }
+            }
             rows.Add(new PrintRow(total, PdfCss.Strong));
 
             return Sheet("核算项目组合表", dto.Meta, columns, rows, landscape: true,

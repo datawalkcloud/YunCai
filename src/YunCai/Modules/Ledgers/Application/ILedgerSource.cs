@@ -33,6 +33,10 @@ namespace YunCai.Modules.Ledgers.Application
         Task<IReadOnlyDictionary<AssistPairKey, decimal>> GetOpeningNetByAssistPairAsync(
             Guid accountSetId, AssistType primaryType, AssistType secondaryType, DateOnly beforeDate, CancellationToken cancellationToken = default);
 
+        /// <summary>起始日之前的已过账分录按「科目 × 主档案 × 次档案」累计净数量（借方正、贷方负），供组合表数量金额式期初。</summary>
+        Task<IReadOnlyDictionary<AssistPairKey, decimal>> GetOpeningNetQtyByAssistPairAsync(
+            Guid accountSetId, AssistType primaryType, AssistType secondaryType, DateOnly beforeDate, CancellationToken cancellationToken = default);
+
         /// <summary>指定区间内未过账（草稿）的凭证张数，供账页页头提示。</summary>
         Task<int> CountUnpostedAsync(Guid accountSetId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default);
 

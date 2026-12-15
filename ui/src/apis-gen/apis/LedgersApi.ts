@@ -81,6 +81,7 @@ export interface AccountsetsAccountSetIdLedgersAssistCombineGetRequest {
     accountTo?: string;
     showAccount?: boolean;
     showPrimaryTotal?: boolean;
+    showQtyAmount?: boolean;
 }
 
 export interface AccountsetsAccountSetIdLedgersAssistSubsidiaryGetRequest {
@@ -313,6 +314,7 @@ export interface LedgersApiInterface {
      * @param {string} [accountTo] 
      * @param {boolean} [showAccount] 
      * @param {boolean} [showPrimaryTotal] 
+     * @param {boolean} [showQtyAmount] 
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
      */
@@ -329,6 +331,7 @@ export interface LedgersApiInterface {
      * @param {string} [accountTo] 
      * @param {boolean} [showAccount] 
      * @param {boolean} [showPrimaryTotal] 
+     * @param {boolean} [showQtyAmount] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
@@ -919,6 +922,10 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
 
         if (requestParameters['showPrimaryTotal'] != null) {
             queryParameters['showPrimaryTotal'] = requestParameters['showPrimaryTotal'];
+        }
+
+        if (requestParameters['showQtyAmount'] != null) {
+            queryParameters['showQtyAmount'] = requestParameters['showQtyAmount'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};

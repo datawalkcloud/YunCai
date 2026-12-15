@@ -203,6 +203,36 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                 r => r.Net);
         }
 
+        public async Task<IReadOnlyDictionary<AssistPairKey, decimal>> GetOpeningNetQtyByAssistPairAsync(
+            Guid accountSetId, AssistType primaryType, AssistType secondaryType, DateOnly beforeDate, CancellationToken cancellationToken = default)
+        {
+            var rows = await (
+                from primary in _context.VoucherEntryAssists.AsNoTracking()
+                from secondary in _context.VoucherEntryAssists.AsNoTracking()
+                where primary.Type == primaryType
+                      && secondary.Type == secondaryType
+                      && primary.VoucherEntryId == secondary.VoucherEntryId
+                join entry in _context.VoucherEntries.AsNoTracking() on primary.VoucherEntryId equals entry.Id
+                join voucher in _context.Vouchers.AsNoTracking() on entry.VoucherId equals voucher.Id
+                where voucher.AccountSetId == accountSetId
+                      && voucher.Status == VoucherStatus.Posted
+                      && voucher.Date < beforeDate
+                      && entry.Quantity != 0m
+                group entry by new { AccountId = entry.AccountId, Primary = primary.AssistItemId, Secondary = secondary.AssistItemId } into grouped
+                select new
+                {
+                    grouped.Key.AccountId,
+                    grouped.Key.Primary,
+                    grouped.Key.Secondary,
+                    NetQty = grouped.Sum(e => e.Debit != 0m ? e.Quantity : -e.Quantity),
+                })
+                .ToListAsync(cancellationToken);
+
+            return rows.ToDictionary(
+                r => new AssistPairKey(r.AccountId, r.Primary, r.Secondary),
+                r => r.NetQty);
+        }
+
         public async Task<int> CountUnpostedAsync(
             Guid accountSetId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default)
         {

@@ -33,8 +33,10 @@ type AmountKey =
     | "endingDebit"
     | "endingCredit"
 
+type QtyKey = "openingQty" | "periodInQty" | "periodOutQty" | "endingQty"
+
 const FIELDS: readonly LedgerField[] = ["date", "accountRange", "assistType", "secondaryAssistType"]
-const SWITCHES = ["showAccount", "showPrimaryTotal"] as const
+const SWITCHES = ["showQtyAmount", "showAccount", "showPrimaryTotal"] as const
 
 /** 主、次两个类别都选定才取数，否则后端直接报「请先选择辅助核算类别」。 */
 const canQuery = (conditions: LedgerConditions) =>
@@ -48,11 +50,20 @@ const amount = (dataIndex: AmountKey, title: string): TableColumnType<CombineRow
     ...AMOUNT_COL,
 })
 
-/** 列顺序与原厂一致：档案四列（勾选显示科目时前面多出科目两列）+ 期初 / 本期 / 期末三组借贷。 */
+/** 数量叶子列：0 留白，非 0 千分位。 */
+const qtyCol = (dataIndex: QtyKey, title: string): TableColumnType<CombineRow> => ({
+    title,
+    dataIndex,
+    render: (v) => (v ? fmtAmount(v) : ""),
+    ...AMOUNT_COL,
+})
+
+/** 列顺序与原厂一致：档案四列（勾选显示科目时前面多出科目两列）+ 期初 / 本期 / 期末三组借贷；开启数量金额式再追加「数量」分组四列。 */
 function buildColumns(
     showAccount: boolean | undefined,
     assistTypeText: string,
     secondaryTypeText: string,
+    showQty: boolean,
 ): TableColumnsType<CombineRow> {
     const columns: TableColumnsType<CombineRow> = []
     if (showAccount) {
@@ -68,6 +79,18 @@ function buildColumns(
         { key: "period", title: "本期发生额", children: [amount("periodDebit", "借方"), amount("periodCredit", "贷方")] },
         { key: "ending", title: "期末余额", children: [amount("endingDebit", "借方"), amount("endingCredit", "贷方")] },
     )
+    if (showQty) {
+        columns.push({
+            key: "qty",
+            title: "数量",
+            children: [
+                qtyCol("openingQty", "期初"),
+                qtyCol("periodInQty", "收入"),
+                qtyCol("periodOutQty", "发出"),
+                qtyCol("endingQty", "结存"),
+            ],
+        })
+    }
     return columns
 }
 
@@ -104,6 +127,7 @@ export default function AssistCombinePage() {
                 accountTo: conditions.accountTo,
                 showAccount: conditions.showAccount,
                 showPrimaryTotal: conditions.showPrimaryTotal,
+                showQtyAmount: conditions.showQtyAmount,
             }),
     })
 
@@ -125,8 +149,8 @@ export default function AssistCombinePage() {
     const secondaryTypeText =
         dto?.secondaryAssistTypeText || assistTypeLabel(query.conditions.secondaryAssistType) || "项目"
     const columns = useMemo(
-        () => buildColumns(dto?.showAccount, assistTypeText, secondaryTypeText),
-        [dto?.showAccount, assistTypeText, secondaryTypeText],
+        () => buildColumns(dto?.showAccount, assistTypeText, secondaryTypeText, dto?.showQtyAmount ?? query.conditions.showQtyAmount ?? false),
+        [dto?.showAccount, dto?.showQtyAmount, query.conditions.showQtyAmount, assistTypeText, secondaryTypeText],
     )
     const labelSpan = (dto?.showAccount ? 6 : 4) + 1
 
@@ -219,6 +243,11 @@ export default function AssistCombinePage() {
                                 {fmtAmount(value, true)}
                             </Table.Summary.Cell>
                         ))}
+                        {/* 数量跨单位不相加，合计行数量列留白。 */}
+                        {(dto?.showQtyAmount ?? query.conditions.showQtyAmount ?? false) &&
+                            (["q0", "q1", "q2", "q3"] as const).map((k, i) => (
+                                <Table.Summary.Cell key={k} index={labelSpan + 6 + i} />
+                            ))}
                     </Table.Summary.Row>
                 }
             />
