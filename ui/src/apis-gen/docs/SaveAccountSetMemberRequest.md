@@ -23,6 +23,7 @@ const example = {
   "phone": null,
   "email": null,
   "roleId": null,
+  "password": null,
 } satisfies SaveAccountSetMemberRequest
 
 console.log(example)

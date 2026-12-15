@@ -19,6 +19,10 @@ Name | Type
 `periodCredit` | number
 `endingDebit` | number
 `endingCredit` | number
+`openingQty` | number
+`periodInQty` | number
+`periodOutQty` | number
+`endingQty` | number
 
 ## Example
 
@@ -40,6 +44,10 @@ const example = {
   "periodCredit": null,
   "endingDebit": null,
   "endingCredit": null,
+  "openingQty": null,
+  "periodInQty": null,
+  "periodOutQty": null,
+  "endingQty": null,
 } satisfies AssistCombineRowDto
 
 console.log(example)

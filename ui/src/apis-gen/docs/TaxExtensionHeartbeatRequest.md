@@ -8,6 +8,7 @@ Name | Type
 ------------ | -------------
 `extensionId` | string
 `version` | string
+`token` | string
 
 ## Example
 
@@ -18,6 +19,7 @@ import type { TaxExtensionHeartbeatRequest } from ''
 const example = {
   "extensionId": null,
   "version": null,
+  "token": null,
 } satisfies TaxExtensionHeartbeatRequest
 
 console.log(example)

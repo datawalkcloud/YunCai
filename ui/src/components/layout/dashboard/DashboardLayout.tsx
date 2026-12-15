@@ -81,7 +81,7 @@ function WorkspaceShell() {
 
     return (
         <div className="parking-shell admin-shell flex h-dvh w-full flex-col overflow-hidden">
-            <WorkspaceTopBar onOpenNav={() => setNavOpen(true)} sidebarCollapsed={collapsed} />
+            <WorkspaceTopBar onOpenNav={() => setNavOpen(true)} />
             <div className="flex min-h-0 flex-1">
                 {hasSidebar && (
                     <Sidebar
@@ -228,7 +228,6 @@ function Sidebar({
                     </div>
                 ))}
             </div>
-            <AccountSetSwitcher collapsed={collapsed} />
             <SidebarCollapseRow collapsed={collapsed} onClick={onToggle} />
         </aside>
     );

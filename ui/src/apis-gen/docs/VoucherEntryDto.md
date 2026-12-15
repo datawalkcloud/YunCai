@@ -14,6 +14,8 @@ Name | Type
 `accountName` | string
 `debit` | number
 `credit` | number
+`quantity` | number
+`unitPrice` | number
 `assists` | [Array&lt;VoucherEntryAssistDto&gt;](VoucherEntryAssistDto.md)
 
 ## Example
@@ -31,6 +33,8 @@ const example = {
   "accountName": null,
   "debit": null,
   "credit": null,
+  "quantity": null,
+  "unitPrice": null,
   "assists": null,
 } satisfies VoucherEntryDto
 

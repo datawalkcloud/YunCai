@@ -15,6 +15,12 @@ Name | Type
 `endingDebit` | number
 `endingCredit` | number
 `direction` | string
+`isQuantityAccounted` | boolean
+`unit` | string
+`openingQty` | number
+`periodInQty` | number
+`periodOutQty` | number
+`endingQty` | number
 
 ## Example
 
@@ -32,6 +38,12 @@ const example = {
   "endingDebit": null,
   "endingCredit": null,
   "direction": null,
+  "isQuantityAccounted": null,
+  "unit": null,
+  "openingQty": null,
+  "periodInQty": null,
+  "periodOutQty": null,
+  "endingQty": null,
 } satisfies AssistBalanceRowDto
 
 console.log(example)

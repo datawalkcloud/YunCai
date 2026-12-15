@@ -21,13 +21,18 @@ import type {
   TaxExtensionHeartbeatDto,
   TaxExtensionHeartbeatRequest,
   TaxExtensionPollRequest,
+  TaxExtensionPortalUrlDto,
+  TaxExtensionPortalUrlRequest,
+  TaxExtensionPresenceDto,
   TaxExtensionProgressRequest,
   TaxExtensionResultRequest,
   TaxExtensionTaskDto,
+  TaxExtensionTaskListRequest,
   TaxExtensionTaskStatusDto,
   TaxExtensionTicketDto,
   TaxExtensionTicketRequest,
   TaxExtensionTokenDto,
+  TaxExtensionWaitingEnvironmentRequest,
 } from '../models/index';
 import {
     TaxExtensionAckDtoFromJSON,
@@ -42,12 +47,20 @@ import {
     TaxExtensionHeartbeatRequestToJSON,
     TaxExtensionPollRequestFromJSON,
     TaxExtensionPollRequestToJSON,
+    TaxExtensionPortalUrlDtoFromJSON,
+    TaxExtensionPortalUrlDtoToJSON,
+    TaxExtensionPortalUrlRequestFromJSON,
+    TaxExtensionPortalUrlRequestToJSON,
+    TaxExtensionPresenceDtoFromJSON,
+    TaxExtensionPresenceDtoToJSON,
     TaxExtensionProgressRequestFromJSON,
     TaxExtensionProgressRequestToJSON,
     TaxExtensionResultRequestFromJSON,
     TaxExtensionResultRequestToJSON,
     TaxExtensionTaskDtoFromJSON,
     TaxExtensionTaskDtoToJSON,
+    TaxExtensionTaskListRequestFromJSON,
+    TaxExtensionTaskListRequestToJSON,
     TaxExtensionTaskStatusDtoFromJSON,
     TaxExtensionTaskStatusDtoToJSON,
     TaxExtensionTicketDtoFromJSON,
@@ -56,7 +69,13 @@ import {
     TaxExtensionTicketRequestToJSON,
     TaxExtensionTokenDtoFromJSON,
     TaxExtensionTokenDtoToJSON,
+    TaxExtensionWaitingEnvironmentRequestFromJSON,
+    TaxExtensionWaitingEnvironmentRequestToJSON,
 } from '../models/index';
+
+export interface TaxExtensionAccountSetIdPluginPresenceGetRequest {
+    accountSetId: string;
+}
 
 export interface TaxExtensionAccountSetIdSessionTicketPostRequest {
     accountSetId: string;
@@ -77,8 +96,16 @@ export interface TaxExtensionPluginHeartbeatPostRequest {
     taxExtensionHeartbeatRequest: TaxExtensionHeartbeatRequest;
 }
 
+export interface TaxExtensionPortalUrlPostRequest {
+    taxExtensionPortalUrlRequest: TaxExtensionPortalUrlRequest;
+}
+
 export interface TaxExtensionSessionExchangePostRequest {
     taxExtensionExchangeRequest: TaxExtensionExchangeRequest;
+}
+
+export interface TaxExtensionTasksListPostRequest {
+    taxExtensionTaskListRequest: TaxExtensionTaskListRequest;
 }
 
 export interface TaxExtensionTasksPollPostRequest {
@@ -95,6 +122,11 @@ export interface TaxExtensionTasksTaskIdResultPostRequest {
     taxExtensionResultRequest: TaxExtensionResultRequest;
 }
 
+export interface TaxExtensionTasksTaskIdWaitingEnvironmentPostRequest {
+    taskId: string;
+    taxExtensionWaitingEnvironmentRequest: TaxExtensionWaitingEnvironmentRequest;
+}
+
 /**
  * TaxExtensionApi - interface
  * 
@@ -102,6 +134,27 @@ export interface TaxExtensionTasksTaskIdResultPostRequest {
  * @interface TaxExtensionApiInterface
  */
 export interface TaxExtensionApiInterface {
+    /**
+     * Creates request options for taxExtensionAccountSetIdPluginPresenceGet without sending the request
+     * @param {string} accountSetId 
+     * @throws {RequiredError}
+     * @memberof TaxExtensionApiInterface
+     */
+    taxExtensionAccountSetIdPluginPresenceGetRequestOpts(requestParameters: TaxExtensionAccountSetIdPluginPresenceGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TaxExtensionApiInterface
+     */
+    taxExtensionAccountSetIdPluginPresenceGetRaw(requestParameters: TaxExtensionAccountSetIdPluginPresenceGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TaxExtensionPresenceDto>>;
+
+    /**
+     */
+    taxExtensionAccountSetIdPluginPresenceGet(requestParameters: TaxExtensionAccountSetIdPluginPresenceGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxExtensionPresenceDto>;
+
     /**
      * Creates request options for taxExtensionAccountSetIdSessionTicketPost without sending the request
      * @param {string} accountSetId 
@@ -193,6 +246,27 @@ export interface TaxExtensionApiInterface {
     taxExtensionPluginHeartbeatPost(requestParameters: TaxExtensionPluginHeartbeatPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxExtensionHeartbeatDto>;
 
     /**
+     * Creates request options for taxExtensionPortalUrlPost without sending the request
+     * @param {TaxExtensionPortalUrlRequest} taxExtensionPortalUrlRequest 
+     * @throws {RequiredError}
+     * @memberof TaxExtensionApiInterface
+     */
+    taxExtensionPortalUrlPostRequestOpts(requestParameters: TaxExtensionPortalUrlPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {TaxExtensionPortalUrlRequest} taxExtensionPortalUrlRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TaxExtensionApiInterface
+     */
+    taxExtensionPortalUrlPostRaw(requestParameters: TaxExtensionPortalUrlPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TaxExtensionPortalUrlDto>>;
+
+    /**
+     */
+    taxExtensionPortalUrlPost(requestParameters: TaxExtensionPortalUrlPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxExtensionPortalUrlDto>;
+
+    /**
      * Creates request options for taxExtensionSessionExchangePost without sending the request
      * @param {TaxExtensionExchangeRequest} taxExtensionExchangeRequest 
      * @throws {RequiredError}
@@ -212,6 +286,27 @@ export interface TaxExtensionApiInterface {
     /**
      */
     taxExtensionSessionExchangePost(requestParameters: TaxExtensionSessionExchangePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxExtensionTokenDto>;
+
+    /**
+     * Creates request options for taxExtensionTasksListPost without sending the request
+     * @param {TaxExtensionTaskListRequest} taxExtensionTaskListRequest 
+     * @throws {RequiredError}
+     * @memberof TaxExtensionApiInterface
+     */
+    taxExtensionTasksListPostRequestOpts(requestParameters: TaxExtensionTasksListPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {TaxExtensionTaskListRequest} taxExtensionTaskListRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TaxExtensionApiInterface
+     */
+    taxExtensionTasksListPostRaw(requestParameters: TaxExtensionTasksListPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<TaxExtensionTaskStatusDto>>>;
+
+    /**
+     */
+    taxExtensionTasksListPost(requestParameters: TaxExtensionTasksListPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<TaxExtensionTaskStatusDto>>;
 
     /**
      * Creates request options for taxExtensionTasksPollPost without sending the request
@@ -280,12 +375,78 @@ export interface TaxExtensionApiInterface {
      */
     taxExtensionTasksTaskIdResultPost(requestParameters: TaxExtensionTasksTaskIdResultPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxExtensionAckDto>;
 
+    /**
+     * Creates request options for taxExtensionTasksTaskIdWaitingEnvironmentPost without sending the request
+     * @param {string} taskId 
+     * @param {TaxExtensionWaitingEnvironmentRequest} taxExtensionWaitingEnvironmentRequest 
+     * @throws {RequiredError}
+     * @memberof TaxExtensionApiInterface
+     */
+    taxExtensionTasksTaskIdWaitingEnvironmentPostRequestOpts(requestParameters: TaxExtensionTasksTaskIdWaitingEnvironmentPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} taskId 
+     * @param {TaxExtensionWaitingEnvironmentRequest} taxExtensionWaitingEnvironmentRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TaxExtensionApiInterface
+     */
+    taxExtensionTasksTaskIdWaitingEnvironmentPostRaw(requestParameters: TaxExtensionTasksTaskIdWaitingEnvironmentPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    taxExtensionTasksTaskIdWaitingEnvironmentPost(requestParameters: TaxExtensionTasksTaskIdWaitingEnvironmentPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
 }
 
 /**
  * 
  */
 export class TaxExtensionApi extends runtime.BaseAPI implements TaxExtensionApiInterface {
+
+    /**
+     * Creates request options for taxExtensionAccountSetIdPluginPresenceGet without sending the request
+     */
+    async taxExtensionAccountSetIdPluginPresenceGetRequestOpts(requestParameters: TaxExtensionAccountSetIdPluginPresenceGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling taxExtensionAccountSetIdPluginPresenceGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/TaxExtension/{accountSetId}/plugin/presence`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async taxExtensionAccountSetIdPluginPresenceGetRaw(requestParameters: TaxExtensionAccountSetIdPluginPresenceGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TaxExtensionPresenceDto>> {
+        const requestOptions = await this.taxExtensionAccountSetIdPluginPresenceGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => TaxExtensionPresenceDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async taxExtensionAccountSetIdPluginPresenceGet(requestParameters: TaxExtensionAccountSetIdPluginPresenceGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxExtensionPresenceDto> {
+        const response = await this.taxExtensionAccountSetIdPluginPresenceGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
 
     /**
      * Creates request options for taxExtensionAccountSetIdSessionTicketPost without sending the request
@@ -490,6 +651,51 @@ export class TaxExtensionApi extends runtime.BaseAPI implements TaxExtensionApiI
     }
 
     /**
+     * Creates request options for taxExtensionPortalUrlPost without sending the request
+     */
+    async taxExtensionPortalUrlPostRequestOpts(requestParameters: TaxExtensionPortalUrlPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['taxExtensionPortalUrlRequest'] == null) {
+            throw new runtime.RequiredError(
+                'taxExtensionPortalUrlRequest',
+                'Required parameter "taxExtensionPortalUrlRequest" was null or undefined when calling taxExtensionPortalUrlPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/TaxExtension/portal-url`;
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: TaxExtensionPortalUrlRequestToJSON(requestParameters['taxExtensionPortalUrlRequest']),
+        };
+    }
+
+    /**
+     */
+    async taxExtensionPortalUrlPostRaw(requestParameters: TaxExtensionPortalUrlPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TaxExtensionPortalUrlDto>> {
+        const requestOptions = await this.taxExtensionPortalUrlPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => TaxExtensionPortalUrlDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async taxExtensionPortalUrlPost(requestParameters: TaxExtensionPortalUrlPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxExtensionPortalUrlDto> {
+        const response = await this.taxExtensionPortalUrlPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
      * Creates request options for taxExtensionSessionExchangePost without sending the request
      */
     async taxExtensionSessionExchangePostRequestOpts(requestParameters: TaxExtensionSessionExchangePostRequest): Promise<runtime.RequestOpts> {
@@ -531,6 +737,51 @@ export class TaxExtensionApi extends runtime.BaseAPI implements TaxExtensionApiI
      */
     async taxExtensionSessionExchangePost(requestParameters: TaxExtensionSessionExchangePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxExtensionTokenDto> {
         const response = await this.taxExtensionSessionExchangePostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for taxExtensionTasksListPost without sending the request
+     */
+    async taxExtensionTasksListPostRequestOpts(requestParameters: TaxExtensionTasksListPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['taxExtensionTaskListRequest'] == null) {
+            throw new runtime.RequiredError(
+                'taxExtensionTaskListRequest',
+                'Required parameter "taxExtensionTaskListRequest" was null or undefined when calling taxExtensionTasksListPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/TaxExtension/tasks/list`;
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: TaxExtensionTaskListRequestToJSON(requestParameters['taxExtensionTaskListRequest']),
+        };
+    }
+
+    /**
+     */
+    async taxExtensionTasksListPostRaw(requestParameters: TaxExtensionTasksListPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<TaxExtensionTaskStatusDto>>> {
+        const requestOptions = await this.taxExtensionTasksListPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(TaxExtensionTaskStatusDtoFromJSON));
+    }
+
+    /**
+     */
+    async taxExtensionTasksListPost(requestParameters: TaxExtensionTasksListPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<TaxExtensionTaskStatusDto>> {
+        const response = await this.taxExtensionTasksListPostRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
@@ -682,6 +933,58 @@ export class TaxExtensionApi extends runtime.BaseAPI implements TaxExtensionApiI
     async taxExtensionTasksTaskIdResultPost(requestParameters: TaxExtensionTasksTaskIdResultPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxExtensionAckDto> {
         const response = await this.taxExtensionTasksTaskIdResultPostRaw(requestParameters, initOverrides);
         return await response.value();
+    }
+
+    /**
+     * Creates request options for taxExtensionTasksTaskIdWaitingEnvironmentPost without sending the request
+     */
+    async taxExtensionTasksTaskIdWaitingEnvironmentPostRequestOpts(requestParameters: TaxExtensionTasksTaskIdWaitingEnvironmentPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['taskId'] == null) {
+            throw new runtime.RequiredError(
+                'taskId',
+                'Required parameter "taskId" was null or undefined when calling taxExtensionTasksTaskIdWaitingEnvironmentPost().'
+            );
+        }
+
+        if (requestParameters['taxExtensionWaitingEnvironmentRequest'] == null) {
+            throw new runtime.RequiredError(
+                'taxExtensionWaitingEnvironmentRequest',
+                'Required parameter "taxExtensionWaitingEnvironmentRequest" was null or undefined when calling taxExtensionTasksTaskIdWaitingEnvironmentPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/TaxExtension/tasks/{taskId}/waiting-environment`;
+        urlPath = urlPath.replace(`{${"taskId"}}`, encodeURIComponent(String(requestParameters['taskId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: TaxExtensionWaitingEnvironmentRequestToJSON(requestParameters['taxExtensionWaitingEnvironmentRequest']),
+        };
+    }
+
+    /**
+     */
+    async taxExtensionTasksTaskIdWaitingEnvironmentPostRaw(requestParameters: TaxExtensionTasksTaskIdWaitingEnvironmentPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.taxExtensionTasksTaskIdWaitingEnvironmentPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async taxExtensionTasksTaskIdWaitingEnvironmentPost(requestParameters: TaxExtensionTasksTaskIdWaitingEnvironmentPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.taxExtensionTasksTaskIdWaitingEnvironmentPostRaw(requestParameters, initOverrides);
     }
 
 }

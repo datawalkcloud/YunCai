@@ -294,22 +294,26 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.Events = new JwtBearerEvents
         {
             // 每次请求核对账号状态与令牌版本：停用账号、改密后旧令牌立即失效。
-            OnTokenValidated = context =>
+            OnTokenValidated = async context =>
             {
                 var repo = context.HttpContext.RequestServices
                     .GetRequiredService<YunCai.Modules.Identity.Domain.IUserRepository>();
                 var userId = context.Principal?.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value;
-                var user = string.IsNullOrEmpty(userId) ? null : repo.FindById(userId);
+                // 异步查询：刷新风暴下每个鉴权请求都同步查库会阻塞线程池、拖垮连接池，
+                // 查询超时抛错会被误判成令牌失效踢回登录页。改为 await 且随请求取消。
+                var user = string.IsNullOrEmpty(userId)
+                    ? null
+                    : await repo.FindByIdAsync(userId, context.HttpContext.RequestAborted);
                 if (user is null)
                 {
                     context.Fail("账号不存在。");
-                    return Task.CompletedTask;
+                    return;
                 }
 
                 if (!user.IsActive)
                 {
                     context.Fail("账号已停用。");
-                    return Task.CompletedTask;
+                    return;
                 }
 
                 var version = context.Principal?.FindFirst("ver")?.Value;
@@ -317,8 +321,6 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 {
                     context.Fail("登录状态已失效，请重新登录。");
                 }
-
-                return Task.CompletedTask;
             }
         };
     });

@@ -16,6 +16,12 @@ Name | Type
 `periodCredit` | number
 `endingDebit` | number
 `endingCredit` | number
+`isQuantityAccounted` | boolean
+`unit` | string
+`openingQty` | number
+`periodInQty` | number
+`periodOutQty` | number
+`endingQty` | number
 
 ## Example
 
@@ -34,6 +40,12 @@ const example = {
   "periodCredit": null,
   "endingDebit": null,
   "endingCredit": null,
+  "isQuantityAccounted": null,
+  "unit": null,
+  "openingQty": null,
+  "periodInQty": null,
+  "periodOutQty": null,
+  "endingQty": null,
 } satisfies TrialBalanceRowDto
 
 console.log(example)

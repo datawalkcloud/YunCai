@@ -81,11 +81,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus('authenticated')
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: stored.token, user: me } satisfies StoredAuth))
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (cancelled) return
+        // 仅当后端明确判定令牌失效（401）才清登录态回登录页。
+        // 网络抖动、服务重启、5xx、429 限流等瞬时失败一律保留本地会话，
+        // 用已缓存的用户直接进入；真正过期的令牌在后续任一请求返回 401 时，
+        // 仍会经 api-client 的统一出口 logout()，不会被漏掉。
+        const status = (err as { status?: number } | null)?.status
+        if (status === 401) {
+          localStorage.removeItem(STORAGE_KEY)
+          setToken(null)
+          setUser(null)
+          setStatus('unauthenticated')
+          return
+        }
+        // 非 401 的瞬时失败：有缓存用户就继续用，别把有效会话踢掉。
+        if (stored.user) {
+          setStatus('authenticated')
+          return
+        }
+        // 有令牌却拿不到任何用户信息且本次校验也没成功，只能退回登录页。
         localStorage.removeItem(STORAGE_KEY)
         setToken(null)
-        setUser(null)
         setStatus('unauthenticated')
       })
 

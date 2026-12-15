@@ -1162,7 +1162,7 @@ No authorization required
 
 ## accountsetsAccountSetIdReportsExportGet
 
-> accountsetsAccountSetIdReportsExportGet(accountSetId, kind, year, month, quarter, method)
+> accountsetsAccountSetIdReportsExportGet(accountSetId, kind, year, month, quarter, method, showQtyAmount)
 
 
 
@@ -1192,6 +1192,8 @@ async function example() {
     quarter: 56,
     // string (optional)
     method: method_example,
+    // boolean (optional)
+    showQtyAmount: true,
   } satisfies AccountsetsAccountSetIdReportsExportGetRequest;
 
   try {
@@ -1217,6 +1219,7 @@ example().catch(console.error);
 | **month** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **quarter** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **method** | `string` |  | [Optional] [Defaults to `undefined`] |
+| **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 
@@ -1529,7 +1532,7 @@ No authorization required
 
 ## accountsetsAccountSetIdReportsPdfGet
 
-> accountsetsAccountSetIdReportsPdfGet(accountSetId, kind, year, month, quarter, startDate, endDate, accountFrom, accountTo, minLevel, maxLevel, hideZeroBalance, hideNoActivity, method, showLastYear)
+> accountsetsAccountSetIdReportsPdfGet(accountSetId, kind, year, month, quarter, startDate, endDate, accountFrom, accountTo, minLevel, maxLevel, hideZeroBalance, hideNoActivity, showQtyAmount, method, showLastYear)
 
 
 
@@ -1573,6 +1576,8 @@ async function example() {
     hideZeroBalance: true,
     // boolean (optional)
     hideNoActivity: true,
+    // boolean (optional)
+    showQtyAmount: true,
     // string (optional)
     method: method_example,
     // boolean (optional)
@@ -1609,6 +1614,7 @@ example().catch(console.error);
 | **maxLevel** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **hideZeroBalance** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **hideNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **method** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **showLastYear** | `boolean` |  | [Optional] [Defaults to `false`] |
 
@@ -1843,7 +1849,7 @@ No authorization required
 
 ## accountsetsAccountSetIdReportsTrialBalanceGet
 
-> TrialBalanceDto accountsetsAccountSetIdReportsTrialBalanceGet(accountSetId, startDate, endDate, accountFrom, accountTo, minLevel, maxLevel, hideZeroBalance, hideNoActivity)
+> TrialBalanceDto accountsetsAccountSetIdReportsTrialBalanceGet(accountSetId, startDate, endDate, accountFrom, accountTo, minLevel, maxLevel, hideZeroBalance, hideNoActivity, showQtyAmount)
 
 
 
@@ -1879,6 +1885,8 @@ async function example() {
     hideZeroBalance: true,
     // boolean (optional)
     hideNoActivity: true,
+    // boolean (optional)
+    showQtyAmount: true,
   } satisfies AccountsetsAccountSetIdReportsTrialBalanceGetRequest;
 
   try {
@@ -1907,6 +1915,7 @@ example().catch(console.error);
 | **maxLevel** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **hideZeroBalance** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **hideNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 

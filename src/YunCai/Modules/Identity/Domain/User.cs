@@ -113,6 +113,8 @@ namespace YunCai.Modules.Identity.Domain
         User? FindByUsername(string username);
         User? FindByPhone(string phone);
         User? FindById(string id);
+        /// <summary>只读异步查询，供令牌校验等高并发路径使用，避免同步阻塞线程池。返回不跟踪实体。</summary>
+        Task<User?> FindByIdAsync(string id, CancellationToken cancellationToken = default);
         IReadOnlyList<User> GetAll(string? keyword = null);
         void Add(User user);
         void SaveChanges();

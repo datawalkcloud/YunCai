@@ -13,6 +13,12 @@ Name | Type
 `counterAccount` | string
 `debit` | number
 `credit` | number
+`debitQty` | number
+`debitPrice` | number
+`creditQty` | number
+`creditPrice` | number
+`balanceQty` | number
+`balancePrice` | number
 `direction` | string
 `balance` | number
 
@@ -30,6 +36,12 @@ const example = {
   "counterAccount": null,
   "debit": null,
   "credit": null,
+  "debitQty": null,
+  "debitPrice": null,
+  "creditQty": null,
+  "creditPrice": null,
+  "balanceQty": null,
+  "balancePrice": null,
   "direction": null,
   "balance": null,
 } satisfies SubsidiaryLedgerRowDto

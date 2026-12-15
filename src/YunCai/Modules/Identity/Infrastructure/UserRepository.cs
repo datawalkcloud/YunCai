@@ -28,6 +28,11 @@ namespace YunCai.Modules.Identity.Infrastructure
             return _context.Users.SingleOrDefault(u => u.Id == id);
         }
 
+        public Task<User?> FindByIdAsync(string id, CancellationToken cancellationToken = default)
+        {
+            return _context.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+        }
+
         public IReadOnlyList<User> GetAll(string? keyword = null)
         {
             var query = _context.Users.AsNoTracking();

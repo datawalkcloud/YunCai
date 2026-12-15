@@ -48,7 +48,11 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
     } catch {
       // 忽略非 JSON 响应体
     }
-    throw new Error(message)
+    // 带上状态码，供 AuthContext 区分「真·未授权」与网络/5xx/限流等瞬时失败，
+    // 避免刷新时把一次非 401 的抖动误判成登录失效而踢回登录页。
+    const error = new Error(message) as Error & { status?: number }
+    error.status = res.status
+    throw error
   }
 
   return res.json() as Promise<T>

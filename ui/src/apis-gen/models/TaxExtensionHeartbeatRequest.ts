@@ -31,6 +31,12 @@ export interface TaxExtensionHeartbeatRequest {
      * @memberof TaxExtensionHeartbeatRequest
      */
     version?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof TaxExtensionHeartbeatRequest
+     */
+    token?: string;
 }
 
 /**
@@ -52,6 +58,7 @@ export function TaxExtensionHeartbeatRequestFromJSONTyped(json: any, ignoreDiscr
         
         'extensionId': json['extensionId'] == null ? undefined : json['extensionId'],
         'version': json['version'] == null ? undefined : json['version'],
+        'token': json['token'] == null ? undefined : json['token'],
     };
 }
 
@@ -68,6 +75,7 @@ export function TaxExtensionHeartbeatRequestToJSONTyped(value?: TaxExtensionHear
         
         'extensionId': value['extensionId'],
         'version': value['version'],
+        'token': value['token'],
     };
 }
 

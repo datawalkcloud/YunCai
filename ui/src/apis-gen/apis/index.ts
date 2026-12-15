@@ -2,6 +2,7 @@
 /* eslint-disable */
 export * from './AccountSetsApi';
 export * from './AccountsApi';
+export * from './AdminTicketsApi';
 export * from './ArchivesApi';
 export * from './AssistCategoriesApi';
 export * from './AssistItemsApi';
@@ -32,6 +33,7 @@ export * from './TaxExtensionApi';
 export * from './TaxLoginTicketApi';
 export * from './TaxPortalApi';
 export * from './TaxPortalBrowserSessionApi';
+export * from './TicketsApi';
 export * from './TransfersApi';
 export * from './UsersApi';
 export * from './VoucherTemplatesApi';

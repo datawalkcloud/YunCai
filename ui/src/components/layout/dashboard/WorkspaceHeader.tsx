@@ -7,6 +7,7 @@ import {
     ChevronDownIcon,
     HelpCircleIcon,
     KeyIcon,
+    LayersIcon,
     LogoutIcon,
     MenuIcon,
     UsergroupIcon,
@@ -36,13 +37,7 @@ import { FeedbackMenu } from "./FeedbackMenu";
 /*  工作区顶栏（停车平台风格）：品牌 + 记账/报税分类 + 期间 + 主题 + 用户。 */
 /* ------------------------------------------------------------------ */
 
-export function WorkspaceTopBar({
-    onOpenNav,
-    sidebarCollapsed = false,
-}: {
-    onOpenNav: () => void;
-    sidebarCollapsed?: boolean;
-}) {
+export function WorkspaceTopBar({ onOpenNav }: { onOpenNav: () => void }) {
     // 路由模块还在加载时导航不会提交，旧页面继续留在屏上；这一条细光带就是加载反馈。
     const loading = useNavigation().state === "loading";
     const accountSetId = useCurrentAccountSetId() ?? "";
@@ -90,18 +85,13 @@ export function WorkspaceTopBar({
                 >
                     <BrandLockup markSize={28} />
                 </button>
+                <AccountSetSwitcher variant="top" />
                 {/* 分类菜单项（方案 B）：满高文字项、无底色，选中=品牌色加粗 + 底边指示条；
                     指示条 2px、贴住顶栏下沿（与控制台的 tab 下划线同位置），随选中项滑动（left/width 过渡 300ms），线框图标。
                     左缘=侧栏分割线右 10px（200/56 随折叠联动，过渡与侧栏同 200ms）；
                     收起时分割线跑到品牌结尾左侧，用 max() 兜到品牌结尾后 12px（左右各 16 留白 + 28 记号 + 10 间距 + 47 字标 + 12≈114）避免压logo。 */}
                 {navLayout !== "side" && (
-                    <div
-                        className="absolute inset-y-0 hidden items-stretch gap-1 transition-[left] duration-200 lg:flex"
-                        style={{
-                            // 顶部布局无侧栏，菜单紧贴品牌右侧（114px）；其余布局按侧栏宽度让位。
-                            left: `max(${navLayout === "top" ? 0 : (sidebarCollapsed ? 56 : 200) + 10}px, 114px)`,
-                        }}
-                    >
+                    <div className="relative hidden h-full items-stretch gap-1 lg:flex">
                         {categories.map((item) => {
                             const active = item.label === category.label;
                             return (
@@ -351,7 +341,13 @@ function UserMenu() {
  * 并跳到该账套下的同一子页面。页面取数以路由第一段为准，因此即使设置当前失败也照常跳转，只弹错误提示。
  * collapsed 为侧栏图标栏形态，只留一个账套图标。
  */
-export function AccountSetSwitcher({ collapsed = false }: { collapsed?: boolean }) {
+export function AccountSetSwitcher({
+    collapsed = false,
+    variant = "sidebar",
+}: {
+    collapsed?: boolean;
+    variant?: "sidebar" | "top";
+}) {
     const accountSetId = useCurrentAccountSetId() ?? "";
     const location = useLocation();
     const navigate = useNavigate();
@@ -380,6 +376,45 @@ export function AccountSetSwitcher({ collapsed = false }: { collapsed?: boolean 
         navigate(setPath(id, rest));
     }
 
+    const menu = {
+        style: { minWidth: 224 },
+        selectable: false,
+        items: accountSets.map((set) => ({
+            key: set.id,
+            label: (
+                <span className="flex items-start justify-between gap-2">
+                    <span className="min-w-0">
+                        <span className="block truncate text-[13px]">{set.name}</span>
+                        {set.companyName && set.companyName !== set.name && (
+                            <span className="block truncate text-[11px] text-slate-400">{set.companyName}</span>
+                        )}
+                    </span>
+                    {set.id === accountSetId && <CheckIcon className="shrink-0 text-(--pk-brand-text)" />}
+                </span>
+            ),
+        })),
+        onClick: ({ key }: { key: string }) => void choose(key),
+    };
+
+    // 顶栏形态：logo 右侧的紧凑药丸，与其它顶栏控件同高；窄屏交给抽屉，这里隐藏。
+    if (variant === "top") {
+        return (
+            <Dropdown trigger={["click"]} placement="bottomLeft" menu={menu}>
+                <button
+                    type="button"
+                    disabled={busy}
+                    aria-label="切换账套"
+                    title={current?.companyName}
+                    className="hidden h-8 max-w-[220px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-transparent px-2.5 text-[13px] text-(--pk-text) hover:bg-(--pk-gray-bg) disabled:cursor-wait disabled:opacity-60 md:flex"
+                >
+                    <LayersIcon className="size-3.5 shrink-0 text-(--pk-text-2)" />
+                    <span className="min-w-0 flex-1 truncate">{current?.name ?? "选择账套"}</span>
+                    <ChevronDownIcon className="shrink-0 text-[10px] text-(--pk-text-2)" />
+                </button>
+            </Dropdown>
+        );
+    }
+
     const switcher = (
         <button
             type="button"
@@ -387,7 +422,7 @@ export function AccountSetSwitcher({ collapsed = false }: { collapsed?: boolean 
             aria-label="切换账套"
             title={collapsed ? undefined : current?.companyName}
             className={cn(
-                "flex min-w-0 flex-1 cursor-pointer text-left text-[12px] text-(--pk-text-2) hover:text-(--pk-brand-text) disabled:cursor-wait disabled:opacity-60",
+                "flex min-w-0 flex-1 cursor-pointer mx-1.5 text-left text-[12px] text-(--pk-text-2) hover:text-(--pk-brand-text) disabled:cursor-wait disabled:opacity-60",
                 collapsed ? "items-center justify-center" : "items-center gap-1.5",
             )}
         >
@@ -404,33 +439,7 @@ export function AccountSetSwitcher({ collapsed = false }: { collapsed?: boolean 
                 collapsed ? "gap-1 px-2" : "gap-1 px-3",
             )}
         >
-            <Dropdown
-                trigger={["click"]}
-                placement={collapsed ? "top" : "topLeft"}
-                menu={{
-                    style: { minWidth: 224 },
-                    selectable: false,
-                    items: accountSets.map((set) => ({
-                        key: set.id,
-                        label: (
-                            <span className="flex items-start justify-between gap-2">
-                                <span className="min-w-0">
-                                    <span className="block truncate text-[13px]">{set.name}</span>
-                                    {set.companyName && set.companyName !== set.name && (
-                                        <span className="block truncate text-[11px] text-slate-400">
-                                            {set.companyName}
-                                        </span>
-                                    )}
-                                </span>
-                                {set.id === accountSetId && (
-                                    <CheckIcon className="shrink-0 text-(--pk-brand-text)" />
-                                )}
-                            </span>
-                        ),
-                    })),
-                    onClick: ({ key }) => void choose(key),
-                }}
-            >
+            <Dropdown trigger={["click"]} placement={collapsed ? "top" : "topLeft"} menu={menu}>
                 {/* 账套切换是脚注式控件：小字、无底色、无块状图标，和 46px 菜单行区分开。 */}
                 {collapsed ? (
                     <Tooltip title={current?.name ?? "选择账套"} placement="right">

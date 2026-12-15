@@ -49,6 +49,8 @@ services:
       YunCai__Networking__UseHsts: ${YUNCAI_USE_HSTS:-false}
       # 官网联系表单的企业微信机器人 webhook（机密，来自 .env，不入库）
       YunCai__Contact__Webhook: ${YUNCAI_CONTACT_WEBHOOK:-}
+      # 工单通知的企业微信机器人 webhook；未单独配置时默认复用联系群那个
+      YunCai__Ticket__Webhook: ${YUNCAI_TICKET_WEBHOOK:-${YUNCAI_CONTACT_WEBHOOK:-}}
       # 智能报税的税局浏览器通道：留空表示未启用（主站在调用税局接口时给出中文提示，
       # 其余功能照常）。启用 tax profile 时填 http://tax:8080。
       YunCai__TaxGateway__BaseUrl: ${YUNCAI_TAX_GATEWAY_URL:-}

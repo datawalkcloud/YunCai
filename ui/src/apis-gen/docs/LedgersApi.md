@@ -106,7 +106,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersAssistBalanceGet
 
-> AssistBalanceDto accountsetsAccountSetIdLedgersAssistBalanceGet(accountSetId, assistType, startDate, endDate, accountFrom, accountTo, assistItemId, hideZeroBalance, hideNoActivity, includeIdleAccounts)
+> AssistBalanceDto accountsetsAccountSetIdLedgersAssistBalanceGet(accountSetId, assistType, startDate, endDate, accountFrom, accountTo, assistItemId, hideZeroBalance, hideNoActivity, includeIdleAccounts, showQtyAmount)
 
 
 
@@ -144,6 +144,8 @@ async function example() {
     hideNoActivity: true,
     // boolean (optional)
     includeIdleAccounts: true,
+    // boolean (optional)
+    showQtyAmount: true,
   } satisfies AccountsetsAccountSetIdLedgersAssistBalanceGetRequest;
 
   try {
@@ -173,6 +175,7 @@ example().catch(console.error);
 | **hideZeroBalance** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **hideNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **includeIdleAccounts** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 
@@ -198,7 +201,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersAssistCombineGet
 
-> AssistCombineDto accountsetsAccountSetIdLedgersAssistCombineGet(accountSetId, assistType, secondaryAssistType, startDate, endDate, accountFrom, accountTo, showAccount, showPrimaryTotal)
+> AssistCombineDto accountsetsAccountSetIdLedgersAssistCombineGet(accountSetId, assistType, secondaryAssistType, startDate, endDate, accountFrom, accountTo, showAccount, showPrimaryTotal, showQtyAmount)
 
 
 
@@ -234,6 +237,8 @@ async function example() {
     showAccount: true,
     // boolean (optional)
     showPrimaryTotal: true,
+    // boolean (optional)
+    showQtyAmount: true,
   } satisfies AccountsetsAccountSetIdLedgersAssistCombineGetRequest;
 
   try {
@@ -262,6 +267,7 @@ example().catch(console.error);
 | **accountTo** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **showAccount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showPrimaryTotal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 
@@ -287,7 +293,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersAssistSubsidiaryGet
 
-> AssistSubsidiaryDto accountsetsAccountSetIdLedgersAssistSubsidiaryGet(accountSetId, assistType, startDate, endDate, accountFrom, accountTo, assistItemId, summaryKeyword, showCounterAccount, hideZeroBalance, hideNoActivity)
+> AssistSubsidiaryDto accountsetsAccountSetIdLedgersAssistSubsidiaryGet(accountSetId, assistType, startDate, endDate, accountFrom, accountTo, assistItemId, summaryKeyword, showCounterAccount, hideZeroBalance, hideNoActivity, showQtyAmount)
 
 
 
@@ -327,6 +333,8 @@ async function example() {
     hideZeroBalance: true,
     // boolean (optional)
     hideNoActivity: true,
+    // boolean (optional)
+    showQtyAmount: true,
   } satisfies AccountsetsAccountSetIdLedgersAssistSubsidiaryGetRequest;
 
   try {
@@ -357,6 +365,7 @@ example().catch(console.error);
 | **showCounterAccount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **hideZeroBalance** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **hideNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 
@@ -569,7 +578,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersKindExportGet
 
-> accountsetsAccountSetIdLedgersKindExportGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showAccount, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, ageingDays)
+> accountsetsAccountSetIdLedgersKindExportGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount, showAccount, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, ageingDays)
 
 
 
@@ -622,6 +631,8 @@ async function example() {
     // boolean (optional)
     includeIdleAccounts: true,
     // boolean (optional)
+    showQtyAmount: true,
+    // boolean (optional)
     showAccount: true,
     // boolean (optional)
     showPrimaryTotal: true,
@@ -671,6 +682,7 @@ example().catch(console.error);
 | **hideNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **hideTotalsNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **includeIdleAccounts** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showAccount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showPrimaryTotal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **assistType** | `number` |  | [Optional] [Defaults to `undefined`] |
@@ -703,7 +715,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersKindPdfGet
 
-> accountsetsAccountSetIdLedgersKindPdfGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showAccount, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, ageingDays)
+> accountsetsAccountSetIdLedgersKindPdfGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount, showAccount, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, ageingDays)
 
 
 
@@ -756,6 +768,8 @@ async function example() {
     // boolean (optional)
     includeIdleAccounts: true,
     // boolean (optional)
+    showQtyAmount: true,
+    // boolean (optional)
     showAccount: true,
     // boolean (optional)
     showPrimaryTotal: true,
@@ -805,6 +819,7 @@ example().catch(console.error);
 | **hideNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **hideTotalsNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **includeIdleAccounts** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showAccount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showPrimaryTotal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **assistType** | `number` |  | [Optional] [Defaults to `undefined`] |
@@ -914,7 +929,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersSubsidiaryGet
 
-> SubsidiaryLedgerDto accountsetsAccountSetIdLedgersSubsidiaryGet(accountSetId, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts)
+> SubsidiaryLedgerDto accountsetsAccountSetIdLedgersSubsidiaryGet(accountSetId, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount)
 
 
 
@@ -964,6 +979,8 @@ async function example() {
     hideTotalsNoActivity: true,
     // boolean (optional)
     includeIdleAccounts: true,
+    // boolean (optional)
+    showQtyAmount: true,
   } satisfies AccountsetsAccountSetIdLedgersSubsidiaryGetRequest;
 
   try {
@@ -999,6 +1016,7 @@ example().catch(console.error);
 | **hideNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **hideTotalsNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **includeIdleAccounts** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 

@@ -8,6 +8,7 @@ Name | Type
 ------------ | -------------
 `accountId` | string
 `amount` | number
+`quantity` | number
 
 ## Example
 
@@ -18,6 +19,7 @@ import type { OpeningBalanceItem } from ''
 const example = {
   "accountId": null,
   "amount": null,
+  "quantity": null,
 } satisfies OpeningBalanceItem
 
 console.log(example)

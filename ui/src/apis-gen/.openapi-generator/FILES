@@ -1,5 +1,6 @@
 apis/AccountSetsApi.ts
 apis/AccountsApi.ts
+apis/AdminTicketsApi.ts
 apis/ArchivesApi.ts
 apis/AssistCategoriesApi.ts
 apis/AssistItemsApi.ts
@@ -30,6 +31,7 @@ apis/TaxExtensionApi.ts
 apis/TaxLoginTicketApi.ts
 apis/TaxPortalApi.ts
 apis/TaxPortalBrowserSessionApi.ts
+apis/TicketsApi.ts
 apis/TransfersApi.ts
 apis/UsersApi.ts
 apis/VoucherTemplatesApi.ts
@@ -47,6 +49,7 @@ docs/AccountSetsApi.md
 docs/AccountsApi.md
 docs/AccrueViewDto.md
 docs/AdminResetPasswordRequest.md
+docs/AdminTicketsApi.md
 docs/AgeingAccountDto.md
 docs/AgeingAnalysisDto.md
 docs/AgeingBucketDto.md
@@ -151,6 +154,7 @@ docs/CreateAssistCategoryRequest.md
 docs/CreateAssistItemRequest.md
 docs/CreateEntryCategoryRequest.md
 docs/CreateJournalRequest.md
+docs/CreateTicketRequest.md
 docs/CreateUserRequest.md
 docs/CreateVoucherEntryRequest.md
 docs/CreateVoucherRequest.md
@@ -357,13 +361,18 @@ docs/TaxExtensionExchangeRequest.md
 docs/TaxExtensionHeartbeatDto.md
 docs/TaxExtensionHeartbeatRequest.md
 docs/TaxExtensionPollRequest.md
+docs/TaxExtensionPortalUrlDto.md
+docs/TaxExtensionPortalUrlRequest.md
+docs/TaxExtensionPresenceDto.md
 docs/TaxExtensionProgressRequest.md
 docs/TaxExtensionResultRequest.md
 docs/TaxExtensionTaskDto.md
+docs/TaxExtensionTaskListRequest.md
 docs/TaxExtensionTaskStatusDto.md
 docs/TaxExtensionTicketDto.md
 docs/TaxExtensionTicketRequest.md
 docs/TaxExtensionTokenDto.md
+docs/TaxExtensionWaitingEnvironmentRequest.md
 docs/TaxIitJobDto.md
 docs/TaxIitLoginRequest.md
 docs/TaxIitReportResultDto.md
@@ -398,6 +407,8 @@ docs/TaxStatisticsDto.md
 docs/TaxStatisticsRowDto.md
 docs/TaxTaskRowDto.md
 docs/TaxTasksResultDto.md
+docs/TicketMessageRequest.md
+docs/TicketsApi.md
 docs/ToggleMemberRequest.md
 docs/TransferDto.md
 docs/TransferImportResult.md
@@ -541,6 +552,7 @@ models/CreateAssistCategoryRequest.ts
 models/CreateAssistItemRequest.ts
 models/CreateEntryCategoryRequest.ts
 models/CreateJournalRequest.ts
+models/CreateTicketRequest.ts
 models/CreateUserRequest.ts
 models/CreateVoucherEntryRequest.ts
 models/CreateVoucherRequest.ts
@@ -730,13 +742,18 @@ models/TaxExtensionExchangeRequest.ts
 models/TaxExtensionHeartbeatDto.ts
 models/TaxExtensionHeartbeatRequest.ts
 models/TaxExtensionPollRequest.ts
+models/TaxExtensionPortalUrlDto.ts
+models/TaxExtensionPortalUrlRequest.ts
+models/TaxExtensionPresenceDto.ts
 models/TaxExtensionProgressRequest.ts
 models/TaxExtensionResultRequest.ts
 models/TaxExtensionTaskDto.ts
+models/TaxExtensionTaskListRequest.ts
 models/TaxExtensionTaskStatusDto.ts
 models/TaxExtensionTicketDto.ts
 models/TaxExtensionTicketRequest.ts
 models/TaxExtensionTokenDto.ts
+models/TaxExtensionWaitingEnvironmentRequest.ts
 models/TaxIitJobDto.ts
 models/TaxIitLoginRequest.ts
 models/TaxIitReportResultDto.ts
@@ -768,6 +785,7 @@ models/TaxStatisticsDto.ts
 models/TaxStatisticsRowDto.ts
 models/TaxTaskRowDto.ts
 models/TaxTasksResultDto.ts
+models/TicketMessageRequest.ts
 models/ToggleMemberRequest.ts
 models/TransferDto.ts
 models/TransferImportResult.ts

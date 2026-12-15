@@ -13,7 +13,10 @@ Name | Type
 `direction` | number
 `level` | number
 `isLeaf` | boolean
+`isQuantityAccounted` | boolean
+`unit` | string
 `openingBalance` | number
+`openingQuantity` | number
 `debit` | number
 `credit` | number
 `yearOpeningBalance` | number
@@ -32,7 +35,10 @@ const example = {
   "direction": null,
   "level": null,
   "isLeaf": null,
+  "isQuantityAccounted": null,
+  "unit": null,
   "openingBalance": null,
+  "openingQuantity": null,
   "debit": null,
   "credit": null,
   "yearOpeningBalance": null,

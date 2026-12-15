@@ -10,6 +10,8 @@ Name | Type
 `accountId` | string
 `debit` | number
 `credit` | number
+`quantity` | number
+`unitPrice` | number
 `assists` | [Array&lt;VoucherEntryAssistRequest&gt;](VoucherEntryAssistRequest.md)
 
 ## Example
@@ -23,6 +25,8 @@ const example = {
   "accountId": null,
   "debit": null,
   "credit": null,
+  "quantity": null,
+  "unitPrice": null,
   "assists": null,
 } satisfies CreateVoucherEntryRequest
 

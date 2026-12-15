@@ -11,6 +11,7 @@ Name | Type
 `secondaryAssistTypeText` | string
 `showAccount` | boolean
 `showPrimaryTotal` | boolean
+`showQtyAmount` | boolean
 `rows` | [Array&lt;AssistCombineRowDto&gt;](AssistCombineRowDto.md)
 `totalOpeningDebit` | number
 `totalOpeningCredit` | number
@@ -31,6 +32,7 @@ const example = {
   "secondaryAssistTypeText": null,
   "showAccount": null,
   "showPrimaryTotal": null,
+  "showQtyAmount": null,
   "rows": null,
   "totalOpeningDebit": null,
   "totalOpeningCredit": null,

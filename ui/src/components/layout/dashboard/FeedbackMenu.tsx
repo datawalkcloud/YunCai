@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LogoGithubFilledIcon, BugIcon } from "tdesign-icons-react";
+import { LogoGithubFilledIcon, TicketIcon } from "tdesign-icons-react";
 import type { MenuProps } from "antd";
 import { Badge, Button, Dropdown, Tooltip } from "antd";
 import { useNavigate } from "react-router";
@@ -86,7 +86,7 @@ export function FeedbackMenu() {
                 <Tooltip title="问题反馈" placement="bottom">
                     <span>
                         <Badge count={badgeCount} size="small" offset={[-2, 2]}>
-                            <Button type="text" icon={<BugIcon />} aria-label="问题反馈" />
+                            <Button type="text" icon={<TicketIcon />} aria-label="问题反馈" />
                         </Badge>
                     </span>
                 </Tooltip>
