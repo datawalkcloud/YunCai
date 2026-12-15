@@ -4,3 +4,4 @@
  */
 export { default as DashboardHome } from "@/pages/dashboard";
 export { default as ComingSoon } from "@/pages/dev/ComingSoon";
+export { default as Profile } from "@/pages/profile";

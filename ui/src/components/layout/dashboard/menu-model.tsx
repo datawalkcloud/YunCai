@@ -245,7 +245,8 @@ const allGroups: MenuGroup[] = menuCategories.flatMap((category) => category.gro
 
 /** 相对路径 → 菜单标题（首页单独处理，不在分组里）。顶部页签靠它取名。 */
 export const ROUTE_TITLES: Record<string, string> = (() => {
-    const map: Record<string, string> = {};
+    // profile 不在侧栏菜单里（用户级，走头像菜单），单独登记标题供壳层页头取用。
+    const map: Record<string, string> = { profile: "个人中心" };
     for (const group of allGroups) {
         if (group.to) map[group.to] = group.label;
         for (const child of group.children ?? []) map[child.to] = child.label;

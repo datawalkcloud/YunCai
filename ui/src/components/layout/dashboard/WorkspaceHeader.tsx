@@ -10,6 +10,7 @@ import {
     LayersIcon,
     LogoutIcon,
     MenuIcon,
+    UserIcon,
     UsergroupIcon,
 } from "tdesign-icons-react";
 import { App, DatePicker, Dropdown, Tooltip } from "antd";
@@ -293,6 +294,12 @@ function UserMenu() {
     }
 
     const items = [
+        {
+            key: "profile",
+            icon: <UserIcon />,
+            label: "个人中心",
+            onClick: () => navigate(setPath(accountSetId, "/profile")),
+        },
         {
             key: "password",
             icon: <KeyIcon />,

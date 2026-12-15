@@ -176,6 +176,7 @@ const router = createBrowserRouter([
                 children: [
                     { index: true, ...lazyRoute(() => import("./groups/dashboard"), "DashboardHome") },
                     { path: "dev", ...lazyRoute(() => import("./groups/dashboard"), "ComingSoon") },
+                    { path: "profile", ...lazyRoute(() => import("./groups/dashboard"), "Profile") },
                     { path: "funds/cash-journal", ...lazyRoute(() => import("./groups/funds"), "CashJournal") },
                     { path: "funds/entry-categories", ...lazyRoute(() => import("./groups/funds"), "EntryCategories") },
                     { path: "funds/transfer", ...lazyRoute(() => import("./groups/funds"), "Transfer") },
