@@ -42,10 +42,18 @@ export const TicketSenderType = {
 } as const;
 export type TicketSenderType = (typeof TicketSenderType)[keyof typeof TicketSenderType];
 
+export interface TicketAttachmentDto {
+    id: string;
+    fileName: string;
+    contentType: string;
+    sizeBytes: number;
+}
+
 export interface TicketMessageDto {
     sender: TicketSenderType;
     content: string;
     createdAt: string;
+    attachments: TicketAttachmentDto[];
 }
 
 export interface TicketDto {
@@ -70,11 +78,17 @@ export interface CreateTicketRequest {
     category: TicketCategory;
 }
 
-export function createTicket(token: string, data: CreateTicketRequest): Promise<TicketDto> {
-    return apiRequest("/tickets", token, {
-        method: "POST",
-        body: JSON.stringify(data),
-    });
+/** 提交工单，可随帖附带图片（粘贴/上传）。走 multipart。 */
+export function createTicket(
+    token: string,
+    data: CreateTicketRequest,
+    files: File[] = [],
+): Promise<TicketDto> {
+    return apiUpload<TicketDto>("/tickets", token, "POST", [
+        ["title", data.title],
+        ["description", data.description],
+        ["category", String(data.category)],
+    ], files);
 }
 
 export function listMyTickets(token: string): Promise<TicketDto[]> {
@@ -94,19 +108,69 @@ export function adminGetTicket(token: string, id: string): Promise<TicketAdminDt
     return apiRequest(`/admin/tickets/${id}`, token);
 }
 
-export function adminReplyTicket(token: string, id: string, content: string): Promise<TicketAdminDto> {
-    return apiRequest(`/admin/tickets/${id}/reply`, token, {
-        method: "PUT",
-        body: JSON.stringify({ content }),
-    });
+/** 管理员回复工单，可随回复附带图片（粘贴/上传）。走 multipart：content 字段 + files。 */
+export function adminReplyTicket(
+    token: string,
+    id: string,
+    content: string,
+    files: File[] = [],
+): Promise<TicketAdminDto> {
+    return apiUpload<TicketAdminDto>(`/admin/tickets/${id}/reply`, token, "PUT", [["content", content]], files);
 }
 
-/** 用户在工单里追问 / 补充。 */
-export function sendTicketMessage(token: string, id: string, content: string): Promise<TicketDto> {
-    return apiRequest(`/tickets/${id}/messages`, token, {
-        method: "POST",
-        body: JSON.stringify({ content }),
+/** 用户在工单里追问 / 补充，可随消息附带图片（multipart）。 */
+export function sendTicketMessage(
+    token: string,
+    id: string,
+    content: string,
+    files: File[] = [],
+): Promise<TicketDto> {
+    return apiUpload<TicketDto>(`/tickets/${id}/messages`, token, "POST", [["content", content]], files);
+}
+
+/** 拉取工单消息里的图片字节（带 Bearer），返回对象 URL；调用方负责 revoke。 */
+export async function fetchTicketAttachmentUrl(
+    token: string,
+    isAdmin: boolean,
+    ticketId: string,
+    attachmentId: string,
+): Promise<string> {
+    const base = isAdmin ? `/admin/tickets/${ticketId}/attachments/${attachmentId}` : `/tickets/${ticketId}/attachments/${attachmentId}`;
+    const res = await fetch(`/api${base}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error("图片加载失败");
+    return URL.createObjectURL(await res.blob());
+}
+
+/** multipart 上传封装：字段 + files；不设 Content-Type（交给浏览器带 boundary），错误体沿用 { message }。 */
+async function apiUpload<T>(
+    path: string,
+    token: string,
+    method: string,
+    fields: [string, string][],
+    files: File[],
+): Promise<T> {
+    const form = new FormData();
+    for (const [k, v] of fields) form.append(k, v);
+    for (const f of files) form.append("files", f, f.name);
+
+    const res = await fetch(`/api${path}`, {
+        method,
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: form,
     });
+    if (!res.ok) {
+        let message = `请求失败（${res.status}）`;
+        try {
+            const body = await res.json();
+            if (body?.message) message = body.message;
+        } catch {
+            /* 非 JSON 响应，保留状态码提示 */
+        }
+        const error = new Error(message) as Error & { status?: number };
+        error.status = res.status;
+        throw error;
+    }
+    return (await res.json()) as T;
 }
 
 /** 红点汇总：未读回复数 +（管理员）待处理数。 */

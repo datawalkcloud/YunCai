@@ -36,12 +36,23 @@ public sealed class AdminTicketsController : ControllerBase
         return dto == null ? NotFound() : Ok(dto);
     }
 
-    /// <summary>回复工单（追加一条管理员消息）。</summary>
+    /// <summary>回复工单（追加一条管理员消息，支持随回复上传的图片：multipart 表单 content + files）。</summary>
     [HttpPut("{id:guid}/reply")]
-    public IActionResult Reply(Guid id, [FromBody] TicketMessageRequest request)
+    [RequestSizeLimit(TicketAttachment.MaxBytes * TicketMessage.MaxAttachments)]
+    public async Task<IActionResult> Reply(Guid id, CancellationToken cancellationToken)
     {
-        var dto = _service.Reply(id, request.Content);
+        var (content, images) = await TicketsController.ReadFormAsync(Request, cancellationToken);
+        var dto = _service.Reply(id, content, images);
         return dto == null ? NotFound() : Ok(dto);
+    }
+
+    /// <summary>下载工单消息里的图片（管理员可取任意工单）。</summary>
+    [HttpGet("{id:guid}/attachments/{attachmentId:guid}")]
+    public async Task<IActionResult> DownloadAttachment(Guid id, Guid attachmentId, CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirst("sub")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+        var attachment = await Task.Run(() => _service.GetAttachment(id, attachmentId, userId, isAdmin: true), cancellationToken);
+        return attachment == null ? NotFound() : File(attachment.Content, attachment.ContentType);
     }
 
     /// <summary>标记工单为处理中。</summary>

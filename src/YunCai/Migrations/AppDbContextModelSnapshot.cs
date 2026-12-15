@@ -11439,6 +11439,52 @@ namespace YunCai.Migrations
                     b.ToTable("tickets", (string)null);
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Tickets.Domain.TicketAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("file_name");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ticket_id");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId");
+
+                    b.ToTable("ticket_attachments", (string)null);
+                });
+
             modelBuilder.Entity("YunCai.Modules.Tickets.Domain.TicketMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -12086,6 +12132,15 @@ namespace YunCai.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Tickets.Domain.TicketAttachment", b =>
+                {
+                    b.HasOne("YunCai.Modules.Tickets.Domain.TicketMessage", null)
+                        .WithMany("Attachments")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("YunCai.Modules.Tickets.Domain.TicketMessage", b =>
                 {
                     b.HasOne("YunCai.Modules.Tickets.Domain.Ticket", null)
@@ -12197,6 +12252,11 @@ namespace YunCai.Migrations
             modelBuilder.Entity("YunCai.Modules.Tickets.Domain.Ticket", b =>
                 {
                     b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Tickets.Domain.TicketMessage", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 
             modelBuilder.Entity("YunCai.Modules.Vouchers.Domain.Voucher", b =>

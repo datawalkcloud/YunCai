@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Card, Input, Space, Spin, Tag, message } from "antd";
 import { ArrowLeftIcon } from "tdesign-icons-react";
 import { useNavigate, useParams } from "react-router";
@@ -45,6 +45,8 @@ export default function TicketDetailPage() {
     const [detail, setDetail] = useState<TicketAdminDto | TicketDto | null>(null);
     const [draft, setDraft] = useState("");
     const [sending, setSending] = useState(false);
+    const [images, setImages] = useState<File[]>([]);
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
     const load = useCallback(async () => {
         if (!token || !ticketId) return;
@@ -71,15 +73,36 @@ export default function TicketDetailPage() {
 
     const backToList = () => navigate(setPath(accountSetId, "/settings/tickets"));
 
+    const MAX_IMAGES = 9;
+
+    const addImages = (files: File[]) => {
+        const imgs = files.filter((f) => f.type.startsWith("image/"));
+        if (!imgs.length) return;
+        setImages((prev) => {
+            const next = [...prev, ...imgs];
+            if (next.length > MAX_IMAGES) message.warning(`最多 ${MAX_IMAGES} 张图片`);
+            return next.slice(0, MAX_IMAGES);
+        });
+    };
+
+    const onPaste = (e: React.ClipboardEvent) => {
+        const files = Array.from(e.clipboardData?.files ?? []);
+        if (files.length) {
+            e.preventDefault();
+            addImages(files);
+        }
+    };
+
     const send = async () => {
         if (!token || !ticketId) return;
         const text = draft.trim();
-        if (!text) return message.warning("请输入内容");
+        if (!text && images.length === 0) return message.warning("请输入内容或添加图片");
         setSending(true);
         try {
-            if (isAdmin) await adminReplyTicket(token, ticketId, text);
-            else await sendTicketMessage(token, ticketId, text);
+            if (isAdmin) await adminReplyTicket(token, ticketId, text, images);
+            else await sendTicketMessage(token, ticketId, text, images);
             setDraft("");
+            setImages([]);
             message.success("已发送");
             load();
         } catch (err: unknown) {
@@ -155,30 +178,73 @@ export default function TicketDetailPage() {
                 </div>
 
                 <div className="mx-auto max-w-3xl">
-                    <Thread record={detail} me={isAdmin ? TicketSenderType.Admin : TicketSenderType.User} />
+                    <Thread
+                        record={detail}
+                        me={isAdmin ? TicketSenderType.Admin : TicketSenderType.User}
+                        token={token ?? ""}
+                        isAdmin={isAdmin}
+                    />
                 </div>
 
                 <div className="mx-auto mt-4 max-w-3xl">
                     {detail.status === TicketStatus.Closed && !isAdmin ? (
                         <div className="text-center text-sm text-gray-400">该工单已关闭</div>
                     ) : (
-                        <div className="flex gap-2">
-                            <TextArea
-                                autoSize={{ minRows: 2, maxRows: 6 }}
-                                value={draft}
-                                onChange={(e) => setDraft(e.target.value)}
-                                placeholder={placeholder}
-                                maxLength={4000}
-                                onPressEnter={(e) => {
-                                    if (!e.shiftKey) {
-                                        e.preventDefault();
-                                        send();
-                                    }
+                        <div className="flex flex-col gap-2">
+                            {images.length > 0 && (
+                                <div className="flex flex-wrap gap-2">
+                                    {images.map((f, i) => (
+                                        <div key={i} className="relative">
+                                            <img
+                                                src={URL.createObjectURL(f)}
+                                                alt={f.name}
+                                                className="h-16 w-16 rounded border border-gray-200 object-cover"
+                                            />
+                                            <button
+                                                type="button"
+                                                aria-label="移除图片"
+                                                onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
+                                                className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-xs text-white"
+                                            >
+                                                ×
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                            <div className="flex gap-2">
+                                <TextArea
+                                    autoSize={{ minRows: 2, maxRows: 6 }}
+                                    value={draft}
+                                    onChange={(e) => setDraft(e.target.value)}
+                                    onPaste={onPaste}
+                                    placeholder={`${placeholder}（可直接粘贴图片）`}
+                                    maxLength={4000}
+                                    onPressEnter={(e) => {
+                                        if (!e.shiftKey) {
+                                            e.preventDefault();
+                                            send();
+                                        }
+                                    }}
+                                />
+                                <div className="flex flex-col gap-2">
+                                    <Button type="primary" loading={sending} onClick={send}>
+                                        {isAdmin ? "回复" : "发送"}
+                                    </Button>
+                                    <Button onClick={() => fileInputRef.current?.click()}>上传附件</Button>
+                                </div>
+                            </div>
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                className="hidden"
+                                onChange={(e) => {
+                                    addImages(Array.from(e.target.files ?? []));
+                                    e.target.value = "";
                                 }}
                             />
-                            <Button type="primary" loading={sending} onClick={send}>
-                                {isAdmin ? "回复" : "发送"}
-                            </Button>
                         </div>
                     )}
                 </div>

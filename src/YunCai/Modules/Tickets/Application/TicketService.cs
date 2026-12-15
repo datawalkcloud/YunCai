@@ -28,10 +28,13 @@ public sealed class TicketService
         _logger = logger;
     }
 
-    /// <summary>用户提交工单。</summary>
-    public TicketDto Create(string userId, CreateTicketRequest request)
+    /// <summary>用户提交工单（可随帖附带图片）。</summary>
+    public TicketDto Create(string userId, CreateTicketRequest request, IReadOnlyList<(string FileName, string? ContentType, byte[] Content)>? images = null)
     {
         var ticket = Ticket.Create(userId, request.Title, request.Description, request.Category);
+        // 建帖图片挂在一条紧随描述的用户消息上（空文本 + 图片），对话线程里直接可见。
+        if (images is { Count: > 0 })
+            ticket.UserFollowUp(string.Empty, images);
         _tickets.Add(ticket);
         _tickets.SaveChanges();
 
@@ -64,13 +67,13 @@ public sealed class TicketService
         return ToDto(ticket);
     }
 
-    /// <summary>用户在工单里追问 / 补充。</summary>
-    public TicketDto? AddUserMessage(Guid id, string userId, string content)
+    /// <summary>用户在工单里追问 / 补充（可带图片）。</summary>
+    public TicketDto? AddUserMessage(Guid id, string userId, string content, IReadOnlyList<(string FileName, string? ContentType, byte[] Content)>? images = null)
     {
         var ticket = _tickets.FindById(id);
         if (ticket == null || ticket.UserId != userId) return null;
 
-        ticket.UserFollowUp(content);
+        ticket.UserFollowUp(content, images);
         _tickets.SaveChanges();
         return ToDto(ticket);
     }
@@ -95,25 +98,30 @@ public sealed class TicketService
         return ToAdminDto(ticket, user?.DisplayName);
     }
 
-    /// <summary>管理员回复工单（追加一条管理员消息）。</summary>
-    public TicketAdminDto? Reply(Guid id, string content)
+    /// <summary>管理员回复工单（追加一条管理员消息，可带图片）。回复不推送企业微信通知——只有新建工单才通知。</summary>
+    public TicketAdminDto? Reply(Guid id, string content, IReadOnlyList<(string FileName, string? ContentType, byte[] Content)>? images = null)
     {
         var ticket = _tickets.FindById(id);
         if (ticket == null) return null;
 
-        ticket.AdminReply(content);
+        ticket.AdminReply(content, images);
         _tickets.SaveChanges();
 
         var user = _users.FindById(ticket.UserId);
-        var displayName = user?.DisplayName ?? ticket.UserId;
-        var sb = new StringBuilder();
-        sb.AppendLine("## 工单已回复");
-        sb.AppendLine($"**标题**：{Escape(ticket.Title)}");
-        sb.AppendLine($"**提交人**：{Escape(displayName)}");
-        sb.AppendLine($"**回复**：{Escape(content)}");
-        _ = PushAsync(sb.ToString());
-
         return ToAdminDto(ticket, user?.DisplayName);
+    }
+
+    /// <summary>
+    /// 取工单消息的图片用于下载：非管理员只能取自己工单里的图片；取不到或不属于该工单返回 null。
+    /// </summary>
+    public TicketAttachment? GetAttachment(Guid ticketId, Guid attachmentId, string userId, bool isAdmin)
+    {
+        var ticket = _tickets.FindById(ticketId);
+        if (ticket == null) return null;
+        if (!isAdmin && ticket.UserId != userId) return null;
+        return ticket.Messages
+            .SelectMany(m => m.Attachments)
+            .FirstOrDefault(a => a.Id == attachmentId);
     }
 
     /// <summary>管理员标记处理中。</summary>
@@ -153,7 +161,14 @@ public sealed class TicketService
     private static IReadOnlyList<TicketMessageDto> ToMessages(Ticket t)
         => t.Messages
             .OrderBy(m => m.CreatedAt)
-            .Select(m => new TicketMessageDto(m.Sender, m.Content, m.CreatedAt))
+            .Select(m => new TicketMessageDto(
+                m.Sender,
+                m.Content,
+                m.CreatedAt,
+                m.Attachments
+                    .OrderBy(a => a.UploadedAt)
+                    .Select(a => new TicketAttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes))
+                    .ToList()))
             .ToList();
 
     /// <summary>红点汇总：用户未读回复数；管理员另带回待处理工单数。</summary>

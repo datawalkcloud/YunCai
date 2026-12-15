@@ -70,18 +70,18 @@ public class Ticket
             UserLastReadAt = now;
     }
 
-    /// <summary>管理员回复：追加一条管理员消息，置为已回复。</summary>
-    public void AdminReply(string content)
+    /// <summary>管理员回复：追加一条管理员消息（可带图片），置为已回复。</summary>
+    public void AdminReply(string content, IReadOnlyList<(string FileName, string? ContentType, byte[] Content)>? images = null)
     {
-        _messages.Add(TicketMessage.Create(Id, TicketSenderType.Admin, content));
+        _messages.Add(TicketMessage.Create(Id, TicketSenderType.Admin, content, images));
         Status = TicketStatus.Replied;
         UpdatedAt = DateTime.UtcNow;
     }
 
-    /// <summary>用户追问 / 补充：追加一条用户消息。已回复或已关闭的工单被追问后重新置为待处理（需再答复）。</summary>
-    public void UserFollowUp(string content)
+    /// <summary>用户追问 / 补充：追加一条用户消息（可带图片）。已回复或已关闭的工单被追问后重新置为待处理（需再答复）。</summary>
+    public void UserFollowUp(string content, IReadOnlyList<(string FileName, string? ContentType, byte[] Content)>? images = null)
     {
-        _messages.Add(TicketMessage.Create(Id, TicketSenderType.User, content));
+        _messages.Add(TicketMessage.Create(Id, TicketSenderType.User, content, images));
         if (Status is TicketStatus.Replied or TicketStatus.Closed)
             Status = TicketStatus.Pending;
         UpdatedAt = DateTime.UtcNow;

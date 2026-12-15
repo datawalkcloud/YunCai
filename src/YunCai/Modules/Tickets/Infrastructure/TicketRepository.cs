@@ -13,7 +13,9 @@ public class TicketRepository : ITicketRepository
         _context = context;
     }
 
-    public Ticket? FindById(Guid id) => _context.Tickets.Include(t => t.Messages).SingleOrDefault(t => t.Id == id);
+    public Ticket? FindById(Guid id) => _context.Tickets.Include(t => t.Messages)
+        .ThenInclude(m => m.Attachments)
+        .SingleOrDefault(t => t.Id == id);
 
     public IReadOnlyList<Ticket> GetByUser(string userId)
         => _context.Tickets.AsNoTracking().Include(t => t.Messages)

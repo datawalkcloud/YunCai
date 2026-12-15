@@ -8,8 +8,11 @@ public sealed record CreateTicketRequest(
     string Description,
     TicketCategory Category);
 
-/// <summary>追加对话消息请求（管理员回复 / 用户追问共用）。</summary>
+/// <summary>追加对话消息请求（管理员回复 / 用户追问共用，纯文本场景）。图片走 multipart 表单，不用本 DTO。</summary>
 public sealed record TicketMessageRequest(string Content);
+
+/// <summary>工单消息的图片附件（下载用 id + 展示用元信息，不含字节）。</summary>
+public sealed record TicketAttachmentDto(Guid Id, string FileName, string ContentType, long SizeBytes);
 
 /// <summary>红点汇总 DTO。</summary>
 /// <param name="UserUnread">提交人名下「有管理员回复且未读」的工单数。</param>
@@ -20,7 +23,8 @@ public sealed record TicketSummaryDto(int UserUnread, int? AdminPending);
 public sealed record TicketMessageDto(
     TicketSenderType Sender,
     string Content,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    IReadOnlyList<TicketAttachmentDto> Attachments);
 
 /// <summary>工单输出 DTO（用户视角）。</summary>
 public sealed record TicketDto(

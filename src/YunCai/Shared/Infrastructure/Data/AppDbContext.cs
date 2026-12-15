@@ -1540,6 +1540,32 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
 
                 entity.HasIndex(e => new { e.TicketId, e.CreatedAt });
+
+                // 消息图片附件：随消息级联删除。
+                entity.HasMany(m => m.Attachments)
+                      .WithOne()
+                      .HasForeignKey(a => a.MessageId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.Metadata
+                      .FindNavigation(nameof(TicketMessage.Attachments))!
+                      .SetPropertyAccessMode(PropertyAccessMode.Field);
+            });
+
+            modelBuilder.Entity<TicketAttachment>(entity =>
+            {
+                entity.ToTable("ticket_attachments");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.TicketId).HasColumnName("ticket_id").IsRequired();
+                entity.Property(e => e.MessageId).HasColumnName("message_id").IsRequired();
+                entity.Property(e => e.FileName).HasColumnName("file_name").IsRequired().HasMaxLength(200);
+                entity.Property(e => e.ContentType).HasColumnName("content_type").IsRequired().HasMaxLength(100);
+                entity.Property(e => e.SizeBytes).HasColumnName("size_bytes").IsRequired();
+                entity.Property(e => e.Content).HasColumnName("content").IsRequired();
+                entity.Property(e => e.UploadedAt).HasColumnName("uploaded_at").IsRequired();
+
+                entity.HasIndex(e => e.MessageId);
             });
         }
     }

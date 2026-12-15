@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Card, Empty, Input, Modal, Segmented, Select, Space, Table, Tag, message } from "antd";
 import type { TableColumnsType } from "antd";
 import { AddIcon, RefreshIcon } from "tdesign-icons-react";
@@ -48,6 +48,18 @@ export default function TicketsPage() {
     const [createDesc, setCreateDesc] = useState("");
     const [createCategory, setCreateCategory] = useState<TicketCategory>(TicketCategory.Feature);
     const [creating, setCreating] = useState(false);
+    const [createImages, setCreateImages] = useState<File[]>([]);
+    const createFileRef = useRef<HTMLInputElement>(null);
+
+    const addCreateImages = (files: File[]) => {
+        const imgs = files.filter((f) => f.type.startsWith("image/"));
+        if (!imgs.length) return;
+        setCreateImages((prev) => {
+            const next = [...prev, ...imgs];
+            if (next.length > 9) message.warning("最多 9 张图片");
+            return next.slice(0, 9);
+        });
+    };
 
     const load = useCallback(async () => {
         if (!token) return;
@@ -79,11 +91,12 @@ export default function TicketsPage() {
         if (!description) return message.warning("请填写描述");
         setCreating(true);
         try {
-            const created = await createTicket(token, { title, description, category: createCategory });
+            const created = await createTicket(token, { title, description, category: createCategory }, createImages);
             message.success("工单已提交");
             setCreateOpen(false);
             setCreateTitle("");
             setCreateDesc("");
+            setCreateImages([]);
             // 提交后直接进详情页，方便继续补充对话。
             openDetail(created.id);
         } catch (err: unknown) {
@@ -229,10 +242,57 @@ export default function TicketsPage() {
                         <TextArea
                             value={createDesc}
                             onChange={(e) => setCreateDesc(e.target.value)}
+                            onPaste={(e) => {
+                                const files = Array.from(e.clipboardData?.files ?? []);
+                                if (files.length) {
+                                    e.preventDefault();
+                                    addCreateImages(files);
+                                }
+                            }}
                             rows={5}
-                            placeholder="请详细描述你的需求、遇到的问题或使用疑问"
+                            placeholder="请详细描述你的需求、遇到的问题或使用疑问（可直接粘贴截图）"
                             maxLength={4000}
                             showCount
+                        />
+                    </div>
+                    <div>
+                        <div className="mb-1 flex items-center gap-2">
+                            <label className="text-sm">图片（可选）</label>
+                            <Button size="small" onClick={() => createFileRef.current?.click()}>
+                                上传附件
+                            </Button>
+                        </div>
+                        {createImages.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                                {createImages.map((f, i) => (
+                                    <div key={i} className="relative">
+                                        <img
+                                            src={URL.createObjectURL(f)}
+                                            alt={f.name}
+                                            className="h-16 w-16 rounded border border-gray-200 object-cover"
+                                        />
+                                        <button
+                                            type="button"
+                                            aria-label="移除图片"
+                                            onClick={() => setCreateImages((prev) => prev.filter((_, idx) => idx !== i))}
+                                            className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-xs text-white"
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        <input
+                            ref={createFileRef}
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => {
+                                addCreateImages(Array.from(e.target.files ?? []));
+                                e.target.value = "";
+                            }}
                         />
                     </div>
                 </div>
