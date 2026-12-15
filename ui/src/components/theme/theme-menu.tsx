@@ -45,7 +45,9 @@ export function ThemeMenu() {
     return (
         <Dropdown trigger={["click"]} placement="bottomRight" popupRender={() => <ThemePanel />}>
             <Tooltip title="主题设置" placement="bottom">
-                <Button type="text" icon={<PaletteIcon />} aria-label="主题设置" />
+                <Button type="text" icon={<PaletteIcon />}>
+                    主题
+                </Button>
             </Tooltip>
         </Dropdown>
     )

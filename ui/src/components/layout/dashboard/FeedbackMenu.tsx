@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { LogoGithubFilledIcon, TicketIcon } from "tdesign-icons-react";
 import type { MenuProps } from "antd";
-import { Badge, Button, Dropdown, Tooltip } from "antd";
+import { Badge, Button, Dropdown } from "antd";
 import { useNavigate } from "react-router";
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
@@ -83,13 +83,13 @@ export function FeedbackMenu() {
     return (
         <>
             <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items }}>
-                <Tooltip title="问题反馈" placement="bottom">
-                    <span>
-                        <Badge count={badgeCount} size="small" offset={[-2, 2]}>
-                            <Button type="text" icon={<TicketIcon />} aria-label="问题反馈" />
-                        </Badge>
-                    </span>
-                </Tooltip>
+                <span>
+                    <Badge count={badgeCount} size="small" offset={[-2, 2]}>
+                        <Button type="text" icon={<TicketIcon />}>
+                            工单
+                        </Button>
+                    </Badge>
+                </span>
             </Dropdown>
             <TicketModal open={modalOpen} onClose={() => setModalOpen(false)} />
         </>
