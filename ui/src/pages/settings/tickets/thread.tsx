@@ -55,7 +55,7 @@ function TicketImage({
 
 /**
  * 工单对话线程：开帖描述（视为提交人首条）+ 后续消息（含图片附件）。
- * `me` 决定气泡左右：自己靠左（灰），对方靠右（绿）。列表页与详情页共用。
+ * `me` 决定气泡左右：自己靠右（绿），对方靠左（灰）。列表页与详情页共用。
  */
 export function Thread({
     record,
@@ -83,19 +83,19 @@ export function Thread({
                 const isMe = it.sender === me;
                 const label = it.sender === TicketSenderType.Admin ? "管理员" : isMe ? "我" : "提交人";
                 return (
-                    <div key={i} className={`flex ${isMe ? "justify-start" : "justify-end"}`}>
+                    <div key={i} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
                         <div className="max-w-[80%]">
-                            <div className={`text-xs text-gray-400 mb-0.5 ${isMe ? "" : "text-right"}`}>
+                            <div className={`text-xs text-gray-400 mb-0.5 ${isMe ? "text-right" : ""}`}>
                                 {label} · {fmt(it.time)}
                             </div>
                             <div
                                 className={`whitespace-pre-wrap rounded-md px-3 py-2 text-sm ${
-                                    isMe ? "bg-gray-100" : "bg-green-50"
+                                    isMe ? "bg-green-50" : "bg-gray-100"
                                 }`}
                             >
                                 {it.content}
                                 {it.attachments.length > 0 && (
-                                    <div className={`mt-2 flex flex-wrap gap-2 ${isMe ? "" : "justify-end"}`}>
+                                    <div className={`mt-2 flex flex-wrap gap-2 ${isMe ? "justify-end" : ""}`}>
                                         {it.attachments.map((a) => (
                                             <TicketImage
                                                 key={a.id}
