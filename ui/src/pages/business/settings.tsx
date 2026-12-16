@@ -1212,7 +1212,7 @@ export function Permission() {
         <Page>
             <ToolRow right={<RefreshIcon onClick={() => void load()} />} />
             <div className="mx-auto w-full max-w-[900px] px-4 pb-4">
-                <div className="rounded-xl border border-(--border) bg-(--card) px-6 py-5">
+                <div className="rounded-lg bg-(--muted) px-6 py-5">
                     <div className="mb-5 flex items-center justify-between">
                         <span className="text-[13px] text-(--foreground)">
                             当前账套：<span className="text-(--foreground)">{accountSetName}</span>
@@ -1312,7 +1312,7 @@ export function Permission() {
                     </div>
                 </div>
 
-                <div className="mt-6 rounded-xl border border-(--border) bg-(--card) px-4 py-3">
+                <div className="mt-6 rounded-lg bg-(--muted) px-4 py-3">
                     <div className="mb-2 text-[13px] font-medium text-(--foreground)">已加入成员</div>
                     <AntTable<AccountSetMemberDto>
                         rowKey={(m) => m.id ?? ""}
@@ -1558,7 +1558,7 @@ export function Boss() {
             <div className="mx-auto max-w-[1040px] w-full px-4 pb-6">
                 <div className="grid grid-cols-4 gap-4">
                     {cards.map((c) => (
-                        <div key={c.title} className="rounded-2xl border border-(--border) bg-(--card) p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+                        <div key={c.title} className="rounded-lg bg-(--muted) p-5">
                             <div className="text-[13px] text-(--muted-foreground)">{c.title}</div>
                             <div className="mt-2 text-[22px] font-bold tabular-nums" style={{ color: c.color }}>{c.value}</div>
                             <div className="mt-1 text-[12px] text-(--muted-foreground)">{c.hint}</div>
@@ -1567,7 +1567,7 @@ export function Boss() {
                 </div>
 
                 <div className="mt-4 grid grid-cols-3 gap-4">
-                    <div className="col-span-2 rounded-2xl border border-(--border) bg-(--card) p-5">
+                    <div className="col-span-2 rounded-lg bg-(--muted) p-5">
                         <div className="flex items-center justify-between">
                             <span className="text-[14px] font-semibold text-(--foreground)">经营成果</span>
                             <span className="text-[12px] text-(--muted-foreground)">{data?.periodText ?? `${year}年${month}月`}</span>
@@ -1589,7 +1589,7 @@ export function Boss() {
                         </div>
                     </div>
 
-                    <div className="rounded-2xl border border-(--border) bg-(--card) p-5">
+                    <div className="rounded-lg bg-(--muted) p-5">
                         <div className="text-[14px] font-semibold text-(--foreground)">财务状况（期末）</div>
                         <div className="mt-3 flex flex-col">
                             {BOSS_BALANCE_ITEMS.map((item) => (
@@ -1602,7 +1602,7 @@ export function Boss() {
                     </div>
                 </div>
 
-                <div className="mt-4 rounded-2xl border border-(--brand-border) bg-(--brand-soft) p-6">
+                <div className="mt-4 rounded-lg bg-(--brand-soft) p-6">
                     <div className="text-[14px] font-semibold text-(--brand)">本月经营解读</div>
                     <div className="mt-3 flex flex-col gap-2 text-[13px] leading-6 text-(--foreground)">
                         {verdict.map((t) => (
@@ -1881,7 +1881,7 @@ export function Backup() {
             )}
             {isAudit && (
                 <div className="mx-auto mt-6 max-w-[1000px] w-full px-4">
-                    <div className="flex min-h-[300px] items-center justify-between rounded-2xl border border-(--brand-border) bg-(--brand-soft) px-12 py-10">
+                    <div className="flex min-h-[300px] items-center justify-between rounded-lg bg-(--brand-soft) px-12 py-10">
                         <div>
                             <div className="text-[22px] font-bold text-(--foreground)">审计无忧，一键提取</div>
                             <div className="mt-2 text-[13px] text-(--muted-foreground)">按期间导出科目余额表、凭证清单与凭证分录，审计软件可直接取数。</div>
@@ -1896,7 +1896,7 @@ export function Backup() {
                             </div>
                             <div className="mt-2 flex items-center gap-2">
                                 <span className="text-[13px] text-(--muted-foreground)">取数期间：</span>
-                                <span className="rounded-md border border-(--border) bg-(--card) px-3 py-1.5 text-[13px] text-(--foreground)">
+                                <span className="rounded-md bg-(--muted) px-3 py-1.5 text-[13px] text-(--foreground)">
                                     {period.year}年{String(period.month).padStart(2, "0")}月
                                 </span>
                                 <span className="text-[12px] text-(--muted-foreground)">（期间取账套当前会计期间）</span>
@@ -2082,7 +2082,7 @@ function RelationTable({ cols2 }: { cols2: string }) {
 
 function StepCard({ title, desc }: { title: string; desc: string }) {
     return (
-        <div className="flex-1 rounded-2xl border border-(--border) bg-(--card) p-5 text-center">
+        <div className="flex-1 rounded-lg bg-(--muted) p-5 text-center">
             <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-(--brand-soft) text-[18px] text-(--brand)">✓</div>
             <div className="mt-3 text-[14px] font-bold text-(--foreground)">{title}</div>
             <div className="mt-2 text-[12px] leading-5 text-(--muted-foreground)">{desc}</div>
@@ -2304,7 +2304,7 @@ export function ImportOld() {
                     </div>
 
                     {result && (
-                        <div className="mt-8 rounded-xl border border-(--border) p-4">
+                        <div className="mt-8 rounded-lg bg-(--muted) p-4">
                             <div className="flex flex-wrap items-center gap-6 text-[13px]">
                                 <span className="text-(--foreground)">新增录入 <b className="text-(--foreground)">{result.imported ?? 0}</b> 个科目</span>
                                 <span className="text-(--foreground)">覆盖原有余额 <b className="text-(--foreground)">{result.updated ?? 0}</b> 个科目</span>
@@ -2402,7 +2402,7 @@ export function Reinit() {
     return (
         <Page>
             <div className="flex flex-col items-center gap-6 px-6 py-8">
-                <div className="w-full max-w-[1000px] rounded-xl border border-(--border) px-8 py-8">
+                <div className="w-full max-w-[1000px] rounded-lg bg-(--muted) px-8 py-8">
                     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-5">
                         <Alert
                             type="error"

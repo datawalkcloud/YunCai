@@ -302,6 +302,60 @@
   }
 }
 
+/* ==================================================================
+ * 极简无框模式：侧栏右侧与多标签页签条下方原本要去掉描边，但完全平贴会和
+ * 内容区粘连，这里用「柔和投影」表达边界——比硬线更轻、又能看出层次。
+ * 经典线框模式改用 1px 描边表达同一边界，故用 :not(.panel-framed) 排除，互不打架。
+ * 顺带抬高 stacking，让投影落在相邻内容之上而不是被其后绘制的色块盖住。
+ * ================================================================== */
+html:not(.panel-framed) .pk-shell-sidebar,
+html:not(.panel-framed) .pk-shell-tabs {
+  position: relative;
+  z-index: 1;
+}
+html:not(.panel-framed) .pk-shell-sidebar {
+  box-shadow: 3px 0 10px -4px rgba(15, 23, 42, 0.10);
+}
+html:not(.panel-framed) .pk-shell-tabs {
+  box-shadow: 0 3px 10px -4px rgba(15, 23, 42, 0.10);
+}
+
+/* ==================================================================
+ * 经典线框模式（「主题设置 → 风格」开关，落到 <html>.panel-framed）
+ *
+ * 默认是极简无框：卡片与壳层不画线，靠背景色差 + 留白分层。切到本模式时，把此前
+ * 统一去掉的边框 / 分隔线按「低对比细线」补回，还原旧版带线观感。antd Card 的外框
+ * 与头部分隔线在 main.tsx 由 panelStyle 联动，这里只管壳层与自绘面板。
+ * 规则写在 Tailwind 层之外，才能压过 utilities；仅在 .panel-framed 下生效，默认零开销。
+ * ================================================================== */
+/* 浅色内容底调回更浅一档（卡片改靠描边浮起）；深色沿用 antd 深灰，不受影响 */
+.panel-framed .parking-shell {
+  --pk-bg: #f3f5f9;
+}
+/* 壳层分隔线：侧栏右边 / 标题带下沿 / 页签条下沿 / 侧栏页脚上沿 */
+.panel-framed .pk-shell-sidebar {
+  border-right: 1px solid var(--pk-border);
+}
+.panel-framed .pk-shell-titleband,
+.panel-framed .page-title-band {
+  border-bottom: 1px solid var(--pk-border);
+}
+.panel-framed .pk-shell-tabs {
+  border-bottom: 1px solid var(--pk-border);
+}
+.panel-framed .pk-shell-foot {
+  border-top: 1px solid var(--pk-border);
+}
+/* 白卡内的浅灰区块补回描边 */
+.panel-framed .pk-soft {
+  border: 1px solid var(--input);
+}
+/* 首页工作台面板补回描边 + 极淡投影，还原旧版浮起观感 */
+.panel-framed .pk-panel {
+  border: 1px solid var(--pk-border);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
 /*
  * 后台壳层（账套内业务页）的语义标记：圆角与品牌色都由上面的主题变量 + antd token 统一控制，
  * 这里不覆盖任何东西。官网与登录页不在 .admin-shell 内，沿用各自设计语言。

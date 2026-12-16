@@ -15,6 +15,7 @@ import {
     RADIUS_STEPS,
     useTheme,
     type NavLayout,
+    type PanelStyle,
     type Radius,
     type Theme,
 } from "./theme-provider"
@@ -67,6 +68,8 @@ function ThemePanel() {
         setNavLayout,
         showTabs,
         setShowTabs,
+        panelStyle,
+        setPanelStyle,
     } = useTheme()
 
     return (
@@ -100,6 +103,17 @@ function ThemePanel() {
                 </span>
                 <Switch checked={showTabs} onChange={setShowTabs} />
             </div>
+
+            <SectionLabel>面板风格</SectionLabel>
+            <Segmented
+                block
+                value={panelStyle}
+                onChange={(value) => setPanelStyle(value as PanelStyle)}
+                options={[
+                    { value: "minimal", label: "极简无框" },
+                    { value: "framed", label: "经典线框" },
+                ]}
+            />
 
             <SectionLabel>导航布局</SectionLabel>
             <div className="flex gap-1.5">

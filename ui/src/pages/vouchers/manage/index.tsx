@@ -1918,7 +1918,7 @@ export default function VoucherManagePage() {
                         分录按原顺序追加，合并后其余凭证删除、不可恢复。
                     </div>
                     {mergeTarget && (
-                        <div className="rounded-lg border border-(--input) bg-muted px-3 py-2 text-[12.5px] text-(--muted-foreground)">
+                        <div className="rounded-lg bg-muted px-3 py-2 text-[12.5px] text-(--muted-foreground)">
                             保留凭证：<span className="font-medium text-(--foreground)">{mergeTarget.voucherNo}</span>
                             {" · "}
                             {toISODate(mergeTarget.date)}
@@ -1962,7 +1962,7 @@ export default function VoucherManagePage() {
                             onChange={(e) => setBatchSummary(e.target.value)}
                         />
                     </div>
-                    <div className="flex flex-col gap-3 rounded-lg border border-(--input) bg-muted px-3 py-3">
+                    <div className="flex flex-col gap-3 rounded-lg bg-muted px-3 py-3">
                         <div className="flex items-center gap-3">
                             <span className="w-[72px] shrink-0 text-right text-[13px] text-(--muted-foreground)">辅助科目：</span>
                             <Select

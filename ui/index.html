@@ -19,6 +19,9 @@
               window.matchMedia("(prefers-color-scheme: dark)").matches);
           root.classList.toggle("dark", isDark);
 
+          // 面板风格：framed 时挂 panel-framed，卡片描边与壳层分隔线随 CSS 一起恢复，避免首帧闪烁。
+          root.classList.toggle("panel-framed", localStorage.getItem("yuncai.panelStyle") === "framed");
+
           // 圆角与主题色同样先落到 CSS 变量，取值限定在档位表 / 十六进制颜色内。
           var radius = localStorage.getItem("yuncai.radius");
           if (radius === "4" || radius === "8" || radius === "12") {

@@ -44,7 +44,8 @@ export function PageHeader({
                 // 抵消内容区留白，让带子通栏贴住内容区左右与上沿；下面留出灰底间隙。
                 // 尺寸与控制台对齐：标题行 32px，上留白 10px；无页签时下留白 12px，
                 // 有页签时不留下留白，由 42px 的页签行直接压在带子下沿（页签样式见 parking.css）。
-                "page-title-band -mx-4 -mt-4 mb-4 border-b border-(--pk-border) bg-(--pk-surface) pt-2.5 md:-mx-5 md:-mt-5",
+                // 不再画 border-b：白色带子落在灰色内容底上已自成分界，与顶栏/页签条不再叠出重复横线。
+                "page-title-band -mx-4 -mt-4 mb-4 bg-(--pk-surface) pt-2.5 md:-mx-5 md:-mt-5",
                 tabs ? "pb-0" : "pb-3",
                 className,
             )}

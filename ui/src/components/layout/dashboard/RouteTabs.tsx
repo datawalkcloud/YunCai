@@ -48,7 +48,9 @@ export function RouteTabs({ leading }: { leading?: ReactNode }) {
     }
 
     return (
-        <div className="flex h-8 shrink-0 items-center border-b border-(--pk-border) bg-(--pk-gray-bg)">
+        // 页签条落在顶栏与内容区之间：白色页签 chip 贴在浅灰底上，本身已构成一条工具带；
+        // 切到「经典线框」风格时由 CSS 补回下边框，避免与顶栏/标题带叠出重复横线。
+        <div className="pk-shell-tabs flex h-8 shrink-0 items-center bg-(--pk-gray-bg)">
             {leading}
             {overflow && <ScrollArrow direction="left" onClick={() => scrollBy(-160)} />}
             <div

@@ -137,7 +137,8 @@ function PageHeading() {
     return (
         // 与控制台口径一致：标题落在一条通栏白带上（页内页签的页面用 PageHeader 出带页签的版本）。
         // 尺寸与带页签版本共用 page-title-band：标题行 32px、上 10px、下 12px。
-        <div className="page-title-band -mx-4 -mt-4 mb-4 border-b border-(--pk-border) bg-(--pk-surface) pt-2.5 pb-3 md:-mx-5 md:-mt-5">
+        // 不再画下边框：白带落在灰色内容底上，颜色差本身就是分界，避免与顶栏/页签条叠成重复横线。
+        <div className="page-title-band -mx-4 -mt-4 mb-4 bg-(--pk-surface) pt-2.5 pb-3 md:-mx-5 md:-mt-5">
             <div className="flex h-8 items-center px-5">
                 <h1 className="truncate text-[16px] leading-6 font-semibold tracking-tight text-(--pk-text)">
                     {title}
@@ -195,7 +196,8 @@ function Sidebar({
     return (
         <aside
             className={cn(
-                "flex shrink-0 flex-col overflow-hidden border-r border-(--pk-border) bg-(--pk-surface) transition-[width] duration-200",
+                // 白色侧栏落在灰色内容底旁，靠背景色差即可与主内容区分界；切到「经典线框」风格时由 CSS 补回右边框。
+                "pk-shell-sidebar flex shrink-0 flex-col overflow-hidden bg-(--pk-surface) transition-[width] duration-200",
                 collapsed ? "w-[56px]" : "w-[200px]",
                 className,
             )}

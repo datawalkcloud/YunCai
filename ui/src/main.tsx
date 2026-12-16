@@ -22,7 +22,7 @@ dayjs.locale('zh-cn')
  * motion: false 把动效时长统一归零，弹层/折叠/切换都即时呈现，操作反馈更快。
  */
 function ThemedRoot() {
-  const { resolvedTheme, density, radius, primary } = useTheme()
+  const { resolvedTheme, density, radius, primary, panelStyle } = useTheme()
 
   // antd 的派生色（colorSplit / colorFill 系列）是从 colorBorderSecondary 等种子**算**出来的，
   // 种子必须是可解析的具体色值——传 var(--border) 会让派生结果算成纯黑，
@@ -52,10 +52,10 @@ function ThemedRoot() {
         colorBorderSecondary: surface.borderSecondary,
       },
       components: {
-        // 全站卡片只在这里定一次描边色（明暗由上面的 surface 切换），页面不要再各自写内联边框。
-        // 卡片比控件圆角大一档（控件 4px / 卡片 8px），层级来自圆角而不是阴影。
+        // 面板风格开关：极简无框时卡片描边与头部分隔线全透明（靠背景色差/留白分层）；
+        // 经典线框时恢复 1px 描边与头部下划线。antd Card 的外框与头部下划线都由这一个 token 驱动。
         Card: {
-          colorBorderSecondary: surface.borderSecondary,
+          colorBorderSecondary: panelStyle === 'framed' ? surface.borderSecondary : 'transparent',
           borderRadiusLG: radius === 0 ? 0 : Math.min(radius + 4, 12),
         },
         // 表格：表头压成浅灰一条、无分隔竖线，行悬停只染一层极淡的品牌色，正文回到 13px。
@@ -74,7 +74,7 @@ function ThemedRoot() {
         Button: { primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none' },
       },
     }),
-    [resolvedTheme, density, radius, primary, surface],
+    [resolvedTheme, density, radius, primary, panelStyle, surface],
   )
 
   return (

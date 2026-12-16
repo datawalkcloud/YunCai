@@ -442,7 +442,8 @@ export function AccountSetSwitcher({
     return (
         <div
             className={cn(
-                "flex shrink-0 items-center border-t border-(--pk-border) py-2",
+                // 账套切换是侧栏页脚；「经典线框」风格下由 CSS 补回上边框，与上方菜单行分界。
+                "pk-shell-foot flex shrink-0 items-center py-2",
                 collapsed ? "gap-1 px-2" : "gap-1 px-3",
             )}
         >

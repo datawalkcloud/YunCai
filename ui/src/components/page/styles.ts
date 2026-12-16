@@ -63,8 +63,11 @@ export const ACCENT_BG = {
     gray: "var(--tone-gray-bg)",
 } as const
 
-/** 白卡内部的浅灰区块（筛选条、汇总条、表头带）：底色 --muted，描边比 --border 深一档才看得见。 */
-export const SOFT_PANEL = "rounded-xl border border-(--input) bg-muted"
+/**
+ * 白卡内部的浅灰区块（筛选条、汇总条、表头带）：极简风格只靠底色与白卡拉开层次；
+ * 「经典线框」风格下由 index.css 的 .panel-framed .pk-soft 补回 1px 描边。圆角收到 lg，避免过度圆润。
+ */
+export const SOFT_PANEL = "pk-soft rounded-lg bg-muted"
 
 /**
  * antd 图标着色：antd 注入的 `.anticon { color: inherit }` 是无层级声明，压过 Tailwind `@layer utilities`

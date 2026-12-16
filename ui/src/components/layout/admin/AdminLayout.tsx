@@ -71,8 +71,8 @@ export default function AdminLayout() {
             </header>
 
             <div className="flex min-h-0 flex-1">
-                {/* 左侧导航：仅平台级管理项。 */}
-                <aside className="flex w-[200px] shrink-0 flex-col border-r border-(--pk-border) bg-(--pk-surface)">
+                {/* 左侧导航：仅平台级管理项。白色侧栏靠与灰色内容区的背景色差分界；「经典线框」风格由 CSS 补回右边框。 */}
+                <aside className="pk-shell-sidebar flex w-[200px] shrink-0 flex-col bg-(--pk-surface)">
                     <nav className="menu-slim-scrollbar min-h-0 flex-1 overflow-y-auto p-2">
                         <div className="flex flex-col gap-1">
                             {adminNavItems.map((item) => {
@@ -105,9 +105,10 @@ export default function AdminLayout() {
                     </nav>
                 </aside>
 
-                {/* 内容区：标题带 + 路由出口。 */}
+                {/* 内容区：标题带 + 路由出口。标题带与顶栏同为白色，合并成一条统一的应用头部白色带，
+                    由顶栏的下边框与灰色内容区分界，不再重复画线。 */}
                 <div className="flex min-w-0 flex-1 flex-col">
-                    <div className="flex h-12 shrink-0 items-center border-b border-(--pk-border) bg-(--pk-surface) px-5">
+                    <div className="pk-shell-titleband flex h-12 shrink-0 items-center bg-(--pk-surface) px-5">
                         <h1 className="truncate text-[16px] font-semibold tracking-tight text-(--pk-text)">{title}</h1>
                     </div>
                     <main className="menu-slim-scrollbar min-h-0 flex-1 overflow-y-auto bg-(--pk-bg) p-4 md:p-5">

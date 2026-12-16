@@ -502,7 +502,7 @@ function AccrueStep({
     onGenerate: () => void;
 }) {
     return (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-4 rounded-lg border border-(--border) px-5 py-4 dark:border-white/10">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-4 rounded-lg bg-(--muted) px-5 py-4">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-(--muted) text-[12px] font-semibold tabular-nums text-(--foreground) dark:bg-(--card)/10 dark:text-(--muted-foreground)">
                 {no}
             </span>

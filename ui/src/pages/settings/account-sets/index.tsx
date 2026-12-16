@@ -290,8 +290,9 @@ export default function AccountSetsPage() {
                             <div
                                 key={set.id}
                                 className={cn(
-                                    "flex flex-col gap-3 rounded-2xl border bg-(--card) p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)]",
-                                    set.isCurrent ? "border-(--brand-border) ring-1 ring-(--brand-border)" : "border-(--border)",
+                                    // 账套瓦片：白色内容卡内用极浅底色成块，不描边、不投影；「当前」账套靠品牌色内环标识。
+                                    "flex flex-col gap-3 rounded-xl bg-(--table-zebra-bg) p-4",
+                                    set.isCurrent && "ring-1 ring-(--brand-border)",
                                 )}
                             >
                                 <div className="flex items-start justify-between gap-2">

@@ -122,7 +122,7 @@ export function VatCalc() {
 
                 <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
                     {/* 销项 vs 进项 对比 */}
-                    <div className="rounded border border-(--border) bg-(--card) p-5">
+                    <div className="rounded-lg bg-(--muted) p-5">
                         <div className="mb-3 text-[13px] text-(--muted-foreground)">本期销项与进项对比</div>
                         <div className="flex items-end justify-center gap-10">
                             <div className="flex flex-col items-center">
@@ -147,7 +147,7 @@ export function VatCalc() {
                     </div>
 
                     {/* 公式说明 */}
-                    <div className="rounded border border-(--border) bg-(--card) p-5 text-[13px] leading-7 text-(--foreground)">
+                    <div className="rounded-lg bg-(--muted) p-5 text-[13px] leading-7 text-(--foreground)">
                         <div className="mb-2 font-medium text-(--foreground)">增值税测算公式：</div>
                         <div className="tabular-nums">
                             预计应交增值税 = 销项税额 - 进项税额（本期认证） - 期初进项留抵税额
@@ -165,7 +165,7 @@ export function VatCalc() {
                 </div>
 
                 {/* 趋势图 */}
-                <div className="mt-5 rounded border border-(--border) bg-(--card) p-5">
+                <div className="mt-5 rounded-lg bg-(--muted) p-5">
                     <div className="mb-4 text-[13px] font-medium text-(--foreground)">
                         应交增值税趋势图（{period.year}年）
                     </div>

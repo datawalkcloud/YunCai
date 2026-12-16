@@ -20,6 +20,16 @@ export const DEFAULT_NAV_LAYOUT: NavLayout = "mixed"
 export const RADIUS_STEPS = [0, 4, 8, 12] as const
 export type Radius = (typeof RADIUS_STEPS)[number]
 
+/**
+ * 面板风格开关：
+ * - minimal 极简无框（默认）：卡片/内容区去描边，靠背景色差与留白分层（去线留白）。
+ * - framed  经典线框：卡片与头部恢复 1px 描边，侧栏/标题带/页签条恢复分隔线。
+ * 落到 <html> 的 `panel-framed` class，main.tsx 的 Card token 与 index.css 的分隔线都据此切换。
+ */
+export const PANEL_STYLES = ["minimal", "framed"] as const
+export type PanelStyle = (typeof PANEL_STYLES)[number]
+export const DEFAULT_PANEL_STYLE: PanelStyle = "minimal"
+
 /** 主题色种子（十六进制）：预设之外的颜色由取色器给出。 */
 export const DEFAULT_PRIMARY = "#0064ff"
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
@@ -47,6 +57,9 @@ interface ThemeContextValue {
   /** 是否显示顶部多标签页签条（RouteTabs）。 */
   showTabs: boolean
   setShowTabs: (show: boolean) => void
+  /** 面板风格：极简无框 / 经典线框。 */
+  panelStyle: PanelStyle
+  setPanelStyle: (style: PanelStyle) => void
 }
 
 const THEME_KEY = "yuncai.theme"
@@ -55,6 +68,7 @@ const RADIUS_KEY = "yuncai.radius"
 const PRIMARY_KEY = "yuncai.primary"
 const NAV_LAYOUT_KEY = "yuncai.navLayout"
 const SHOW_TABS_KEY = "yuncai.showTabs"
+const PANEL_STYLE_KEY = "yuncai.panelStyle"
 const DARK_QUERY = "(prefers-color-scheme: dark)"
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
@@ -118,6 +132,11 @@ function applyTheme(theme: Theme): "light" | "dark" {
   return resolved
 }
 
+/** 把面板风格落到 <html>：framed 时挂 `panel-framed` class，CSS 里的卡片描边与壳层分隔线随之出现。 */
+function applyPanelStyle(style: PanelStyle) {
+  document.documentElement.classList.toggle("panel-framed", style === "framed")
+}
+
 /** 把圆角与主题色落到 <html> 的 CSS 变量：index.css 的 rounded-* 档位与品牌派生色都由这两个变量算出。 */
 function applyTokens(radius: Radius, primary: string) {
   document.documentElement.style.setProperty("--seed-radius", `${radius}px`)
@@ -134,6 +153,8 @@ export function ThemeProvider({
   // 默认不展示顶部的多标签页签条：控制台的主线只留「侧栏 + 标题带」，
   // 需要的人可在「主题设置」里各自打开（打开后写 localStorage，下次仍按用户选择）。
   defaultShowTabs = false,
+  // 面板风格默认极简无框（去线留白）；切到「经典线框」后写 localStorage，下次仍按用户选择。
+  defaultPanelStyle = DEFAULT_PANEL_STYLE,
 }: {
   children: ReactNode
   defaultTheme?: Theme
@@ -142,6 +163,7 @@ export function ThemeProvider({
   defaultPrimary?: string
   defaultNavLayout?: NavLayout
   defaultShowTabs?: boolean
+  defaultPanelStyle?: PanelStyle
 }) {
   const [theme, setThemeState] = useState<Theme>(() =>
     readStored(THEME_KEY, ["light", "dark", "system"] as const, defaultTheme),
@@ -160,6 +182,12 @@ export function ThemeProvider({
     readStored(NAV_LAYOUT_KEY, NAV_LAYOUTS, defaultNavLayout),
   )
   const [showTabs, setShowTabsState] = useState<boolean>(() => readStoredBool(SHOW_TABS_KEY, defaultShowTabs))
+  // 面板风格：首帧就把 class 打上，避免描边/分隔线闪一帧。
+  const [panelStyle, setPanelStyleState] = useState<PanelStyle>(() => {
+    const stored = readStored(PANEL_STYLE_KEY, PANEL_STYLES, defaultPanelStyle)
+    applyPanelStyle(stored)
+    return stored
+  })
 
   // 主题变化时更新 <html> 的 class。
   useEffect(() => {
@@ -211,6 +239,12 @@ export function ThemeProvider({
     setShowTabsState(next)
   }
 
+  const setPanelStyle = (next: PanelStyle) => {
+    writeStored(PANEL_STYLE_KEY, next)
+    applyPanelStyle(next)
+    setPanelStyleState(next)
+  }
+
   const toggleTheme = () => {
     setTheme(resolvedTheme === "dark" ? "light" : "dark")
   }
@@ -232,6 +266,8 @@ export function ThemeProvider({
         setNavLayout,
         showTabs,
         setShowTabs,
+        panelStyle,
+        setPanelStyle,
       }}
     >
       {children}

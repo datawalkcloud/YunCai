@@ -54,25 +54,25 @@ import { VoucherPaper } from "@/components/voucher/voucher-paper"
 import { ClosingTemplatesSheet } from "./templates-sheet"
 import { PrintVoucherSheet } from "./print-sheet"
 
-/** 期间状态展示口径（与后端 ClosingPeriodDto.State 对应）。 */
+/** 期间状态展示口径（与后端 ClosingPeriodDto.State 对应）。卡片只用状态色底表达，不再描边。 */
 const STATE_META: Record<string, { label: string; short: string; dot: string; card: string }> = {
     NotCarried: {
         label: "未结转损益、未结账",
         short: "待结转",
         dot: "bg-(--success)",
-        card: "border-(--border) bg-(--success-soft)",
+        card: "bg-(--success-soft)",
     },
     Carried: {
         label: "已结转损益、未结账",
         short: "待结账",
         dot: "bg-(--brand-fill)",
-        card: "border-(--brand-border) bg-(--brand-soft)",
+        card: "bg-(--brand-soft)",
     },
     Closed: {
         label: "已结转损益、已结账",
         short: "已结账",
         dot: "bg-(--muted)",
-        card: "border-(--border) bg-(--muted)",
+        card: "bg-(--muted)",
     },
 }
 
@@ -119,9 +119,10 @@ function PeriodCard({ period, active, onClick }: PeriodCardProps) {
             type="button"
             onClick={onClick}
             className={cn(
-                "flex w-[124px] flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left transition-colors",
+                // 期间块用状态色底表达结转/结账进度，不再描边；当前选中项用低饱和品牌色内描边提示。
+                "flex w-[124px] flex-col items-start gap-1 rounded-lg px-3 py-2.5 text-left transition-shadow",
                 meta.card,
-                active ? "border-(--brand) ring-2 ring-(--brand-border)" : "hover:border-(--border)",
+                active ? "ring-2 ring-inset ring-(--brand)" : "hover:ring-1 hover:ring-inset hover:ring-(--brand-border)",
             )}
         >
             <span className="flex items-center gap-1.5 text-[15px] font-semibold text-(--foreground)">{period.month} 月</span>
@@ -820,7 +821,7 @@ function ClosingWizard({ accountSetId, token, period, initialStep, carriedThroug
                                         />
                                     ))}
                                 {!preview.alreadyCarried && templates.length > 0 && (
-                                    <div className="flex flex-col gap-1.5 rounded-xl border border-(--border) p-3">
+                                    <div className="flex flex-col gap-1.5 rounded-lg bg-(--table-zebra-bg) p-3">
                                         <div className="text-[12.5px] font-medium text-(--foreground)">结转模板</div>
                                         {templates.map((template) => (
                                             <Checkbox
@@ -1175,7 +1176,7 @@ export default function ClosingPage() {
                             { label: "已结转损益至", value: status?.carriedPeriod ?? "未结转" },
                             { label: "已结账至", value: status?.closedPeriod ?? "未结账" },
                         ].map((item) => (
-                            <div key={item.label} className="rounded-xl border border-(--border) bg-(--table-zebra-bg) px-4 py-3">
+                            <div key={item.label} className="rounded-lg bg-(--table-zebra-bg) px-4 py-3">
                                 <div className="text-[12px] text-(--muted-foreground)">{item.label}</div>
                                 <div className="mt-1 text-[15px] font-semibold text-(--foreground)">{item.value}</div>
                             </div>
@@ -1215,7 +1216,7 @@ export default function ClosingPage() {
                                                 disabled={!!busy}
                                                 onClick={() => void doReopen(period)}
                                                 className={cn(
-                                                    "flex w-[124px] flex-col items-start gap-1 rounded-xl border border-(--border) bg-(--muted) px-3 py-2.5 text-left transition-colors hover:border-(--border)",
+                                                    "flex w-[124px] flex-col items-start gap-1 rounded-lg bg-(--muted) px-3 py-2.5 text-left transition-colors",
                                                     busy === `reopen-${period.periodText}` && "opacity-60",
                                                 )}
                                             >

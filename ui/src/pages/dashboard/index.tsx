@@ -54,8 +54,8 @@ import {
 /*  公共样式与格式化                                                     */
 /* ------------------------------------------------------------------ */
 
-const CARD =
-    "rounded-md border border-(--pk-border) bg-(--pk-surface) shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
+// 面板基元：极简风格靠白底落在更深灰底上分层；「经典线框」风格由 index.css 的 .panel-framed .pk-panel 补回描边。
+const CARD = "pk-panel rounded-lg bg-(--pk-surface)"
 
 const MUTED = "text-(--pk-text-2)"
 
@@ -133,19 +133,8 @@ function HeroBanner({
 
     return (
         <section
-            className="relative overflow-hidden rounded-md border border-(--pk-border) px-5 py-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] md:px-6"
-            style={{ background: "linear-gradient(112deg, var(--pk-surface) 0%, var(--pk-surface) 45%, color-mix(in srgb, var(--pk-brand) 7%, var(--pk-surface)) 100%)" }}
+            className="pk-panel relative rounded-lg bg-(--pk-surface) px-5 py-5 md:px-6"
         >
-            {/* 装饰光圈：只做氛围，不承载信息 */}
-            <span
-                className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full"
-                style={{ background: "color-mix(in srgb, var(--pk-brand) 6%, transparent)" }}
-            />
-            <span
-                className="pointer-events-none absolute -bottom-28 right-24 size-56 rounded-full"
-                style={{ background: "color-mix(in srgb, var(--pk-brand) 4%, transparent)" }}
-            />
-
             <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
                 <div className="min-w-0">
                     <div className="text-[12.5px] text-(--pk-text-2)">
@@ -259,7 +248,7 @@ function KpiCard({ spec, onOpen }: { spec: KpiSpec; onOpen: () => void }) {
             onClick={onOpen}
             className={
                 CARD +
-                " group min-w-0 p-4 text-left transition-colors hover:border-(--pk-brand-border) hover:shadow-[0_4px_14px_rgba(39,60,243,0.08)]"
+                " group min-w-0 p-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--pk-brand)_3%,var(--pk-surface))]"
             }
         >
             <div className="flex items-start justify-between gap-2">
@@ -283,7 +272,8 @@ function KpiCard({ spec, onOpen }: { spec: KpiSpec; onOpen: () => void }) {
                     <Icon />
                 </span>
             </div>
-            <div className="mt-3 flex items-center justify-between gap-2 border-t border-(--pk-border) pt-2.5">
+            {/* 环比与副指标不再用 border-t 分隔：字号与颜色已区分主次，靠上边距自成一组。 */}
+            <div className="mt-3 flex items-center justify-between gap-2">
                 <span className={"flex min-w-0 items-center gap-1 text-[11.5px] " + MUTED}>
                     <span className="shrink-0">{spec.changeLabel}</span>
                     <DeltaChip value={spec.change} goodWhenUp={spec.goodWhenUp} />
@@ -450,13 +440,13 @@ function CashTrendCard({
                 </div>
             </div>
 
-            <footer className="mt-auto grid grid-cols-3 divide-x divide-(--pk-border) border-t border-(--pk-border) pt-3">
+            <footer className="mt-auto grid grid-cols-3 pt-3">
                 {[
                     { label: "本期收入", value: income, color: "var(--pk-green)" },
                     { label: "本期支出", value: expense, color: "var(--pk-orange)" },
                     { label: "净流入", value: net, color: (net ?? 0) < 0 ? "var(--pk-red)" : "var(--pk-brand-text)" },
                 ].map((item) => (
-                    <div key={item.label} className="min-w-0 px-3 first:pl-1 last:pr-1">
+                    <div key={item.label} className="min-w-0 px-3 first:pl-0 last:pr-0">
                         <div className={"text-[11.5px] " + MUTED}>{item.label}</div>
                         <div className="mt-1 truncate text-[15px] font-semibold tabular-nums" style={{ color: item.color }}>
                             {wan(item.value)}
@@ -702,7 +692,7 @@ function QuickLinksCard({ className }: { className?: string }) {
                             key={link.label}
                             type="button"
                             onClick={() => navigate(`${base}/${link.to}`)}
-                            className="group flex cursor-pointer flex-col items-center gap-1.5 rounded-md border border-transparent py-3 transition-colors hover:border-(--pk-brand-border) hover:bg-(--pk-brand-soft)"
+                            className="group flex cursor-pointer flex-col items-center gap-1.5 rounded-md py-3 transition-colors hover:bg-(--pk-brand-soft)"
                         >
                             <span className="flex size-8 items-center justify-center rounded-md bg-(--pk-gray-bg) text-[15px] text-(--pk-text-2) transition-colors group-hover:bg-(--pk-surface) group-hover:text-(--pk-brand-text)">
                                 <Icon />
@@ -777,7 +767,7 @@ function OnboardingStrip() {
     const base = setPath(accountSetId)
 
     return (
-        <section className="flex flex-wrap items-center gap-3 rounded-md border border-(--pk-brand-border) bg-(--pk-brand-soft) px-4 py-3 text-[12.5px] text-(--pk-text)">
+        <section className="flex flex-wrap items-center gap-3 rounded-lg bg-(--pk-brand-soft) px-4 py-3 text-[12.5px] text-(--pk-text)">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-(--pk-surface) text-(--pk-brand-text)">
                 <BookIcon className="text-[14px]" />
             </span>

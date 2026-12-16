@@ -614,7 +614,7 @@ export default function BudgetPage() {
 
                                     {execution ? (
                                         <>
-                                            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-(--input) bg-muted px-4 py-3 text-[12.5px] text-(--muted-foreground)">
+                                            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-muted px-4 py-3 text-[12.5px] text-(--muted-foreground)">
                                                 <span>
                                                     {execution.year} 年度 ·{" "}
                                                     <span className="font-medium text-(--foreground)">{execution.name}</span>
