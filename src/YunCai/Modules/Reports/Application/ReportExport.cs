@@ -206,29 +206,39 @@ namespace YunCai.Modules.Reports.Application
                 var q = await _incomeStatementService.GetQuarterAsync(accountSetId, year, quarterNo, ct);
                 var columns = new[] { "行次", "项目", "本季金额", "本年累计金额" };
                 var rows = ProjectIncomeLines(q.Lines, standard);
-                var note = standard == AccountingStandard.SmallBusiness
-                    ? "小企业会计准则（会小企02表）版式；合计行由系统按行次公式汇总"
-                    : "明细行次取自凭证发生额；营业利润/利润总额/净利润等合计行未含，需按行次公式汇总";
+                var note = standard switch
+                {
+                    AccountingStandard.SmallBusiness => "小企业会计准则（会小企02表）版式；合计行由系统按行次公式汇总",
+                    AccountingStandard.EnterpriseCurrent => "企业会计准则（现行，2019 版会企02表）版式；合计行由系统按行次公式汇总",
+                    AccountingStandard.NonProfit or AccountingStandard.NonProfit2024 => "民间非营利组织会计制度（会民非02表业务活动表）版式；合计行由系统按行次公式汇总",
+                    _ => "明细行次取自凭证发生额；营业利润/利润总额/净利润等合计行未含，需按行次公式汇总",
+                };
                 return Wrap("利润表季报", q.PeriodText ?? "", setName, columns, rows, note);
             }
 
             var dto = await _incomeStatementService.GetAsync(accountSetId, year, month, ct);
             var cols = new[] { "行次", "项目", "本期金额", "本年累计金额" };
             var body = ProjectIncomeLines(dto.Lines, standard);
-            var note2 = standard == AccountingStandard.SmallBusiness
-                ? "小企业会计准则（会小企02表）版式；合计行由系统按行次公式汇总"
-                : "明细行次取自凭证发生额；营业利润/利润总额/净利润等合计行未含，需按行次公式汇总";
+            var note2 = standard switch
+            {
+                AccountingStandard.SmallBusiness => "小企业会计准则（会小企02表）版式；合计行由系统按行次公式汇总",
+                AccountingStandard.EnterpriseCurrent => "企业会计准则（现行，2019 版会企02表）版式；合计行由系统按行次公式汇总",
+                AccountingStandard.NonProfit or AccountingStandard.NonProfit2024 => "民间非营利组织会计制度（会民非02表业务活动表）版式；合计行由系统按行次公式汇总",
+                _ => "明细行次取自凭证发生额；营业利润/利润总额/净利润等合计行未含，需按行次公式汇总",
+            };
             return Wrap("利润表", dto.PeriodText ?? "", setName, cols, body, note2);
         }
 
         private static List<IReadOnlyList<object?>> ProjectIncomeLines(
             IReadOnlyList<IncomeStatementLineDto>? lines, AccountingStandard standard)
         {
-            if (standard == AccountingStandard.SmallBusiness)
+            if (standard is AccountingStandard.SmallBusiness or AccountingStandard.EnterpriseCurrent
+                or AccountingStandard.NonProfit or AccountingStandard.NonProfit2024)
             {
+                var template = ReportPdfProjector.IncomeTemplateFor(standard);
                 var byLine = (lines ?? []).ToDictionary(line => line.Line);
                 var rows = new List<IReadOnlyList<object?>>();
-                foreach (var (dataLine, displayLine, label, _, total) in ReportPdfProjector.SmallBusinessIncomeStatementTemplate)
+                foreach (var (dataLine, displayLine, label, _, total) in template)
                 {
                     decimal Amount(Func<IncomeStatementLineDto, decimal> select)
                     {
@@ -266,6 +276,9 @@ namespace YunCai.Modules.Reports.Application
             CancellationToken ct)
         {
             var smallBusiness = standard == AccountingStandard.SmallBusiness;
+            var nonProfit = standard is AccountingStandard.NonProfit or AccountingStandard.NonProfit2024;
+            // 会小企03表与会民非03表都没有间接法补充资料。
+            var noSupplement = smallBusiness || nonProfit;
             var columns = new[] { "行次", "项目", (quarter ? "本季金额" : "本期金额"), "本年累计金额" };
             List<IReadOnlyList<object?>> rows = new();
             string period;
@@ -287,8 +300,8 @@ namespace YunCai.Modules.Reports.Application
                     rows.Add(new object?[] { l.Line, l.Name, l.Current, l.YearToDate });
                 }
 
-                // 补充资料（间接法）只随一般企业月报导出；小企业会计准则（会小企03表）没有补充资料。
-                if (!smallBusiness)
+                // 补充资料（间接法）只随一般企业月报导出；小企业（会小企03表）与民非（会民非03表）没有补充资料。
+                if (!noSupplement)
                 {
                     var supplement = await _cashFlowSupplementService.GetPeriodAsync(accountSetId, year, month, ct);
                     rows.Add(new object?[] { null, "现金流量表补充资料", null, null });
@@ -307,9 +320,11 @@ namespace YunCai.Modules.Reports.Application
                 }
             }
 
-            var note = smallBusiness
-                ? "小企业会计准则（会小企03表）版式；直接法简化工作底稿口径；现金科目=1001/1002/1012"
-                : "直接法简化工作底稿口径；现金科目=1001/1002/1012；月报附补充资料（间接法）";
+            var note = nonProfit
+                ? "民间非营利组织会计制度（会民非03表）版式；现金科目=1001/1002/1009"
+                : smallBusiness
+                    ? "小企业会计准则（会小企03表）版式；直接法简化工作底稿口径；现金科目=1001/1002/1012"
+                    : "直接法简化工作底稿口径；现金科目=1001/1002/1012；月报附补充资料（间接法）";
             return Wrap(quarter ? "现金流量表季报" : "现金流量表", period, setName, columns, rows, note);
         }
 

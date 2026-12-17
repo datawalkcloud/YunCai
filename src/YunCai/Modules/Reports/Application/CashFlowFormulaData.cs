@@ -48,7 +48,7 @@ namespace YunCai.Modules.Reports.Application
             DateOnly end)
         {
             var accountsById = accounts.ToDictionary(a => a.Id, a => a);
-            var cashAccountIds = CashFlowService.CashAccountIds(accounts);
+            var cashAccountIds = CashFlowService.CashAccountIds(accounts, standard);
 
             var debitByAccount = new Dictionary<Guid, decimal>();
             var creditByAccount = new Dictionary<Guid, decimal>();

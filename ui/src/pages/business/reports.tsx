@@ -499,6 +499,83 @@ function buildIncomeRows(
     ];
 }
 
+/** 企业会计准则（现行，2019 版会企02表）季度/月利润表行：1-41 行，含合计行现算。 */
+function buildCurrentIncomeRows(
+    lines?: Array<{ line?: number; current?: number; yearToDate?: number; lastYear?: number }>,
+): StmtRow[] {
+    const byLine = new Map<number, IncomeLineValues>();
+    for (const l of lines ?? []) {
+        if (l?.line != null) {
+            byLine.set(l.line, {
+                current: l.current ?? 0,
+                yearToDate: l.yearToDate ?? 0,
+                lastYear: l.lastYear ?? 0,
+            });
+        }
+    }
+    const v = (line: number, key: keyof IncomeLineValues): number => byLine.get(line)?.[key] ?? 0;
+    const s = (line: number, key: keyof IncomeLineValues): string => nf(byLine.get(line)?.[key]);
+    const ly = (line: number): string => nf(byLine.get(line)?.lastYear);
+    const sumBy = (entries: Array<[number, number]>, key: keyof IncomeLineValues): number =>
+        entries.reduce((acc, [line, sign]) => acc + sign * v(line, key), 0);
+    const operatingEntries: Array<[number, number]> = [
+        [1, 1], [2, -1], [3, -1], [4, -1], [5, -1], [6, -1], [7, -1],
+        [10, 1], [11, 1], [14, 1], [15, 1], [16, -1], [17, -1], [18, 1],
+    ];
+    const operatingOf = (key: keyof IncomeLineValues) => sumBy(operatingEntries, key);
+    const totalOf = (key: keyof IncomeLineValues) => operatingOf(key) + v(20, key) - v(21, key);
+    const netOf = (key: keyof IncomeLineValues) => totalOf(key) - v(23, key);
+    const mk = (label: string, seq: string, line: number, style: { check?: boolean; indent?: boolean } = { indent: true }) =>
+        item(label, seq, s(line, "yearToDate"), s(line, "current"), style, ly(line));
+    const total = (label: string, seq: string, ytd: number, cur: number, lyv: number) =>
+        item(label, seq, nf(ytd), nf(cur), {}, nf(lyv));
+    const zero = (label: string, seq: string, indent: boolean) => item(label, seq, "", "", { indent });
+
+    return [
+        item("一、营业收入", "1", s(1, "yearToDate"), s(1, "current"), {}, ly(1)),
+        mk("减：营业成本", "2", 2),
+        mk("税金及附加", "3", 3, { check: true, indent: true }),
+        mk("销售费用", "4", 4, { check: true, indent: true }),
+        mk("管理费用", "5", 5, { check: true, indent: true }),
+        mk("研发费用", "6", 6, { check: true, indent: true }),
+        mk("财务费用", "7", 7, { check: true, indent: true }),
+        mk("其中：利息费用", "", 8, { indent: true }),
+        mk("利息收入", "", 9, { indent: true }),
+        mk("加：其他收益", "10", 10),
+        mk("投资收益（损失以“－”号填列）", "11", 11),
+        mk("其中：对联营企业和合营企业的投资收益", "", 12, { indent: true }),
+        mk("以摊余成本计量的金融资产终止确认收益", "", 13, { indent: true }),
+        mk("净敞口套期收益（损失以“－”号填列）", "14", 14),
+        mk("公允价值变动收益（损失以“－”号填列）", "15", 15),
+        mk("信用减值损失（损失以“-”号填列）", "16", 16, { check: true, indent: true }),
+        mk("资产减值损失（损失以“-”号填列）", "17", 17, { check: true, indent: true }),
+        mk("资产处置收益（损失以“-”号填列）", "18", 18),
+        total("二、营业利润（亏损以“－”号填列）", "19", operatingOf("yearToDate"), operatingOf("current"), operatingOf("lastYear")),
+        mk("加：营业外收入", "20", 20, { check: true, indent: true }),
+        mk("减：营业外支出", "21", 21, { check: true, indent: true }),
+        total("三、利润总额（亏损总额以“－”号填列）", "22", totalOf("yearToDate"), totalOf("current"), totalOf("lastYear")),
+        mk("减：所得税费用", "23", 23),
+        total("四、净利润（净亏损以“－”号填列）", "24", netOf("yearToDate"), netOf("current"), netOf("lastYear")),
+        zero("五、其他综合收益的税后净额", "25", false),
+        zero("(一)不能重分类进损益的其他综合收益", "26", true),
+        zero("1.重新计量设定受益计划变动额", "27", true),
+        zero("2.权益法下不能转损益的其他综合收益", "28", true),
+        zero("3.其他权益工具投资公允价值变动", "29", true),
+        zero("4.企业自身信用风险公允价值变动", "30", true),
+        zero("(二)将重分类进损益的其他综合收益", "31", true),
+        zero("1.权益法下可转损益的其他综合收益", "32", true),
+        zero("2.其他债权投资公允价值变动", "33", true),
+        zero("3.金融资产重分类计入其他综合收益的金额", "34", true),
+        zero("4.其他债权投资信用减值准备", "35", true),
+        zero("5.现金流量套期储备", "36", true),
+        zero("6.外币财务报表折算差额", "37", true),
+        total("六、综合收益总额", "38", netOf("yearToDate"), netOf("current"), netOf("lastYear")),
+        item("七、每股收益：", "39", "", "", {}, ""),
+        zero("(一)基本每股收益", "40", true),
+        zero("(二)稀释每股收益", "41", true),
+    ];
+}
+
 function buildSmallBusinessIncomeRows(
     lines?: Array<{ line?: number; current?: number; yearToDate?: number; lastYear?: number }>,
 ): StmtRow[] {
@@ -558,7 +635,9 @@ export function IncomeQuarter() {
                             ? []
                             : currentSet.standard === 2
                               ? buildSmallBusinessIncomeRows(data?.lines)
-                              : buildIncomeRows(data?.lines)
+                              : currentSet.standard === 5
+                                ? buildCurrentIncomeRows(data?.lines)
+                                : buildIncomeRows(data?.lines)
                     }
                     zebra={false}
                 />
@@ -575,8 +654,9 @@ export function IncomeQuarter() {
  * 现金流量表行次：与企业会计准则主表（财政部 2007 版式）一一对应，序号即后端标准行次，
  * 与「现金流量表」完全一致（35 个行次 + 3 个活动小标题 = 38 行）。
  */
+/** 展示行次 → 后端行次。覆盖企业 1-35 与会民非03表的不连续行次（最大 61）。 */
 const CF_LINE_MAP: Record<string, number> = Object.fromEntries(
-    Array.from({ length: 35 }, (_, i) => [String(i + 1), i + 1]),
+    Array.from({ length: 61 }, (_, i) => [String(i + 1), i + 1]),
 );
 
 function CashFlowPage({
@@ -590,11 +670,12 @@ function CashFlowPage({
     const { token } = useAuth();
     const accountSetId = useCurrentAccountSetId() ?? "";
     const currentSet = useCurrentAccountSet();
-    /** 小企业会计准则采用会小企03表 22 行版式。 */
+    /** 小企业会计准则采用会小企03表 22 行版式；民非采用会民非03表 61 行版式。 */
     const smallBusiness = currentSet?.standard === 2;
+    const nonProfit = currentSet?.standard === 3 || currentSet?.standard === 6;
     const [method, setMethod] = useState<"formula" | "assist">("formula");
     const [showLastYear, setShowLastYear] = useState(false);
-    const hasMethod = variant === "month" || (variant === "standard" && smallBusiness);
+    const hasMethod = variant === "month" || (variant === "standard" && (smallBusiness || nonProfit));
     const activeMethod = hasMethod ? method : variant;
     const usesFormula = activeMethod === "formula";
     const { data, loading, error, reload } = useReportData<CashFlowDto | CashFlowQuarterDto>(
@@ -861,8 +942,53 @@ function CashFlowPage({
         mk("加：期初现金及现金等价物的余额", "34"),
         mk("六、期末现金及现金等价物余额", "35"),
     ];
+    // 民间非营利组织（会民非03表）：三段各设流入/流出小计与净额，无期初/期末余额行。
+    const nonProfitRows: StmtRow[] = [
+        item("一、业务活动产生的现金流量：", ""),
+        mk("接受捐赠收到的现金", "1"),
+        mk("收取会费收到的现金", "2"),
+        mk("提供服务收到的现金", "3"),
+        mk("销售商品收到的现金", "4"),
+        mk("政府补助收到的现金", "5"),
+        mk("收到的其他与业务活动有关的现金", "8"),
+        mk("现金流入小计", "13"),
+        mk("提供捐赠或者资助支付的现金", "14"),
+        mk("支付给员工以及为员工支付的现金", "15"),
+        mk("购买商品、接受服务支付的现金", "16"),
+        mk("支付的其他与业务活动有关的现金", "19"),
+        mk("现金流出小计", "23"),
+        mk("业务活动产生的现金流量净额", "24"),
+        item("二、投资活动产生的现金流量：", ""),
+        mk("收回投资所收到的现金", "25"),
+        mk("取得投资收益所收到的现金", "26"),
+        mk("处置固定资产和无形资产所收回的现金", "27"),
+        mk("收到的其他与投资活动有关的现金", "30"),
+        mk("现金流入小计", "34"),
+        mk("购建固定资产和无形资产所支付的现金", "35"),
+        mk("对外投资所支付的现金", "36"),
+        mk("支付的其他与投资活动有关的现金", "39"),
+        mk("现金流出小计", "43"),
+        mk("投资活动产生的现金流量净额", "44"),
+        item("三、筹资活动产生的现金流量：", ""),
+        mk("借款所收到的现金", "45"),
+        mk("收到的其他与筹资活动有关的现金", "48"),
+        mk("现金流入小计", "50"),
+        mk("偿还借款所支付的现金", "51"),
+        mk("偿付利息所支付的现金", "52"),
+        mk("支付的其他与筹资活动有关的现金", "55"),
+        mk("现金流出小计", "58"),
+        mk("筹资活动产生的现金流量净额", "59"),
+        mk("四、汇率变动对现金的影响额", "60"),
+        mk("五、现金及现金等价物净增加额", "61"),
+    ];
     // 准则未就绪时不先渲染会企03表 38 行版式，避免小准则账套首屏闪现复杂表格。
-    const rows = currentSet?.standard == null ? [] : smallBusiness ? smallBusinessRows : enterpriseRows;
+    const rows = currentSet?.standard == null
+        ? []
+        : nonProfit
+          ? nonProfitRows
+          : smallBusiness
+            ? smallBusinessRows
+            : enterpriseRows;
 
     const cols: Col[] = [
         { key: "item", title: "项目" },
@@ -894,10 +1020,10 @@ function CashFlowPage({
     };
     const supplementRows: Row[] = [];
     let lastGroup = 0;
-    if (variant === "standard" && !smallBusiness && (supplement?.lines ?? []).length > 0) {
+    if (variant === "standard" && !smallBusiness && !nonProfit && (supplement?.lines ?? []).length > 0) {
         supplementRows.push({ item: <span className="font-medium">补充资料</span>, seq: "" });
     }
-    for (const l of variant === "standard" && !smallBusiness ? supplement?.lines ?? [] : []) {
+    for (const l of variant === "standard" && !smallBusiness && !nonProfit ? supplement?.lines ?? [] : []) {
         const group = l.group ?? 1;
         if (group !== lastGroup) {
             supplementRows.push({
@@ -1063,17 +1189,21 @@ function CashFlowPage({
                             <HelpButton
                                 title="现金流量表口径说明"
                                 items={[
-                                    "现金科目：一级编码 1001 库存现金、1002 银行存款、1012 其他货币资金；只统计已过账凭证。",
+                                    nonProfit
+                                        ? "现金科目：一级编码 1001 现金、1002 银行存款、1009 其他货币资金；只统计已过账凭证。"
+                                        : "现金科目：一级编码 1001 库存现金、1002 银行存款、1012 其他货币资金；只统计已过账凭证。",
                                     "公式法逐行计算。默认明细按凭证对手方科目取数，可在「编辑公式」中调整。",
                                     "辅助核算法按现金流辅助核算项目取数。",
                                     "增值税进项 / 销项随货款归入购买商品、销售商品行；「支付的各项税费」只反映实际缴纳税款。",
-                                    smallBusiness
-                                        ? "会小企03表默认从现金科目取期初和期末余额，现金净增加额由经营、投资和筹资活动净额汇总。"
-                                        : "会企03表按经营、投资和筹资活动列示现金流量。",
+                                    nonProfit
+                                        ? "会民非03表按业务活动、投资活动、筹资活动列示流入、流出与净额，无期初/期末余额行。"
+                                        : smallBusiness
+                                            ? "会小企03表默认从现金科目取期初和期末余额，现金净增加额由经营、投资和筹资活动净额汇总。"
+                                            : "会企03表按经营、投资和筹资活动列示现金流量。",
                                 ]}
                             />
                         )}
-                        {variant === "standard" && !smallBusiness && (
+                        {variant === "standard" && !smallBusiness && !nonProfit && (
                             <HelpButton
                                 label="报表说明"
                                 title="标准现金流量表（会企03表）说明"
@@ -1229,7 +1359,7 @@ function CashFlowPage({
                     }
                 >
                     <div className="mb-2 text-[12.5px] leading-5 text-(--muted-foreground)">
-                        支持四则运算与括号、行次引用 R1–R{smallBusiness ? 22 : 35}（只能引用更小的行次）、科目发生额 JF/DF、
+                        支持四则运算与括号、行次引用 R1–R{smallBusiness ? 22 : nonProfit ? 61 : 35}（只能引用更小的行次）、科目发生额 JF/DF、
                         科目余额 QC/QM、现金流辅助项目 XJS/XJF/XJ，以及 AUTO()（系统按凭证对手方科目归类）。
                         恢复默认的行保存后使用系统公式。
                     </div>
@@ -1307,9 +1437,63 @@ const SMALL_BUSINESS_DIMENSION_LAYOUT: Array<{
     { seq: 13, label: "四、净利润（净亏损以“－”号填列）", dataLine: 0, total: 3 },
 ];
 
+/** 企业会计准则（现行，2019 版会企02表）部门/项目利润表版式：41 行，total 行按现行行次公式逐维度现算。 */
+const CURRENT_DIMENSION_LAYOUT: Array<{
+    seq: number;
+    label: string;
+    dataLine: number;
+    total: 0 | 1 | 2 | 3 | 4;
+    indent?: boolean;
+}> = [
+    { seq: 1, label: "一、营业收入", dataLine: 1, total: 0 },
+    { seq: 2, label: "减：营业成本", dataLine: 2, total: 0, indent: true },
+    { seq: 3, label: "税金及附加", dataLine: 3, total: 0, indent: true },
+    { seq: 4, label: "销售费用", dataLine: 4, total: 0, indent: true },
+    { seq: 5, label: "管理费用", dataLine: 5, total: 0, indent: true },
+    { seq: 6, label: "研发费用", dataLine: 6, total: 0, indent: true },
+    { seq: 7, label: "财务费用", dataLine: 7, total: 0, indent: true },
+    { seq: 8, label: "其中：利息费用", dataLine: 8, total: 0, indent: true },
+    { seq: 9, label: "利息收入", dataLine: 9, total: 0, indent: true },
+    { seq: 10, label: "加：其他收益", dataLine: 10, total: 0, indent: true },
+    { seq: 11, label: "投资收益（损失以“－”号填列）", dataLine: 11, total: 0, indent: true },
+    { seq: 12, label: "其中：对联营企业和合营企业的投资收益", dataLine: 12, total: 0, indent: true },
+    { seq: 13, label: "以摊余成本计量的金融资产终止确认收益", dataLine: 13, total: 0, indent: true },
+    { seq: 14, label: "净敞口套期收益（损失以“－”号填列）", dataLine: 14, total: 0, indent: true },
+    { seq: 15, label: "公允价值变动收益（损失以“－”号填列）", dataLine: 15, total: 0, indent: true },
+    { seq: 16, label: "信用减值损失（损失以“-”号填列）", dataLine: 16, total: 0, indent: true },
+    { seq: 17, label: "资产减值损失（损失以“-”号填列）", dataLine: 17, total: 0, indent: true },
+    { seq: 18, label: "资产处置收益（损失以“-”号填列）", dataLine: 18, total: 0, indent: true },
+    { seq: 19, label: "二、营业利润（亏损以“－”号填列）", dataLine: 0, total: 1 },
+    { seq: 20, label: "加：营业外收入", dataLine: 20, total: 0, indent: true },
+    { seq: 21, label: "减：营业外支出", dataLine: 21, total: 0, indent: true },
+    { seq: 22, label: "三、利润总额（亏损总额以“－”号填列）", dataLine: 0, total: 2 },
+    { seq: 23, label: "减：所得税费用", dataLine: 23, total: 0, indent: true },
+    { seq: 24, label: "四、净利润（净亏损以“－”号填列）", dataLine: 0, total: 3 },
+    { seq: 25, label: "五、其他综合收益的税后净额", dataLine: 25, total: 0 },
+    { seq: 26, label: "(一)不能重分类进损益的其他综合收益", dataLine: 26, total: 0, indent: true },
+    { seq: 27, label: "1.重新计量设定受益计划变动额", dataLine: 27, total: 0, indent: true },
+    { seq: 28, label: "2.权益法下不能转损益的其他综合收益", dataLine: 28, total: 0, indent: true },
+    { seq: 29, label: "3.其他权益工具投资公允价值变动", dataLine: 29, total: 0, indent: true },
+    { seq: 30, label: "4.企业自身信用风险公允价值变动", dataLine: 30, total: 0, indent: true },
+    { seq: 31, label: "(二)将重分类进损益的其他综合收益", dataLine: 31, total: 0, indent: true },
+    { seq: 32, label: "1.权益法下可转损益的其他综合收益", dataLine: 32, total: 0, indent: true },
+    { seq: 33, label: "2.其他债权投资公允价值变动", dataLine: 33, total: 0, indent: true },
+    { seq: 34, label: "3.金融资产重分类计入其他综合收益的金额", dataLine: 34, total: 0, indent: true },
+    { seq: 35, label: "4.其他债权投资信用减值准备", dataLine: 35, total: 0, indent: true },
+    { seq: 36, label: "5.现金流量套期储备", dataLine: 36, total: 0, indent: true },
+    { seq: 37, label: "6.外币财务报表折算差额", dataLine: 37, total: 0, indent: true },
+    { seq: 38, label: "六、综合收益总额", dataLine: 0, total: 4 },
+    { seq: 39, label: "七、每股收益：", dataLine: 39, total: 0 },
+    { seq: 40, label: "(一)基本每股收益", dataLine: 40, total: 0, indent: true },
+    { seq: 41, label: "(二)稀释每股收益", dataLine: 41, total: 0, indent: true },
+];
+// 综合收益总额（38 行）需按 净利润 + 其他综合收益（25 行）现算，用 4 表示。
+type DimensionTotalKind = 0 | 1 | 2 | 3 | 4;
+
 /**
  * 依据账套会计标准生成部门/项目利润表展示行：小企业会计准则（枚举值 2）切会小企02表，
- * 其余沿用会企02表 32 行模板。小准则的营业利润/利润总额/净利润逐维度按行次公式现算，
+ * 现行企业会计准则（枚举值 5）切 2019 版会企02表，其余沿用 2007 版会企02表 32 行模板。
+ * 合计行（营业利润/利润总额/净利润/综合收益总额）逐维度按对应准则行次公式现算，
  * 合计列为各维度求和，与利润表主表、PDF、Excel 导出口径一致。
  */
 function buildDimensionRows(
@@ -1321,6 +1505,41 @@ function buildDimensionRows(
     // 否则会短暂闪现复杂版式，且标准就绪后切换版式时可能因重复 key 残留 DOM 行。
     if (standard == null) return [];
     const byLine = new Map(rows.map((r) => [Number(r.line), r]));
+    if (standard === 5) {
+        type Key = "current" | "yearToDate";
+        const dim = (line: number, i: number, key: Key) => byLine.get(line)?.amounts?.[i]?.[key] ?? 0;
+        const op = (i: number, key: Key) =>
+            dim(1, i, key) - dim(2, i, key) - dim(3, i, key) - dim(4, i, key) - dim(5, i, key) - dim(6, i, key) - dim(7, i, key)
+            + dim(10, i, key) + dim(11, i, key) + dim(14, i, key) + dim(15, i, key) - dim(16, i, key) - dim(17, i, key) + dim(18, i, key);
+        const profit = (i: number, key: Key) => op(i, key) + dim(20, i, key) - dim(21, i, key);
+        const net = (i: number, key: Key) => profit(i, key) - dim(23, i, key);
+        const totalOf = (calc: DimensionTotalKind, i: number, key: Key) =>
+            calc === 1 ? op(i, key)
+                : calc === 2 ? profit(i, key)
+                    : calc === 3 ? net(i, key)
+                        : calc === 4 ? net(i, key) + dim(25, i, key)
+                            : 0;
+        return CURRENT_DIMENSION_LAYOUT.map(({ seq, label, dataLine, total, indent }) => {
+            const amounts: DimensionAmount[] = [];
+            let curSum = 0;
+            let ytdSum = 0;
+            for (let i = 0; i < dimensionCount; i++) {
+                const current = total === 0 ? dim(dataLine, i, "current") : totalOf(total, i, "current");
+                const yearToDate = total === 0 ? dim(dataLine, i, "yearToDate") : totalOf(total, i, "yearToDate");
+                amounts.push({ current, yearToDate });
+                curSum += current;
+                ytdSum += yearToDate;
+            }
+
+            return {
+                key: String(seq),
+                line: seq,
+                item: item(label, String(seq), "", "", { indent }).item,
+                amounts,
+                total: { current: curSum, yearToDate: ytdSum },
+            };
+        });
+    }
     if (standard !== 2) {
         // 企业会计准则：整表铺满 32 行模板，缺失行补空（原行为）。
         // 模板里有空行次的「其中」子项（Number("") === 0），必须用独立 key 保证 rowKey 唯一。
@@ -2319,6 +2538,12 @@ export function EquityChange() {
     };
     const deltaOf = (r: EquityChangeRowDto, begin: "currentBegin" | "priorBegin", end: "currentEnd" | "priorEnd"): number =>
         (r[end] ?? 0) - (r[begin] ?? 0);
+    /** 净利润落在未分配利润列(9)与合计列(10)；利润表口径、剔除结转凭证，无其他综合收益数据时综合收益总额即净利润。 */
+    const profitAt = (col: number, prior: boolean): string => {
+        if (col !== 9 && col !== 10) return "";
+        const value = prior ? data?.priorNetProfit : data?.netProfit;
+        return value == null ? "" : nf(value);
+    };
 
     /** 一般企业：会企04表行次，含会计政策变更/前期差错更正与综合收益总额。 */
     const enterpriseRows = [
@@ -2328,7 +2553,7 @@ export function EquityChange() {
         { label: "  其他", v: () => "", pv: () => "" },
         { label: "二、本年年初余额", v: (c: number) => val(c, (r) => r.currentBegin), pv: (c: number) => val(c, (r) => r.priorBegin) },
         { label: "三、本年增减变动金额（减少以“-”号填列）", v: (c: number) => val(c, (r) => deltaOf(r, "currentBegin", "currentEnd")), pv: (c: number) => val(c, (r) => deltaOf(r, "priorBegin", "priorEnd")) },
-        { label: "  （一）综合收益总额", v: () => "", pv: () => "" },
+        { label: "  （一）综合收益总额", v: (c: number) => profitAt(c, false), pv: (c: number) => profitAt(c, true) },
         { label: "  （二）所有者投入和减少资本", v: () => "", pv: () => "" },
         { label: "    1.所有者投入的普通股", v: () => "", pv: () => "" },
         { label: "    2.其他权益工具持有者投入资本", v: () => "", pv: () => "" },
@@ -2343,7 +2568,7 @@ export function EquityChange() {
         { label: "一、上年年末余额", v: (c: number) => val(c, (r) => r.priorEnd), pv: (c: number) => val(c, (r) => r.priorBegin) },
         { label: "二、本年年初余额", v: (c: number) => val(c, (r) => r.currentBegin), pv: (c: number) => val(c, (r) => r.priorBegin) },
         { label: "三、本年增减变动金额（减少以“-”号填列）", v: (c: number) => val(c, (r) => deltaOf(r, "currentBegin", "currentEnd")), pv: (c: number) => val(c, (r) => deltaOf(r, "priorBegin", "priorEnd")) },
-        { label: "  （一）净利润", v: () => "", pv: () => "" },
+        { label: "  （一）净利润", v: (c: number) => profitAt(c, false), pv: (c: number) => profitAt(c, true) },
         { label: "  （二）所有者投入和减少资本", v: () => "", pv: () => "" },
         { label: "    1.所有者投入的普通股", v: () => "", pv: () => "" },
         { label: "  （三）利润分配", v: () => "", pv: () => "" },

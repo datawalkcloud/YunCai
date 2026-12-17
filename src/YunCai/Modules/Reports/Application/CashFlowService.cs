@@ -84,7 +84,7 @@ namespace YunCai.Modules.Reports.Application
 
             var cashFlowItems = await _assistItemRepository.GetByTypeAsync(accountSetId, AssistType.CashFlow, cancellationToken);
             var itemsById = cashFlowItems.ToDictionary(i => i.Id);
-            var cashAccountIds = CashAccountIds(accounts);
+            var cashAccountIds = CashAccountIds(accounts, accountSet.Standard);
 
             var periodByLine = AccumulateAssist(accountSet.Standard, vouchers, itemsById, cashAccountIds, monthStart, monthEnd);
             var ytdByLine = AccumulateAssist(accountSet.Standard, vouchers, itemsById, cashAccountIds, yearStart, monthEnd);
@@ -161,7 +161,7 @@ namespace YunCai.Modules.Reports.Application
             var monthEnd = monthStart.AddMonths(1).AddDays(-1);
 
             var accountsById = accounts.ToDictionary(a => a.Id, a => a);
-            var cashAccountIds = CashAccountIds(accounts);
+            var cashAccountIds = CashAccountIds(accounts, accountSet.Standard);
             var rows = new List<CashFlowWorkpaperRowDto>();
 
             foreach (var voucher in vouchers
@@ -230,7 +230,7 @@ namespace YunCai.Modules.Reports.Application
             DateOnly yearEnd)
         {
             var accountsById = accounts.ToDictionary(a => a.Id, a => a);
-            var cashAccountIds = CashAccountIds(accounts);
+            var cashAccountIds = CashAccountIds(accounts, standard);
 
             var periodFlows = new Dictionary<Guid, (decimal Inflow, decimal Outflow)>();
             var ytdFlows = new Dictionary<Guid, (decimal Inflow, decimal Outflow)>();
@@ -402,7 +402,7 @@ namespace YunCai.Modules.Reports.Application
 
             // 只列末级明细科目（父科目自身无分录时不重复列示）；父科目若被直接记账则保留，保证合计与主表一致。
             var codes = accounts.Select(a => a.Code).ToList();
-            var rows = CashAccounts(accounts)
+            var rows = CashAccounts(accounts, accountSet.Standard)
                 .Where(a => openingNet.GetValueOrDefault(a.Id) != 0m
                             || closingNet.GetValueOrDefault(a.Id) != 0m
                             || !codes.Any(c => c.Length > a.Code.Length && c.StartsWith(a.Code, StringComparison.Ordinal)))
@@ -446,50 +446,69 @@ namespace YunCai.Modules.Reports.Application
             return (ytdByLine, ytdOpening);
         }
 
-        /// <summary>报表、底稿与公式法 AUTO() 共用的现金科目集合（一级编码 1001/1002/1012 的资产科目）。</summary>
-        internal static List<Account> CashAccounts(IReadOnlyList<Account> accounts)
+        /// <summary>报表、底稿与公式法 AUTO() 共用的现金科目集合。民非账套用 1001/1002/1009，其余用 1001/1002/1012。</summary>
+        internal static List<Account> CashAccounts(
+            IReadOnlyList<Account> accounts, AccountingStandard standard = AccountingStandard.Enterprise)
         {
+            var prefixes = standard is AccountingStandard.NonProfit or AccountingStandard.NonProfit2024
+                ? CashFlowClassifier.NonProfitCashAccountPrefixes
+                : CashFlowClassifier.CashAccountPrefixes;
             return accounts
                 .Where(a => a.Category == AccountCategory.Asset
-                            && CashFlowClassifier.CashAccountPrefixes.Contains(IncomeLineMapper.Prefix(a.Code)))
+                            && prefixes.Contains(IncomeLineMapper.Prefix(a.Code)))
                 .OrderBy(a => a.Code)
                 .ToList();
         }
 
         /// <summary>现金科目 Id 集合（主表分摊用）。</summary>
-        internal static HashSet<Guid> CashAccountIds(IReadOnlyList<Account> accounts)
+        internal static HashSet<Guid> CashAccountIds(
+            IReadOnlyList<Account> accounts, AccountingStandard standard = AccountingStandard.Enterprise)
         {
-            return CashAccounts(accounts).Select(a => a.Id).ToHashSet();
+            return CashAccounts(accounts, standard).Select(a => a.Id).ToHashSet();
         }
 
-        /// <summary>对手方科目归类：小企业准则归 22 行（会小企03表），其余归 35 行（会企03表）。</summary>
+        /// <summary>对手方科目归类：民非归 61 行（会民非03表），小企业归 22 行（会小企03表），其余归 35 行（会企03表）。</summary>
         internal static int ClassifyLine(AccountingStandard standard, Account account, bool inflow)
         {
-            return standard == AccountingStandard.SmallBusiness
-                ? CashFlowClassifier.MapSmallBusinessLine(account, inflow)
-                : CashFlowClassifier.MapLine(account, inflow);
+            return standard switch
+            {
+                AccountingStandard.NonProfit or AccountingStandard.NonProfit2024
+                    => CashFlowClassifier.MapNonProfitLine(account, inflow, standard == AccountingStandard.NonProfit2024),
+                AccountingStandard.SmallBusiness => CashFlowClassifier.MapSmallBusinessLine(account, inflow),
+                _ => CashFlowClassifier.MapLine(account, inflow),
+            };
         }
 
         private static CashFlowRowDef LineDef(AccountingStandard standard, int line)
         {
-            return standard == AccountingStandard.SmallBusiness
-                ? CashFlowSmallBusinessRows.ByLine[line]
-                : CashFlowStandardRows.ByLine[line];
+            return standard switch
+            {
+                AccountingStandard.NonProfit or AccountingStandard.NonProfit2024 => CashFlowNonProfitRows.ByLine[line],
+                AccountingStandard.SmallBusiness => CashFlowSmallBusinessRows.ByLine[line],
+                _ => CashFlowStandardRows.ByLine[line],
+            };
         }
 
         private static string LineName(AccountingStandard standard, int line)
         {
-            var definitions = standard == AccountingStandard.SmallBusiness
-                ? CashFlowSmallBusinessRows.ByLine
-                : CashFlowStandardRows.ByLine;
+            IReadOnlyDictionary<int, CashFlowRowDef> definitions = standard switch
+            {
+                AccountingStandard.NonProfit or AccountingStandard.NonProfit2024 => CashFlowNonProfitRows.ByLine,
+                AccountingStandard.SmallBusiness => CashFlowSmallBusinessRows.ByLine,
+                _ => CashFlowStandardRows.ByLine,
+            };
             return definitions.TryGetValue(line, out var def) ? def.Name : $"行次{line}";
         }
 
         private static int? ResolveAssistLine(AccountingStandard standard, AssistItem item)
         {
-            return standard == AccountingStandard.SmallBusiness
-                ? CashFlowSmallBusinessRows.ResolveAssistItemLine(item.Code, item.Name)
-                : CashFlowStandardRows.ResolveAssistItemLine(item.Code, item.Name);
+            return standard switch
+            {
+                AccountingStandard.NonProfit or AccountingStandard.NonProfit2024
+                    => CashFlowNonProfitRows.ResolveAssistItemLine(item.Code, item.Name),
+                AccountingStandard.SmallBusiness => CashFlowSmallBusinessRows.ResolveAssistItemLine(item.Code, item.Name),
+                _ => CashFlowStandardRows.ResolveAssistItemLine(item.Code, item.Name),
+            };
         }
 
         /// <summary>
@@ -545,9 +564,30 @@ namespace YunCai.Modules.Reports.Application
             decimal? lastYearClosingCashOverride = null)
         {
             var smallBusiness = standard == AccountingStandard.SmallBusiness;
+            var nonProfit = standard is AccountingStandard.NonProfit or AccountingStandard.NonProfit2024;
 
             void Fill(Dictionary<int, decimal> byLine, decimal openingCash, decimal? closingOverride)
             {
+                if (nonProfit)
+                {
+                    // 会民非03表：各段先算流入/流出小计再得净额，净增加额(61)=三段净额+汇率影响(60)。
+                    // 表式不含期初/期末现金余额行，closingOverride 仅用于辅助核算法对齐净增加额。
+                    foreach (var section in new[] { CashFlowSection.Operating, CashFlowSection.Investing, CashFlowSection.Financing })
+                    {
+                        var (inflowLine, outflowLine, netLine) = CashFlowNonProfitRows.SubtotalLines(section);
+                        byLine[inflowLine] = CashFlowNonProfitRows.InflowLines(section).Sum(l => byLine.GetValueOrDefault(l));
+                        byLine[outflowLine] = CashFlowNonProfitRows.OutflowLines(section).Sum(l => byLine.GetValueOrDefault(l));
+                        byLine[netLine] = byLine.GetValueOrDefault(inflowLine) - byLine.GetValueOrDefault(outflowLine);
+                    }
+
+                    var nonProfitNet = byLine.GetValueOrDefault(24) + byLine.GetValueOrDefault(44) + byLine.GetValueOrDefault(59)
+                                       + byLine.GetValueOrDefault(CashFlowNonProfitRows.ExchangeEffectLine);
+                    byLine[CashFlowNonProfitRows.NetIncreaseLine] = closingOverride is { } closing
+                        ? closing - openingCash
+                        : nonProfitNet;
+                    return;
+                }
+
                 if (smallBusiness)
                 {
                     // 会小企03表没有流入/流出小计，各活动直接由明细行算出净额；净增加额/期初/期末落在 20-22。
@@ -595,7 +635,9 @@ namespace YunCai.Modules.Reports.Application
                 Fill(lastYearByLine, lastYearOpeningCash, lastYearClosingCashOverride);
             }
 
-            var definitions = smallBusiness ? CashFlowSmallBusinessRows.All : CashFlowStandardRows.All;
+            IReadOnlyList<CashFlowRowDef> definitions = nonProfit
+                ? CashFlowNonProfitRows.All
+                : smallBusiness ? CashFlowSmallBusinessRows.All : CashFlowStandardRows.All;
             var lines = new List<CashFlowLineDto>();
             foreach (var def in definitions)
             {

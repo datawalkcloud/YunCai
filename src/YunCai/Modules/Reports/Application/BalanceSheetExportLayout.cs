@@ -72,7 +72,13 @@ namespace YunCai.Modules.Reports.Application
                 map[line.Line] = (line.Ending, line.Opening);
             }
 
-            return template == BalanceSheetTemplate.SmallBusiness ? BuildSmallBusiness(map) : BuildEnterprise(map);
+            return template switch
+            {
+                BalanceSheetTemplate.SmallBusiness => BuildSmallBusiness(map),
+                BalanceSheetTemplate.Current => BuildCurrent(map),
+                BalanceSheetTemplate.NonProfit => BuildNonProfit(map),
+                _ => BuildEnterprise(map),
+            };
         }
 
         /// <summary>按两栏最后一组合计行得出平衡结论，供 PDF / .xls 导出稿标注。</summary>
@@ -89,6 +95,63 @@ namespace YunCai.Modules.Reports.Application
                 liabilityEquity?.Label ?? "负债和所有者权益总计",
                 liabilityEquity?.Ending ?? 0m,
                 liabilityEquity?.Opening ?? 0m);
+        }
+
+        // ── 企业会计准则（现行，财会〔2019〕6 号）：68 行次，左右各 38 行 ──
+
+        private static (List<BalanceSheetExportRow> Left, List<BalanceSheetExportRow> Right) BuildCurrent(
+            Dictionary<int, (decimal Ending, decimal Opening)> map)
+        {
+            var left = new List<BalanceSheetExportRow> { Section("流动资产") };
+            for (var line = 1; line <= 13; line++)
+            {
+                left.Add(Item(BalanceSheetService.CurrentLineName(line), line, map));
+            }
+
+            var currentAssets = Sum(map, 1, 13);
+            left.Add(Total("流动资产合计", 14, currentAssets));
+            left.Add(Blank());
+            left.Add(Section("非流动资产"));
+            for (var line = 15; line <= 32; line++)
+            {
+                left.Add(Item(BalanceSheetService.CurrentLineName(line), line, map));
+            }
+
+            var nonCurrentAssets = Sum(map, 15, 32);
+            left.Add(Total("非流动资产合计", 33, nonCurrentAssets));
+            left.Add(Total("资产总计", 34, Add(currentAssets, nonCurrentAssets)));
+
+            var right = new List<BalanceSheetExportRow> { Section("流动负债") };
+            for (var line = 35; line <= 47; line++)
+            {
+                right.Add(Item(BalanceSheetService.CurrentLineName(line), line, map));
+            }
+
+            var currentLiabilities = Sum(map, 35, 47);
+            right.Add(Total("流动负债合计", 48, currentLiabilities));
+            right.Add(Section("非流动负债"));
+            for (var line = 49; line <= 56; line++)
+            {
+                right.Add(Item(BalanceSheetService.CurrentLineName(line), line, map));
+            }
+
+            var nonCurrentLiabilities = Sum(map, 49, 56);
+            right.Add(Total("非流动负债合计", 57, nonCurrentLiabilities));
+            right.Add(Total("负债合计", 58, Add(currentLiabilities, nonCurrentLiabilities)));
+            right.Add(Section("所有者权益（或股东权益）"));
+            for (var line = 59; line <= 66; line++)
+            {
+                right.Add(Item(BalanceSheetService.CurrentLineName(line), line, map));
+            }
+
+            var equity = Sum(map, 59, 66);
+            right.Add(Total("所有者权益（或股东权益）合计", 67, equity));
+            right.Add(Total(
+                "负债和所有者权益（或股东权益）总计",
+                68,
+                Add(Add(currentLiabilities, nonCurrentLiabilities), equity)));
+
+            return (left, right);
         }
 
         // ── 企业会计准则（会企01表）：62 行次，左右各 34 行 ──
@@ -333,6 +396,104 @@ namespace YunCai.Modules.Reports.Application
             (decimal Ending, decimal Opening) left, (decimal Ending, decimal Opening) right)
         {
             return (left.Ending + right.Ending, left.Opening + right.Opening);
+        }
+
+        /// <summary>按显式行号集合求和（会民非01表行次不连续，不能用区间求和）。</summary>
+        private static (decimal Ending, decimal Opening) SumLines(
+            Dictionary<int, (decimal Ending, decimal Opening)> map, params int[] lines)
+        {
+            decimal ending = 0m, opening = 0m;
+            foreach (var line in lines)
+            {
+                ending += Amount(map, line, true);
+                opening += Amount(map, line, false);
+            }
+
+            return (ending, opening);
+        }
+
+        // ── 民间非营利组织：会民非01表（行次不连续，资产 1-60、负债和净资产 61-120） ──
+
+        private static (List<BalanceSheetExportRow> Left, List<BalanceSheetExportRow> Right) BuildNonProfit(
+            Dictionary<int, (decimal Ending, decimal Opening)> map)
+        {
+            static string Name(int line) => BalanceSheetService.NonProfitLineName(line);
+
+            var left = new List<BalanceSheetExportRow> { Section("流动资产") };
+            foreach (var line in new[] { 1, 2, 3, 4, 8, 9, 15, 18 })
+            {
+                left.Add(Item(Name(line), line, map));
+            }
+
+            var currentAssets = SumLines(map, 1, 2, 3, 4, 8, 9, 15, 18);
+            left.Add(Total("流动资产合计", 20, currentAssets));
+            left.Add(Blank());
+            left.Add(Section("长期投资"));
+            foreach (var line in new[] { 21, 24 })
+            {
+                left.Add(Item(Name(line), line, map));
+            }
+
+            var longTermInvest = SumLines(map, 21, 24);
+            left.Add(Total("长期投资合计", 30, longTermInvest));
+            left.Add(Blank());
+            left.Add(Section("固定资产"));
+            left.Add(Item(Name(31), 31, map));
+            left.Add(Item(Name(32), 32, map));
+            // 固定资产净值 = 原价 − 累计折旧（累计折旧行已按正数存储）。
+            var netFixed = (Amount(map, 31, true) - Amount(map, 32, true), Amount(map, 31, false) - Amount(map, 32, false));
+            left.Add(Total("固定资产净值", 33, netFixed));
+            foreach (var line in new[] { 34, 35, 38 })
+            {
+                left.Add(Item(Name(line), line, map));
+            }
+
+            var fixedAssets = Add(netFixed, SumLines(map, 34, 35, 38));
+            left.Add(Total("固定资产合计", 40, fixedAssets));
+            left.Add(Blank());
+            left.Add(Section("无形资产及其他资产"));
+            foreach (var line in new[] { 41, 45, 51 })
+            {
+                left.Add(Item(Name(line), line, map));
+            }
+
+            var otherAssets = SumLines(map, 41, 45, 51);
+            left.Add(Total("资产总计", 60,
+                Add(Add(currentAssets, longTermInvest), Add(fixedAssets, otherAssets))));
+
+            var right = new List<BalanceSheetExportRow> { Section("流动负债") };
+            foreach (var line in new[] { 61, 62, 63, 65, 66, 71, 72, 74, 78 })
+            {
+                right.Add(Item(Name(line), line, map));
+            }
+
+            var currentLiabilities = SumLines(map, 61, 62, 63, 65, 66, 71, 72, 74, 78);
+            right.Add(Total("流动负债合计", 80, currentLiabilities));
+            right.Add(Blank());
+            right.Add(Section("长期负债"));
+            foreach (var line in new[] { 81, 84, 88 })
+            {
+                right.Add(Item(Name(line), line, map));
+            }
+
+            var longTermLiabilities = SumLines(map, 81, 84, 88);
+            right.Add(Total("长期负债合计", 90, longTermLiabilities));
+            right.Add(Blank());
+            right.Add(Item(Name(91), 91, map)); // 受托代理负债
+            var liabilities = Add(Add(currentLiabilities, longTermLiabilities), SumLines(map, 91));
+            right.Add(Total("负债合计", 100, liabilities));
+            right.Add(Blank());
+            right.Add(Section("净资产"));
+            foreach (var line in new[] { 101, 105 })
+            {
+                right.Add(Item(Name(line), line, map));
+            }
+
+            var netAssets = SumLines(map, 101, 105);
+            right.Add(Total("净资产合计", 110, netAssets));
+            right.Add(Total("负债和净资产总计", 120, Add(liabilities, netAssets)));
+
+            return (left, right);
         }
     }
 }

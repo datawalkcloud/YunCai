@@ -1,9 +1,10 @@
 // 生成 PresetChart.cs（建账预置科目清单，同时也是 preset_accounts 表的数据来源）。
 //
-// 四套清单的数据快照都在 scripts/data/ 下，改清单就改 JSON 再重跑本脚本：
+// 五套清单的数据快照都在 scripts/data/ 下，改清单就改 JSON 再重跑本脚本：
 //   preset_chart_enterprise.json   企业会计准则：原 DefaultChartOfAccounts 的 257 行快照（2001 版编码体系：权益 3xxx、成本 4xxx、损益 5xxx/6xxx）
 //   preset_chart_legacy.json      小企业会计准则：主流代账软件导出科目表（一级已与财会〔2011〕17 号附录逐条比对）
 //   preset_chart_2006.json         新会计准则（2006 年颁）：财会〔2006〕18 号附录 A 编码体系（权益 4xxx、成本 5xxx、损益 6xxx）
+//   preset_chart_current.json      企业会计准则（现行）：在 2006 科目表基础上补充新收入、新金融工具、新租赁准则科目及 2019 报表格式调整涉及科目
 //   preset_chart_nonprofit.json    民间非营利组织会计制度：净资产 3xxx、收入 4xxx、费用 5xxx
 // 三份外部清单的原始形态是 xlsx（列：编码 / 名称 / 类别 / 余额方向 / 辅助核算类别 / 是否现金科目 / 状态 / 是否平行科目），
 // 快照只取前四列；辅助核算、现金科目标记、平行科目三列预置阶段不落库。
@@ -32,7 +33,9 @@ const CHARTS = [
     { prop: 'Enterprise', standard: 'Enterprise', file: 'preset_chart_enterprise.json', cutpoints: [4, 7, 9], doc: '企业会计准则（预置沿用 2001 版《企业会计制度》编码体系），与新建账套生成的科目表一致。' },
     { prop: 'SmallBusiness', standard: 'SmallBusiness', file: 'preset_chart_legacy.json', cutpoints: [4, 6], doc: '小企业会计准则：一级科目照财政部财会〔2011〕17 号附录，明细科目取主流代账软件导出的既有账套。' },
     { prop: 'NewEnterprise2006', standard: 'NewEnterprise2006', file: 'preset_chart_2006.json', cutpoints: [4, 6], doc: '新会计准则（2006 年颁）：财会〔2006〕18 号附录 A 的编码体系，权益 4xxx、成本 5xxx、损益 6xxx。' },
-    { prop: 'NonProfit', standard: 'NonProfit', file: 'preset_chart_nonprofit.json', cutpoints: [4, 6], doc: '民间非营利组织会计制度：净资产 3xxx、收入 4xxx、费用 5xxx。' },
+    { prop: 'Current', standard: 'EnterpriseCurrent', file: 'preset_chart_current.json', cutpoints: [4, 6], doc: '企业会计准则（现行）：在 2006 年科目体系上补充新收入、新金融工具、新租赁准则科目及 2019 年一般企业财务报表格式涉及的科目。' },
+    { prop: 'NonProfit', standard: 'NonProfit', file: 'preset_chart_nonprofit.json', cutpoints: [4, 6], doc: '民间非营利组织会计制度（财会〔2004〕7 号）：净资产 3xxx、收入 4xxx、费用 5xxx。' },
+    { prop: 'NonProfit2024', standard: 'NonProfit2024', file: 'preset_chart_nonprofit_2024.json', cutpoints: [4, 6], doc: '民间非营利组织会计制度（财会〔2024〕25 号）：管理费用 5301、筹资费用 5401，新增以前年度净资产调整、总部拨款收入、税金及附加、资产减值损失、所得税费用等科目。' },
 ];
 
 // 上级按编码长度推：取小于本级长度的最大切点（4-2-2 → 4/6/8；4-3-2-2 → 4/7/9/11），
@@ -56,6 +59,8 @@ function loadChart(spec) {
       category,
       direction,
       parent: parentByLengths(row.code, spec.cutpoints),
+      // 追加到既有段末尾的新科目用显式 id，避免占用连续编号后让后续准则整段主键后移。
+      seedId: row.seedId ?? 0,
     };
   });
 }
@@ -103,7 +108,7 @@ if (problems > 0) console.log(`!! 共 ${problems} 处需要处理`);
 
 const emitRows = (rows) =>
   rows
-    .map((r) => `        new Item("${r.code}", "${r.name}", ${r.category}, ${r.direction}, "${r.parent}"),`)
+    .map((r) => `        new Item("${r.code}", "${r.name}", ${r.category}, ${r.direction}, "${r.parent}"${r.seedId ? `, ${r.seedId}` : ''}),`)
     .join('\n');
 
 const lists = charts
@@ -115,9 +120,15 @@ ${emitRows(rows)}
   .join('\n\n');
 
 const switchArms = charts.map(({ spec }) => `            AccountingStandard.${spec.standard} => ${spec.prop},`).join('\n');
-const seedArms = charts.map(({ spec }) => `                         (AccountingStandard.${spec.standard}, ${spec.prop}),`).join('\n');
+// SeedRows 的主键按清单顺序连续递增，既有准则的行 id 已被迁移和库引用，不能挪动：
+// 新增准则的清单只能排在末尾，插在中间会让后面准则的既有行整段改写（迁移退化成 UPDATE 既有预置行）。
+const SEED_ORDER = ['Enterprise', 'SmallBusiness', 'NewEnterprise2006', 'NonProfit', 'EnterpriseCurrent', 'NonProfit2024'];
+const seedArms = [...charts]
+  .sort((a, b) => SEED_ORDER.indexOf(a.spec.standard) - SEED_ORDER.indexOf(b.spec.standard))
+  .map(({ spec }) => `                         (AccountingStandard.${spec.standard}, ${spec.prop}),`)
+  .join('\n');
 
-const body = `// 本文件的数据段由 scripts/gen_preset_chart.mjs 从 scripts/data/ 下的四份清单快照生成，请勿手改生成内容。
+const body = `// 本文件的数据段由 scripts/gen_preset_chart.mjs 从 scripts/data/ 下的五份清单快照生成，请勿手改生成内容。
 using YunCai.Modules.AccountSets.Domain;
 
 namespace YunCai.Modules.Accounting.Domain
@@ -130,8 +141,8 @@ namespace YunCai.Modules.Accounting.Domain
     /// </summary>
     public static class PresetChart
     {
-        /// <summary>预置科目行：编码、名称、类别（AccountCategory）、余额方向（BalanceDirection）、上级科目编码（一级为空）。</summary>
-        public readonly record struct Item(string Code, string Name, int Category, int Direction, string ParentCode = "");
+        /// <summary>预置科目行：编码、名称、类别（AccountCategory）、余额方向（BalanceDirection）、上级科目编码（一级为空）、可选固定主键（追加行专用）。</summary>
+        public readonly record struct Item(string Code, string Name, int Category, int Direction, string ParentCode = "", int SeedId = 0);
 
 ${lists}
 
@@ -155,8 +166,11 @@ ${seedArms}
                 foreach (var row in rows)
                 {
                     var hasParent = row.ParentCode.Length > 0;
+                    // 追加科目带显式 id（全局已用最大值之后），不推进连续编号，
+                    // 保证既有准则的 id 段不变、迁移只 INSERT 新行而不是 UPDATE 整段。
+                    var rowId = row.SeedId > 0 ? row.SeedId : ++id;
                     yield return new PresetAccount(
-                        ++id,
+                        rowId,
                         standard,
                         row.Code,
                         row.Name,

@@ -33,19 +33,25 @@ public sealed class AccountPresetSeederTests : IDisposable
         var enterprise = await _presets.GetByStandardAsync(AccountingStandard.Enterprise);
         var small = await _presets.GetByStandardAsync(AccountingStandard.SmallBusiness);
         var standard2006 = await _presets.GetByStandardAsync(AccountingStandard.NewEnterprise2006);
+        var current = await _presets.GetByStandardAsync(AccountingStandard.EnterpriseCurrent);
         var nonProfit = await _presets.GetByStandardAsync(AccountingStandard.NonProfit);
+        var nonProfit2024 = await _presets.GetByStandardAsync(AccountingStandard.NonProfit2024);
 
         Assert.Equal(PresetChart.Enterprise.Count, enterprise.Count);
         Assert.Equal(PresetChart.SmallBusiness.Count, small.Count);
         Assert.Equal(PresetChart.NewEnterprise2006.Count, standard2006.Count);
+        Assert.Equal(PresetChart.Current.Count, current.Count);
         Assert.Equal(PresetChart.NonProfit.Count, nonProfit.Count);
+        Assert.Equal(PresetChart.NonProfit2024.Count, nonProfit2024.Count);
         Assert.Equal(257, enterprise.Count);
         Assert.Equal(210, small.Count);
-        Assert.Equal(273, standard2006.Count);
+        Assert.Equal(275, standard2006.Count);
+        Assert.Equal(311, current.Count);
         Assert.Equal(84, nonProfit.Count);
+        Assert.Equal(92, nonProfit2024.Count);
 
         // 顺序号即清单原序，上级必须先于下级出现，建树时才不会退化成顶级科目。
-        foreach (var rows in new[] { enterprise, small, standard2006, nonProfit })
+        foreach (var rows in new[] { enterprise, small, standard2006, current, nonProfit, nonProfit2024 })
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var row in rows)
@@ -167,11 +173,11 @@ public sealed class AccountPresetSeederTests : IDisposable
         var created = await AccountPresetSeeder.SeedAsync(
             accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme, _presets, _accounts);
 
-        Assert.Equal(273, created);
+        Assert.Equal(275, created);
         _db.DetachAll();
 
         var all = await _accounts.GetAllAsync(accountSet.Id);
-        Assert.Equal(273, all.Count);
+        Assert.Equal(275, all.Count);
 
         var capital = all.Single(a => a.Code == "4001");
         Assert.Equal("实收资本", capital.Name);
@@ -193,10 +199,90 @@ public sealed class AccountPresetSeederTests : IDisposable
         Assert.Equal(AccountCategory.Asset, derivative.Category);
         Assert.Equal(BalanceDirection.Debit, derivative.Direction);
 
+        // 生物资产三分类：生产性(1621/1622)原有，消耗性(1421)与公益性(1623)补齐。
+        var consumable = all.Single(a => a.Code == "1421");
+        Assert.Equal("消耗性生物资产", consumable.Name);
+        Assert.Equal(AccountCategory.Asset, consumable.Category);
+        Assert.Equal(BalanceDirection.Debit, consumable.Direction);
+        var publicWelfare = all.Single(a => a.Code == "1623");
+        Assert.Equal("公益性生物资产", publicWelfare.Name);
+        Assert.Equal(AccountCategory.Asset, publicWelfare.Category);
+        // 原错字「受托代湮商品款」已更正。
+        Assert.Equal("受托代销商品款", all.Single(a => a.Code == "2314").Name);
+
         var levels = all.GroupBy(a => a.Level).ToDictionary(g => g.Key, g => g.Count());
-        Assert.Equal(93, levels[1]);
+        Assert.Equal(95, levels[1]);
         Assert.Equal(160, levels[2]);
         Assert.Equal(20, levels[3]);
+    }
+
+    [Fact]
+    public async Task Seed_CurrentEnterpriseAccountSet_CreatesCurrentChart()
+    {
+        // 现行企业会计准则在 2006 科目体系上补齐新收入、新金融工具、新租赁及 2019 报表格式科目，
+        // 编码仍为 4-2-2（权益 4xxx、成本 5xxx、损益 6xxx）。
+        var accountSet = _db.AddAccountSet("现行准则账套", standard: AccountingStandard.EnterpriseCurrent);
+
+        var created = await AccountPresetSeeder.SeedAsync(
+            accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme, _presets, _accounts);
+
+        Assert.Equal(311, created);
+        _db.DetachAll();
+
+        var all = await _accounts.GetAllAsync(accountSet.Id);
+        Assert.Equal(311, all.Count);
+
+        // 新金融工具准则：债权投资、其他债权投资、其他权益工具投资、其他非流动金融资产、应收款项融资。
+        Assert.Equal("债权投资", all.Single(a => a.Code == "1501").Name);
+        Assert.Equal("债权投资减值准备", all.Single(a => a.Code == "1502").Name);
+        Assert.Equal("其他债权投资", all.Single(a => a.Code == "1503").Name);
+        Assert.Equal("其他权益工具投资", all.Single(a => a.Code == "1504").Name);
+        Assert.Equal("其他非流动金融资产", all.Single(a => a.Code == "1505").Name);
+        Assert.Equal("应收款项融资", all.Single(a => a.Code == "1124").Name);
+
+        // 新收入准则：合同资产/合同负债、合同履约成本与合同取得成本、应收退货成本、衍生金融工具。
+        var contractAsset = all.Single(a => a.Code == "1125");
+        Assert.Equal("合同资产", contractAsset.Name);
+        Assert.Equal(AccountCategory.Asset, contractAsset.Category);
+        var contractLiability = all.Single(a => a.Code == "2204");
+        Assert.Equal("合同负债", contractLiability.Name);
+        Assert.Equal(AccountCategory.Liability, contractLiability.Category);
+        Assert.Equal("合同履约成本", all.Single(a => a.Code == "1472").Name);
+        Assert.Equal("合同取得成本", all.Single(a => a.Code == "1474").Name);
+        Assert.Equal("应收退货成本", all.Single(a => a.Code == "1476").Name);
+        Assert.Equal("衍生金融资产", all.Single(a => a.Code == "1102").Name);
+        Assert.Equal("衍生金融负债", all.Single(a => a.Code == "2102").Name);
+
+        // 新租赁准则：使用权资产及累计折旧/减值、租赁负债。
+        Assert.Equal("使用权资产", all.Single(a => a.Code == "1607").Name);
+        Assert.Equal("使用权资产累计折旧", all.Single(a => a.Code == "1608").Name);
+        Assert.Equal("使用权资产减值准备", all.Single(a => a.Code == "1609").Name);
+        var lease = all.Single(a => a.Code == "2703");
+        Assert.Equal("租赁负债", lease.Name);
+        Assert.Equal(AccountCategory.Liability, lease.Category);
+
+        // 2019 版利润表/资产负债表格式涉及科目：研发费用及明细、其他收益、资产处置损益、信用减值损失、
+        // 净敞口套期损益、持有待售资产/负债、其他权益工具、专项储备。
+        var rd = all.Single(a => a.Code == "6604");
+        Assert.Equal("研发费用", rd.Name);
+        Assert.Equal(AccountCategory.ProfitAndLoss, rd.Category);
+        var rdStaff = all.Single(a => a.Code == "660401");
+        Assert.Equal("人员人工费用", rdStaff.Name);
+        Assert.Equal(rd.Id, rdStaff.ParentId);
+        Assert.Equal(2, rdStaff.Level);
+        Assert.Equal("其他收益", all.Single(a => a.Code == "6117").Name);
+        Assert.Equal("资产处置损益", all.Single(a => a.Code == "6115").Name);
+        Assert.Equal("净敞口套期损益", all.Single(a => a.Code == "6116").Name);
+        Assert.Equal("信用减值损失", all.Single(a => a.Code == "6702").Name);
+        Assert.Equal("持有待售资产", all.Single(a => a.Code == "1481").Name);
+        Assert.Equal("持有待售负债", all.Single(a => a.Code == "2245").Name);
+        Assert.Equal("其他权益工具", all.Single(a => a.Code == "4004").Name);
+        Assert.Equal("专项储备", all.Single(a => a.Code == "4005").Name);
+        Assert.Equal("所得税费用", all.Single(a => a.Code == "6801").Name);
+
+        // 原 2006 版遗留的「持有至到期投资 / 可供出售金融资产」已按新金融工具准则拆分为新科目。
+        Assert.DoesNotContain(all, a => a.Name.Contains("持有至到期"));
+        Assert.DoesNotContain(all, a => a.Name.Contains("可供出售"));
     }
 
     [Fact]
@@ -233,6 +319,47 @@ public sealed class AccountPresetSeederTests : IDisposable
         Assert.Equal(new[] { 1, 2 }, levels.Keys.OrderBy(k => k));
         Assert.Equal(48, levels[1]);
         Assert.Equal(36, levels[2]);
+    }
+
+    [Fact]
+    public async Task Seed_NonProfit2024AccountSet_CreatesCurrentChart()
+    {
+        // 财会〔2024〕25 号：56 个一级科目；费用编码整体后移，新增净资产调整/总部拨款/税金及附加等科目。
+        var accountSet = _db.AddAccountSet("民非2024账套", standard: AccountingStandard.NonProfit2024);
+
+        var created = await AccountPresetSeeder.SeedAsync(
+            accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme, _presets, _accounts);
+
+        Assert.Equal(92, created);
+        _db.DetachAll();
+
+        var all = await _accounts.GetAllAsync(accountSet.Id);
+        Assert.Equal(92, all.Count);
+        Assert.Equal(56, all.Count(a => a.Level == 1));
+
+        // 新旧制度编码冲突：同一编码名称不同，必须按 2024 口径建账。
+        Assert.Equal("应付职工薪酬", all.Single(a => a.Code == "2204").Name);
+        Assert.Equal("应交税费", all.Single(a => a.Code == "2206").Name);
+        Assert.Equal("管理费用", all.Single(a => a.Code == "5301").Name);
+        Assert.Equal("筹资费用", all.Single(a => a.Code == "5401").Name);
+        Assert.Equal("税金及附加", all.Single(a => a.Code == "5201").Name);
+        Assert.Equal("其他费用", all.Single(a => a.Code == "5901").Name);
+        Assert.Equal("长期待摊费用", all.Single(a => a.Code == "1701").Name);
+        Assert.Equal("受托代理资产", all.Single(a => a.Code == "1801").Name);
+        Assert.Equal("预计负债", all.Single(a => a.Code == "2503").Name);
+        Assert.Equal("文物资源", all.Single(a => a.Code == "1506").Name);
+
+        // 2024 新增科目。
+        Assert.Equal("以前年度净资产调整", all.Single(a => a.Code == "3201").Name);
+        Assert.Equal("总部拨款收入", all.Single(a => a.Code == "4701").Name);
+        Assert.Equal("资产减值损失", all.Single(a => a.Code == "5501").Name);
+        Assert.Equal("所得税费用", all.Single(a => a.Code == "5601").Name);
+        Assert.Equal("其他长期投资", all.Single(a => a.Code == "1403").Name);
+        Assert.Equal("累计摊销", all.Single(a => a.Code == "1602").Name);
+
+        // 2004 独有编码在新账套不复存在。
+        Assert.DoesNotContain(all, a => a.Code == "2401"); // 2004 预计负债
+        Assert.DoesNotContain(all, a => a.Name.Contains("文物文化资产"));
     }
 
     [Fact]

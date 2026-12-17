@@ -24,6 +24,8 @@ public static class AccountSetStandardTests
     [InlineData(AccountingStandard.SmallBusiness)]
     [InlineData(AccountingStandard.NonProfit)]
     [InlineData(AccountingStandard.NewEnterprise2006)]
+    [InlineData(AccountingStandard.EnterpriseCurrent)]
+    [InlineData(AccountingStandard.NonProfit2024)]
     public static void Create_accepts_standard_with_preset_chart(AccountingStandard standard)
     {
         Assert.Equal(standard, Create(standard).Standard);
@@ -49,6 +51,30 @@ public static class AccountSetStandardTests
     }
 
     [Fact]
+    public static void Small_business_can_upgrade_to_current_enterprise()
+    {
+        // 小企业准则可升级为现行企业会计准则（2019 版报表格式），与升级到 2001/2006 企业准则同等处理。
+        var set = Create(AccountingStandard.SmallBusiness);
+
+        set.UpdateProfile("测试账套有限公司", AccountingStandard.EnterpriseCurrent, TaxpayerType.General, "人民币");
+
+        Assert.Equal(AccountingStandard.EnterpriseCurrent, set.Standard);
+    }
+
+    [Fact]
+    public static void Enterprise_current_cannot_switch_back_to_small_business()
+    {
+        // 现行准则账套不能退回小企业准则，只能重新建账。
+        var set = Create(AccountingStandard.EnterpriseCurrent);
+
+        var ex = Assert.Throws<ArgumentException>(() =>
+            set.UpdateProfile("测试账套有限公司", AccountingStandard.SmallBusiness, TaxpayerType.General, "人民币"));
+
+        Assert.Contains("重新建账", ex.Message);
+        Assert.Equal(AccountingStandard.EnterpriseCurrent, set.Standard);
+    }
+
+    [Fact]
     public static void Enterprise_cannot_switch_back_to_small_business()
     {
         var set = Create(AccountingStandard.Enterprise);
@@ -64,6 +90,12 @@ public static class AccountSetStandardTests
     [InlineData(AccountingStandard.NonProfit, AccountingStandard.Enterprise)]
     [InlineData(AccountingStandard.NewEnterprise2006, AccountingStandard.Enterprise)]
     [InlineData(AccountingStandard.Enterprise, AccountingStandard.NewEnterprise2006)]
+    [InlineData(AccountingStandard.EnterpriseCurrent, AccountingStandard.Enterprise)]
+    [InlineData(AccountingStandard.Enterprise, AccountingStandard.EnterpriseCurrent)]
+    [InlineData(AccountingStandard.NewEnterprise2006, AccountingStandard.EnterpriseCurrent)]
+    [InlineData(AccountingStandard.NonProfit, AccountingStandard.NonProfit2024)]
+    [InlineData(AccountingStandard.NonProfit2024, AccountingStandard.NonProfit)]
+    [InlineData(AccountingStandard.SmallBusiness, AccountingStandard.NonProfit2024)]
     public static void Only_small_business_upgrade_is_allowed(AccountingStandard from, AccountingStandard to)
     {
         var set = Create(from);

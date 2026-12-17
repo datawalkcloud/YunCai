@@ -65,6 +65,55 @@ public sealed class BalanceSheetExportTests
     }
 
     [Fact]
+    public void Templates_ResolveCurrentStandardToCurrentTemplate()
+    {
+        Assert.Equal(BalanceSheetTemplate.Current, BalanceSheetTemplates.Resolve(AccountingStandard.EnterpriseCurrent));
+        Assert.Equal("会企01表", BalanceSheetTemplates.Title(BalanceSheetTemplate.Current));
+    }
+
+    [Fact]
+    public void CurrentLayout_Matches68RowShapeAndBalancedTotals()
+    {
+        var lines = new[]
+        {
+            Line(1, 120m),    // 货币资金
+            Line(10, 80m),    // 合同资产
+            Line(14, 0m),     // 合计行数据忽略（由布局按明细现算）
+            Line(15, 300m),   // 债权投资
+            Line(26, 400m),   // 使用权资产
+            Line(41, 50m),    // 合同负债
+            Line(51, 150m),   // 租赁负债
+            Line(59, 400m),   // 实收资本
+            Line(62, -20m),   // 库存股（借方余额，贷方为正方向下为负，抵减权益）
+            Line(66, 320m),   // 未分配利润
+        };
+
+        var (left, right) = BalanceSheetExportLayout.Build(BalanceSheetTemplate.Current, lines);
+
+        // 左右各 37 行：分节标题 + 13 流动 + 合计 + 空行 + 分节 + 18 非流动 + 两个合计
+        Assert.Equal(37, left.Count);
+        Assert.Equal(37, right.Count);
+        Assert.All(left, r => Assert.NotNull(r.Label));
+        Assert.Equal("流动资产合计", left.Single(r => r.Line == 14).Label);
+        Assert.Equal(200m, left.Single(r => r.Line == 14).Ending);    // 1 + 10
+        Assert.Equal("非流动资产合计", left.Single(r => r.Line == 33).Label);
+        Assert.Equal(700m, left.Single(r => r.Line == 33).Ending);    // 15 + 26
+        Assert.Equal("资产总计", left.Single(r => r.Line == 34).Label);
+        Assert.Equal(900m, left.Single(r => r.Line == 34).Ending);    // 200 + 700
+
+        Assert.Equal(50m, right.Single(r => r.Line == 48).Ending);    // 流动负债合计
+        Assert.Equal(150m, right.Single(r => r.Line == 57).Ending);   // 非流动负债合计
+        Assert.Equal(200m, right.Single(r => r.Line == 58).Ending);   // 负债合计
+        Assert.Equal(700m, right.Single(r => r.Line == 67).Ending);   // 所有者权益合计 = 400 - 20 + 320
+        Assert.Equal("负债和所有者权益（或股东权益）总计", right.Single(r => r.Line == 68).Label);
+        Assert.Equal(900m, right.Single(r => r.Line == 68).Ending);   // 负债 200 + 权益 700
+
+        var balance = BalanceSheetExportLayout.Balance(left, right);
+        Assert.Equal(900m, balance.AssetEnding);
+        Assert.Equal(900m, balance.LiabilityEquityEnding);
+    }
+
+    [Fact]
     public void XlsBuilder_WritesOle2CompoundFile()
     {
         var (left, right) = BalanceSheetExportLayout.Build(

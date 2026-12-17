@@ -126,8 +126,8 @@ namespace YunCai.Modules.Reports.Application
                          .Where(a => a.Category is AccountCategory.Cost or AccountCategory.ProfitAndLoss
                                      && a.Direction == BalanceDirection.Debit
                                      // 所得税费用不列入费用明细表（对标主流代账软件：该表只覆盖期间费用等借方向费用科目）
-                                     && IncomeLineMapper.MapLine(a.Code, a.Direction) != 17
-                                     && !IncomeLineMapper.IsRevenueLine(IncomeLineMapper.MapLine(a.Code, a.Direction)))
+                                     && !IsIncomeTaxAccount(accountSet.Standard, a.Code)
+                                     && !IncomeLineMapper.IsRevenueLine(accountSet.Standard, IncomeLineMapper.MapLine(accountSet.Standard, a.Code, a.Direction)))
                          .OrderBy(a => a.Code, StringComparer.Ordinal))
             {
                 var current = Math.Round(RolledCurrent(account.Id, new HashSet<Guid>()), 2, MidpointRounding.ToEven);
@@ -159,6 +159,19 @@ namespace YunCai.Modules.Reports.Application
                 PeriodText = $"{resolvedYear:D4}年{resolvedMonth:D2}月",
                 Rows = rows,
             };
+        }
+
+        /// <summary>所得税费用科目：企业现行 6801/5801、旧口径 6801/5801（行次 17/23）；
+        /// 民非 2024 为 5601（2004 制度无所得税费用科目，其 5601 不存在）。按编码判定避免误排除同行的管理费用等。</summary>
+        private static bool IsIncomeTaxAccount(AccountingStandard standard, string code)
+        {
+            var p = IncomeLineMapper.Prefix(code);
+            if (standard is AccountingStandard.NonProfit or AccountingStandard.NonProfit2024)
+            {
+                return standard == AccountingStandard.NonProfit2024 && p == "5601";
+            }
+
+            return p is "6801" or "5801";
         }
     }
 }

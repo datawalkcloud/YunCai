@@ -51,6 +51,7 @@ namespace YunCai.Modules.Reports.Application
             var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
                              ?? throw new ReportException("指定的账套不存在。");
             var smallBusiness = accountSet.Standard == AccountingStandard.SmallBusiness;
+            var nonProfit = accountSet.Standard is AccountingStandard.NonProfit or AccountingStandard.NonProfit2024;
 
             var company = string.IsNullOrWhiteSpace(accountSet.CompanyName)
                 ? accountSet.Name ?? "账套"
@@ -61,7 +62,7 @@ namespace YunCai.Modules.Reports.Application
             {
                 var dto = await _cashFlowService.GetQuarterAsync(accountSetId, year, quarterNo, cancellationToken);
                 period = dto.PeriodText ?? "";
-                content = CashFlowXlsBuilder.Build(BuildModel(dto.Lines, smallBusiness, "本季金额", supplement: null, company, period));
+                content = CashFlowXlsBuilder.Build(BuildModel(dto.Lines, accountSet.Standard, "本季金额", supplement: null, company, period));
             }
             else
             {
@@ -74,12 +75,12 @@ namespace YunCai.Modules.Reports.Application
                 period = dto.PeriodText ?? "";
 
                 CashFlowSupplementDto? supplement = null;
-                if (!smallBusiness && string.IsNullOrWhiteSpace(method))
+                if (!smallBusiness && !nonProfit && string.IsNullOrWhiteSpace(method))
                 {
                     supplement = await _cashFlowSupplementService.GetPeriodAsync(accountSetId, year, month, cancellationToken);
                 }
 
-                content = CashFlowXlsBuilder.Build(BuildModel(dto.Lines, smallBusiness, "本期金额", supplement, company, period));
+                content = CashFlowXlsBuilder.Build(BuildModel(dto.Lines, accountSet.Standard, "本期金额", supplement, company, period));
             }
 
             var fileName = $"标准现金流量表_{Sanitize(period)}_{Sanitize(company)}_{DateTime.Now:yyyyMMdd}.xls";
@@ -88,7 +89,7 @@ namespace YunCai.Modules.Reports.Application
 
         private static CashFlowXlsModel BuildModel(
             IReadOnlyList<CashFlowLineDto>? lines,
-            bool smallBusiness,
+            AccountingStandard standard,
             string currentColumnTitle,
             CashFlowSupplementDto? supplement,
             string company,
@@ -103,7 +104,10 @@ namespace YunCai.Modules.Reports.Application
                 }
             }
 
-            var template = smallBusiness ? CashFlowSmallBusinessTemplate : CashFlowEnterpriseTemplate;
+            var nonProfit = standard is AccountingStandard.NonProfit or AccountingStandard.NonProfit2024;
+            var template = nonProfit
+                ? CashFlowNonProfitTemplate
+                : standard == AccountingStandard.SmallBusiness ? CashFlowSmallBusinessTemplate : CashFlowEnterpriseTemplate;
             var rows = new List<CashFlowXlsRow>();
             foreach (var (label, line, isSection) in template)
             {
@@ -144,7 +148,7 @@ namespace YunCai.Modules.Reports.Application
             return new CashFlowXlsModel(
                 company,
                 period,
-                smallBusiness ? "会小企03表" : "会企03表",
+                nonProfit ? "会民非03表" : standard == AccountingStandard.SmallBusiness ? "会小企03表" : "会企03表",
                 currentColumnTitle,
                 rows,
                 supplementRows);
@@ -228,6 +232,47 @@ namespace YunCai.Modules.Reports.Application
             ("四、现金净增加额", 20, false),
             ("加：期初现金余额", 21, false),
             ("五、期末现金余额", 22, false),
+        ];
+
+        /// <summary>会民非03表模板：3 个活动 + 各流入/流出小计与净额 + 汇率影响与净增加额。</summary>
+        private static readonly (string Label, int Line, bool IsSection)[] CashFlowNonProfitTemplate =
+        [
+            ("一、业务活动产生的现金流量：", 0, true),
+            ("接受捐赠收到的现金", 1, false),
+            ("收取会费收到的现金", 2, false),
+            ("提供服务收到的现金", 3, false),
+            ("销售商品收到的现金", 4, false),
+            ("政府补助收到的现金", 5, false),
+            ("收到的其他与业务活动有关的现金", 8, false),
+            ("现金流入小计", 13, false),
+            ("提供捐赠或者资助支付的现金", 14, false),
+            ("支付给员工以及为员工支付的现金", 15, false),
+            ("购买商品、接受服务支付的现金", 16, false),
+            ("支付的其他与业务活动有关的现金", 19, false),
+            ("现金流出小计", 23, false),
+            ("业务活动产生的现金流量净额", 24, false),
+            ("二、投资活动产生的现金流量：", 0, true),
+            ("收回投资所收到的现金", 25, false),
+            ("取得投资收益所收到的现金", 26, false),
+            ("处置固定资产和无形资产所收回的现金", 27, false),
+            ("收到的其他与投资活动有关的现金", 30, false),
+            ("现金流入小计", 34, false),
+            ("购建固定资产和无形资产所支付的现金", 35, false),
+            ("对外投资所支付的现金", 36, false),
+            ("支付的其他与投资活动有关的现金", 39, false),
+            ("现金流出小计", 43, false),
+            ("投资活动产生的现金流量净额", 44, false),
+            ("三、筹资活动产生的现金流量：", 0, true),
+            ("借款所收到的现金", 45, false),
+            ("收到的其他与筹资活动有关的现金", 48, false),
+            ("现金流入小计", 50, false),
+            ("偿还借款所支付的现金", 51, false),
+            ("偿付利息所支付的现金", 52, false),
+            ("支付的其他与筹资活动有关的现金", 55, false),
+            ("现金流出小计", 58, false),
+            ("筹资活动产生的现金流量净额", 59, false),
+            ("四、汇率变动对现金的影响额", 60, false),
+            ("五、现金及现金等价物净增加额", 61, false),
         ];
 
         private static string Sanitize(string name)

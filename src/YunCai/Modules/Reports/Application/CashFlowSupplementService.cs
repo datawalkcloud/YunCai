@@ -70,9 +70,9 @@ namespace YunCai.Modules.Reports.Application
             var periodMoves = AccountNetCalculator.PeriodNetByAccount(vouchers, periodStart, periodEnd);
             var yearMoves = AccountNetCalculator.PeriodNetByAccount(vouchers, yearStart, periodEnd);
 
-            var sets = new AccountSets(accounts);
+            var sets = new AccountSets(accounts, accountSet.Standard);
             var (netProfit, netProfitYtd) = IncomeStatementService.NetProfit(
-                vouchers, accountsById, yearStart, periodStart, periodStart.AddMonths(1));
+                vouchers, accountsById, yearStart, periodStart, periodStart.AddMonths(1), accountSet.Standard);
 
             // 备抵科目（累计折旧、减值准备等）贷方为正，计提额取「贷 - 借」＝净发生额取负。
             decimal Provision(IEnumerable<Account> group, Dictionary<Guid, decimal> moves) =>
@@ -100,12 +100,21 @@ namespace YunCai.Modules.Reports.Application
                     AssetDecrease(sets.LongTermDeferred, atYearStart, atPeriodEnd)),
                 Line(41, "处置固定资产、无形资产和其他长期资产的损失",
                     Sum(sets.AssetDisposal, periodMoves), Sum(sets.AssetDisposal, yearMoves)),
+                // 报废损失与处置损益共用「固定资产清理」科目（行 41），无法从科目净额单独拆出，保持 0。
                 Line(42, "固定资产报废损失", 0m, 0m),
-                Line(43, "公允价值变动损失", 0m, 0m),
+                // 公允价值变动损益(6101)、投资收益(6111)以贷方为正，借-贷净额为正即损失，直接取净额。
+                Line(43, "公允价值变动损失",
+                    Sum(sets.FairValueChanges, periodMoves), Sum(sets.FairValueChanges, yearMoves)),
                 Line(44, "财务费用", Sum(sets.FinanceExpense, periodMoves), Sum(sets.FinanceExpense, yearMoves)),
-                Line(45, "投资损失", 0m, 0m),
-                Line(46, "递延所得税资产减少", 0m, 0m),
-                Line(47, "递延所得税负债增加", 0m, 0m),
+                Line(45, "投资损失",
+                    Sum(sets.InvestmentIncome, periodMoves), Sum(sets.InvestmentIncome, yearMoves)),
+                // 递延所得税资产减少＝期初-期末；负债增加按借-贷视角取负（同经营性应付口径）。
+                Line(46, "递延所得税资产减少",
+                    AssetDecrease(sets.DeferredTaxAssets, atPeriodStart, atPeriodEnd),
+                    AssetDecrease(sets.DeferredTaxAssets, atYearStart, atPeriodEnd)),
+                Line(47, "递延所得税负债增加",
+                    LiabilityIncrease(sets.DeferredTaxLiabilities, atPeriodStart, atPeriodEnd),
+                    LiabilityIncrease(sets.DeferredTaxLiabilities, atYearStart, atPeriodEnd)),
                 Line(48, "存货的减少",
                     AssetDecrease(sets.Inventories, atPeriodStart, atPeriodEnd),
                     AssetDecrease(sets.Inventories, atYearStart, atPeriodEnd)),
@@ -191,8 +200,9 @@ namespace YunCai.Modules.Reports.Application
         /// </summary>
         private sealed class AccountSets
         {
-            public AccountSets(IReadOnlyList<Account> accounts)
+            public AccountSets(IReadOnlyList<Account> accounts, AccountingStandard standard)
             {
+                var current = standard == AccountingStandard.EnterpriseCurrent;
                 var assets = accounts.Where(a => a.Category is AccountCategory.Asset or AccountCategory.Cost).ToList();
 
                 Impairments = assets.Where(a => Contains(a, "减值准备", "坏账准备", "跌价准备")).ToList();
@@ -235,19 +245,46 @@ namespace YunCai.Modules.Reports.Application
                                 && (Contains(a, "财务费用") || PrefixIn(a, "6603", "5301")))
                     .ToList();
 
-                Inventories = assets.Where(a => BalanceSheetService.MapLine(a.Code, a.Category) == 9).ToList();
-
-                // 流动资产中除货币资金、交易性金融资产、存货外的项目，均视为经营性应收（会企01表行 3-8、10、11）。
-                OperatingReceivables = assets
-                    .Where(a => a.Category == AccountCategory.Asset)
-                    .Where(a => new[] { 3, 4, 5, 6, 7, 8, 10, 11 }.Contains(BalanceSheetService.MapLine(a.Code, a.Category)))
+                // 公允价值变动损益、投资收益按贷方为正（收益）；借-贷净额为正即对应「损失」行。
+                FairValueChanges = accounts
+                    .Where(a => a.Category == AccountCategory.ProfitAndLoss
+                                && (Contains(a, "公允价值变动损益") || PrefixIn(a, "6101")))
                     .ToList();
 
-                // 流动负债中的经营性项目：应付票据/账款、预收、职工薪酬、应交税费、其他应付、其他流动负债；
-                // 短期借款、交易性金融负债、一年内到期的非流动负债（带息）与应付利息/股利属于筹资活动，不计入。
+                InvestmentIncome = accounts
+                    .Where(a => a.Category == AccountCategory.ProfitAndLoss
+                                && (Contains(a, "投资收益") || PrefixIn(a, "6111")))
+                    .ToList();
+
+                // 递延所得税资产为借方科目（减少＝期初-期末），负债为贷方科目（增加取借-贷的负）。
+                DeferredTaxAssets = assets
+                    .Where(a => Contains(a, "递延所得税资产") || PrefixIn(a, "1811"))
+                    .ToList();
+
+                DeferredTaxLiabilities = accounts
+                    .Where(a => a.Category == AccountCategory.Liability
+                                && (Contains(a, "递延所得税负债") || PrefixIn(a, "2901")))
+                    .ToList();
+
+                Inventories = assets.Where(a => BalanceSheetService.MapLine(standard, a.Code, a.Category) == 9).ToList();
+
+                // 经营性应收：现行准则行 4-8、10（合同资产）、13（其他流动资产），
+                // 旧口径行 3-8、10、11；均剔除货币资金、交易性/衍生金融资产、持有待售资产与一年内到期的非流动资产。
+                var receivableLines = current
+                    ? new[] { 4, 5, 6, 7, 8, 10, 13 }
+                    : new[] { 3, 4, 5, 6, 7, 8, 10, 11 };
+                OperatingReceivables = assets
+                    .Where(a => a.Category == AccountCategory.Asset)
+                    .Where(a => receivableLines.Contains(BalanceSheetService.MapLine(standard, a.Code, a.Category)))
+                    .ToList();
+
+                // 经营性应付：现行准则行 38-44、47（含合同负债）；旧口径行 34-38、41、43。
+                var payableLines = current
+                    ? new[] { 38, 39, 40, 41, 42, 43, 44, 47 }
+                    : new[] { 34, 35, 36, 37, 38, 41, 43 };
                 OperatingPayables = accounts
                     .Where(a => a.Category == AccountCategory.Liability)
-                    .Where(a => new[] { 34, 35, 36, 37, 38, 41, 43 }.Contains(BalanceSheetService.MapLine(a.Code, a.Category)))
+                    .Where(a => payableLines.Contains(BalanceSheetService.MapLine(standard, a.Code, a.Category)))
                     .ToList();
 
                 Cash = assets
@@ -272,6 +309,14 @@ namespace YunCai.Modules.Reports.Application
             public IReadOnlyList<Account> AssetDisposal { get; private set; }
 
             public IReadOnlyList<Account> FinanceExpense { get; private set; }
+
+            public IReadOnlyList<Account> FairValueChanges { get; private set; }
+
+            public IReadOnlyList<Account> InvestmentIncome { get; private set; }
+
+            public IReadOnlyList<Account> DeferredTaxAssets { get; private set; }
+
+            public IReadOnlyList<Account> DeferredTaxLiabilities { get; private set; }
 
             public IReadOnlyList<Account> Inventories { get; private set; }
 

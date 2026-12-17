@@ -18,16 +18,19 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
     /// </summary>
     public static class CashFlowClassifier
     {
-        /// <summary>现金及现金等价物科目的一级编码（库存现金/银行存款/其他货币资金，新旧准则一致）。</summary>
+        /// <summary>现金及现金等价物科目的一级编码（库存现金/银行存款/其他货币资金，企业/小企业准则）。</summary>
         public static readonly IReadOnlySet<string> CashAccountPrefixes = new HashSet<string> { "1001", "1002", "1012" };
+
+        /// <summary>民间非营利组织的现金及现金等价物一级编码：现金 1001、银行存款 1002、其他货币资金 1009。</summary>
+        public static readonly IReadOnlySet<string> NonProfitCashAccountPrefixes = new HashSet<string> { "1001", "1002", "1009" };
 
         /// <summary>投资活动涉及的资产类一级编码（短期投资/长期投资/固定资产/在建工程/无形资产/长期待摊等，兼容新旧准则）。
         /// 1401-1406 是存货类（材料采购/在途/原材料/库存商品等），归经营活动购买商品，不能列入投资。</summary>
         private static readonly IReadOnlySet<string> InvestingPrefixes = new HashSet<string>
         {
             "1101", "1102",
-            "1501", "1503", "1511", "1512",
-            "1601", "1602", "1603", "1604", "1605", "1606",
+            "1501", "1502", "1503", "1504", "1505", "1511", "1512",
+            "1601", "1602", "1603", "1604", "1605", "1606", "1607", "1608", "1609",
             "1701", "1702", "1703", "1711",
             "1801", "1811",
         };
@@ -35,8 +38,8 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
         /// <summary>借款类负债的一级编码（新旧准则：短期借款/长期借款/应付债券/长期应付款）。</summary>
         private static readonly IReadOnlySet<string> LoanPrefixes = new HashSet<string> { "2001", "2101", "2301", "2311", "2321", "2501", "2502", "2701" };
 
-        /// <summary>权益类（出资/资本公积）一级编码。</summary>
-        private static readonly IReadOnlySet<string> PaidInPrefixes = new HashSet<string> { "3001", "3002", "4001", "4002" };
+        /// <summary>权益类（出资/资本公积/其他权益工具）一级编码。</summary>
+        private static readonly IReadOnlySet<string> PaidInPrefixes = new HashSet<string> { "3001", "3002", "4001", "4002", "4004" };
 
         /// <summary>利润分配/本年利润相关权益编码。</summary>
         private static readonly IReadOnlySet<string> ProfitDistributePrefixes = new HashSet<string> { "3101", "3103", "3104", "4101", "4103", "4104" };
@@ -64,6 +67,11 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
                     return isCashInflow ? 25 : 29;
 
                 case AccountCategory.Liability:
+                    // 租赁负债：租金本息属于筹资活动（收到其他筹资 / 支付其他筹资）。
+                    if (p == "2703")
+                    {
+                        return isCashInflow ? 25 : 29;
+                    }
                     if (LoanPrefixes.Contains(p) || account.Name.Contains("借款"))
                     {
                         return isCashInflow ? 24 : 27; // 取得借款 / 偿还债务
@@ -85,7 +93,7 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
                     // 采购/销售往来（应付账款、应付票据、预收账款）在主流代账软件公式法口径下固定并入
                     // 各自的货款行：应付/票据 → 购买商品行（流入以负数冲减采购付现），
                     // 预收 → 销售收现行（退款以负数冲减销售收现）。
-                    if (account.Name.Contains("预收"))
+                    if (account.Name.Contains("预收") || account.Name.Contains("合同负债"))
                     {
                         return 1;
                     }
@@ -193,6 +201,93 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
             }
 
             return CashFlowSmallBusinessRows.FromEnterpriseLine(MapLine(account, isCashInflow));
+        }
+
+        /// <summary>
+        /// 把民间非营利组织（会民非03表）的对手方科目归类到 61 行标准行次。
+        /// 收入类按捐赠/会费/服务/商品/政府补助分列；费用类按名称关键词拆员工/采购/捐赠资助/其他；
+        /// 投资与筹资活动沿用编码判断。2004 与 2024 费用编码不同，按名称优先、编码兜底。
+        /// </summary>
+        public static int MapNonProfitLine(Account account, bool isCashInflow, bool is2024)
+        {
+            var p = Prefix(account.Code);
+            var name = account.Name ?? string.Empty;
+
+            switch (account.Category)
+            {
+                case AccountCategory.ProfitAndLoss:
+                    // 收入类（贷方发生为现金流入）
+                    if (p is "4101") return isCashInflow ? 1 : 19;   // 捐赠收入 ↔ 接受捐赠 / 支付其他
+                    if (p is "4201") return isCashInflow ? 2 : 19;   // 会费收入
+                    if (p is "4301") return isCashInflow ? 3 : 16;   // 提供服务收入 ↔ 提供服务 / 接受服务付现
+                    if (p is "4501") return isCashInflow ? 4 : 16;   // 商品销售收入
+                    if (p is "4401") return isCashInflow ? 5 : 19;   // 政府补助收入
+                    if (p is "4901" or "4701") return isCashInflow ? 8 : 19; // 其他收入/总部拨款
+                    if (p is "4601") return isCashInflow ? 26 : 36;  // 投资收益 / 对外投资
+                    // 费用类 5xxx：按名称拆员工薪酬、捐赠资助、采购、其他
+                    if (name.Contains("工资") || name.Contains("薪酬") || name.Contains("福利")
+                        || name.Contains("社会保障") || name.Contains("公积金") || name.Contains("离退休"))
+                    {
+                        return 15;
+                    }
+                    if (name.Contains("捐赠") || name.Contains("资助"))
+                    {
+                        return 14;
+                    }
+                    if (name.Contains("商品") || name.Contains("材料") || name.Contains("服务"))
+                    {
+                        return 16;
+                    }
+                    if (IsInterestAccount(account))
+                    {
+                        return isCashInflow ? 48 : 52; // 收到其他筹资 / 偿付利息
+                    }
+                    return 19; // 其他与业务活动有关的现金（管理费用/筹资费用/其他费用等）
+
+                case AccountCategory.Asset:
+                    // 对外投资与长期资产：收回投资 / 处置长期资产 / 对外投资 / 购建
+                    if (p is "1101" or "1102" or "1401" or "1402" or "1403" or "1421")
+                    {
+                        return isCashInflow ? 25 : 36; // 收回投资 / 对外投资
+                    }
+                    if (p is "1501" or "1502" or "1505" or "1506" or "1509" or "1601" or "1602" or "1701" or "1801"
+                        || name.Contains("固定资产") || name.Contains("无形"))
+                    {
+                        return isCashInflow ? 27 : 35; // 处置长期资产 / 购建长期资产
+                    }
+                    // 应收类往来：收回应收款作为业务活动其他流入；坏账准备/累计折旧不单独产生现金流
+                    if (p is "1502" or "1602" or "1131" or "1202" or "1102")
+                    {
+                        return 8;
+                    }
+                    return isCashInflow ? 8 : 19;
+
+                case AccountCategory.Liability:
+                    if (p is "2101" or "2501")
+                    {
+                        return isCashInflow ? 45 : 51; // 借款所收到 / 偿还借款
+                    }
+                    if (p is "2502" or "2601" or "2401" or "2503")
+                    {
+                        return isCashInflow ? 48 : 55; // 其他筹资
+                    }
+                    if (name.Contains("税"))
+                    {
+                        return isCashInflow ? 8 : 19;
+                    }
+                    if (name.Contains("工资") || name.Contains("薪酬"))
+                    {
+                        return isCashInflow ? 8 : 15;
+                    }
+                    return isCashInflow ? 8 : 19;
+
+                case AccountCategory.Equity:
+                    // 净资产类科目不直接产生筹资现金流（民非无出资分红），列入其他筹资。
+                    return isCashInflow ? 48 : 55;
+
+                default:
+                    return isCashInflow ? 8 : 19;
+            }
         }
 
         /// <summary>

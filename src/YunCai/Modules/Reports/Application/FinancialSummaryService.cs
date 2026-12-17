@@ -33,6 +33,8 @@ namespace YunCai.Modules.Reports.Application
         {
             var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
                              ?? throw new ReportException("指定的账套不存在。");
+            var standard = accountSet.Standard;
+            var currentStandard = standard == AccountingStandard.EnterpriseCurrent;
             var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
             var vouchers = (await _voucherRepository.GetAllAsync(accountSetId, cancellationToken))
                 .Where(v => v.Status == VoucherStatus.Posted)
@@ -78,13 +80,13 @@ namespace YunCai.Modules.Reports.Application
                         continue;
                     }
 
-                    var line = IncomeLineMapper.MapLine(account.Code, account.Direction);
+                    var line = IncomeLineMapper.MapLine(standard, account.Code, account.Direction);
                     if (!lines.Contains(line))
                     {
                         continue;
                     }
 
-                    total += (IncomeLineMapper.IsRevenueLine(line) ? -delta : delta);
+                    total += (IncomeLineMapper.IsRevenueLine(standard, line) ? -delta : delta);
                 }
 
                 return total;
@@ -102,10 +104,15 @@ namespace YunCai.Modules.Reports.Application
 
             decimal Revenue(DateOnly s, DateOnly e) => LineAmount(s, e, 1);
             decimal Cost(DateOnly s, DateOnly e) => LineAmount(s, e, 2, 3);
-            decimal PeriodExpense(DateOnly s, DateOnly e) => LineAmount(s, e, 4, 5, 6, 7);
-            decimal NonOperatingIncome(DateOnly s, DateOnly e) => LineAmount(s, e, 8, 9, 12);
-            decimal NonOperatingExpense(DateOnly s, DateOnly e) => LineAmount(s, e, 14);
-            decimal IncomeTax(DateOnly s, DateOnly e) => LineAmount(s, e, 17);
+            // 现行准则行次 4-7 为销售/管理/研发/财务费用，16/17 为信用/资产减值损失；旧口径行 7 本身即资产减值损失。
+            decimal PeriodExpense(DateOnly s, DateOnly e) => currentStandard
+                ? LineAmount(s, e, 4, 5, 6, 7, 16, 17)
+                : LineAmount(s, e, 4, 5, 6, 7);
+            decimal NonOperatingIncome(DateOnly s, DateOnly e) => currentStandard
+                ? LineAmount(s, e, 10, 11, 14, 15, 18, 20)
+                : LineAmount(s, e, 8, 9, 12);
+            decimal NonOperatingExpense(DateOnly s, DateOnly e) => currentStandard ? LineAmount(s, e, 21) : LineAmount(s, e, 14);
+            decimal IncomeTax(DateOnly s, DateOnly e) => currentStandard ? LineAmount(s, e, 23) : LineAmount(s, e, 17);
             decimal TotalProfit(DateOnly s, DateOnly e) => Revenue(s, e) - Cost(s, e) - PeriodExpense(s, e)
                                                            + NonOperatingIncome(s, e) - NonOperatingExpense(s, e);
             decimal NetProfit(DateOnly s, DateOnly e) => TotalProfit(s, e) - IncomeTax(s, e);
@@ -146,16 +153,22 @@ namespace YunCai.Modules.Reports.Application
                 NetProfit(currentMonth.start, currentMonth.end), NetProfit(monthPriorYear.start, monthPriorYear.end), NetProfit(priorMonth.start, priorMonth.end)));
             rows.Add(Row("管理费用", LineAmount(ytd.start, ytd.end, 5), LineAmount(ytdPrior.start, ytdPrior.end, 5),
                 LineAmount(currentMonth.start, currentMonth.end, 5), LineAmount(monthPriorYear.start, monthPriorYear.end, 5), LineAmount(priorMonth.start, priorMonth.end, 5)));
+            if (currentStandard)
+            {
+                rows.Add(Row("研发费用", LineAmount(ytd.start, ytd.end, 6), LineAmount(ytdPrior.start, ytdPrior.end, 6),
+                    LineAmount(currentMonth.start, currentMonth.end, 6), LineAmount(monthPriorYear.start, monthPriorYear.end, 6), LineAmount(priorMonth.start, priorMonth.end, 6)));
+            }
             rows.Add(Row("销售费用", LineAmount(ytd.start, ytd.end, 4), LineAmount(ytdPrior.start, ytdPrior.end, 4),
                 LineAmount(currentMonth.start, currentMonth.end, 4), LineAmount(monthPriorYear.start, monthPriorYear.end, 4), LineAmount(priorMonth.start, priorMonth.end, 4)));
-            rows.Add(Row("财务费用", LineAmount(ytd.start, ytd.end, 6), LineAmount(ytdPrior.start, ytdPrior.end, 6),
-                LineAmount(currentMonth.start, currentMonth.end, 6), LineAmount(monthPriorYear.start, monthPriorYear.end, 6), LineAmount(priorMonth.start, priorMonth.end, 6)));
+            var financeLine = currentStandard ? 7 : 6;
+            rows.Add(Row("财务费用", LineAmount(ytd.start, ytd.end, financeLine), LineAmount(ytdPrior.start, ytdPrior.end, financeLine),
+                LineAmount(currentMonth.start, currentMonth.end, financeLine), LineAmount(monthPriorYear.start, monthPriorYear.end, financeLine), LineAmount(priorMonth.start, priorMonth.end, financeLine)));
 
             // —— 应收/应付/应交税费：区间发生额（资产借方为正、负债贷方为正），与对端「发生额」取数一致 ——
             static bool IsReceivable(Account a) =>
-                a.Category == AccountCategory.Asset && IncomeLineMapper.Prefix(a.Code) is "1122" or "1123" or "1131" or "1132" or "1221";
+                a.Category == AccountCategory.Asset && IncomeLineMapper.Prefix(a.Code) is "1122" or "1123" or "1131" or "1132" or "1221" or "1124" or "1125";
             static bool IsPayable(Account a) =>
-                a.Category == AccountCategory.Liability && IncomeLineMapper.Prefix(a.Code) is "2201" or "2202" or "2203" or "2231" or "2241";
+                a.Category == AccountCategory.Liability && IncomeLineMapper.Prefix(a.Code) is "2201" or "2202" or "2203" or "2204" or "2231" or "2241";
             static bool IsTaxPayable(Account a) =>
                 a.Category == AccountCategory.Liability
                 && (IncomeLineMapper.Prefix(a.Code) is "2171" or "2176" or "2221" || a.Name.Contains("税"));

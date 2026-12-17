@@ -172,6 +172,78 @@ const SB_EQUITY: LineDef[] = [
     def("未分配利润", 51),
 ]
 
+// ============ 会企01表（现行企业会计准则，财会〔2019〕6 号）标准行次模板 ============
+const CUR19_ASSETS: LineDef[] = [
+    def("货币资金", 1),
+    def("交易性金融资产", 2),
+    def("衍生金融资产", 3),
+    def("应收票据", 4),
+    def("应收账款", 5),
+    def("应收款项融资", 6),
+    def("预付款项", 7),
+    def("其他应收款", 8),
+    def("存货", 9),
+    def("合同资产", 10),
+    def("持有待售资产", 11),
+    def("一年内到期的非流动资产", 12),
+    def("其他流动资产", 13),
+]
+const CUR19_NON_CURRENT_ASSETS: LineDef[] = [
+    def("债权投资", 15),
+    def("其他债权投资", 16),
+    def("长期应收款", 17),
+    def("长期股权投资", 18),
+    def("其他权益工具投资", 19),
+    def("其他非流动金融资产", 20),
+    def("投资性房地产", 21),
+    def("固定资产", 22),
+    def("在建工程", 23),
+    def("生产性生物资产", 24),
+    def("油气资产", 25),
+    def("使用权资产", 26),
+    def("无形资产", 27),
+    def("开发支出", 28),
+    def("商誉", 29),
+    def("长期待摊费用", 30),
+    def("递延所得税资产", 31),
+    def("其他非流动资产", 32),
+]
+const CUR19_LIABILITIES: LineDef[] = [
+    def("短期借款", 35),
+    def("交易性金融负债", 36),
+    def("衍生金融负债", 37),
+    def("应付票据", 38),
+    def("应付账款", 39),
+    def("预收款项", 40),
+    def("合同负债", 41),
+    def("应付职工薪酬", 42),
+    def("应交税费", 43),
+    def("其他应付款", 44),
+    def("持有待售负债", 45),
+    def("一年内到期的非流动负债", 46),
+    def("其他流动负债", 47),
+]
+const CUR19_NON_CURRENT_LIABILITIES: LineDef[] = [
+    def("长期借款", 49),
+    def("应付债券", 50),
+    def("租赁负债", 51),
+    def("长期应付款", 52),
+    def("预计负债", 53),
+    def("递延收益", 54),
+    def("递延所得税负债", 55),
+    def("其他非流动负债", 56),
+]
+const CUR19_EQUITY: LineDef[] = [
+    def("实收资本（或股本）", 59),
+    def("其他权益工具", 60),
+    def("资本公积", 61),
+    def("减：库存股", 62),
+    def("其他综合收益", 63),
+    def("专项储备", 64),
+    def("盈余公积", 65),
+    def("未分配利润", 66),
+]
+
 /** 行次 → 金额（期末/年初）。缺失的行次视为 0。 */
 type AmountMap = Map<number, { ending: number; opening: number }>
 
@@ -251,6 +323,141 @@ function buildLiabilityRows(map: AmountMap): SheetLine[] {
             opening: liabTotal.opening + equityTotal.opening,
             kind: "total",
         },
+    ]
+}
+
+/** 会企01表（现行，2019 报表格式）左半：流动资产 1-13、非流动资产 15-32，合计行 14/33/34。 */
+function buildCurrentAssetRows(map: AmountMap): SheetLine[] {
+    const current = toItems(CUR19_ASSETS, map)
+    const nonCurrent = toItems(CUR19_NON_CURRENT_ASSETS, map)
+    const currentTotal = { ending: sumEnding(current), opening: sumOpening(current) }
+    const nonCurrentTotal = { ending: sumEnding(nonCurrent), opening: sumOpening(nonCurrent) }
+    return [
+        { label: "流动资产：", ending: 0, opening: 0, kind: "section" },
+        ...current,
+        { label: "流动资产合计", line: 14, ...currentTotal, kind: "total" },
+        blankRow(),
+        { label: "非流动资产：", ending: 0, opening: 0, kind: "section" },
+        ...nonCurrent,
+        { label: "非流动资产合计", line: 33, ...nonCurrentTotal, kind: "total" },
+        {
+            label: "资产总计",
+            line: 34,
+            ending: currentTotal.ending + nonCurrentTotal.ending,
+            opening: currentTotal.opening + nonCurrentTotal.opening,
+            kind: "total",
+        },
+    ]
+}
+
+/** 会企01表（现行，2019 报表格式）右半：流动负债 35-47、非流动负债 49-56、所有者权益 59-66。 */
+function buildCurrentLiabilityRows(map: AmountMap): SheetLine[] {
+    const curLiabItems = toItems(CUR19_LIABILITIES, map)
+    const nonCurLiabItems = toItems(CUR19_NON_CURRENT_LIABILITIES, map)
+    const equityItems = toItems(CUR19_EQUITY, map)
+    const curLiab = { ending: sumEnding(curLiabItems), opening: sumOpening(curLiabItems) }
+    const nonCurLiab = { ending: sumEnding(nonCurLiabItems), opening: sumOpening(nonCurLiabItems) }
+    const liabTotal = {
+        ending: curLiab.ending + nonCurLiab.ending,
+        opening: curLiab.opening + nonCurLiab.opening,
+    }
+    const equityTotal = { ending: sumEnding(equityItems), opening: sumOpening(equityItems) }
+    return [
+        { label: "流动负债：", ending: 0, opening: 0, kind: "section" },
+        ...curLiabItems,
+        { label: "流动负债合计", line: 48, ...curLiab, kind: "total" },
+        { label: "非流动负债：", ending: 0, opening: 0, kind: "section" },
+        ...nonCurLiabItems,
+        { label: "非流动负债合计", line: 57, ...nonCurLiab, kind: "total" },
+        { label: "负债合计", line: 58, ...liabTotal, kind: "total" },
+        { label: "所有者权益（或股东权益）：", ending: 0, opening: 0, kind: "section" },
+        ...equityItems,
+        { label: "所有者权益（或股东权益）合计", line: 67, ...equityTotal, kind: "total" },
+        {
+            label: "负债和所有者权益（或股东权益）总计",
+            line: 68,
+            ending: liabTotal.ending + equityTotal.ending,
+            opening: liabTotal.opening + equityTotal.opening,
+            kind: "total",
+        },
+    ]
+}
+
+// ============ 会民非01表标准行次模板（民间非营利组织，行次不连续）============
+const NP_CURRENT_ASSETS: LineDef[] = [
+    def("货币资金", 1), def("短期投资", 2), def("应收款项", 3), def("预付账款", 4),
+    def("存货", 8), def("待摊费用", 9), def("一年内到期的长期债权投资", 15), def("其他流动资产", 18),
+]
+const NP_LONG_INVEST: LineDef[] = [def("长期股权投资", 21), def("长期债权投资", 24)]
+const NP_FIXED_TAIL: LineDef[] = [def("在建工程", 34), def("文物文化资产", 35), def("固定资产清理", 38)]
+const NP_OTHER_ASSETS: LineDef[] = [def("无形资产", 41), def("长期待摊费用", 45), def("受托代理资产", 51)]
+const NP_CURRENT_LIAB: LineDef[] = [
+    def("短期借款", 61), def("应付款项", 62), def("应付工资", 63), def("应交税金", 65),
+    def("预收账款", 66), def("预提费用", 71), def("预计负债", 72), def("一年内到期的长期负债", 74),
+    def("其他流动负债", 78),
+]
+const NP_LONG_LIAB: LineDef[] = [def("长期借款", 81), def("长期应付款", 84), def("其他长期负债", 88)]
+const NP_NET_ASSETS: LineDef[] = [def("非限定性净资产", 101), def("限定性净资产", 105)]
+
+/** 会民非01表左半：流动资产/长期投资/固定资产原价-折旧-净值/无形资产，合计行 20/30/40/60。 */
+function buildNonProfitAssetRows(map: AmountMap): SheetLine[] {
+    const current = toItems(NP_CURRENT_ASSETS, map)
+    const invest = toItems(NP_LONG_INVEST, map)
+    const fixedOriginal = amountOf(map, 31)
+    const depreciation = amountOf(map, 32)
+    const netFixed = { ending: fixedOriginal.ending - depreciation.ending, opening: fixedOriginal.opening - depreciation.opening }
+    const fixedTail = toItems(NP_FIXED_TAIL, map)
+    const other = toItems(NP_OTHER_ASSETS, map)
+    const sum = (a: { ending: number; opening: number }, b: { ending: number; opening: number }) => ({
+        ending: a.ending + b.ending, opening: a.opening + b.opening,
+    })
+    const currentTotal = { ending: sumEnding(current), opening: sumOpening(current) }
+    const investTotal = { ending: sumEnding(invest), opening: sumOpening(invest) }
+    const fixedTotal = sum(sum(netFixed, { ending: sumEnding(fixedTail), opening: sumOpening(fixedTail) }), { ending: 0, opening: 0 })
+    const otherTotal = { ending: sumEnding(other), opening: sumOpening(other) }
+    const assetTotal = sum(sum(currentTotal, investTotal), sum(fixedTotal, otherTotal))
+    return [
+        { label: "流动资产：", ending: 0, opening: 0, kind: "section" },
+        ...current,
+        { label: "流动资产合计", line: 20, ...currentTotal, kind: "total" },
+        { label: "长期投资：", ending: 0, opening: 0, kind: "section" },
+        ...invest,
+        { label: "长期投资合计", line: 30, ...investTotal, kind: "total" },
+        { label: "固定资产：", ending: 0, opening: 0, kind: "section" },
+        { label: "固定资产原价", line: 31, ...fixedOriginal, kind: "item" },
+        { label: "减：累计折旧", line: 32, ...depreciation, kind: "item" },
+        { label: "固定资产净值", line: 33, ...netFixed, kind: "total" },
+        ...fixedTail,
+        { label: "固定资产合计", line: 40, ...fixedTotal, kind: "total" },
+        { label: "无形资产及其他资产：", ending: 0, opening: 0, kind: "section" },
+        ...other,
+        { label: "资产总计", line: 60, ...assetTotal, kind: "total" },
+    ]
+}
+
+/** 会民非01表右半：流动负债/长期负债/受托代理负债/净资产，合计行 80/90/100/110/120。 */
+function buildNonProfitLiabilityRows(map: AmountMap): SheetLine[] {
+    const curLiab = toItems(NP_CURRENT_LIAB, map)
+    const longLiab = toItems(NP_LONG_LIAB, map)
+    const agency = amountOf(map, 91)
+    const netAssets = toItems(NP_NET_ASSETS, map)
+    const curTotal = { ending: sumEnding(curLiab), opening: sumOpening(curLiab) }
+    const longTotal = { ending: sumEnding(longLiab), opening: sumOpening(longLiab) }
+    const liabTotal = { ending: curTotal.ending + longTotal.ending + agency.ending, opening: curTotal.opening + longTotal.opening + agency.opening }
+    const netTotal = { ending: sumEnding(netAssets), opening: sumOpening(netAssets) }
+    return [
+        { label: "流动负债：", ending: 0, opening: 0, kind: "section" },
+        ...curLiab,
+        { label: "流动负债合计", line: 80, ...curTotal, kind: "total" },
+        { label: "长期负债：", ending: 0, opening: 0, kind: "section" },
+        ...longLiab,
+        { label: "长期负债合计", line: 90, ...longTotal, kind: "total" },
+        { label: "受托代理负债", line: 91, ...agency, kind: "item" },
+        { label: "负债合计", line: 100, ...liabTotal, kind: "total" },
+        { label: "净资产：", ending: 0, opening: 0, kind: "section" },
+        ...netAssets,
+        { label: "净资产合计", line: 110, ...netTotal, kind: "total" },
+        { label: "负债和净资产总计", line: 120, ending: liabTotal.ending + netTotal.ending, opening: liabTotal.opening + netTotal.opening, kind: "total" },
     ]
 }
 
@@ -495,12 +702,25 @@ export default function BalanceSheetPage() {
                 map.set(l.line, { ending: l.ending ?? 0, opening: l.opening ?? 0 })
             }
         }
-        // 版式跟随账套会计标准：小企业准则用会小企01表行次，其余用会企01表。
+        // 版式跟随账套会计标准：小企业用会小企01表，现行准则用 2019 版会企01表，
+        // 民非用会民非01表，其余用 2007 版会企01表。
         const smallBusiness = standard === 2
-        const assets = smallBusiness ? buildSmallBusinessAssetRows(map) : buildAssetRows(map)
-        const liabilities = smallBusiness
-            ? buildSmallBusinessLiabilityRows(map)
-            : buildLiabilityRows(map)
+        const current = standard === 5
+        const nonProfit = standard === 3 || standard === 6
+        const assets = nonProfit
+            ? buildNonProfitAssetRows(map)
+            : smallBusiness
+              ? buildSmallBusinessAssetRows(map)
+              : current
+                ? buildCurrentAssetRows(map)
+                : buildAssetRows(map)
+        const liabilities = nonProfit
+            ? buildNonProfitLiabilityRows(map)
+            : smallBusiness
+              ? buildSmallBusinessLiabilityRows(map)
+              : current
+                ? buildCurrentLiabilityRows(map)
+                : buildLiabilityRows(map)
         const assetTotal = assets[assets.length - 1]
         const liabTotal = liabilities[liabilities.length - 1]
         // 金额以分为单位比较，规避浮点误差。

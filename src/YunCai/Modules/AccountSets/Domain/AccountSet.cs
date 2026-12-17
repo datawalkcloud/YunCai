@@ -193,9 +193,10 @@ namespace YunCai.Modules.AccountSets.Domain
             string accountCodingScheme = DefaultCodingScheme)
         {
             Guard(name, companyName, baseCurrency, startYear, startMonth);
-            // 四种准则都可建账，各自的默认科目表在 preset_accounts 里按准则预置。
+            // 六种准则都可建账，各自的默认科目表在 preset_accounts 里按准则预置。
             if (standard is not (AccountingStandard.Enterprise or AccountingStandard.SmallBusiness
-                    or AccountingStandard.NonProfit or AccountingStandard.NewEnterprise2006))
+                    or AccountingStandard.NonProfit or AccountingStandard.NewEnterprise2006
+                    or AccountingStandard.EnterpriseCurrent or AccountingStandard.NonProfit2024))
             {
                 throw new ArgumentException("会计准则取值无效，请重新选择。");
             }
@@ -255,8 +256,8 @@ namespace YunCai.Modules.AccountSets.Domain
         }
 
         /// <summary>
-        /// 已建账套只允许从小企业会计准则升级为企业会计准则；换准则等于换整套科目编码与报表版式，
-        /// 其余切换（含新会计准则 2006、民非制度）需要重新建账，不做原地改写。
+        /// 已建账套只允许从小企业会计准则升级为企业会计准则（2001 版或现行版）；换准则等于换整套科目编码与报表版式，
+        /// 其余切换（含新会计准则 2006、民非 2004/2024 之间互转）需要重新建账并按新旧科目对照表转换余额，不做原地改写。
         /// </summary>
         private void ValidateStandardChange(AccountingStandard standard)
         {
@@ -270,7 +271,8 @@ namespace YunCai.Modules.AccountSets.Domain
                 throw new ArgumentException("企业会计准则账套不能切换为小企业会计准则。");
             }
 
-            if (Standard != AccountingStandard.SmallBusiness || standard != AccountingStandard.Enterprise)
+            if (Standard != AccountingStandard.SmallBusiness
+                || standard is not (AccountingStandard.Enterprise or AccountingStandard.EnterpriseCurrent))
             {
                 throw new ArgumentException("更换会计准则请重新建账，目前只支持从小企业会计准则升级为企业会计准则。");
             }

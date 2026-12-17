@@ -57,6 +57,27 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
                 _ => "AUTO()",
             });
 
+        /// <summary>
+        /// 民间非营利组织（会民非03表）默认公式：三段各先算流入/流出小计再得净额，
+        /// 净增加额(61) = 经营净额(24)+投资净额(44)+筹资净额(59)+汇率影响(60)。
+        /// 表式不含期初/期末现金余额行。
+        /// </summary>
+        public static readonly IReadOnlyDictionary<int, string> NonProfit = CashFlowNonProfitRows.All
+            .ToDictionary(row => row.Line, row => row.Line switch
+            {
+                13 => "R1+R2+R3+R4+R5+R8",
+                23 => "R14+R15+R16+R19",
+                24 => "R13-R23",
+                34 => "R25+R26+R27+R30",
+                43 => "R35+R36+R39",
+                44 => "R34-R43",
+                50 => "R45+R48",
+                58 => "R51+R52+R55",
+                59 => "R50-R58",
+                61 => "R24+R44+R59+R60",
+                _ => "AUTO()",
+            });
+
         /// <summary>全部行次的默认公式。</summary>
         public static IReadOnlyDictionary<int, string> All => Formulas;
 

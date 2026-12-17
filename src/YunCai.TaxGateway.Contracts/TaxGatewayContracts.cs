@@ -29,6 +29,12 @@ namespace YunCai.TaxGateway.Contracts
 
         /// <summary>新会计准则（2006 年颁）。</summary>
         NewEnterprise2006 = 4,
+
+        /// <summary>企业会计准则（现行，2019 报表格式）。</summary>
+        EnterpriseCurrent = 5,
+
+        /// <summary>民间非营利组织会计制度（财会〔2024〕25 号，2026-01-01 施行）。</summary>
+        NonProfit2024 = 6,
     }
 
     /// <summary>

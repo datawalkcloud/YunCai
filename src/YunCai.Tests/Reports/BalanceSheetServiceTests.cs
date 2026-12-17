@@ -268,6 +268,111 @@ public sealed class BalanceSheetServiceTests : IDisposable
         Assert.Equal(5, sheet.Month);
     }
 
+    // —— 现行企业会计准则（2019 版会企01表，财会〔2019〕6 号）：行次 1-68 ——
+
+    [Theory]
+    [InlineData("1001", AccountCategory.Asset, 1)]    // 货币资金
+    [InlineData("1002", AccountCategory.Asset, 1)]
+    [InlineData("1102", AccountCategory.Asset, 3)]    // 衍生金融资产
+    [InlineData("1121", AccountCategory.Asset, 4)]    // 应收票据
+    [InlineData("1122", AccountCategory.Asset, 5)]    // 应收账款
+    [InlineData("1124", AccountCategory.Asset, 6)]    // 应收款项融资
+    [InlineData("1123", AccountCategory.Asset, 7)]    // 预付款项
+    [InlineData("1221", AccountCategory.Asset, 8)]    // 其他应收款
+    [InlineData("1125", AccountCategory.Asset, 10)]   // 合同资产
+    [InlineData("1126", AccountCategory.Asset, 10)]   // 合同资产减值准备同行抵减
+    [InlineData("1481", AccountCategory.Asset, 11)]   // 持有待售资产
+    [InlineData("1482", AccountCategory.Asset, 11)]
+    [InlineData("1476", AccountCategory.Asset, 13)]   // 应收退货成本 → 其他流动资产
+    [InlineData("1501", AccountCategory.Asset, 15)]   // 债权投资
+    [InlineData("1502", AccountCategory.Asset, 15)]   // 债权投资减值准备同行抵减
+    [InlineData("1503", AccountCategory.Asset, 16)]   // 其他债权投资
+    [InlineData("1607", AccountCategory.Asset, 26)]   // 使用权资产
+    [InlineData("1608", AccountCategory.Asset, 26)]   // 使用权资产累计折旧同行抵减
+    [InlineData("1609", AccountCategory.Asset, 26)]   // 使用权资产减值准备
+    [InlineData("1504", AccountCategory.Asset, 19)]   // 其他权益工具投资
+    [InlineData("1505", AccountCategory.Asset, 20)]   // 其他非流动金融资产
+    [InlineData("1701", AccountCategory.Asset, 27)]   // 无形资产
+    [InlineData("5301", AccountCategory.Cost, 28)]    // 研发支出 → 开发支出
+    [InlineData("5001", AccountCategory.Cost, 9)]     // 生产成本 → 存货
+    [InlineData("4101", AccountCategory.Cost, 9)]     // 制造费用 → 存货
+    [InlineData("2102", AccountCategory.Liability, 37)] // 衍生金融负债
+    [InlineData("2204", AccountCategory.Liability, 41)] // 合同负债
+    [InlineData("2245", AccountCategory.Liability, 45)] // 持有待售负债
+    [InlineData("2703", AccountCategory.Liability, 51)] // 租赁负债
+    [InlineData("2901", AccountCategory.Liability, 55)] // 递延所得税负债
+    [InlineData("4001", AccountCategory.Equity, 59)]    // 实收资本
+    [InlineData("4004", AccountCategory.Equity, 60)]    // 其他权益工具
+    [InlineData("4002", AccountCategory.Equity, 61)]    // 资本公积
+    [InlineData("4201", AccountCategory.Equity, 62)]    // 减：库存股
+    [InlineData("4003", AccountCategory.Equity, 63)]    // 其他综合收益
+    [InlineData("4005", AccountCategory.Equity, 64)]    // 专项储备
+    [InlineData("4101", AccountCategory.Equity, 65)]    // 盈余公积
+    [InlineData("4104", AccountCategory.Equity, 66)]    // 利润分配
+    [InlineData("6001", AccountCategory.ProfitAndLoss, 66)] // 未结转损益并入未分配利润
+    [InlineData("3999", AccountCategory.Equity, 66)]    // 未识别权益兜底
+    public void MapLine_CurrentStandard_Uses201968RowBalanceSheet(string code, AccountCategory category, int expectedLine)
+    {
+        Assert.Equal(expectedLine, BalanceSheetService.MapLine(AccountingStandard.EnterpriseCurrent, code, category));
+    }
+
+    [Fact]
+    public void MapLine_CurrentStandard_ProvisionByDetailGoesToMatchingReceivableRow()
+    {
+        // 坏账准备按明细归属：应收账款坏账准备抵应收账款(5)，其余抵其他应收款(8)。
+        Assert.Equal(5, BalanceSheetService.MapLine(AccountingStandard.EnterpriseCurrent, "123101", AccountCategory.Asset));
+        Assert.Equal(5, BalanceSheetService.MapLine(AccountingStandard.EnterpriseCurrent, "12310101", AccountCategory.Asset));
+        Assert.Equal(8, BalanceSheetService.MapLine(AccountingStandard.EnterpriseCurrent, "123102", AccountCategory.Asset));
+    }
+
+    [Theory]
+    [InlineData(6, "应收款项融资")]
+    [InlineData(10, "合同资产")]
+    [InlineData(14, "流动资产合计")]
+    [InlineData(26, "使用权资产")]
+    [InlineData(34, "资产总计")]
+    [InlineData(41, "合同负债")]
+    [InlineData(48, "流动负债合计")]
+    [InlineData(51, "租赁负债")]
+    [InlineData(58, "负债合计")]
+    [InlineData(67, "所有者权益（或股东权益）合计")]
+    [InlineData(68, "负债和所有者权益（或股东权益）总计")]
+    [InlineData(99, "行次99")]
+    public void LineName_CurrentStandard_Returns2019ItemNames(int line, string expected)
+    {
+        Assert.Equal(expected, BalanceSheetService.LineName(AccountingStandard.EnterpriseCurrent, line));
+    }
+
+    [Fact]
+    public async Task GetAsync_CurrentStandard_UsesCurrentTemplateAndLineNumbers()
+    {
+        using var h = new LedgerHarness(standard: AccountingStandard.EnterpriseCurrent);
+        var service = new BalanceSheetService(
+            new AccountSetRepository(h.Context),
+            new AccountRepository(h.Context),
+            new VoucherRepository(h.Context));
+
+        h.AddAccount("1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit, opening: 500m);
+        h.AddAccount("1125", "合同资产", AccountCategory.Asset, BalanceDirection.Debit, opening: 200m);
+        h.AddAccount("1607", "使用权资产", AccountCategory.Asset, BalanceDirection.Debit, opening: 300m);
+        h.AddAccount("2703", "租赁负债", AccountCategory.Liability, BalanceDirection.Credit, opening: 200m);
+        h.AddAccount("4001", "实收资本", AccountCategory.Equity, BalanceDirection.Credit, opening: 800m);
+
+        var sheet = await service.GetAsync(h.AccountSet.Id, 2026, 1);
+
+        Assert.Equal((int)AccountingStandard.EnterpriseCurrent, sheet.Standard);
+        Assert.Equal("会企01表", sheet.TemplateTitle);
+        decimal Ending(int line) => sheet.Lines.Single(l => l.Line == line).Ending;
+        Assert.Equal(500m, Ending(1));    // 货币资金
+        Assert.Equal(200m, Ending(10));   // 合同资产
+        Assert.Equal(300m, Ending(26));   // 使用权资产
+        Assert.Equal(200m, Ending(51));   // 租赁负债
+        Assert.Equal(800m, Ending(59));   // 实收资本
+        // 资产总计（1+10+26）与负债及权益（51+59）恒等
+        Assert.Equal(1000m, sheet.Lines.Where(l => l.Line is 1 or 10 or 26).Sum(l => l.Ending));
+        Assert.Equal(1000m, sheet.Lines.Where(l => l.Line is 51 or 59).Sum(l => l.Ending));
+    }
+
     [Fact]
     public async Task GetAsync_UnknownAccountSet_ThrowsChineseHint()
     {

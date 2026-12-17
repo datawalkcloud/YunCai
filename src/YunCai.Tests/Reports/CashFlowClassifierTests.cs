@@ -586,4 +586,33 @@ public sealed class CashFlowClassifierTests
             CashFlowRowKind.Outflow,
             CashFlowClassifier.MapLine(Acc("2221002", "未交增值税", AccountCategory.Liability, BalanceDirection.Credit), false));
     }
+    [Fact]
+    public void MapLine_CurrentStandardAccounts_LeaseContractLiabilityAndEquityTools()
+    {
+        // 新租赁准则：使用权资产是长期资产（购建/处置长期资产），租赁负债偿付是筹资活动。
+        AssertLine(17, CashFlowSection.Investing, CashFlowRowKind.Outflow,
+            CashFlowClassifier.MapLine(Acc("1607", "使用权资产"), false));
+        AssertLine(13, CashFlowSection.Investing, CashFlowRowKind.Inflow,
+            CashFlowClassifier.MapLine(Acc("1607", "使用权资产"), true));
+        AssertLine(29, CashFlowSection.Financing, CashFlowRowKind.Outflow,
+            CashFlowClassifier.MapLine(Acc("2703", "租赁负债", AccountCategory.Liability, BalanceDirection.Credit), false));
+        AssertLine(25, CashFlowSection.Financing, CashFlowRowKind.Inflow,
+            CashFlowClassifier.MapLine(Acc("2703", "租赁负债", AccountCategory.Liability, BalanceDirection.Credit), true));
+
+        // 新收入准则：合同负债同预收账款，走销售收现行。
+        AssertLine(1, CashFlowSection.Operating, CashFlowRowKind.Inflow,
+            CashFlowClassifier.MapLine(Acc("2204", "合同负债", AccountCategory.Liability, BalanceDirection.Credit), true));
+
+        // 新金融工具准则：其他权益工具投资是投资类资产（收回投资/投资支付）。
+        AssertLine(11, CashFlowSection.Investing, CashFlowRowKind.Inflow,
+            CashFlowClassifier.MapLine(Acc("1504", "其他权益工具投资"), true));
+        AssertLine(18, CashFlowSection.Investing, CashFlowRowKind.Outflow,
+            CashFlowClassifier.MapLine(Acc("1504", "其他权益工具投资"), false));
+
+        // 其他权益工具（优先股/永续债）属权益类吸收投资；同类其他权益科目流出为支付其他筹资。
+        AssertLine(23, CashFlowSection.Financing, CashFlowRowKind.Inflow,
+            CashFlowClassifier.MapLine(Acc("4004", "其他权益工具", AccountCategory.Equity, BalanceDirection.Credit), true));
+        AssertLine(29, CashFlowSection.Financing, CashFlowRowKind.Outflow,
+            CashFlowClassifier.MapLine(Acc("4004", "其他权益工具", AccountCategory.Equity, BalanceDirection.Credit), false));
+    }
 }

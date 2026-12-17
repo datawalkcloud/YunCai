@@ -9,6 +9,8 @@ Name | Type
 `year` | number
 `periodText` | string
 `rows` | [Array&lt;EquityChangeRowDto&gt;](EquityChangeRowDto.md)
+`netProfit` | number
+`priorNetProfit` | number
 
 ## Example
 
@@ -20,6 +22,8 @@ const example = {
   "year": null,
   "periodText": null,
   "rows": null,
+  "netProfit": null,
+  "priorNetProfit": null,
 } satisfies EquityChangeDto
 
 console.log(example)

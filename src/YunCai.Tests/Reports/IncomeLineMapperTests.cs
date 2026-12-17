@@ -387,6 +387,210 @@ public sealed class IncomeLineMapperTests : IDisposable
         Assert.DoesNotContain(dto.Lines, l => l.Line is 18 or 16 or 11);
     }
 
+    // —— 现行企业会计准则（2019 版会企02表，财会〔2019〕6 号） ——
+
+    [Theory]
+    [InlineData("6001", BalanceDirection.Credit, 1)]   // 主营业务收入 → 营业收入
+    [InlineData("6051", BalanceDirection.Credit, 1)]   // 其他业务收入 → 营业收入
+    [InlineData("6401", BalanceDirection.Debit, 2)]    // 主营业务成本 → 营业成本
+    [InlineData("6403", BalanceDirection.Debit, 3)]    // 税金及附加
+    [InlineData("6601", BalanceDirection.Debit, 4)]    // 销售费用
+    [InlineData("6602", BalanceDirection.Debit, 5)]    // 管理费用
+    [InlineData("6604", BalanceDirection.Debit, 6)]    // 研发费用：2019 版单列，不再并入管理费用
+    [InlineData("6603", BalanceDirection.Debit, 7)]    // 财务费用
+    [InlineData("6117", BalanceDirection.Credit, 10)]  // 其他收益：不再并入营业外收入
+    [InlineData("6111", BalanceDirection.Credit, 11)]  // 投资收益
+    [InlineData("6116", BalanceDirection.Credit, 14)]  // 净敞口套期收益
+    [InlineData("6101", BalanceDirection.Credit, 15)]  // 公允价值变动收益
+    [InlineData("6702", BalanceDirection.Debit, 16)]   // 信用减值损失：单列，不再并入资产减值损失
+    [InlineData("6701", BalanceDirection.Debit, 17)]   // 资产减值损失
+    [InlineData("6115", BalanceDirection.Credit, 18)]  // 资产处置收益：单列
+    [InlineData("6301", BalanceDirection.Credit, 20)]  // 营业外收入
+    [InlineData("6711", BalanceDirection.Debit, 21)]   // 营业外支出
+    [InlineData("6801", BalanceDirection.Debit, 23)]   // 所得税费用
+    // 旧准则 5xxx 损益编码同样映射到 2019 版行次
+    [InlineData("5001", BalanceDirection.Credit, 1)]
+    [InlineData("5401", BalanceDirection.Debit, 2)]
+    [InlineData("5403", BalanceDirection.Debit, 3)]
+    [InlineData("5601", BalanceDirection.Debit, 4)]
+    [InlineData("5602", BalanceDirection.Debit, 5)]
+    [InlineData("5603", BalanceDirection.Debit, 7)]
+    [InlineData("5111", BalanceDirection.Credit, 11)]
+    [InlineData("5301", BalanceDirection.Credit, 20)]
+    [InlineData("5711", BalanceDirection.Debit, 21)]
+    [InlineData("5801", BalanceDirection.Debit, 23)]
+    // 未识别编码按方向兜底：贷方并入营业收入(1)、借方并入营业成本(2)，保证净利润完整
+    [InlineData("6499", BalanceDirection.Debit, 2)]
+    [InlineData("6699", BalanceDirection.Credit, 1)]
+    public void MapLine_CurrentStandard_Uses2019Rows(string code, BalanceDirection direction, int expectedLine)
+    {
+        Assert.Equal(expectedLine, IncomeLineMapper.MapLine(AccountingStandard.EnterpriseCurrent, code, direction));
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(10, true)]   // 其他收益
+    [InlineData(11, true)]   // 投资收益
+    [InlineData(14, true)]   // 净敞口套期收益
+    [InlineData(15, true)]   // 公允价值变动收益
+    [InlineData(18, true)]   // 资产处置收益
+    [InlineData(20, true)]   // 营业外收入
+    [InlineData(2, false)]
+    [InlineData(6, false)]   // 研发费用
+    [InlineData(8, false)]   // 其中：利息费用（子项）
+    [InlineData(16, false)]  // 信用减值损失（费用方向为正，标题里虽带「损失」）
+    [InlineData(19, false)]  // 营业利润合计行
+    [InlineData(21, false)]
+    [InlineData(24, false)]
+    [InlineData(0, false)]
+    [InlineData(42, false)]
+    public void IsRevenueLine_CurrentStandard_OnlyCreditPositiveRows(int line, bool expected)
+    {
+        Assert.Equal(expected, IncomeLineMapper.IsRevenueLine(AccountingStandard.EnterpriseCurrent, line));
+    }
+
+    [Theory]
+    [InlineData(8, true)]     // 其中：利息费用
+    [InlineData(9, true)]     // 利息收入
+    [InlineData(12, true)]    // 其中：对联营企业和合营企业的投资收益
+    [InlineData(13, true)]    // 以摊余成本计量的金融资产终止确认收益
+    [InlineData(1, false)]
+    [InlineData(6, false)]
+    [InlineData(19, false)]
+    public void IsSubItemLine_CurrentStandard_SkipsSubItemsInTotals(int line, bool expected)
+    {
+        Assert.Equal(expected, IncomeLineMapper.IsSubItemLine(AccountingStandard.EnterpriseCurrent, line));
+    }
+
+    [Theory]
+    [InlineData(1, "一、营业收入")]
+    [InlineData(6, "研发费用")]
+    [InlineData(10, "加：其他收益")]
+    [InlineData(19, "二、营业利润（亏损以“－”号填列）")]
+    [InlineData(24, "四、净利润（净亏损以“－”号填列）")]
+    [InlineData(38, "六、综合收益总额")]
+    [InlineData(99, "行次99")]
+    public void LineName_CurrentStandard_Returns2019ItemNames(int line, string expected)
+    {
+        Assert.Equal(expected, IncomeLineMapper.LineName(AccountingStandard.EnterpriseCurrent, line));
+    }
+
+    [Fact]
+    public void SubLine_CurrentStandard_SplitsInterestAndInvestmentSubItems()
+    {
+        var set = _db.AddAccountSet("现行准则账套", standard: AccountingStandard.EnterpriseCurrent);
+
+        Account Child(string code, string name)
+        {
+            var account = Account.CreateRoot(set.Id, code, name, AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
+            return account;
+        }
+
+        var finance = Child("6603", "财务费用");
+        Assert.Equal(8, IncomeLineMapper.SubLine(AccountingStandard.EnterpriseCurrent,
+            Child("6603001", "财务费用-利息费用")));
+        Assert.Equal(9, IncomeLineMapper.SubLine(AccountingStandard.EnterpriseCurrent,
+            Child("6603002", "财务费用-利息收入")));
+        // 手续费等不含「利息」的财务费用明细不列子项
+        Assert.Null(IncomeLineMapper.SubLine(AccountingStandard.EnterpriseCurrent,
+            Child("6603003", "财务费用-手续费")));
+        Assert.Equal(12, IncomeLineMapper.SubLine(AccountingStandard.EnterpriseCurrent,
+            Child("6111001", "投资收益-对联营企业投资收益")));
+        Assert.Equal(13, IncomeLineMapper.SubLine(AccountingStandard.EnterpriseCurrent,
+            Child("6111002", "投资收益-以摊余成本计量的金融资产终止确认收益")));
+        Assert.Null(IncomeLineMapper.SubLine(AccountingStandard.EnterpriseCurrent, finance));
+    }
+
+    [Fact]
+    public async Task GetAsync_CurrentStandard_Uses2019LinesForRevenueExpenseAndTax()
+    {
+        using var h = new LedgerHarness(standard: AccountingStandard.EnterpriseCurrent);
+        var service = new IncomeStatementService(
+            new AccountSetRepository(h.Context),
+            new AccountRepository(h.Context),
+            new VoucherRepository(h.Context));
+        var bank = h.AddAccount("1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit);
+        var revenue = h.AddAccount("6001", "主营业务收入", AccountCategory.ProfitAndLoss, BalanceDirection.Credit);
+        var cost = h.AddAccount("6401", "主营业务成本", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
+        var rd = h.AddAccount("6604", "研发费用", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
+        var otherIncome = h.AddAccount("6117", "其他收益", AccountCategory.ProfitAndLoss, BalanceDirection.Credit);
+        var creditLoss = h.AddAccount("6702", "信用减值损失", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
+        var tax = h.AddAccount("6801", "所得税费用", AccountCategory.ProfitAndLoss, BalanceDirection.Debit);
+
+        h.AddVoucher(new DateOnly(2026, 6, 10), VoucherStatus.Posted,
+            h.Entry("销售", bank.Id, 1000m, 0m), h.Entry("销售", revenue.Id, 0m, 1000m));
+        h.AddVoucher(new DateOnly(2026, 6, 12), VoucherStatus.Posted,
+            h.Entry("成本", cost.Id, 600m, 0m), h.Entry("成本", bank.Id, 0m, 600m));
+        h.AddVoucher(new DateOnly(2026, 6, 13), VoucherStatus.Posted,
+            h.Entry("研发", rd.Id, 100m, 0m), h.Entry("研发", bank.Id, 0m, 100m));
+        h.AddVoucher(new DateOnly(2026, 6, 14), VoucherStatus.Posted,
+            h.Entry("补助", bank.Id, 50m, 0m), h.Entry("补助", otherIncome.Id, 0m, 50m));
+        h.AddVoucher(new DateOnly(2026, 6, 15), VoucherStatus.Posted,
+            h.Entry("计提坏账", creditLoss.Id, 20m, 0m), h.Entry("计提坏账", bank.Id, 0m, 20m));
+        h.AddVoucher(new DateOnly(2026, 6, 30), VoucherStatus.Posted,
+            h.Entry("所得税", tax.Id, 15m, 0m), h.Entry("所得税", bank.Id, 0m, 15m));
+
+        var dto = await service.GetAsync(h.AccountSet.Id, 2026, 6);
+        decimal Line(int line) => dto.Lines.Single(l => l.Line == line).Current;
+
+        Assert.Equal(1000m, Line(1));    // 营业收入
+        Assert.Equal(600m, Line(2));     // 营业成本
+        Assert.Equal(100m, Line(6));     // 研发费用单列
+        Assert.Equal(50m, Line(10));     // 其他收益单列，不再混入营业外收入
+        Assert.Equal(20m, Line(16));     // 信用减值损失单列
+        Assert.Equal(15m, Line(23));     // 所得税费用
+        Assert.DoesNotContain(dto.Lines, l => l.Line is 5 or 12);
+
+        // 净利润与利润表同口径：1000 - 600 - 100 + 50 - 20 - 15 = 315。
+        var accountsById = h.Context.Accounts.ToDictionary(a => a.Id, a => a);
+        var profit = IncomeStatementService.NetProfit(
+            h.Context.Vouchers.Include(v => v.Entries).Where(v => v.Status == VoucherStatus.Posted).ToList(),
+            accountsById,
+            new DateOnly(2026, 1, 1),
+            new DateOnly(2026, 6, 1),
+            new DateOnly(2026, 7, 1),
+            AccountingStandard.EnterpriseCurrent);
+        Assert.Equal(315m, profit.Current);
+        Assert.Equal(315m, profit.YearToDate);
+    }
+
+    [Fact]
+    public void CurrentIncomeTemplate_Has41RowsAndComputedTotals()
+    {
+        var rows = ReportPdfProjector.IncomeTemplateFor(AccountingStandard.EnterpriseCurrent);
+
+        Assert.Equal(41, rows.Length);
+        Assert.Equal(Enumerable.Range(1, 41), rows.Select(r => r.DisplayLine));
+        Assert.All(rows.Where(r => r.DataLine != 0), r => Assert.Equal(r.DisplayLine, r.DataLine));
+        Assert.Equal(0, rows.Single(r => r.DisplayLine == 19).DataLine);
+        Assert.Equal(ReportPdfProjector.IncomeTotalKind.Operating, rows.Single(r => r.DisplayLine == 19).Total);
+        Assert.Equal(ReportPdfProjector.IncomeTotalKind.Profit, rows.Single(r => r.DisplayLine == 22).Total);
+        Assert.Equal(ReportPdfProjector.IncomeTotalKind.Net, rows.Single(r => r.DisplayLine == 24).Total);
+        Assert.Equal(ReportPdfProjector.IncomeTotalKind.Comprehensive, rows.Single(r => r.DisplayLine == 38).Total);
+        Assert.Equal("会企02表", ReportPdfProjector.IncomeSubtitleFor(AccountingStandard.EnterpriseCurrent));
+        Assert.Equal("研发费用", rows.Single(r => r.DisplayLine == 6).Label);
+        Assert.Equal("六、综合收益总额", rows.Single(r => r.DisplayLine == 38).Label);
+    }
+
+    [Fact]
+    public void CurrentIncomeTotal_Uses2019Formulas()
+    {
+        var map = new Dictionary<int, decimal>
+        {
+            [1] = 1000m, [2] = 600m, [3] = 30m, [4] = 50m, [5] = 40m, [6] = 100m, [7] = 10m,
+            [10] = 20m, [11] = 30m, [14] = 5m, [15] = 8m, [16] = 12m, [17] = 7m, [18] = 9m,
+            [20] = 6m, [21] = 4m, [23] = 15m, [25] = 11m,
+        };
+        decimal ValueOf(int key) => map.GetValueOrDefault(key);
+
+        // 营业利润 = 1000 − 600 − 30 − 50 − 40 − 100 − 10 + 20 + 30 + 5 + 8 − 12 − 7 + 9 = 223
+        Assert.Equal(223m, ReportPdfProjector.IncomeTotal(ValueOf, ReportPdfProjector.IncomeTotalKind.Operating, AccountingStandard.EnterpriseCurrent));
+        Assert.Equal(225m, ReportPdfProjector.IncomeTotal(ValueOf, ReportPdfProjector.IncomeTotalKind.Profit, AccountingStandard.EnterpriseCurrent));
+        Assert.Equal(210m, ReportPdfProjector.IncomeTotal(ValueOf, ReportPdfProjector.IncomeTotalKind.Net, AccountingStandard.EnterpriseCurrent));
+        // 综合收益总额 = 净利润 + 其他综合收益税后净额（行 25）
+        Assert.Equal(221m, ReportPdfProjector.IncomeTotal(ValueOf, ReportPdfProjector.IncomeTotalKind.Comprehensive, AccountingStandard.EnterpriseCurrent));
+    }
+
     [Fact]
     public async Task GetAsync_FinanceExpenseWithoutInterestName_NoInterestSubLine()
     {

@@ -198,9 +198,14 @@ namespace YunCai.Modules.Reports.Application
         }
 
         private static (IReadOnlyList<CashFlowRowDef> Rows, IReadOnlyDictionary<int, string> Defaults, int Offset)
-            GetTemplate(AccountingStandard standard) => standard == AccountingStandard.SmallBusiness
-                ? (CashFlowSmallBusinessRows.All, CashFlowFormulaDefaults.SmallBusiness, CashFlowFormula.SmallBusinessLineOffset)
-                : (CashFlowStandardRows.All, CashFlowFormulaDefaults.All, 0);
+            GetTemplate(AccountingStandard standard) => standard switch
+            {
+                AccountingStandard.NonProfit or AccountingStandard.NonProfit2024
+                    => (CashFlowNonProfitRows.All, CashFlowFormulaDefaults.NonProfit, CashFlowFormula.NonProfitLineOffset),
+                AccountingStandard.SmallBusiness
+                    => (CashFlowSmallBusinessRows.All, CashFlowFormulaDefaults.SmallBusiness, CashFlowFormula.SmallBusinessLineOffset),
+                _ => (CashFlowStandardRows.All, CashFlowFormulaDefaults.All, 0),
+            };
 
         private static CashFlowFormulaNode Parse(string expression, int line)
         {

@@ -32,6 +32,7 @@ namespace YunCai.Modules.Reports.Application
             var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
                              ?? throw new ReportException("指定的账套不存在。");
             var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
+            var accountsById = accounts.ToDictionary(a => a.Id, a => a);
             var vouchers = (await _voucherRepository.GetAllAsync(accountSetId, cancellationToken))
                 .Where(v => v.Status == VoucherStatus.Posted)
                 .ToList();
@@ -123,11 +124,28 @@ namespace YunCai.Modules.Reports.Application
             };
             rows.Add(totalRow);
 
+            // 净利润与利润表同源（剔除结转凭证），填入变动表「净利润」行的未分配利润列。
+            // 本年窗口 [年初, 次年1月1日)、上年窗口 [上年初, 年初)，YearToDate 即全年累计。
+            var (_, netProfit) = IncomeStatementService.NetProfit(
+                vouchers, accountsById,
+                new DateOnly(resolvedYear, 1, 1),
+                new DateOnly(resolvedYear, 1, 1),
+                new DateOnly(resolvedYear + 1, 1, 1),
+                accountSet.Standard);
+            var (_, priorNetProfit) = IncomeStatementService.NetProfit(
+                vouchers, accountsById,
+                new DateOnly(resolvedYear - 1, 1, 1),
+                new DateOnly(resolvedYear - 1, 1, 1),
+                new DateOnly(resolvedYear, 1, 1),
+                accountSet.Standard);
+
             return new EquityChangeDto
             {
                 Year = resolvedYear,
                 PeriodText = $"{resolvedYear:D4}年度",
                 Rows = rows,
+                NetProfit = Math.Round(netProfit, 2, MidpointRounding.ToEven),
+                PriorNetProfit = Math.Round(priorNetProfit, 2, MidpointRounding.ToEven),
             };
         }
 

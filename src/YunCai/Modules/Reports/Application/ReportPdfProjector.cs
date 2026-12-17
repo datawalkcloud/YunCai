@@ -168,7 +168,20 @@ namespace YunCai.Modules.Reports.Application
         /* ---------- 利润表（月报 / 季报） ---------- */
 
         /// <summary>利润表合计行类型：决定行次公式的取值种类。</summary>
-        internal enum IncomeTotalKind { None, Operating, Profit, Net, Comprehensive }
+        internal enum IncomeTotalKind
+        {
+            None,
+            Operating,
+            Profit,
+            Net,
+            Comprehensive,
+            /// <summary>民非业务活动表：收入合计（行 11）。</summary>
+            NonProfitRevenue,
+            /// <summary>民非业务活动表：费用合计（行 35）。</summary>
+            NonProfitExpense,
+            /// <summary>民非业务活动表：净资产变动额（行 45）。</summary>
+            NonProfitChange,
+        }
 
         /// <summary>企业会计准则（会企02表）行模板：行次 1-32，名称与缩进层级与页面一致。DataLine 为后端行次（取数键），DisplayLine 为打印行次。</summary>
         private static readonly (int DataLine, int DisplayLine, string Label, int Indent, IncomeTotalKind Total)[] IncomeTemplateEnterprise =
@@ -264,6 +277,94 @@ namespace YunCai.Modules.Reports.Application
             (0, 32, "四、净利润（净亏损以“-”号填列）", 0, IncomeTotalKind.Net),
         ];
 
+        /// <summary>
+        /// 企业会计准则（现行，财会〔2019〕6 号一般企业利润表格式）行模板：行次 1-41，DataLine = DisplayLine。
+        /// 合计行（19 营业利润 / 22 利润总额 / 24 净利润 / 38 综合收益总额）由行次公式现算，DataLine 为 0。
+        /// </summary>
+        internal static readonly (int DataLine, int DisplayLine, string Label, int Indent, IncomeTotalKind Total)[] CurrentIncomeStatementTemplate =
+        [
+            (1, 1, "一、营业收入", 0, IncomeTotalKind.None),
+            (2, 2, "减：营业成本", 1, IncomeTotalKind.None),
+            (3, 3, "税金及附加", 1, IncomeTotalKind.None),
+            (4, 4, "销售费用", 1, IncomeTotalKind.None),
+            (5, 5, "管理费用", 1, IncomeTotalKind.None),
+            (6, 6, "研发费用", 1, IncomeTotalKind.None),
+            (7, 7, "财务费用", 1, IncomeTotalKind.None),
+            (8, 8, "其中：利息费用", 2, IncomeTotalKind.None),
+            (9, 9, "利息收入", 2, IncomeTotalKind.None),
+            (10, 10, "加：其他收益", 1, IncomeTotalKind.None),
+            (11, 11, "投资收益（损失以“－”号填列）", 1, IncomeTotalKind.None),
+            (12, 12, "其中：对联营企业和合营企业的投资收益", 2, IncomeTotalKind.None),
+            (13, 13, "以摊余成本计量的金融资产终止确认收益", 2, IncomeTotalKind.None),
+            (14, 14, "净敞口套期收益（损失以“－”号填列）", 1, IncomeTotalKind.None),
+            (15, 15, "公允价值变动收益（损失以“－”号填列）", 1, IncomeTotalKind.None),
+            (16, 16, "信用减值损失（损失以“-”号填列）", 1, IncomeTotalKind.None),
+            (17, 17, "资产减值损失（损失以“-”号填列）", 1, IncomeTotalKind.None),
+            (18, 18, "资产处置收益（损失以“-”号填列）", 1, IncomeTotalKind.None),
+            (0, 19, "二、营业利润（亏损以“－”号填列）", 0, IncomeTotalKind.Operating),
+            (20, 20, "加：营业外收入", 1, IncomeTotalKind.None),
+            (21, 21, "减：营业外支出", 1, IncomeTotalKind.None),
+            (0, 22, "三、利润总额（亏损总额以“－”号填列）", 0, IncomeTotalKind.Profit),
+            (23, 23, "减：所得税费用", 1, IncomeTotalKind.None),
+            (0, 24, "四、净利润（净亏损以“－”号填列）", 0, IncomeTotalKind.Net),
+            (25, 25, "五、其他综合收益的税后净额", 0, IncomeTotalKind.None),
+            (26, 26, "(一)不能重分类进损益的其他综合收益", 1, IncomeTotalKind.None),
+            (27, 27, "1.重新计量设定受益计划变动额", 2, IncomeTotalKind.None),
+            (28, 28, "2.权益法下不能转损益的其他综合收益", 2, IncomeTotalKind.None),
+            (29, 29, "3.其他权益工具投资公允价值变动", 2, IncomeTotalKind.None),
+            (30, 30, "4.企业自身信用风险公允价值变动", 2, IncomeTotalKind.None),
+            (31, 31, "(二)将重分类进损益的其他综合收益", 1, IncomeTotalKind.None),
+            (32, 32, "1.权益法下可转损益的其他综合收益", 2, IncomeTotalKind.None),
+            (33, 33, "2.其他债权投资公允价值变动", 2, IncomeTotalKind.None),
+            (34, 34, "3.金融资产重分类计入其他综合收益的金额", 2, IncomeTotalKind.None),
+            (35, 35, "4.其他债权投资信用减值准备", 2, IncomeTotalKind.None),
+            (36, 36, "5.现金流量套期储备", 2, IncomeTotalKind.None),
+            (37, 37, "6.外币财务报表折算差额", 2, IncomeTotalKind.None),
+            (0, 38, "六、综合收益总额", 0, IncomeTotalKind.Comprehensive),
+            (39, 39, "七、每股收益：", 0, IncomeTotalKind.None),
+            (40, 40, "(一)基本每股收益", 1, IncomeTotalKind.None),
+            (41, 41, "(二)稀释每股收益", 1, IncomeTotalKind.None),
+        ];
+
+        /// <summary>民间非营利组织业务活动表（会民非02表）：收入与费用分列，行次沿用官方 1-45。</summary>
+        internal static readonly (int DataLine, int DisplayLine, string Label, int Indent, IncomeTotalKind Total)[] NonProfitActivityTemplate =
+        [
+            (1, 1, "一、收入 其中：捐赠收入", 0, IncomeTotalKind.None),
+            (2, 2, "会费收入", 1, IncomeTotalKind.None),
+            (3, 3, "提供服务收入", 1, IncomeTotalKind.None),
+            (4, 4, "商品销售收入", 1, IncomeTotalKind.None),
+            (5, 5, "政府补助收入", 1, IncomeTotalKind.None),
+            (6, 6, "投资收益", 1, IncomeTotalKind.None),
+            (9, 9, "其他收入", 1, IncomeTotalKind.None),
+            (0, 11, "收入合计", 0, IncomeTotalKind.NonProfitRevenue),
+            (12, 12, "二、费用 （一）业务活动成本", 0, IncomeTotalKind.None),
+            (21, 21, "（二）管理费用", 1, IncomeTotalKind.None),
+            (24, 24, "（三）筹资费用", 1, IncomeTotalKind.None),
+            (28, 28, "（四）其他费用", 1, IncomeTotalKind.None),
+            (0, 35, "费用合计", 0, IncomeTotalKind.NonProfitExpense),
+            (0, 40, "三、限定性净资产转为非限定性净资产", 0, IncomeTotalKind.None),
+            (0, 45, "四、净资产变动额（若为净资产减少额，以“-”号填列）", 0, IncomeTotalKind.NonProfitChange),
+        ];
+
+        /// <summary>按账套准则选利润表行模板。</summary>
+        internal static (int DataLine, int DisplayLine, string Label, int Indent, IncomeTotalKind Total)[] IncomeTemplateFor(AccountingStandard standard)
+            => standard switch
+            {
+                AccountingStandard.SmallBusiness => SmallBusinessIncomeStatementTemplate,
+                AccountingStandard.EnterpriseCurrent => CurrentIncomeStatementTemplate,
+                AccountingStandard.NonProfit or AccountingStandard.NonProfit2024 => NonProfitActivityTemplate,
+                _ => IncomeTemplateEnterprise,
+            };
+
+        /// <summary>利润表角标：小企业为会小企02表，民非为会民非02表，其余（含现行准则）为会企02表。</summary>
+        internal static string IncomeSubtitleFor(AccountingStandard standard)
+            => standard switch
+            {
+                AccountingStandard.SmallBusiness => "会小企02表",
+                AccountingStandard.NonProfit or AccountingStandard.NonProfit2024 => "会民非02表",
+                _ => "会企02表",
+            };
+
         private static PrintSheet Income(IncomeStatementDto dto, PrintContext context, bool showLastYear)
             => IncomeSheet("利润表", "本期金额", dto.PeriodText, MapOf(dto.Lines), context, showLastYear);
 
@@ -279,7 +380,7 @@ namespace YunCai.Modules.Reports.Application
             bool showLastYear)
         {
             var columns = ReportColumns(currentTitle, showLastYear, withFormula: false);
-            var template = context.Standard == AccountingStandard.SmallBusiness ? SmallBusinessIncomeStatementTemplate : IncomeTemplateEnterprise;
+            var template = IncomeTemplateFor(context.Standard);
             var rows = new List<PrintRow>();
             foreach (var (dataLine, displayLine, label, indent, total) in template)
             {
@@ -289,7 +390,7 @@ namespace YunCai.Modules.Reports.Application
                     isTotal ? PdfCss.Strong : string.Empty));
             }
 
-            var subtitle = context.Standard == AccountingStandard.SmallBusiness ? "会小企02表" : "会企02表";
+            var subtitle = IncomeSubtitleFor(context.Standard);
             return Sheet(title, context, periodText, columns, rows, subtitle,
                 notes: ["明细行次取自正常凭证发生额；结转损益凭证不计入。"]);
         }
@@ -320,6 +421,21 @@ namespace YunCai.Modules.Reports.Application
             AccountingStandard standard)
         {
             decimal Of(int key) => valueOf(key);
+            // 民间非营利组织业务活动表（会民非02表）：收入合计 = 各收入行；费用合计 = 各费用行；
+            // 净资产变动额 = 收入合计 − 费用合计 + 限定性净资产转为非限定性净资产(40)。
+            if (standard is AccountingStandard.NonProfit or AccountingStandard.NonProfit2024)
+            {
+                decimal Revenue() => Of(1) + Of(2) + Of(3) + Of(4) + Of(5) + Of(6) + Of(9);
+                decimal Expense() => Of(12) + Of(21) + Of(24) + Of(28);
+                return total switch
+                {
+                    IncomeTotalKind.NonProfitRevenue => Revenue(),
+                    IncomeTotalKind.NonProfitExpense => Expense(),
+                    IncomeTotalKind.NonProfitChange => Revenue() - Expense() + Of(40),
+                    _ => 0m,
+                };
+            }
+
             // 小企业会计准则：营业利润 = 营业收入 − 成本 − 税金及附加 − 销售费用 − 管理费用 − 财务费用 + 投资收益。
             if (standard == AccountingStandard.SmallBusiness)
             {
@@ -331,6 +447,25 @@ namespace YunCai.Modules.Reports.Application
                     IncomeTotalKind.Operating => Operating(),
                     IncomeTotalKind.Profit => Profit(),
                     IncomeTotalKind.Net => Net(),
+                    _ => 0m,
+                };
+            }
+
+            // 现行企业会计准则（2019 版会企02表）：营业利润 = 收入类行 − 费用类行（含研发费用、
+            // 信用减值损失、资产减值损失），另加其他收益/投资收益/净敞口套期收益/公允价值变动收益/资产处置收益；
+            // 利润总额 = 营业利润 + 营业外收入 − 营业外支出；净利润 = 利润总额 − 所得税费用。
+            if (standard == AccountingStandard.EnterpriseCurrent)
+            {
+                decimal Operating() => Of(1) - Of(2) - Of(3) - Of(4) - Of(5) - Of(6) - Of(7)
+                                       + Of(10) + Of(11) + Of(14) + Of(15) - Of(16) - Of(17) + Of(18);
+                decimal Profit() => Operating() + Of(20) - Of(21);
+                decimal Net() => Profit() - Of(23);
+                return total switch
+                {
+                    IncomeTotalKind.Operating => Operating(),
+                    IncomeTotalKind.Profit => Profit(),
+                    IncomeTotalKind.Net => Net(),
+                    IncomeTotalKind.Comprehensive => Net() + Of(25),
                     _ => 0m,
                 };
             }
@@ -392,8 +527,8 @@ namespace YunCai.Modules.Reports.Application
                 => byLine.TryGetValue(key, out var amts) && i < amts.Count ? pick(amts[i]) : 0m;
 
             var isSmall = context.Standard == AccountingStandard.SmallBusiness;
-            var template = isSmall ? IncomeTemplateSmallBusiness : IncomeTemplateEnterprise;
-            var subtitle = isSmall ? "会小企02表" : "会企02表";
+            var template = IncomeTemplateFor(context.Standard);
+            var subtitle = IncomeSubtitleFor(context.Standard);
 
             var rows = new List<PrintRow>();
             if (departments.Count > 0)
@@ -520,6 +655,47 @@ namespace YunCai.Modules.Reports.Application
             ("五、期末现金余额", 22, false),
         ];
 
+        /// <summary>会民非03表模板：3 个活动 + 各流入/流出小计与净额 + 汇率影响与净增加额（无期初/期末行、无补充资料）。</summary>
+        private static readonly (string Label, int Line, bool IsSection)[] CashFlowNonProfitTemplate =
+        [
+            ("一、业务活动产生的现金流量：", 0, true),
+            ("接受捐赠收到的现金", 1, false),
+            ("收取会费收到的现金", 2, false),
+            ("提供服务收到的现金", 3, false),
+            ("销售商品收到的现金", 4, false),
+            ("政府补助收到的现金", 5, false),
+            ("收到的其他与业务活动有关的现金", 8, false),
+            ("现金流入小计", 13, false),
+            ("提供捐赠或者资助支付的现金", 14, false),
+            ("支付给员工以及为员工支付的现金", 15, false),
+            ("购买商品、接受服务支付的现金", 16, false),
+            ("支付的其他与业务活动有关的现金", 19, false),
+            ("现金流出小计", 23, false),
+            ("业务活动产生的现金流量净额", 24, false),
+            ("二、投资活动产生的现金流量：", 0, true),
+            ("收回投资所收到的现金", 25, false),
+            ("取得投资收益所收到的现金", 26, false),
+            ("处置固定资产和无形资产所收回的现金", 27, false),
+            ("收到的其他与投资活动有关的现金", 30, false),
+            ("现金流入小计", 34, false),
+            ("购建固定资产和无形资产所支付的现金", 35, false),
+            ("对外投资所支付的现金", 36, false),
+            ("支付的其他与投资活动有关的现金", 39, false),
+            ("现金流出小计", 43, false),
+            ("投资活动产生的现金流量净额", 44, false),
+            ("三、筹资活动产生的现金流量：", 0, true),
+            ("借款所收到的现金", 45, false),
+            ("收到的其他与筹资活动有关的现金", 48, false),
+            ("现金流入小计", 50, false),
+            ("偿还借款所支付的现金", 51, false),
+            ("偿付利息所支付的现金", 52, false),
+            ("支付的其他与筹资活动有关的现金", 55, false),
+            ("现金流出小计", 58, false),
+            ("筹资活动产生的现金流量净额", 59, false),
+            ("四、汇率变动对现金的影响额", 60, false),
+            ("五、现金及现金等价物净增加额", 61, false),
+        ];
+
         /// <summary>补充资料三段小标题（按行的 Group 切换时插入，同页面文案）。</summary>
         private static readonly Dictionary<int, string> SupplementTitles = new()
         {
@@ -536,17 +712,20 @@ namespace YunCai.Modules.Reports.Application
         {
             var map = MapOf(dto.Lines);
             var smallBusiness = context.Standard == AccountingStandard.SmallBusiness;
+            var nonProfit = context.Standard is AccountingStandard.NonProfit or AccountingStandard.NonProfit2024;
             // 「取数公式」列只在公式法取数时出现（直接法、辅助核算法后端不回公式）。
             var withFormula = (dto.Lines ?? []).Any(l => !string.IsNullOrWhiteSpace(l.Formula));
             var columns = ReportColumns("本期金额", showLastYear, withFormula);
-            var template = smallBusiness ? CashFlowSmallBusinessTemplate : CashFlowTemplate;
-            var rows = CashFlowRows(map, columns.Count, withFormula, showLastYear, template, smallBusiness);
+            var template = nonProfit ? CashFlowNonProfitTemplate : smallBusiness ? CashFlowSmallBusinessTemplate : CashFlowTemplate;
+            var rows = CashFlowRows(map, columns.Count, withFormula, showLastYear, template, context.Standard);
 
             var notes = new List<string>
             {
-                smallBusiness
-                    ? "小企业会计准则（会小企03表）版式；直接法简化工作底稿口径；现金科目=1001/1002/1012。"
-                    : "直接法简化工作底稿口径；现金科目=1001/1002/1012。",
+                nonProfit
+                    ? "民间非营利组织会计制度（会民非03表）版式；现金科目=1001/1002/1009。"
+                    : smallBusiness
+                        ? "小企业会计准则（会小企03表）版式；直接法简化工作底稿口径；现金科目=1001/1002/1012。"
+                        : "直接法简化工作底稿口径；现金科目=1001/1002/1012。",
             };
             if (!smallBusiness && supplement is { Lines.Count: > 0 })
             {
@@ -572,23 +751,26 @@ namespace YunCai.Modules.Reports.Application
             }
 
             return Sheet("现金流量表", context, dto.PeriodText, columns, rows,
-                smallBusiness ? "会小企03表" : "会企03表", notes: notes);
+                nonProfit ? "会民非03表" : smallBusiness ? "会小企03表" : "会企03表", notes: notes);
         }
 
         private static PrintSheet CashFlowQuarter(CashFlowQuarterDto dto, PrintContext context, bool showLastYear)
         {
             var map = MapOf(dto.Lines);
             var smallBusiness = context.Standard == AccountingStandard.SmallBusiness;
+            var nonProfit = context.Standard is AccountingStandard.NonProfit or AccountingStandard.NonProfit2024;
             var columns = ReportColumns("本季金额", showLastYear, withFormula: false);
-            var template = smallBusiness ? CashFlowSmallBusinessTemplate : CashFlowTemplate;
-            var rows = CashFlowRows(map, columns.Count, withFormula: false, showLastYear, template, smallBusiness);
+            var template = nonProfit ? CashFlowNonProfitTemplate : smallBusiness ? CashFlowSmallBusinessTemplate : CashFlowTemplate;
+            var rows = CashFlowRows(map, columns.Count, withFormula: false, showLastYear, template, context.Standard);
             return Sheet("现金流量表季报", context, dto.PeriodText, columns, rows,
-                smallBusiness ? "会小企03表" : "会企03表",
+                nonProfit ? "会民非03表" : smallBusiness ? "会小企03表" : "会企03表",
                 notes:
                 [
-                    smallBusiness
-                        ? "小企业会计准则（会小企03表）版式；直接法简化工作底稿口径；现金科目=1001/1002/1012。"
-                        : "直接法简化工作底稿口径；现金科目=1001/1002/1012。",
+                    nonProfit
+                        ? "民间非营利组织会计制度（会民非03表）版式；现金科目=1001/1002/1009。"
+                        : smallBusiness
+                            ? "小企业会计准则（会小企03表）版式；直接法简化工作底稿口径；现金科目=1001/1002/1012。"
+                            : "直接法简化工作底稿口径；现金科目=1001/1002/1012。",
                 ]);
         }
 
@@ -598,7 +780,7 @@ namespace YunCai.Modules.Reports.Application
             bool withFormula,
             bool showLastYear,
             IReadOnlyList<(string Label, int Line, bool IsSection)> template,
-            bool smallBusiness)
+            AccountingStandard standard)
         {
             var rows = new List<PrintRow>();
             foreach (var (label, line, isSection) in template)
@@ -609,8 +791,15 @@ namespace YunCai.Modules.Reports.Application
                     continue;
                 }
 
-                // 小准则的净额、净增加额、期末余额行加粗，与主表观感一致（该表没有流入/流出小计行）。
-                var strong = smallBusiness && line is 7 or 13 or 19 or 20 or 22;
+                // 小准则的净额、净增加额、期末余额行加粗（该表没有流入/流出小计行）；
+                // 民非表的小计与净额行加粗；企业表沿用默认（合并行本身在模板中不单独加粗）。
+                var strong = standard switch
+                {
+                    AccountingStandard.SmallBusiness => line is 7 or 13 or 19 or 20 or 22,
+                    AccountingStandard.NonProfit or AccountingStandard.NonProfit2024
+                        => line is 13 or 23 or 24 or 34 or 43 or 44 or 50 or 58 or 59 or 61,
+                    _ => false,
+                };
                 var amount = map.TryGetValue(line, out var hit) ? hit : new LineAmount(0m, 0m, 0m);
                 rows.Add(new PrintRow(ReportCells(label, line, 1, amount.YearToDate, amount.LastYear, amount.Current,
                     showLastYear, strong, formula: withFormula ? amount.Formula : null),

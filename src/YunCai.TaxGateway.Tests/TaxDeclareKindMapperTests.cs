@@ -55,6 +55,7 @@ public sealed class TaxDeclareKindMapperTests
     [InlineData(TaxGatewayAccountingStandard.SmallBusiness, "财务报表（小企业会计准则）_季报")]
     [InlineData(TaxGatewayAccountingStandard.Enterprise, "财务报表（企业会计准则）_季报")]
     [InlineData(TaxGatewayAccountingStandard.NonProfit, "财务报表（民间非营利组织会计制度）_季报")]
+    [InlineData(TaxGatewayAccountingStandard.EnterpriseCurrent, "财务报表（企业会计准则）_季报")]
     public void FinancialReportUsesTheFiledAccountingStandard(TaxGatewayAccountingStandard standard, string expected)
     {
         Assert.Equal(expected, TaxDeclareKindMapper.Map("财务报表", "季", "申报", new TaxKindProfileDto(TaxGatewayTaxpayerType.SmallScale, standard)));

@@ -274,13 +274,153 @@ function buildEnterpriseRows(map: AmountMap): StatementLine[] {
     ]
 }
 
+// ============ 会企02表（现行企业会计准则，财会〔2019〕6 号）标准行次模板 ============
+// 营业利润明细项（行次 1-18，其中 8/9/12/13 为「其中」子项，不参与合计）
+const CUR_OPERATING_ITEMS: LineDef[] = [
+    def("一、营业收入", 1),
+    def("减：营业成本", 2, { subtract: true, indent: 1 }),
+    def("税金及附加", 3, { subtract: true, indent: 1 }),
+    def("销售费用", 4, { subtract: true, indent: 1 }),
+    def("管理费用", 5, { subtract: true, indent: 1 }),
+    def("研发费用", 6, { subtract: true, indent: 1 }),
+    def("财务费用", 7, { subtract: true, indent: 1 }),
+    def("其中：利息费用", 8, { indent: 2 }),
+    def("利息收入", 9, { indent: 2 }),
+    def("加：其他收益", 10, { indent: 1 }),
+    def("投资收益（损失以“－”号填列）", 11, { indent: 1 }),
+    def("其中：对联营企业和合营企业的投资收益", 12, { indent: 2 }),
+    def("以摊余成本计量的金融资产终止确认收益", 13, { indent: 2 }),
+    def("净敞口套期收益（损失以“－”号填列）", 14, { indent: 1 }),
+    def("公允价值变动收益（损失以“－”号填列）", 15, { indent: 1 }),
+    def("信用减值损失（损失以“-”号填列）", 16, { subtract: true, indent: 1 }),
+    def("资产减值损失（损失以“-”号填列）", 17, { subtract: true, indent: 1 }),
+    def("资产处置收益（损失以“-”号填列）", 18, { indent: 1 }),
+]
+const CUR_OPERATING_SUM_ITEMS = CUR_OPERATING_ITEMS.filter((d) => ![8, 9, 12, 13].includes(d.line))
+const CUR_PROFIT_ADJUST: LineDef[] = [
+    def("加：营业外收入", 20, { indent: 1 }),
+    def("减：营业外支出", 21, { subtract: true, indent: 1 }),
+]
+const CUR_TAX_ITEM: LineDef = def("减：所得税费用", 23, { subtract: true, indent: 1 })
+const CUR_OTHER_COMPREHENSIVE_ITEMS: LineDef[] = [
+    def("五、其他综合收益的税后净额", 25),
+    def("(一)不能重分类进损益的其他综合收益", 26, { indent: 1 }),
+    def("1.重新计量设定受益计划变动额", 27, { indent: 2 }),
+    def("2.权益法下不能转损益的其他综合收益", 28, { indent: 2 }),
+    def("3.其他权益工具投资公允价值变动", 29, { indent: 2 }),
+    def("4.企业自身信用风险公允价值变动", 30, { indent: 2 }),
+    def("(二)将重分类进损益的其他综合收益", 31, { indent: 1 }),
+    def("1.权益法下可转损益的其他综合收益", 32, { indent: 2 }),
+    def("2.其他债权投资公允价值变动", 33, { indent: 2 }),
+    def("3.金融资产重分类计入其他综合收益的金额", 34, { indent: 2 }),
+    def("4.其他债权投资信用减值准备", 35, { indent: 2 }),
+    def("5.现金流量套期储备", 36, { indent: 2 }),
+    def("6.外币财务报表折算差额", 37, { indent: 2 }),
+]
+const CUR_EPS_ITEMS: LineDef[] = [
+    def("七、每股收益：", 39),
+    def("(一)基本每股收益", 40, { indent: 1 }),
+    def("(二)稀释每股收益", 41, { indent: 1 }),
+]
+
+/** 企业会计准则（现行，会企02表 2019 版式）利润表行序列：行次 1-41，含合计行现算。 */
+function buildCurrentRows(map: AmountMap): StatementLine[] {
+    const operating = toItems(CUR_OPERATING_ITEMS, map)
+    const operatingProfit = {
+        current: netSum(CUR_OPERATING_SUM_ITEMS, map, "current"),
+        yearToDate: netSum(CUR_OPERATING_SUM_ITEMS, map, "yearToDate"),
+    }
+    const adjust = toItems(CUR_PROFIT_ADJUST, map)
+    const totalProfit = {
+        current: operatingProfit.current + netSum(CUR_PROFIT_ADJUST, map, "current"),
+        yearToDate: operatingProfit.yearToDate + netSum(CUR_PROFIT_ADJUST, map, "yearToDate"),
+    }
+    const taxData = amountOf(map, CUR_TAX_ITEM.line)
+    const tax = itemRow(CUR_TAX_ITEM.label, CUR_TAX_ITEM.line, taxData, CUR_TAX_ITEM.indent)
+    const net = {
+        current: totalProfit.current - taxData.current,
+        yearToDate: totalProfit.yearToDate - taxData.yearToDate,
+    }
+    const otherComprehensive = netSum(CUR_OTHER_COMPREHENSIVE_ITEMS.filter((d) => d.line === 25), map, "current")
+    const otherComprehensiveYtd = netSum(CUR_OTHER_COMPREHENSIVE_ITEMS.filter((d) => d.line === 25), map, "yearToDate")
+    const comprehensive = {
+        current: net.current + otherComprehensive,
+        yearToDate: net.yearToDate + otherComprehensiveYtd,
+    }
+    const opExpr = lineExpr("1", CUR_OPERATING_SUM_ITEMS.slice(1).map((d) => ({ line: d.line, subtract: d.subtract })))
+    const profitExpr = lineExpr("19", CUR_PROFIT_ADJUST.map((d) => ({ line: d.line, subtract: d.subtract })))
+    const netExpr = lineExpr("22", [{ line: CUR_TAX_ITEM.line, subtract: true }])
+    const total = (label: string, line: number, data: { current: number; yearToDate: number }, expr: string): StatementLine => ({
+        label,
+        line,
+        current: data.current,
+        yearToDate: data.yearToDate,
+        kind: "total",
+        formula: { current: expr, ytd: expr },
+    })
+    return [
+        ...operating,
+        total("二、营业利润（亏损以“－”号填列）", 19, operatingProfit, opExpr),
+        ...adjust,
+        total("三、利润总额（亏损总额以“－”号填列）", 22, totalProfit, profitExpr),
+        tax,
+        total("四、净利润（净亏损以“－”号填列）", 24, net, netExpr),
+        ...toItems(CUR_OTHER_COMPREHENSIVE_ITEMS, map),
+        total("六、综合收益总额", 38, comprehensive, lineExpr("24", [{ line: 25 }])),
+        ...toItems(CUR_EPS_ITEMS, map),
+    ]
+}
+
+/** 民间非营利组织业务活动表（会民非02表）：收入与费用分列，合计与净资产变动额现算。 */
+function buildNonProfitRows(map: AmountMap): StatementLine[] {
+    const revenueDefs: LineDef[] = [
+        def("一、收入 其中：捐赠收入", 1, { indent: 0 }),
+        def("会费收入", 2, { indent: 1 }),
+        def("提供服务收入", 3, { indent: 1 }),
+        def("商品销售收入", 4, { indent: 1 }),
+        def("政府补助收入", 5, { indent: 1 }),
+        def("投资收益", 6, { indent: 1 }),
+        def("其他收入", 9, { indent: 1 }),
+    ]
+    const expenseDefs: LineDef[] = [
+        def("二、费用 （一）业务活动成本", 12, { indent: 0 }),
+        def("（二）管理费用", 21, { indent: 1 }),
+        def("（三）筹资费用", 24, { indent: 1 }),
+        def("（四）其他费用", 28, { indent: 1 }),
+    ]
+    const revenue = netSum(revenueDefs, map, "current")
+    const revenueYtd = netSum(revenueDefs, map, "yearToDate")
+    const expense = netSum(expenseDefs, map, "current")
+    const expenseYtd = netSum(expenseDefs, map, "yearToDate")
+    const total = (label: string, line: number, current: number, yearToDate: number, expr: string): StatementLine => ({
+        label, line, current, yearToDate, kind: "total", formula: { current: expr, ytd: expr },
+    })
+    const revenueExpr = lineExpr("1", revenueDefs.slice(1).map((d) => ({ line: d.line })))
+    const expenseExpr = lineExpr("12", expenseDefs.slice(1).map((d) => ({ line: d.line })))
+    const change = amountOf(map, 40)
+    return [
+        ...toItems(revenueDefs, map),
+        total("收入合计", 11, revenue, revenueYtd, revenueExpr),
+        ...toItems(expenseDefs, map),
+        total("费用合计", 35, expense, expenseYtd, expenseExpr),
+        total("三、限定性净资产转为非限定性净资产", 40, change.current, change.yearToDate, "第40行"),
+        total("四、净资产变动额（若为净资产减少额，以“-”号填列）", 45,
+            revenue - expense + change.current, revenueYtd - expenseYtd + change.yearToDate,
+            "第11行-第35行+第40行"),
+    ]
+}
+
 /**
- * 依据账套会计标准选择利润表版式：小企业会计准则（枚举值 2）→ 简洁版（会小企02表）；其余 → 完整会企02表。
- * 账套列表异步加载，标准未就绪时返回空表，避免小准则账套首屏先闪现 32 行会企02表版式。
+ * 依据账套会计标准选择利润表版式：小企业会计准则（枚举值 2）→ 会小企02表；
+ * 现行企业会计准则（枚举值 5）→ 2019 版会企02表；其余 → 2007 版会企02表。
+ * 账套列表异步加载，标准未就绪时返回空表，避免首屏闪现错误版式。
  */
 function buildRows(map: AmountMap, standard?: number): StatementLine[] {
     if (standard == null) return []
-    return standard === 2 ? buildSmallBusinessRows(map) : buildEnterpriseRows(map)
+    if (standard === 2) return buildSmallBusinessRows(map)
+    if (standard === 5) return buildCurrentRows(map)
+    if (standard === 3 || standard === 6) return buildNonProfitRows(map)
+    return buildEnterpriseRows(map)
 }
 
 /**
@@ -502,7 +642,7 @@ export default function IncomeStatementPage() {
                     meta={
                         <>
                             <span>编制单位：{currentSet?.companyName ?? "——"}</span>
-                            <span>{currentSet?.standard == null ? "——" : currentSet.standard === 2 ? "会小企02表" : "会企02表"}</span>
+                            <span>{currentSet?.standard == null ? "——" : currentSet.standard === 2 ? "会小企02表" : (currentSet.standard === 3 || currentSet.standard === 6) ? "会民非02表" : "会企02表"}</span>
                             <span>{periodText}</span>
                             <span>单位：元</span>
                         </>

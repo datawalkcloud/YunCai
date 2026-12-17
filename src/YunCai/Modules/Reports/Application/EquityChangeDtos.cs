@@ -33,5 +33,11 @@ namespace YunCai.Modules.Reports.Application
 
         /// <summary>权益项目行（末行为合计）。</summary>
         public IReadOnlyList<EquityChangeRowDto> Rows { get; init; } = [];
+
+        /// <summary>本年净利润（利润表口径，剔除结转凭证）：填入变动表「净利润」行的未分配利润列。</summary>
+        public decimal NetProfit { get; init; }
+
+        /// <summary>上年净利润，供「净利润」行的上年金额列使用。</summary>
+        public decimal PriorNetProfit { get; init; }
     }
 }

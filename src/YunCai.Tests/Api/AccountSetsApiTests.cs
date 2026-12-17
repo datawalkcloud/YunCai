@@ -128,8 +128,10 @@ public sealed class AccountSetsApiTests : IDisposable
     }
 
     [Theory]
-    [InlineData(AccountingStandard.NewEnterprise2006, 273)]
+    [InlineData(AccountingStandard.NewEnterprise2006, 275)]
+    [InlineData(AccountingStandard.EnterpriseCurrent, 311)]
     [InlineData(AccountingStandard.NonProfit, 84)]
+    [InlineData(AccountingStandard.NonProfit2024, 92)]
     public async Task Create_WithPreset_SeedsChartOfThatStandard(AccountingStandard standard, int expected)
     {
         // 建账预置只认请求里的 preset，不再按准则设卡：每种准则各灌各自的默认科目表。

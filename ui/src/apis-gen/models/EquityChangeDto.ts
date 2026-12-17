@@ -45,6 +45,18 @@ export interface EquityChangeDto {
      * @memberof EquityChangeDto
      */
     rows?: Array<EquityChangeRowDto>;
+    /**
+     * 
+     * @type {number}
+     * @memberof EquityChangeDto
+     */
+    netProfit?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof EquityChangeDto
+     */
+    priorNetProfit?: number;
 }
 
 /**
@@ -67,6 +79,8 @@ export function EquityChangeDtoFromJSONTyped(json: any, ignoreDiscriminator: boo
         'year': json['year'] == null ? undefined : json['year'],
         'periodText': json['periodText'] == null ? undefined : json['periodText'],
         'rows': json['rows'] == null ? undefined : ((json['rows'] as Array<any>).map(EquityChangeRowDtoFromJSON)),
+        'netProfit': json['netProfit'] == null ? undefined : json['netProfit'],
+        'priorNetProfit': json['priorNetProfit'] == null ? undefined : json['priorNetProfit'],
     };
 }
 
@@ -84,6 +98,8 @@ export function EquityChangeDtoToJSONTyped(value?: EquityChangeDto | null, ignor
         'year': value['year'],
         'periodText': value['periodText'],
         'rows': value['rows'] == null ? undefined : ((value['rows'] as Array<any>).map(EquityChangeRowDtoToJSON)),
+        'netProfit': value['netProfit'],
+        'priorNetProfit': value['priorNetProfit'],
     };
 }
 

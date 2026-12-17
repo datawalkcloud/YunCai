@@ -45,7 +45,7 @@ namespace YunCai.Modules.Reports.Application
                 .Select(a => new IncomeDepartmentDto { Id = a!.Id, Name = a.Name })
                 .ToList();
 
-            var rows = BuildAssistRows(departmentIds, currentByDept, ytdByDept)
+            var rows = BuildAssistRows(departmentIds, currentByDept, ytdByDept, data.AccountSet.Standard)
                 .Select(r => new IncomeDepartmentRowDto
                 {
                     Item = r.Item,
@@ -92,7 +92,7 @@ namespace YunCai.Modules.Reports.Application
                 .Select(a => new IncomeProjectColumnDto { Id = a!.Id, Name = a.Name })
                 .ToList();
 
-            var rows = BuildAssistRows(orderedProjectIds, currentByProject, ytdByProject)
+            var rows = BuildAssistRows(orderedProjectIds, currentByProject, ytdByProject, data.AccountSet.Standard)
                 .Select(r => new IncomeProjectRowDto
                 {
                     Item = r.Item,
@@ -171,8 +171,8 @@ namespace YunCai.Modules.Reports.Application
                         continue;
                     }
 
-                    var line = IncomeLineMapper.MapLine(account.Code, account.Direction);
-                    var signed = IncomeLineMapper.IsRevenueLine(line) ? -1m : 1m;
+                    var line = IncomeLineMapper.MapLine(data.AccountSet.Standard, account.Code, account.Direction);
+                    var signed = IncomeLineMapper.IsRevenueLine(data.AccountSet.Standard, line) ? -1m : 1m;
                     var amount = (entry.Debit - entry.Credit) * signed;
                     foreach (var assist in entry.Assists.Where(a => a.Type == assistType))
                     {
@@ -214,8 +214,10 @@ namespace YunCai.Modules.Reports.Application
         private static List<AssistRow> BuildAssistRows(
             IReadOnlyList<Guid> itemIds,
             Dictionary<Guid, Dictionary<int, decimal>> currentByAssist,
-            Dictionary<Guid, Dictionary<int, decimal>> ytdByAssist)
+            Dictionary<Guid, Dictionary<int, decimal>> ytdByAssist,
+            AccountingStandard standard)
         {
+            var current = standard == AccountingStandard.EnterpriseCurrent;
             var detailLines = currentByAssist.Values.SelectMany(d => d.Keys)
                 .Union(ytdByAssist.Values.SelectMany(d => d.Keys))
                 .Distinct()
@@ -251,7 +253,7 @@ namespace YunCai.Modules.Reports.Application
                     amounts.Add(Round(LineAmount(currentByAssist, line, i), LineAmount(ytdByAssist, line, i)));
                 }
 
-                rows.Add(new AssistRow(IncomeLineMapper.LineName(line), line, amounts, SumAmounts(amounts)));
+                rows.Add(new AssistRow(IncomeLineMapper.LineName(standard, line), line, amounts, SumAmounts(amounts)));
             }
 
             void AddComputedRow(string name, int line, Func<int, Dictionary<Guid, Dictionary<int, decimal>>, decimal> compute)
@@ -265,19 +267,28 @@ namespace YunCai.Modules.Reports.Application
                 rows.Add(new AssistRow(name, line, amounts, SumAmounts(amounts)));
             }
 
+            // 营业利润 = 收入方向行次之和 − 费用方向行次之和；营业外收支与所得税不计入（现行准则另有
+            // 其他收益/信用减值损失/资产减值损失/资产处置收益等行，按方向自动归入收入或费用）。
+            var nonOperatingLines = current ? new[] { 20, 21, 23 } : new[] { 12, 14, 17 };
+            var profitTotalLine = current ? 22 : 16;
+            var netProfitLine = current ? 24 : 18;
+            var otherIncomeLine = current ? 20 : 12;
+            var otherExpenseLine = current ? 21 : 14;
+            var incomeTaxLine = current ? 23 : 17;
+
             decimal OperatingProfit(int index, Dictionary<Guid, Dictionary<int, decimal>> source)
             {
                 decimal revenue = 0m;
                 decimal expense = 0m;
                 foreach (var line in detailLines)
                 {
-                    if (line is 12 or 14 or 17)
+                    if (nonOperatingLines.Contains(line))
                     {
                         continue; // 营业外收支与所得税不计入营业利润
                     }
 
                     var amount = LineAmount(source, line, index);
-                    if (IncomeLineMapper.IsRevenueLine(line))
+                    if (IncomeLineMapper.IsRevenueLine(standard, line))
                     {
                         revenue += amount;
                     }
@@ -293,18 +304,18 @@ namespace YunCai.Modules.Reports.Application
             decimal TotalProfit(int index, Dictionary<Guid, Dictionary<int, decimal>> source)
             {
                 var operating = OperatingProfit(index, source);
-                var nonOperating = LineAmount(source, 12, index) - LineAmount(source, 14, index);
+                var nonOperating = LineAmount(source, otherIncomeLine, index) - LineAmount(source, otherExpenseLine, index);
                 return operating + nonOperating;
             }
 
             decimal NetProfit(int index, Dictionary<Guid, Dictionary<int, decimal>> source)
             {
-                return TotalProfit(index, source) - LineAmount(source, 17, index);
+                return TotalProfit(index, source) - LineAmount(source, incomeTaxLine, index);
             }
 
-            AddComputedRow("营业利润", 11, OperatingProfit);
-            AddComputedRow("利润总额", 16, TotalProfit);
-            AddComputedRow("净利润", 18, NetProfit);
+            AddComputedRow("营业利润", current ? 19 : 11, OperatingProfit);
+            AddComputedRow("利润总额", profitTotalLine, TotalProfit);
+            AddComputedRow("净利润", netProfitLine, NetProfit);
             return rows.OrderBy(r => r.Line).ToList();
         }
 

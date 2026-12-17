@@ -130,12 +130,13 @@ namespace YunCai.Modules.Reports.Application
             Dictionary<Guid, Account> accountsById,
             DateOnly yearStart,
             DateOnly periodStart,
-            DateOnly periodEndExclusive)
+            DateOnly periodEndExclusive,
+            AccountingStandard standard = AccountingStandard.Enterprise)
         {
-            var (lines, _) = AccumulateLineNets(vouchers, accountsById, yearStart, periodStart, periodEndExclusive);
+            var (lines, _) = AccumulateLineNets(vouchers, accountsById, yearStart, periodStart, periodEndExclusive, standard);
             decimal Sum(bool yearToDate) => lines
-                .Where(kv => !IncomeLineMapper.IsSubItemLine(kv.Key))
-                .Sum(kv => (yearToDate ? kv.Value.ytd : kv.Value.current) * (IncomeLineMapper.IsRevenueLine(kv.Key) ? 1m : -1m));
+                .Where(kv => !IncomeLineMapper.IsSubItemLine(standard, kv.Key))
+                .Sum(kv => (yearToDate ? kv.Value.ytd : kv.Value.current) * (IncomeLineMapper.IsRevenueLine(standard, kv.Key) ? 1m : -1m));
 
             return (Sum(false), Sum(true));
         }
@@ -157,6 +158,7 @@ namespace YunCai.Modules.Reports.Application
             DateOnly currentEndExclusive,
             AccountingStandard? standard = null)
         {
+            var effectiveStandard = standard ?? AccountingStandard.Enterprise;
             var (currentNet, ytdNet) = AccumulateAccountNets(
                 vouchers, accountsById, yearStart, currentStart, currentEndExclusive);
 
@@ -174,8 +176,8 @@ namespace YunCai.Modules.Reports.Application
                     continue;
                 }
 
-                var line = IncomeLineMapper.MapLine(account.Code, account.Direction);
-                var signed = IncomeLineMapper.IsRevenueLine(line) ? -1m : 1m; // 收入类行取贷-借，费用类行取借-贷。
+                var line = IncomeLineMapper.MapLine(effectiveStandard, account.Code, account.Direction);
+                var signed = IncomeLineMapper.IsRevenueLine(effectiveStandard, line) ? -1m : 1m; // 收入类行取贷-借，费用类行取借-贷。
                 var curSigned = currentNet.GetValueOrDefault(accountId) * signed;
                 var ytdSigned = ytdNet.GetValueOrDefault(accountId) * signed;
                 currentByLine[line] = currentByLine.GetValueOrDefault(line) + curSigned;
@@ -183,7 +185,7 @@ namespace YunCai.Modules.Reports.Application
                 AddSource(sourcesByLine, line, account, curSigned, ytdSigned);
 
                 // 「其中」子项复用所属明细行的金额方向，不重复参与合计。
-                if (DetailLine(account, accountsById, line, standard) is { } subLine)
+                if (DetailLine(account, accountsById, line, effectiveStandard) is { } subLine)
                 {
                     currentByLine[subLine] = currentByLine.GetValueOrDefault(subLine) + curSigned;
                     ytdByLine[subLine] = ytdByLine.GetValueOrDefault(subLine) + ytdSigned;
@@ -206,15 +208,16 @@ namespace YunCai.Modules.Reports.Application
             int parentLine,
             AccountingStandard? standard)
         {
+            var effectiveStandard = standard ?? AccountingStandard.Enterprise;
             for (Account? item = account; item is not null;
                  item = item.ParentId is { } id ? accounts.GetValueOrDefault(id) : null)
             {
-                if (IncomeLineMapper.SubLine(item) is { } existing)
+                if (IncomeLineMapper.SubLine(effectiveStandard, item) is { } existing)
                 {
                     return existing;
                 }
 
-                if (standard == AccountingStandard.SmallBusiness
+                if (effectiveStandard == AccountingStandard.SmallBusiness
                     && IncomeLineMapper.SmallBusinessSubLine(parentLine, item.Name) is { } detail)
                 {
                     return detail;
@@ -325,7 +328,7 @@ namespace YunCai.Modules.Reports.Application
             var (currentNet, ytdNet) = AccumulateAccountNets(
                 vouchers, accountsById, new DateOnly(resolvedYear, 1, 1), periodStart, periodStart.AddMonths(1));
 
-            var subItemLine = IncomeLineMapper.IsSubItemLine(line);
+            var subItemLine = IncomeLineMapper.IsSubItemLine(accountSet.Standard, line);
             var accountIds = new HashSet<Guid>(currentNet.Keys);
             accountIds.UnionWith(ytdNet.Keys);
 
@@ -338,7 +341,7 @@ namespace YunCai.Modules.Reports.Application
                     continue;
                 }
 
-                var mainLine = IncomeLineMapper.MapLine(account.Code, account.Direction);
+                var mainLine = IncomeLineMapper.MapLine(accountSet.Standard, account.Code, account.Direction);
                 var matches = subItemLine
                     ? DetailLine(account, accountsById, mainLine, accountSet.Standard) == line
                     : mainLine == line;
@@ -347,7 +350,7 @@ namespace YunCai.Modules.Reports.Application
                     continue;
                 }
 
-                var signed = IncomeLineMapper.IsRevenueLine(mainLine) ? -1m : 1m;
+                var signed = IncomeLineMapper.IsRevenueLine(accountSet.Standard, mainLine) ? -1m : 1m;
                 rows.Add(new ReportDrilldownAccountDto
                 {
                     AccountId = account.Id,

@@ -17,7 +17,10 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
         // 小企业行次采用独立存储编号，避免把旧版为小企业账套保存的 35 行公式套到 22 行表。
         public const int SmallBusinessLineOffset = 35;
 
-        /// <summary>存储行次。一般企业为 1–35，小企业为 36–57。</summary>
+        // 民非会民非03表行次 1–61 与一般企业 1–35 重叠但含义不同，独立偏移避免串用。
+        public const int NonProfitLineOffset = 100;
+
+        /// <summary>存储行次。一般企业为 1–35，小企业为 36–57，民非为 101–161。</summary>
         public int Line { get; private set; }
 
         /// <summary>取数公式。</summary>
@@ -38,7 +41,8 @@ namespace YunCai.Modules.Reports.Domain.CashFlow
             }
 
             if (!CashFlowStandardRows.ByLine.ContainsKey(line)
-                && !CashFlowSmallBusinessRows.ByLine.ContainsKey(line - SmallBusinessLineOffset))
+                && !CashFlowSmallBusinessRows.ByLine.ContainsKey(line - SmallBusinessLineOffset)
+                && !CashFlowNonProfitRows.ByLine.ContainsKey(line - NonProfitLineOffset))
             {
                 throw new ReportException($"现金流量表不存在行次 {line}。");
             }

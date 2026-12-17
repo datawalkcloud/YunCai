@@ -75,8 +75,10 @@ namespace YunCai.TaxGateway.Domain
             return standard switch
             {
                 // 税局备案口径里 2006 年颁的新会计准则就叫「企业会计准则」，两者同一张财务报表。
-                TaxGatewayAccountingStandard.Enterprise or TaxGatewayAccountingStandard.NewEnterprise2006 => "企业会计准则",
-                TaxGatewayAccountingStandard.NonProfit => "民间非营利组织会计制度",
+                TaxGatewayAccountingStandard.Enterprise
+                    or TaxGatewayAccountingStandard.NewEnterprise2006
+                    or TaxGatewayAccountingStandard.EnterpriseCurrent => "企业会计准则",
+                TaxGatewayAccountingStandard.NonProfit or TaxGatewayAccountingStandard.NonProfit2024 => "民间非营利组织会计制度",
                 _ => "小企业会计准则",
             };
         }
