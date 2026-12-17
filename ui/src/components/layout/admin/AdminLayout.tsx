@@ -1,8 +1,10 @@
-import { Dropdown } from "antd";
+import { Badge, Dropdown } from "antd";
+import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { LogoutIcon, ArrowLeftIcon } from "tdesign-icons-react";
 
 import { useAuth } from "@/auth/AuthContext";
+import { adminTicketSummary } from "@/api/tickets";
 import { BrandLockup } from "@/components/brand/BrandLogo";
 import { ThemeMenu } from "@/components/theme/theme-menu";
 import { cn } from "@/lib/utils";
@@ -17,12 +19,35 @@ import { ADMIN_TITLES, adminNavItems } from "./admin-nav";
 export default function AdminLayout() {
     const location = useLocation();
     const navigate = useNavigate();
-    const { user, logout } = useAuth();
+    const { user, token, logout } = useAuth();
 
     // /admin/users → "users"，用于侧栏高亮与标题。
     const activeKey = location.pathname.replace(/^\/admin\/?/, "").split("/")[0];
     const title = ADMIN_TITLES[activeKey] ?? "平台管理";
     const name = user?.displayName || user?.username || "";
+
+    // 待处理工单数：进入后台时拉一次并每 45s 轮询，切路由（如处理完工单返回列表）时刷新。
+    const [pendingTickets, setPendingTickets] = useState(0);
+    const tokenRef = useRef(token);
+    tokenRef.current = token;
+    useEffect(() => {
+        let cancelled = false;
+        const pull = async () => {
+            if (!tokenRef.current) return;
+            try {
+                const s = await adminTicketSummary(tokenRef.current);
+                if (!cancelled) setPendingTickets(s.pending);
+            } catch {
+                /* 角标非关键路径，失败静默 */
+            }
+        };
+        void pull();
+        const timer = setInterval(pull, 45_000);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+        };
+    }, [location.pathname]);
 
     const userItems = [
         {
@@ -97,7 +122,15 @@ export default function AdminLayout() {
                                         >
                                             {item.icon}
                                         </span>
-                                        <span className="flex-1 truncate text-left">{item.label}</span>
+                                        <span className="flex-1 truncate text-left">
+                                            {item.badge === "pendingTickets" && pendingTickets > 0 ? (
+                                                <Badge count={pendingTickets} size="small" offset={[6, 0]}>
+                                                    {item.label}
+                                                </Badge>
+                                            ) : (
+                                                item.label
+                                            )}
+                                        </span>
                                     </button>
                                 );
                             })}

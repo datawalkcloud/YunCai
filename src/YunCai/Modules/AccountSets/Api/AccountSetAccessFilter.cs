@@ -54,6 +54,7 @@ namespace YunCai.Modules.AccountSets.Api
             ["FundReportsController"] = "funds",
             ["EntryCategoriesController"] = "funds",
             ["InvoicesController"] = "invoices",
+            ["UninvoicedController"] = "uninvoiced",
             ["ExpensesController"] = "invoices",
             ["SalariesController"] = "salary",
             ["FixedAssetsController"] = "assets",

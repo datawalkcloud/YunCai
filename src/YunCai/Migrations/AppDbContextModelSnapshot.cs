@@ -9343,6 +9343,88 @@ namespace YunCai.Migrations
                         });
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Announcements.Domain.Announcement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("DisplayModes")
+                        .HasColumnType("integer")
+                        .HasColumnName("display_modes");
+
+                    b.Property<DateTime?>("EndAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("end_at");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_published");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer")
+                        .HasColumnName("priority");
+
+                    b.Property<DateTime?>("StartAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("start_at");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsPublished");
+
+                    b.ToTable("announcements", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Announcements.Domain.AnnouncementRead", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AnnouncementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("announcement_id");
+
+                    b.Property<DateTime>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("AnnouncementId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("announcement_reads", (string)null);
+                });
+
             modelBuilder.Entity("YunCai.Modules.Archives.Domain.ArchiveCategory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -11533,6 +11615,126 @@ namespace YunCai.Migrations
                     b.ToTable("ticket_messages", (string)null);
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Uninvoiced.Domain.UninvoicedDoc", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<DateOnly>("BizDate")
+                        .HasColumnType("date")
+                        .HasColumnName("biz_date");
+
+                    b.Property<string>("BizType")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("biz_type");
+
+                    b.Property<string>("Counterparty")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("counterparty");
+
+                    b.Property<int>("Direction")
+                        .HasColumnType("integer")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("EvidenceNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("evidence_no");
+
+                    b.Property<string>("EvidenceType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("evidence_type");
+
+                    b.Property<DateOnly>("InputDate")
+                        .HasColumnType("date")
+                        .HasColumnName("input_date");
+
+                    b.Property<string>("Remark")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("remark");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("source");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TaxPeriod")
+                        .HasColumnType("integer")
+                        .HasColumnName("tax_period");
+
+                    b.Property<int>("TaxTreatment")
+                        .HasColumnType("integer")
+                        .HasColumnName("tax_treatment");
+
+                    b.Property<Guid?>("VoucherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voucher_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "BizDate");
+
+                    b.HasIndex("AccountSetId", "Status");
+
+                    b.HasIndex("AccountSetId", "Direction", "TaxPeriod");
+
+                    b.ToTable("uninvoiced_docs", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Uninvoiced.Domain.UninvoicedDocLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("DocId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("doc_id");
+
+                    b.Property<string>("GoodsName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("goods_name");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_number");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("tax_rate");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocId");
+
+                    b.ToTable("uninvoiced_doc_lines", (string)null);
+                });
+
             modelBuilder.Entity("YunCai.Modules.Vouchers.Domain.Voucher", b =>
                 {
                     b.Property<Guid>("Id")
@@ -12184,6 +12386,24 @@ namespace YunCai.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Uninvoiced.Domain.UninvoicedDoc", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Uninvoiced.Domain.UninvoicedDocLine", b =>
+                {
+                    b.HasOne("YunCai.Modules.Uninvoiced.Domain.UninvoicedDoc", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("DocId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("YunCai.Modules.Vouchers.Domain.Voucher", b =>
                 {
                     b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
@@ -12291,6 +12511,11 @@ namespace YunCai.Migrations
             modelBuilder.Entity("YunCai.Modules.Tickets.Domain.TicketMessage", b =>
                 {
                     b.Navigation("Attachments");
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Uninvoiced.Domain.UninvoicedDoc", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("YunCai.Modules.Vouchers.Domain.Voucher", b =>

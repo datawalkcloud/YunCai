@@ -226,18 +226,16 @@ namespace YunCai.Modules.Vouchers.Application
                 throw new VoucherException("凭证至少需要一条分录。");
             }
 
-            if (accountSet.IsDateClosed(request.Date))
-            {
-                throw new VoucherException($"{request.Date.Year:D4}-{request.Date.Month:D2} 期间已结账，不能再录入凭证。");
-            }
-
             var word = string.IsNullOrWhiteSpace(request.Word) ? "记" : request.Word.Trim();
 
-            // 凭证字须取自账套维护的凭证字列表。
-            var allowedWords = accountSet.VoucherWordList();
-            if (!allowedWords.Contains(word))
+            // 已结账期间与凭证字列表两条判据由账套域统一维护，与单据批量出票共用同一文案。
+            try
             {
-                throw new VoucherException($"凭证字「{word}」不在账套凭证字列表（{string.Join("、", allowedWords)}）中。");
+                accountSet.GuardVoucherBookable(word, request.Date);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new VoucherException(ex.Message);
             }
 
             // 凭证号：显式指定则查重，否则按凭证字自动续号。

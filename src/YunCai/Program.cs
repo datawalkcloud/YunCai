@@ -108,6 +108,10 @@ builder.Services.Configure<YunCai.Modules.Tickets.Application.TicketOptions>(
 builder.Services.AddScoped<YunCai.Modules.Tickets.Domain.ITicketRepository, YunCai.Modules.Tickets.Infrastructure.TicketRepository>();
 builder.Services.AddScoped<YunCai.Modules.Tickets.Application.TicketService>();
 
+// 平台公告
+builder.Services.AddScoped<YunCai.Modules.Announcements.Domain.IAnnouncementRepository, YunCai.Modules.Announcements.Infrastructure.AnnouncementRepository>();
+builder.Services.AddScoped<YunCai.Modules.Announcements.Application.AnnouncementService>();
+
 // 高危操作二次确认令牌用 Data Protection 签名，短时有效、无需落库。
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<YunCai.Modules.Identity.Application.StepUpService>();
@@ -164,6 +168,8 @@ builder.Services.AddScoped<YunCai.Modules.Funds.Application.BillService>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.FixedAssetService>();
 builder.Services.AddScoped<YunCai.Modules.Expenses.Application.ExpenseService>();
 builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceService>();
+builder.Services.AddScoped<YunCai.Modules.Uninvoiced.Domain.IUninvoicedDocRepository, YunCai.Modules.Uninvoiced.Infrastructure.UninvoicedDocRepository>();
+builder.Services.AddScoped<YunCai.Modules.Uninvoiced.Application.UninvoicedService>();
 builder.Services.AddScoped<YunCai.Modules.Salary.Application.SalaryService>();
 builder.Services.AddScoped<YunCai.Modules.Archives.Application.ArchiveService>();
 builder.Services.AddScoped<YunCai.Modules.Archives.Application.ArchiveCategoryService>();

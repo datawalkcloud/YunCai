@@ -14,16 +14,11 @@
 
 
 import * as runtime from '../runtime';
-import type {
-  CreateTicketRequest,
-  TicketMessageRequest,
-} from '../models/index';
-import {
-    CreateTicketRequestFromJSON,
-    CreateTicketRequestToJSON,
-    TicketMessageRequestFromJSON,
-    TicketMessageRequestToJSON,
-} from '../models/index';
+
+export interface TicketsIdAttachmentsAttachmentIdGetRequest {
+    id: string;
+    attachmentId: string;
+}
 
 export interface TicketsIdGetRequest {
     id: string;
@@ -31,11 +26,6 @@ export interface TicketsIdGetRequest {
 
 export interface TicketsIdMessagesPostRequest {
     id: string;
-    ticketMessageRequest: TicketMessageRequest;
-}
-
-export interface TicketsPostRequest {
-    createTicketRequest: CreateTicketRequest;
 }
 
 /**
@@ -65,6 +55,29 @@ export interface TicketsApiInterface {
     ticketsGet(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
     /**
+     * Creates request options for ticketsIdAttachmentsAttachmentIdGet without sending the request
+     * @param {string} id 
+     * @param {string} attachmentId 
+     * @throws {RequiredError}
+     * @memberof TicketsApiInterface
+     */
+    ticketsIdAttachmentsAttachmentIdGetRequestOpts(requestParameters: TicketsIdAttachmentsAttachmentIdGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} id 
+     * @param {string} attachmentId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TicketsApiInterface
+     */
+    ticketsIdAttachmentsAttachmentIdGetRaw(requestParameters: TicketsIdAttachmentsAttachmentIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    ticketsIdAttachmentsAttachmentIdGet(requestParameters: TicketsIdAttachmentsAttachmentIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
      * Creates request options for ticketsIdGet without sending the request
      * @param {string} id 
      * @throws {RequiredError}
@@ -88,7 +101,6 @@ export interface TicketsApiInterface {
     /**
      * Creates request options for ticketsIdMessagesPost without sending the request
      * @param {string} id 
-     * @param {TicketMessageRequest} ticketMessageRequest 
      * @throws {RequiredError}
      * @memberof TicketsApiInterface
      */
@@ -97,7 +109,6 @@ export interface TicketsApiInterface {
     /**
      * 
      * @param {string} id 
-     * @param {TicketMessageRequest} ticketMessageRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof TicketsApiInterface
@@ -110,24 +121,22 @@ export interface TicketsApiInterface {
 
     /**
      * Creates request options for ticketsPost without sending the request
-     * @param {CreateTicketRequest} createTicketRequest 
      * @throws {RequiredError}
      * @memberof TicketsApiInterface
      */
-    ticketsPostRequestOpts(requestParameters: TicketsPostRequest): Promise<runtime.RequestOpts>;
+    ticketsPostRequestOpts(): Promise<runtime.RequestOpts>;
 
     /**
      * 
-     * @param {CreateTicketRequest} createTicketRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof TicketsApiInterface
      */
-    ticketsPostRaw(requestParameters: TicketsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+    ticketsPostRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
 
     /**
      */
-    ticketsPost(requestParameters: TicketsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+    ticketsPost(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
     /**
      * Creates request options for ticketsSummaryGet without sending the request
@@ -190,6 +199,56 @@ export class TicketsApi extends runtime.BaseAPI implements TicketsApiInterface {
     }
 
     /**
+     * Creates request options for ticketsIdAttachmentsAttachmentIdGet without sending the request
+     */
+    async ticketsIdAttachmentsAttachmentIdGetRequestOpts(requestParameters: TicketsIdAttachmentsAttachmentIdGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling ticketsIdAttachmentsAttachmentIdGet().'
+            );
+        }
+
+        if (requestParameters['attachmentId'] == null) {
+            throw new runtime.RequiredError(
+                'attachmentId',
+                'Required parameter "attachmentId" was null or undefined when calling ticketsIdAttachmentsAttachmentIdGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/tickets/{id}/attachments/{attachmentId}`;
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace(`{${"attachmentId"}}`, encodeURIComponent(String(requestParameters['attachmentId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async ticketsIdAttachmentsAttachmentIdGetRaw(requestParameters: TicketsIdAttachmentsAttachmentIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.ticketsIdAttachmentsAttachmentIdGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async ticketsIdAttachmentsAttachmentIdGet(requestParameters: TicketsIdAttachmentsAttachmentIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.ticketsIdAttachmentsAttachmentIdGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
      * Creates request options for ticketsIdGet without sending the request
      */
     async ticketsIdGetRequestOpts(requestParameters: TicketsIdGetRequest): Promise<runtime.RequestOpts> {
@@ -242,18 +301,9 @@ export class TicketsApi extends runtime.BaseAPI implements TicketsApiInterface {
             );
         }
 
-        if (requestParameters['ticketMessageRequest'] == null) {
-            throw new runtime.RequiredError(
-                'ticketMessageRequest',
-                'Required parameter "ticketMessageRequest" was null or undefined when calling ticketsIdMessagesPost().'
-            );
-        }
-
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
-
-        headerParameters['Content-Type'] = 'application/json';
 
 
         let urlPath = `/tickets/{id}/messages`;
@@ -264,7 +314,6 @@ export class TicketsApi extends runtime.BaseAPI implements TicketsApiInterface {
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
-            body: TicketMessageRequestToJSON(requestParameters['ticketMessageRequest']),
         };
     }
 
@@ -286,19 +335,10 @@ export class TicketsApi extends runtime.BaseAPI implements TicketsApiInterface {
     /**
      * Creates request options for ticketsPost without sending the request
      */
-    async ticketsPostRequestOpts(requestParameters: TicketsPostRequest): Promise<runtime.RequestOpts> {
-        if (requestParameters['createTicketRequest'] == null) {
-            throw new runtime.RequiredError(
-                'createTicketRequest',
-                'Required parameter "createTicketRequest" was null or undefined when calling ticketsPost().'
-            );
-        }
-
+    async ticketsPostRequestOpts(): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
-
-        headerParameters['Content-Type'] = 'application/json';
 
 
         let urlPath = `/tickets`;
@@ -308,14 +348,13 @@ export class TicketsApi extends runtime.BaseAPI implements TicketsApiInterface {
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
-            body: CreateTicketRequestToJSON(requestParameters['createTicketRequest']),
         };
     }
 
     /**
      */
-    async ticketsPostRaw(requestParameters: TicketsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
-        const requestOptions = await this.ticketsPostRequestOpts(requestParameters);
+    async ticketsPostRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.ticketsPostRequestOpts();
         const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.VoidApiResponse(response);
@@ -323,8 +362,8 @@ export class TicketsApi extends runtime.BaseAPI implements TicketsApiInterface {
 
     /**
      */
-    async ticketsPost(requestParameters: TicketsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
-        await this.ticketsPostRaw(requestParameters, initOverrides);
+    async ticketsPost(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.ticketsPostRaw(initOverrides);
     }
 
     /**

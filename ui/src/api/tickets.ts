@@ -72,6 +72,60 @@ export interface TicketAdminDto extends TicketDto {
     userDisplayName: string | null;
 }
 
+/** 管理端列表项：轻量投影，不含完整对话。 */
+export interface TicketAdminListItemDto {
+    id: string;
+    title: string;
+    category: TicketCategory;
+    status: TicketStatus;
+    userId: string;
+    userDisplayName: string | null;
+    messageCount: number;
+    createdAt: string;
+    updatedAt: string;
+    /** 最近一条尚未回复的用户消息时间；用于估算等待时长。 */
+    waitSince: string | null;
+}
+
+/** 管理端状态统计卡片。 */
+export interface TicketAdminSummaryDto {
+    pending: number;
+    inProgress: number;
+    replied: number;
+    closed: number;
+    total: number;
+}
+
+/** 管理端提交人资料（手机号脱敏；完整号码走单独接口）。 */
+export interface TicketRequesterDto {
+    userId: string;
+    displayName: string;
+    maskedPhone: string | null;
+    isActive: boolean;
+    isSystemAdmin: boolean;
+    createdAt: string;
+    lastLoginAt: string | null;
+    totalTicketCount: number;
+    openTicketCount: number;
+}
+
+/** 提交人历史工单条目。 */
+export interface TicketHistoryItemDto {
+    id: string;
+    title: string;
+    status: TicketStatus;
+    createdAt: string;
+    updatedAt: string;
+}
+
+/** 通用分页结果。 */
+export interface PagedResult<T> {
+    items: T[];
+    total: number;
+    page: number;
+    pageSize: number;
+}
+
 export interface CreateTicketRequest {
     title: string;
     description: string;
@@ -128,17 +182,31 @@ export function sendTicketMessage(
     return apiUpload<TicketDto>(`/tickets/${id}/messages`, token, "POST", [["content", content]], files);
 }
 
-/** 拉取工单消息里的图片字节（带 Bearer），返回对象 URL；调用方负责 revoke。 */
+/**
+ * 拉取工单消息里的图片字节（带 Bearer），返回对象 URL；调用方负责 revoke。
+ * `kind` 决定走用户端还是管理端接口——用户端始终按本人归属校验，管理端按 SystemAdmin 策略放行。
+ */
 export async function fetchTicketAttachmentUrl(
     token: string,
-    isAdmin: boolean,
+    kind: "user" | "admin",
     ticketId: string,
     attachmentId: string,
 ): Promise<string> {
-    const base = isAdmin ? `/admin/tickets/${ticketId}/attachments/${attachmentId}` : `/tickets/${ticketId}/attachments/${attachmentId}`;
+    const base = kind === "admin"
+        ? `/admin/tickets/${ticketId}/attachments/${attachmentId}`
+        : `/tickets/${ticketId}/attachments/${attachmentId}`;
     const res = await fetch(`/api${base}`, { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) throw new Error("图片加载失败");
     return URL.createObjectURL(await res.blob());
+}
+
+/** 供共享对话组件使用的附件加载器：绑定 token / 工单 / 端身份，组件无需感知 isSystemAdmin。 */
+export function makeAttachmentLoader(
+    token: string,
+    kind: "user" | "admin",
+    ticketId: string,
+): (attachmentId: string) => Promise<string> {
+    return (attachmentId) => fetchTicketAttachmentUrl(token, kind, ticketId, attachmentId);
 }
 
 /** multipart 上传封装：字段 + files；不设 Content-Type（交给浏览器带 boundary），错误体沿用 { message }。 */
@@ -189,4 +257,45 @@ export function adminStartTicket(token: string, id: string): Promise<TicketAdmin
 
 export function adminCloseTicket(token: string, id: string): Promise<TicketAdminDto> {
     return apiRequest(`/admin/tickets/${id}/close`, token, { method: "PUT" });
+}
+
+/** 管理端分页列表：服务端筛选 / 排序 / 分页。 */
+export function adminListTicketsPage(
+    token: string,
+    params: { status?: TicketStatus; category?: TicketCategory; keyword?: string; page?: number; pageSize?: number },
+): Promise<PagedResult<TicketAdminListItemDto>> {
+    const q = new URLSearchParams();
+    if (params.status !== undefined) q.set("status", String(params.status));
+    if (params.category !== undefined) q.set("category", String(params.category));
+    if (params.keyword?.trim()) q.set("keyword", params.keyword.trim());
+    q.set("page", String(params.page ?? 1));
+    q.set("pageSize", String(params.pageSize ?? 20));
+    return apiRequest(`/admin/tickets/page?${q.toString()}`, token);
+}
+
+/** 管理端状态统计（可叠加分类 / 关键词，口径与列表一致）。 */
+export function adminTicketSummary(
+    token: string,
+    params?: { category?: TicketCategory; keyword?: string },
+): Promise<TicketAdminSummaryDto> {
+    const q = new URLSearchParams();
+    if (params?.category !== undefined) q.set("category", String(params.category));
+    if (params?.keyword?.trim()) q.set("keyword", params.keyword.trim());
+    const qs = q.toString();
+    return apiRequest(`/admin/tickets/summary${qs ? `?${qs}` : ""}`, token);
+}
+
+/** 按工单反查提交人资料（手机号脱敏）。 */
+export function adminGetRequester(token: string, ticketId: string): Promise<TicketRequesterDto> {
+    return apiRequest(`/admin/tickets/${ticketId}/requester`, token);
+}
+
+/** 授权查看提交人完整手机号。 */
+export function adminGetRequesterPhone(token: string, ticketId: string): Promise<{ phone: string }> {
+    return apiRequest(`/admin/tickets/${ticketId}/requester/phone`, token);
+}
+
+/** 提交人历史工单（排除当前工单）。 */
+export function adminGetRequesterHistory(token: string, ticketId: string, limit = 5): Promise<TicketHistoryItemDto[]> {
+    return apiRequest(`/admin/tickets/${ticketId}/requester/history?limit=${limit}`, token);
 }

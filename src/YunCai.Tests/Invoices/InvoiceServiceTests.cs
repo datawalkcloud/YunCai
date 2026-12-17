@@ -102,6 +102,20 @@ public sealed class InvoiceServiceTests : IDisposable
         ],
     };
 
+    /// <summary>把账套按顺序结账到 2026 年第 month 个月（结账须先结转、逐月推进）。</summary>
+    private async Task CloseThroughAsync(int month)
+    {
+        var set = await _db.Context.AccountSets.SingleAsync(s => s.Id == _accountSet.Id);
+        for (var m = 1; m <= month; m++)
+        {
+            set.MarkCarried(2026, m);
+            set.ClosePeriod(2026, m);
+        }
+
+        await _db.Context.SaveChangesAsync();
+        _db.DetachAll();
+    }
+
     private static GenerateInvoiceVoucherRequest NewVoucherRequest(
         Guid? counterAccountId = null,
         Guid? subjectAccountId = null,
@@ -677,5 +691,121 @@ public sealed class InvoiceServiceTests : IDisposable
         Assert.Equal(200m, summary.TotalAmount);
         Assert.Equal(26m, summary.TotalTax);
         Assert.Equal(226m, summary.TotalWithTax);
+    }
+
+    [Fact]
+    public async Task GenerateVoucher_MarksVoucherPosted_SoItEntersLedgers()
+    {
+        // 账簿与报表只统计已过账凭证：凭证若停在草稿态，发票虽显示「已入账」，
+        // 收入与成本却进不了利润表，与手工制单「保存即入账」的口径也不一致。
+        _db.AddAccount(_accountSet, "1122", "应收账款");
+        _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801");
+
+        var result = await _service.GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest());
+
+        var voucher = await LoadVoucherAsync(result.VoucherId);
+        Assert.Equal(VoucherStatus.Posted, voucher.Status);
+        Assert.Equal(voucher.Entries.Sum(e => e.Debit), voucher.Entries.Sum(e => e.Credit));
+    }
+
+    [Fact]
+    public async Task GenerateVouchers_Batch_EachVoucherPosted()
+    {
+        _db.AddAccount(_accountSet, "1122", "应收账款");
+        _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var first = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8811", partner: "客户甲");
+        var second = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8812", partner: "客户乙");
+
+        var batch = await _service.GenerateVouchersAsync(_accountSet.Id, [first.Id, second.Id], "制单人", NewVoucherRequest());
+
+        Assert.Equal(2, batch.Created);
+        Assert.Equal(2, await _db.Context.Vouchers.CountAsync(v => v.Status == VoucherStatus.Posted));
+    }
+
+    [Fact]
+    public async Task GenerateVoucher_ClosedPeriod_Rejected()
+    {
+        // 凭证过账即进账簿，已结账期间不能再落凭证，否则结账后的报表会被事后改动。
+        _db.AddAccount(_accountSet, "1122", "应收账款");
+        _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801");
+
+        // 结账须先结转、按顺序推进：启 2026-01，故连结 1、2 两月（发票开票日为 2026-02-01）。
+        await CloseThroughAsync(2);
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(
+            () => _service.GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest()));
+
+        Assert.Contains("已结账", ex.Message);
+    }
+
+    [Fact]
+    public async Task Delete_PostedInvoice_CascadesVoucherToRecycleBin()
+    {
+        // 删除发票 = 撤销入账：凭证先反过账再进回收站，账上不留无来源凭证。
+        _db.AddAccount(_accountSet, "1122", "应收账款");
+        _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801");
+        var result = await _service.GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest());
+
+        _db.DetachAll();
+        Assert.True(await _service.DeleteAsync(_accountSet.Id, invoice.Id));
+
+        _db.DetachAll();
+        Assert.Null(await _invoices.GetByIdAsync(_accountSet.Id, invoice.Id));
+        var voucher = await _db.Context.Vouchers.IgnoreQueryFilters().SingleAsync(v => v.Id == result.VoucherId);
+        Assert.NotNull(voucher.DeletedAt);
+    }
+
+    [Fact]
+    public async Task Delete_InvoiceInClosedPeriod_RejectedAndVoucherKept()
+    {
+        _db.AddAccount(_accountSet, "1122", "应收账款");
+        _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801");
+        var result = await _service.GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest());
+        _db.DetachAll();
+
+        await CloseThroughAsync(2);
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(() => _service.DeleteAsync(_accountSet.Id, invoice.Id));
+        Assert.Contains("已结账", ex.Message);
+
+        _db.DetachAll();
+        Assert.NotNull(await _invoices.GetByIdAsync(_accountSet.Id, invoice.Id));
+        var voucher = await _db.Context.Vouchers.SingleAsync(v => v.Id == result.VoucherId);
+        Assert.Null(voucher.DeletedAt);
+        Assert.Equal(VoucherStatus.Posted, voucher.Status);
+    }
+
+    [Fact]
+    public async Task Deletemany_MixedStates_BlockedInvoiceSkippedOthersDeleted()
+    {
+        // 批量删除不因单张受阻整批失败：受阻的那张留在原地，其余照常删除。
+        _db.AddAccount(_accountSet, "1122", "应收账款");
+        _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var closed = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801", partner: "客户甲");
+        await _service.GenerateVoucherAsync(_accountSet.Id, closed.Id, "制单人", NewVoucherRequest());
+        _db.DetachAll();
+        var free = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8802", partner: "客户乙");
+        _db.DetachAll();
+
+        await CloseThroughAsync(2);
+
+        var result = await _service.DeleteManyAsync(_accountSet.Id, [closed.Id, free.Id, Guid.NewGuid()]);
+
+        Assert.Equal(1, result.Affected);
+        Assert.Equal(2, result.Skipped);
+
+        _db.DetachAll();
+        Assert.NotNull(await _invoices.GetByIdAsync(_accountSet.Id, closed.Id));
+        Assert.Null(await _invoices.GetByIdAsync(_accountSet.Id, free.Id));
     }
 }

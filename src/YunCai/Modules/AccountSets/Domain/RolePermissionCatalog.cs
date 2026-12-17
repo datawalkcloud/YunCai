@@ -31,6 +31,8 @@ namespace YunCai.Modules.AccountSets.Domain
                 Act("export", "导出"), Act("print", "打印")),
             Mod("invoices", "发票",
                 Act("view", "查看"), Act("edit", "编辑"), Act("import", "导入"), Act("export", "导出")),
+            Mod("uninvoiced", "无票业务",
+                Act("view", "查看"), Act("edit", "编辑"), Act("delete", "删除")),
             Mod("salary", "工资",
                 Act("view", "查看"), Act("edit", "编辑")),
             Mod("assets", "资产",
@@ -139,7 +141,7 @@ namespace YunCai.Modules.AccountSets.Domain
         }
 
         private static bool IsCoreModule(string key)
-            => key is "vouchers" or "funds" or "invoices" or "salary" or "assets"
+            => key is "vouchers" or "funds" or "invoices" or "uninvoiced" or "salary" or "assets"
                 or "tax" or "closing" or "ledgers" or "reports";
 
         private static IReadOnlyList<RolePreset> BuildPresets()
@@ -168,12 +170,12 @@ namespace YunCai.Modules.AccountSets.Domain
             return
             [
                 new RolePreset("账套管理员", true, AllKeys),
-                new RolePreset("主管", false, Keys(m => m.Key is "vouchers" or "funds" or "invoices" or "salary"
+                new RolePreset("主管", false, Keys(m => m.Key is "vouchers" or "funds" or "invoices" or "uninvoiced" or "salary"
                     or "assets" or "tax" or "closing" or "ledgers" or "reports"
                     or "accounts" or "assist" or "archives" or "settings" or "budget"
                     ? AllOf(m)
                     : m.Key is "operationlog" or "accountset-add" ? AllOf(m) : null)),
-                new RolePreset("制单人", false, Keys(m => m.Key is "vouchers" or "invoices" or "salary"
+                new RolePreset("制单人", false, Keys(m => m.Key is "vouchers" or "invoices" or "uninvoiced" or "salary"
                     or "assets" or "tax" or "closing" or "archives" or "budget"
                     ? AllOf(m)
                     : m.Key is "funds" or "ledgers" or "reports"

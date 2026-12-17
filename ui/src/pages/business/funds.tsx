@@ -92,11 +92,11 @@ type AccountFormState = {
     bankAccountNo: string;
 };
 
-/** 按账户类型筛选可绑定的末级货币资金科目（1=现金 1001*，2=银行存款 1002*）。 */
+/** 按账户类型筛选可绑定的末级货币资金科目（1=现金 1001 开头，2=银行存款 1002 / 1012 开头，即其他货币资金）。 */
 function subjectOptionsOf(accounts: AccountDto[], type: number) {
-    const prefix = type === 2 ? "1002" : "1001";
+    const prefixes = type === 2 ? ["1002", "1012"] : ["1001"];
     return accounts
-        .filter((a) => a.code?.startsWith(prefix))
+        .filter((a) => prefixes.some((p) => a.code?.startsWith(p)))
         .map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` }));
 }
 
@@ -218,12 +218,12 @@ export function AccountSettings() {
         }
     };
 
-    // 加载末级货币资金科目（1001 现金 / 1002 银行）供「会计科目」下拉选择。
+    // 加载末级货币资金科目（1001 现金 / 1002 银行 / 1012 其他货币资金）供「会计科目」下拉选择。
     useEffect(() => {
         if (!accountSetId) return;
         new AccountsApi(apiConfig(token))
             .accountsetsAccountSetIdAccountsGet({ accountSetId, leafOnly: true })
-            .then((list) => setAccounts(list.filter((a) => a.code?.startsWith("1001") || a.code?.startsWith("1002"))))
+            .then((list) => setAccounts(list.filter((a) => ["1001", "1002", "1012"].some((p) => a.code?.startsWith(p)))))
             .catch(() => setAccounts([]));
     }, [accountSetId, token]);
 

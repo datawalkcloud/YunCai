@@ -1,3 +1,4 @@
+.openapi-generator-ignore
 apis/AccountSetsApi.ts
 apis/AccountsApi.ts
 apis/AdminTicketsApi.ts
@@ -33,6 +34,7 @@ apis/TaxPortalApi.ts
 apis/TaxPortalBrowserSessionApi.ts
 apis/TicketsApi.ts
 apis/TransfersApi.ts
+apis/UninvoicedApi.ts
 apis/UsersApi.ts
 apis/VoucherTemplatesApi.ts
 apis/VoucherWordsApi.ts
@@ -99,11 +101,13 @@ docs/BulkAuthenticateRequest.md
 docs/BulkBillRequest.md
 docs/BulkBillVoucherResult.md
 docs/BulkClearAssetsRequest.md
+docs/BulkDeleteUninvoicedRequest.md
 docs/BulkInvoiceIdsRequest.md
 docs/BulkInvoiceResultDto.md
 docs/BulkInvoiceStatusRequest.md
 docs/BulkJournalEntryRequest.md
 docs/BulkTransferRequest.md
+docs/BulkUninvoicedResultDto.md
 docs/CancelCarryResultDto.md
 docs/CarryBatchResultDto.md
 docs/CarryForwardPreviewDto.md
@@ -128,6 +132,7 @@ docs/CashJournalRowDto.md
 docs/ChangeBillStatusRequest.md
 docs/ChangeInvoiceStatusRequest.md
 docs/ChangePasswordRequest.md
+docs/ChangeUninvoicedStatusRequest.md
 docs/ChangeVoucherEntryDto.md
 docs/ChangeVoucherEntryInput.md
 docs/ChangeVoucherPreviewDto.md
@@ -154,7 +159,6 @@ docs/CreateAssistCategoryRequest.md
 docs/CreateAssistItemRequest.md
 docs/CreateEntryCategoryRequest.md
 docs/CreateJournalRequest.md
-docs/CreateTicketRequest.md
 docs/CreateUserRequest.md
 docs/CreateVoucherEntryRequest.md
 docs/CreateVoucherRequest.md
@@ -224,6 +228,8 @@ docs/GenerateInvoiceVouchersRequest.md
 docs/GeneratePreCloseRequest.md
 docs/GeneratePreCloseResultDto.md
 docs/GenerateSalaryVoucherRequest.md
+docs/GenerateUninvoicedVoucherRequest.md
+docs/GenerateUninvoicedVouchersRequest.md
 docs/GenerateVoucherFromArchivesRequest.md
 docs/GenerateVoucherRequest.md
 docs/GenerateVoucherResultDto.md
@@ -336,6 +342,8 @@ docs/SaveOpeningBalancesRequest.md
 docs/SaveSalaryBillRequest.md
 docs/SaveSalaryVoucherSettingRequest.md
 docs/SaveTransferRequest.md
+docs/SaveUninvoicedDocRequest.md
+docs/SaveUninvoicedLineRequest.md
 docs/SaveVoucherTemplateLineRequest.md
 docs/SaveVoucherTemplateRequest.md
 docs/SaveVoucherWordRequest.md
@@ -408,7 +416,6 @@ docs/TaxStatisticsDto.md
 docs/TaxStatisticsRowDto.md
 docs/TaxTaskRowDto.md
 docs/TaxTasksResultDto.md
-docs/TicketMessageRequest.md
 docs/TicketsApi.md
 docs/ToggleMemberRequest.md
 docs/TransferDto.md
@@ -417,6 +424,14 @@ docs/TransferRetainedResultDto.md
 docs/TransfersApi.md
 docs/TrialBalanceDto.md
 docs/TrialBalanceRowDto.md
+docs/UninvoicedApi.md
+docs/UninvoicedDocDto.md
+docs/UninvoicedLineDto.md
+docs/UninvoicedPeriodRowDto.md
+docs/UninvoicedSummaryDto.md
+docs/UninvoicedVoucherBatchResultDto.md
+docs/UninvoicedVoucherFailureDto.md
+docs/UninvoicedVoucherResultDto.md
 docs/UpdateAccountRequest.md
 docs/UpdateAccountSetRequest.md
 docs/UpdateAssistCategoryRequest.md
@@ -500,11 +515,13 @@ models/BulkAuthenticateRequest.ts
 models/BulkBillRequest.ts
 models/BulkBillVoucherResult.ts
 models/BulkClearAssetsRequest.ts
+models/BulkDeleteUninvoicedRequest.ts
 models/BulkInvoiceIdsRequest.ts
 models/BulkInvoiceResultDto.ts
 models/BulkInvoiceStatusRequest.ts
 models/BulkJournalEntryRequest.ts
 models/BulkTransferRequest.ts
+models/BulkUninvoicedResultDto.ts
 models/CancelCarryResultDto.ts
 models/CarryBatchResultDto.ts
 models/CarryForwardPreviewDto.ts
@@ -529,6 +546,7 @@ models/CashJournalRowDto.ts
 models/ChangeBillStatusRequest.ts
 models/ChangeInvoiceStatusRequest.ts
 models/ChangePasswordRequest.ts
+models/ChangeUninvoicedStatusRequest.ts
 models/ChangeVoucherEntryDto.ts
 models/ChangeVoucherEntryInput.ts
 models/ChangeVoucherPreviewDto.ts
@@ -553,7 +571,6 @@ models/CreateAssistCategoryRequest.ts
 models/CreateAssistItemRequest.ts
 models/CreateEntryCategoryRequest.ts
 models/CreateJournalRequest.ts
-models/CreateTicketRequest.ts
 models/CreateUserRequest.ts
 models/CreateVoucherEntryRequest.ts
 models/CreateVoucherRequest.ts
@@ -617,6 +634,8 @@ models/GenerateInvoiceVouchersRequest.ts
 models/GeneratePreCloseRequest.ts
 models/GeneratePreCloseResultDto.ts
 models/GenerateSalaryVoucherRequest.ts
+models/GenerateUninvoicedVoucherRequest.ts
+models/GenerateUninvoicedVouchersRequest.ts
 models/GenerateVoucherFromArchivesRequest.ts
 models/GenerateVoucherRequest.ts
 models/GenerateVoucherResultDto.ts
@@ -719,6 +738,8 @@ models/SaveOpeningBalancesRequest.ts
 models/SaveSalaryBillRequest.ts
 models/SaveSalaryVoucherSettingRequest.ts
 models/SaveTransferRequest.ts
+models/SaveUninvoicedDocRequest.ts
+models/SaveUninvoicedLineRequest.ts
 models/SaveVoucherTemplateLineRequest.ts
 models/SaveVoucherTemplateRequest.ts
 models/SaveVoucherWordRequest.ts
@@ -787,13 +808,19 @@ models/TaxStatisticsDto.ts
 models/TaxStatisticsRowDto.ts
 models/TaxTaskRowDto.ts
 models/TaxTasksResultDto.ts
-models/TicketMessageRequest.ts
 models/ToggleMemberRequest.ts
 models/TransferDto.ts
 models/TransferImportResult.ts
 models/TransferRetainedResultDto.ts
 models/TrialBalanceDto.ts
 models/TrialBalanceRowDto.ts
+models/UninvoicedDocDto.ts
+models/UninvoicedLineDto.ts
+models/UninvoicedPeriodRowDto.ts
+models/UninvoicedSummaryDto.ts
+models/UninvoicedVoucherBatchResultDto.ts
+models/UninvoicedVoucherFailureDto.ts
+models/UninvoicedVoucherResultDto.ts
 models/UpdateAccountRequest.ts
 models/UpdateAccountSetRequest.ts
 models/UpdateAssistCategoryRequest.ts

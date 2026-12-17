@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Card, Input, Space, Spin, Tag, message } from "antd";
+import { useCallback, useEffect, useState } from "react";
+import { Button, Card, Space, Spin, message } from "antd";
 import { ArrowLeftIcon } from "tdesign-icons-react";
 import { useNavigate, useParams } from "react-router";
 
@@ -7,63 +7,55 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { setPath } from "@/accountSets/url-id";
 import { useAuth } from "@/auth/AuthContext";
 import { useTicketUnread } from "@/lib/ticket-unread";
+import { TicketComposer } from "@/components/tickets/composer";
+import { TicketStatusBadge } from "@/components/tickets/status-badge";
+import { Thread } from "@/components/tickets/thread";
 import {
-    adminCloseTicket,
-    adminGetTicket,
-    adminReplyTicket,
-    adminStartTicket,
     CATEGORY_LABELS,
     getTicket,
+    makeAttachmentLoader,
     sendTicketMessage,
-    STATUS_LABELS,
     TicketSenderType,
     TicketStatus,
-    type TicketAdminDto,
     type TicketDto,
 } from "@/api/tickets";
-import { Thread } from "./thread";
 
-const { TextArea } = Input;
-
-const STATUS_COLORS: Record<TicketStatus, string> = {
-    [TicketStatus.Pending]: "orange",
-    [TicketStatus.InProgress]: "blue",
-    [TicketStatus.Replied]: "green",
-    [TicketStatus.Closed]: "default",
-};
-
-/** 独立的工单详情 / 处理页：从工单列表点击跳转进来，承载完整对话线程与处理操作。 */
+/**
+ * 用户端工单详情（我的工单）。始终以「提交人」身份查看与追问——
+ * 即便当前登录用户是系统管理员，在本页也使用普通用户视角，不调用管理端接口。
+ */
 export default function TicketDetailPage() {
     const { ticketId } = useParams();
     const accountSetId = useCurrentAccountSetId();
     const navigate = useNavigate();
-    const { token, user } = useAuth();
-    const isAdmin = !!user?.isSystemAdmin;
+    const { token } = useAuth();
     const { refresh: refreshBadge } = useTicketUnread();
 
     const [loading, setLoading] = useState(true);
-    const [detail, setDetail] = useState<TicketAdminDto | TicketDto | null>(null);
-    const [draft, setDraft] = useState("");
+    const [detail, setDetail] = useState<TicketDto | null>(null);
     const [sending, setSending] = useState(false);
-    const [images, setImages] = useState<File[]>([]);
-    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    // 附件加载器绑定用户端（kind:"user"），后端按本人归属校验。
+    const loadAttachment = useCallback(
+        (attachmentId: string) => (token && ticketId ? makeAttachmentLoader(token, "user", ticketId)(attachmentId) : Promise.reject(new Error("未登录"))),
+        [token, ticketId],
+    );
 
     const load = useCallback(async () => {
         if (!token || !ticketId) return;
         setLoading(true);
         try {
-            const d = isAdmin ? await adminGetTicket(token, ticketId) : await getTicket(token, ticketId);
-            setDetail(d);
+            setDetail(await getTicket(token, ticketId));
         } catch (err: unknown) {
             message.error(err instanceof Error ? err.message : "加载失败");
             setDetail(null);
         } finally {
             setLoading(false);
         }
-    }, [token, ticketId, isAdmin]);
+    }, [token, ticketId]);
 
     useEffect(() => {
-        load();
+        void load();
     }, [load]);
 
     // 打开即标记已读（用户视角），同步刷新全局红点。
@@ -73,53 +65,17 @@ export default function TicketDetailPage() {
 
     const backToList = () => navigate(setPath(accountSetId, "/settings/tickets"));
 
-    const MAX_IMAGES = 9;
-
-    const addImages = (files: File[]) => {
-        const imgs = files.filter((f) => f.type.startsWith("image/"));
-        if (!imgs.length) return;
-        setImages((prev) => {
-            const next = [...prev, ...imgs];
-            if (next.length > MAX_IMAGES) message.warning(`最多 ${MAX_IMAGES} 张图片`);
-            return next.slice(0, MAX_IMAGES);
-        });
-    };
-
-    const onPaste = (e: React.ClipboardEvent) => {
-        const files = Array.from(e.clipboardData?.files ?? []);
-        if (files.length) {
-            e.preventDefault();
-            addImages(files);
-        }
-    };
-
-    const send = async () => {
+    const handleSend = async (content: string, images: File[]) => {
         if (!token || !ticketId) return;
-        const text = draft.trim();
-        if (!text && images.length === 0) return message.warning("请输入内容或添加图片");
         setSending(true);
         try {
-            if (isAdmin) await adminReplyTicket(token, ticketId, text, images);
-            else await sendTicketMessage(token, ticketId, text, images);
-            setDraft("");
-            setImages([]);
+            await sendTicketMessage(token, ticketId, content, images);
             message.success("已发送");
-            load();
+            await load();
         } catch (err: unknown) {
             message.error(err instanceof Error ? err.message : "发送失败");
         } finally {
             setSending(false);
-        }
-    };
-
-    const act = async (fn: (t: string, id: string) => Promise<unknown>, tip: string) => {
-        if (!token || !ticketId) return;
-        try {
-            await fn(token, ticketId);
-            message.success(tip);
-            load();
-        } catch (err: unknown) {
-            message.error(err instanceof Error ? err.message : "操作失败");
         }
     };
 
@@ -142,11 +98,6 @@ export default function TicketDetailPage() {
         );
     }
 
-    const adminDto = isAdmin ? (detail as TicketAdminDto) : null;
-    const placeholder = isAdmin
-        ? "输入回复内容，回车发送 / Shift+回车换行"
-        : "补充说明或追问，回车发送 / Shift+回车换行";
-
     return (
         <div className="p-4">
             <Card
@@ -154,98 +105,29 @@ export default function TicketDetailPage() {
                     <Space>
                         <Button type="text" icon={<ArrowLeftIcon />} onClick={backToList} aria-label="返回" />
                         <span>{detail.title}</span>
-                        <Tag color={STATUS_COLORS[detail.status]}>{STATUS_LABELS[detail.status]}</Tag>
-                        <Tag>{CATEGORY_LABELS[detail.category]}</Tag>
+                        <TicketStatusBadge status={detail.status} />
+                        <span className="text-xs font-normal text-gray-400">{CATEGORY_LABELS[detail.category]}</span>
                     </Space>
-                }
-                extra={
-                    isAdmin &&
-                    detail.status !== TicketStatus.Closed && (
-                        <Space>
-                            {detail.status === TicketStatus.Pending && (
-                                <Button onClick={() => act(adminStartTicket, "已标记处理中")}>标记处理中</Button>
-                            )}
-                            <Button danger onClick={() => act(adminCloseTicket, "已关闭")}>
-                                关闭工单
-                            </Button>
-                        </Space>
-                    )
                 }
             >
                 <div className="mb-3 text-xs text-gray-400">
                     提交时间 {new Date(detail.createdAt).toLocaleString("zh-CN")}
-                    {adminDto?.userDisplayName ? ` · 提交人 ${adminDto.userDisplayName}` : ""}
                 </div>
 
                 <div className="mx-auto max-w-3xl">
-                    <Thread
-                        record={detail}
-                        me={isAdmin ? TicketSenderType.Admin : TicketSenderType.User}
-                        token={token ?? ""}
-                        isAdmin={isAdmin}
-                    />
+                    <Thread record={detail} me={TicketSenderType.User} loadAttachment={loadAttachment} />
                 </div>
 
                 <div className="mx-auto mt-4 max-w-3xl">
-                    {detail.status === TicketStatus.Closed && !isAdmin ? (
+                    {detail.status === TicketStatus.Closed ? (
                         <div className="text-center text-sm text-gray-400">该工单已关闭</div>
                     ) : (
-                        <div className="flex flex-col gap-2">
-                            {images.length > 0 && (
-                                <div className="flex flex-wrap gap-2">
-                                    {images.map((f, i) => (
-                                        <div key={i} className="relative">
-                                            <img
-                                                src={URL.createObjectURL(f)}
-                                                alt={f.name}
-                                                className="h-16 w-16 rounded border border-gray-200 object-cover"
-                                            />
-                                            <button
-                                                type="button"
-                                                aria-label="移除图片"
-                                                onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
-                                                className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-xs text-white"
-                                            >
-                                                ×
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                            <div className="flex gap-2">
-                                <TextArea
-                                    autoSize={{ minRows: 2, maxRows: 6 }}
-                                    value={draft}
-                                    onChange={(e) => setDraft(e.target.value)}
-                                    onPaste={onPaste}
-                                    placeholder={`${placeholder}（可直接粘贴图片）`}
-                                    maxLength={4000}
-                                    onPressEnter={(e) => {
-                                        if (!e.shiftKey) {
-                                            e.preventDefault();
-                                            send();
-                                        }
-                                    }}
-                                />
-                                <div className="flex flex-col gap-2">
-                                    <Button type="primary" loading={sending} onClick={send}>
-                                        {isAdmin ? "回复" : "发送"}
-                                    </Button>
-                                    <Button onClick={() => fileInputRef.current?.click()}>上传附件</Button>
-                                </div>
-                            </div>
-                            <input
-                                ref={fileInputRef}
-                                type="file"
-                                accept="image/*"
-                                multiple
-                                className="hidden"
-                                onChange={(e) => {
-                                    addImages(Array.from(e.target.files ?? []));
-                                    e.target.value = "";
-                                }}
-                            />
-                        </div>
+                        <TicketComposer
+                            placeholder="补充说明或追问，回车发送 / Shift+回车换行"
+                            submitLabel="发送"
+                            sending={sending}
+                            onSend={handleSend}
+                        />
                     )}
                 </div>
             </Card>

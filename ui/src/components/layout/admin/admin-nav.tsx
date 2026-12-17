@@ -1,4 +1,4 @@
-import { UsergroupIcon } from "tdesign-icons-react";
+import { NotificationFilledIcon, ServiceIcon, UsergroupIcon } from "tdesign-icons-react";
 
 /**
  * 管理后台导航模型。与 C 端记账工作区（menu-model）彻底分开：
@@ -10,11 +10,15 @@ export type AdminNavItem = {
     /** /admin 下的相对子路径。 */
     to: string;
     icon: React.ReactNode;
+    /** 红点来源标识：AdminLayout 据此挂载对应计数徽标（如待处理工单）。 */
+    badge?: "pendingTickets";
 };
 
 /** 后台左侧导航项。新增平台级管理功能时在此登记即可。 */
 export const adminNavItems: AdminNavItem[] = [
     { label: "用户管理", to: "users", icon: <UsergroupIcon className="size-[16px]" /> },
+    { label: "公告管理", to: "announcements", icon: <NotificationFilledIcon className="size-[16px]" /> },
+    { label: "工单管理", to: "tickets", icon: <ServiceIcon className="size-[16px]" />, badge: "pendingTickets" },
 ];
 
 /** 后台默认落地页（相对 /admin）。 */

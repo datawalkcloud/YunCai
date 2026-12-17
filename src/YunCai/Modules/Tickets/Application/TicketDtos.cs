@@ -49,3 +49,43 @@ public sealed record TicketAdminDto(
     IReadOnlyList<TicketMessageDto> Messages,
     DateTime CreatedAt,
     DateTime UpdatedAt);
+
+/// <summary>管理端工单列表项：轻量投影，不含完整对话与附件字节，供分页表格使用。</summary>
+public sealed record TicketAdminListItemDto(
+    Guid Id,
+    string Title,
+    TicketCategory Category,
+    TicketStatus Status,
+    string UserId,
+    string? UserDisplayName,
+    int MessageCount,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    /// <summary>最近一条「用户发出、管理员尚未回复」的消息时间；无则为 null，用于估算等待时长。</summary>
+    DateTime? WaitSince);
+
+/// <summary>管理端状态统计：各状态工单数量。</summary>
+public sealed record TicketAdminSummaryDto(int Pending, int InProgress, int Replied, int Closed, int Total);
+
+/// <summary>管理端提交人资料卡片（手机号默认脱敏；完整号码单独走授权接口）。不含密码哈希、令牌等敏感字段。</summary>
+public sealed record TicketRequesterDto(
+    string UserId,
+    string DisplayName,
+    string? MaskedPhone,
+    bool IsActive,
+    bool IsSystemAdmin,
+    DateTime CreatedAt,
+    DateTime? LastLoginAt,
+    int TotalTicketCount,
+    int OpenTicketCount);
+
+/// <summary>提交人历史工单条目。</summary>
+public sealed record TicketHistoryItemDto(
+    Guid Id,
+    string Title,
+    TicketStatus Status,
+    DateTime CreatedAt,
+    DateTime UpdatedAt);
+
+/// <summary>通用分页结果。</summary>
+public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);

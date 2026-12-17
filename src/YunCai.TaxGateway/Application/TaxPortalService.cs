@@ -11,6 +11,15 @@ using Microsoft.Playwright;
 namespace YunCai.TaxGateway.Application
 {
     /// <summary>
+    /// 【已弃用兜底通道 · RPA（服务端 Playwright）】
+    ///
+    /// 决策 2026-12-16：报税能力全面转向自研浏览器插件（YunCaiTaxExtension +
+    /// TaxExtensionContracts / TaxExtensionController 通道），本无头浏览器取数不再是主通道，
+    /// 仅作为「插件尚未补齐某类取数动作」时的弃用兜底保留。
+    /// 前端 tax-extension.ts 的 RPA_FALLBACK_ENABLED 是总开关：插件每落地一类取数就迁移一类，
+    /// 全部迁移完成后把该开关置 false，本服务即可整体下线（本决策为「暂时」，代码保留、休眠可回退）。
+    /// 新增报税能力请优先做在浏览器插件通道，不要再往这里加 Playwright 取数逻辑。
+    ///
     /// 服务端登录电子税务局并取数。
     ///
     /// 登录由服务器上的无头 Chromium 完成：账号密码取自账套里已加密保存的税局资料，

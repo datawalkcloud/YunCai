@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LogoGithubFilledIcon, TicketIcon } from "tdesign-icons-react";
+import { LogoGithubFilledIcon, ServiceIcon } from "tdesign-icons-react";
 import type { MenuProps } from "antd";
 import { Badge, Button, Dropdown } from "antd";
 import { useNavigate } from "react-router";
@@ -77,15 +77,16 @@ export function FeedbackMenu() {
             : []),
     ];
 
-    const { userUnread, adminPending } = useTicketUnread();
-    const badgeCount = userUnread + (adminPending ?? 0);
+    const { userUnread } = useTicketUnread();
+    // 工作区反馈入口只提示「本人未读回复」；待处理工单数改在管理后台「工单管理」菜单显示，两端提醒彻底分离。
+    const badgeCount = userUnread;
 
     return (
         <>
             <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items }}>
                 <span>
                     <Badge count={badgeCount} size="small" offset={[-2, 2]}>
-                        <Button type="text" icon={<TicketIcon />}>
+                        <Button type="text" icon={<ServiceIcon />}>
                             工单
                         </Button>
                     </Badge>

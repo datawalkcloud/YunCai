@@ -33,6 +33,7 @@ import { filterGroupsByPermission, menuCategories, findCategoryOf, type MenuGrou
 import { tabKeyOf } from "./route-tabs-context";
 import { setPath } from "@/accountSets/url-id";
 import { FeedbackMenu } from "./FeedbackMenu";
+import { AnnouncementBell } from "./AnnouncementBell";
 
 /* ------------------------------------------------------------------ */
 /*  工作区顶栏（停车平台风格）：品牌 + 记账/报税分类 + 期间 + 主题 + 用户。 */
@@ -139,6 +140,7 @@ export function WorkspaceTopBar({ onOpenNav }: { onOpenNav: () => void }) {
                 */}
                 {category.to ? <TaxPeriodPicker /> : <PeriodLabel />}
                 <ThemeMenu />
+                <AnnouncementBell />
                 <FeedbackMenu />
                 <UserMenu />
             </div>

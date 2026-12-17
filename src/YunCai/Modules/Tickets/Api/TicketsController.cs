@@ -69,13 +69,13 @@ public sealed class TicketsController : ControllerBase
         return Ok(list);
     }
 
-    /// <summary>红点汇总：未读回复数 +（管理员）待处理数。轮询用。</summary>
+    /// <summary>红点汇总：仅返回本人未读回复数（用户端不再返回管理端待处理数，避免身份混用）。轮询用。</summary>
     [HttpGet("summary")]
     public IActionResult Summary()
     {
-        var userId = User.FindFirst("sub")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
-        var isAdmin = string.Equals(User.FindFirst("sysadmin")?.Value, "true", StringComparison.OrdinalIgnoreCase);
-        return Ok(_service.GetSummary(userId, isAdmin));
+        var userId = CurrentUserId;
+        // 管理端待处理数量改由 /admin/tickets/summary 提供，用户端始终按提交人身份统计。
+        return Ok(_service.GetSummary(userId, isAdmin: false));
     }
 
     /// <summary>查看单个工单详情（含对话线程）。</summary>
@@ -98,12 +98,12 @@ public sealed class TicketsController : ControllerBase
         return dto == null ? NotFound() : Ok(dto);
     }
 
-    /// <summary>下载工单消息里的图片（仅提交人本人或管理员可取）。</summary>
+    /// <summary>下载工单消息里的图片（仅提交人本人可取；管理员请走 /admin/tickets 附件接口）。用户端始终按本人归属校验。</summary>
     [HttpGet("{id:guid}/attachments/{attachmentId:guid}")]
     public async Task<IActionResult> DownloadAttachment(Guid id, Guid attachmentId, CancellationToken cancellationToken)
     {
-        var isAdmin = string.Equals(User.FindFirst("sysadmin")?.Value, "true", StringComparison.OrdinalIgnoreCase);
-        var attachment = await Task.Run(() => _service.GetAttachment(id, attachmentId, CurrentUserId, isAdmin), cancellationToken);
+        // 拆分后用户端接口不得因 sysadmin 身份绕过归属校验，管理员访问他人工单附件统一走管理端接口。
+        var attachment = await Task.Run(() => _service.GetAttachment(id, attachmentId, CurrentUserId, isAdmin: false), cancellationToken);
         return attachment == null ? NotFound() : File(attachment.Content, attachment.ContentType);
     }
 

@@ -24,6 +24,8 @@ namespace YunCai.Modules.AccountSets.Infrastructure
             wiped["转账"] = await _context.Transfers.Where(t => t.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["票据"] = await _context.Bills.Where(b => b.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["发票"] = await _context.Invoices.Where(i => i.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
+            // 无票单据：明细行按 doc_id 外键级联删除，删主表即可。
+            wiped["无票单据"] = await _context.UninvoicedDocs.Where(d => d.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["工资单"] = await _context.SalaryBills.Where(b => b.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["员工"] = await _context.Employees.Where(e => e.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["五险一金"] = await _context.InsuranceItems.Where(i => i.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
@@ -74,6 +76,8 @@ namespace YunCai.Modules.AccountSets.Infrastructure
             await _context.Transfers.Where(t => t.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.Bills.Where(b => b.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.Invoices.Where(i => i.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
+            // 无票单据对账套是 Restrict 外键，必须先删（明细行级联），否则删账套会触发约束冲突整事务回滚。
+            await _context.UninvoicedDocs.Where(d => d.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.ExpenseBills.Where(b => b.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.SalaryBills.Where(b => b.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.Employees.Where(e => e.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);

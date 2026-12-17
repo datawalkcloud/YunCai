@@ -108,6 +108,7 @@ const accountingGroups: MenuGroup[] = [
             { label: "进项发票", to: "invoices/purchase", icon: <DownloadIcon className={leafIcon} /> },
             { label: "费用单据", to: "invoices/expense", icon: <FileIcon className={leafIcon} /> },
             { label: "增值税测算", to: "invoices/vat-calc", icon: <Calculator1Icon className={leafIcon} /> },
+            { label: "无票业务入账", to: "uninvoiced/booking", icon: <FileSearchIcon className={leafIcon} /> },
             { label: "发票资金一览表", to: "invoices/summary", icon: <TableIcon className={leafIcon} /> },
             { label: "发票风险分析", to: "invoices/risk", wip: true, icon: <ErrorTriangleIcon className={leafIcon} /> },
         ],
@@ -245,8 +246,8 @@ const allGroups: MenuGroup[] = menuCategories.flatMap((category) => category.gro
 
 /** 相对路径 → 菜单标题（首页单独处理，不在分组里）。顶部页签靠它取名。 */
 export const ROUTE_TITLES: Record<string, string> = (() => {
-    // profile 不在侧栏菜单里（用户级，走头像菜单），单独登记标题供壳层页头取用。
-    const map: Record<string, string> = { profile: "个人中心" };
+    // profile / tickets 不在侧栏菜单里（分别走头像菜单、顶栏反馈菜单进入），单独登记标题供壳层页头取用。
+    const map: Record<string, string> = { profile: "个人中心", "settings/tickets": "工单中心" };
     for (const group of allGroups) {
         if (group.to) map[group.to] = group.label;
         for (const child of group.children ?? []) map[child.to] = child.label;
@@ -261,6 +262,19 @@ export function findCategoryOf(tabKey: string): MenuCategory {
             category.groups.some((group) => group.to === tabKey || group.children?.some((leaf) => leaf.to === tabKey)),
         ) ?? menuCategories[0]
     );
+}
+
+/** 带路径参数的详情页：精确匹配不到时，按前缀兜底标题。 */
+const ROUTE_TITLE_PREFIXES: readonly [string, string][] = [["settings/tickets/", "工单详情"]];
+
+/**
+ * 壳层页头 / 页签带显示的标题：精确命中 → 参数路由前缀 → 所属分类兜底。
+ * 未收录在菜单里的独立页（如工单）若直接落到分类，会被错标成「记账」，故先查标题表。
+ */
+export function resolveRouteTitle(tabKey: string): string {
+    if (ROUTE_TITLES[tabKey]) return ROUTE_TITLES[tabKey];
+    const hit = ROUTE_TITLE_PREFIXES.find(([prefix]) => tabKey.startsWith(prefix));
+    return hit ? hit[1] : findCategoryOf(tabKey).label;
 }
 
 /* ------------------------------------------------------------------ */
@@ -286,6 +300,7 @@ const MODULE_VIEW_PERMISSIONS: Record<string, string> = {
     vouchers: "vouchers.view",
     funds: "funds.view",
     invoices: "invoices.view",
+    uninvoiced: "uninvoiced.view",
     salary: "salary.view",
     assets: "assets.view",
     closing: "closing.view",

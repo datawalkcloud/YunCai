@@ -16,7 +16,9 @@ using YunCai.Modules.Salary.Domain;
 using YunCai.Modules.Tax.Domain;
 using YunCai.TaxGateway.Contracts;
 using YunCai.Modules.Identity.Domain;
+using YunCai.Modules.Announcements.Domain;
 using YunCai.Modules.Tickets.Domain;
+using YunCai.Modules.Uninvoiced.Domain;
 using YunCai.Modules.Vouchers.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -32,6 +34,10 @@ namespace YunCai.SharedKernel.Infrastructure.Data
         public DbSet<User> Users { get; set; } = null!;
 
         public DbSet<Ticket> Tickets { get; set; } = null!;
+
+        public DbSet<Announcement> Announcements { get; set; } = null!;
+
+        public DbSet<AnnouncementRead> AnnouncementReads { get; set; } = null!;
 
         public DbSet<AccountSet> AccountSets { get; set; } = null!;
 
@@ -97,6 +103,12 @@ namespace YunCai.SharedKernel.Infrastructure.Data
         public DbSet<Invoice> Invoices { get; set; } = null!;
 
         public DbSet<InvoiceLine> InvoiceLines { get; set; } = null!;
+
+        /// <summary>无票业务单据（不依赖发票的收入确认与成本费用列支）。</summary>
+        public DbSet<UninvoicedDoc> UninvoicedDocs { get; set; } = null!;
+
+        /// <summary>无票业务单据明细行。</summary>
+        public DbSet<UninvoicedDocLine> UninvoicedDocLines { get; set; } = null!;
 
         public DbSet<Employee> Employees { get; set; } = null!;
 
@@ -1120,6 +1132,63 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.HasIndex(e => e.InvoiceId);
             });
 
+            modelBuilder.Entity<UninvoicedDoc>(entity =>
+            {
+                entity.ToTable("uninvoiced_docs");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.Direction).HasColumnName("direction").HasConversion<int>().IsRequired();
+                entity.Property(e => e.TaxTreatment).HasColumnName("tax_treatment").HasConversion<int>().IsRequired();
+                entity.Property(e => e.InputDate).HasColumnName("input_date").IsRequired();
+                entity.Property(e => e.BizDate).HasColumnName("biz_date").IsRequired();
+                entity.Property(e => e.TaxPeriod).HasColumnName("tax_period").IsRequired();
+                entity.Property(e => e.Counterparty).HasColumnName("counterparty").IsRequired().HasMaxLength(UninvoicedDoc.MaxCounterpartyLength);
+                entity.Property(e => e.EvidenceType).HasColumnName("evidence_type").IsRequired().HasMaxLength(UninvoicedDoc.MaxEvidenceTypeLength);
+                entity.Property(e => e.EvidenceNo).HasColumnName("evidence_no").HasMaxLength(UninvoicedDoc.MaxEvidenceNoLength);
+                entity.Property(e => e.BizType).HasColumnName("biz_type").HasMaxLength(50);
+                entity.Property(e => e.Source).HasColumnName("source").HasMaxLength(50);
+                entity.Property(e => e.Remark).HasColumnName("remark").HasMaxLength(500);
+                entity.Property(e => e.Status).HasColumnName("status").HasConversion<int>().IsRequired();
+                entity.Property(e => e.VoucherId).HasColumnName("voucher_id");
+
+                // 无真实发票号，故不按票号判重；所属期与业务日期是列表与归集的主筛选项。
+                entity.HasIndex(e => new { e.AccountSetId, e.Direction, e.TaxPeriod });
+                entity.HasIndex(e => new { e.AccountSetId, e.BizDate });
+                entity.HasIndex(e => new { e.AccountSetId, e.Status });
+
+                entity.HasOne<AccountSet>()
+                      .WithMany()
+                      .HasForeignKey(e => e.AccountSetId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasMany(e => e.Lines)
+                      .WithOne()
+                      .HasForeignKey(l => l.DocId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.Metadata
+                      .FindNavigation(nameof(UninvoicedDoc.Lines))!
+                      .SetPropertyAccessMode(PropertyAccessMode.Field);
+            });
+
+            modelBuilder.Entity<UninvoicedDocLine>(entity =>
+            {
+                entity.ToTable("uninvoiced_doc_lines");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.DocId).HasColumnName("doc_id").IsRequired();
+                entity.Property(e => e.LineNumber).HasColumnName("line_number").IsRequired();
+                entity.Property(e => e.GoodsName).HasColumnName("goods_name").IsRequired().HasMaxLength(200);
+                entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("numeric(18,2)").IsRequired();
+                entity.Property(e => e.TaxRate).HasColumnName("tax_rate").HasColumnType("numeric(5,2)").IsRequired();
+                entity.Property(e => e.TaxAmount).HasColumnName("tax_amount").HasColumnType("numeric(18,2)").IsRequired();
+
+                entity.HasIndex(e => e.DocId);
+            });
+
             modelBuilder.Entity<Employee>(entity =>
             {
                 entity.ToTable("employees");
@@ -1573,6 +1642,38 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.UploadedAt).HasColumnName("uploaded_at").IsRequired();
 
                 entity.HasIndex(e => e.MessageId);
+            });
+
+            modelBuilder.Entity<Announcement>(entity =>
+            {
+                entity.ToTable("announcements");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.Title).HasColumnName("title").IsRequired().HasMaxLength(Announcement.MaxTitleLength);
+                entity.Property(e => e.Content).HasColumnName("content").IsRequired();
+                entity.Property(e => e.DisplayModes).HasColumnName("display_modes").HasConversion<int>().IsRequired();
+                entity.Property(e => e.IsPublished).HasColumnName("is_published").IsRequired();
+                entity.Property(e => e.StartAt).HasColumnName("start_at");
+                entity.Property(e => e.EndAt).HasColumnName("end_at");
+                entity.Property(e => e.Priority).HasColumnName("priority").IsRequired();
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+                entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsRequired();
+
+                entity.HasIndex(e => e.IsPublished);
+            });
+
+            modelBuilder.Entity<AnnouncementRead>(entity =>
+            {
+                entity.ToTable("announcement_reads");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AnnouncementId).HasColumnName("announcement_id").IsRequired();
+                entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired().HasMaxLength(64);
+                entity.Property(e => e.ReadAt).HasColumnName("read_at").IsRequired();
+
+                // 同一用户对同一公告只记一条已读。
+                entity.HasIndex(e => new { e.AnnouncementId, e.UserId }).IsUnique();
+                entity.HasIndex(e => e.UserId);
             });
         }
     }

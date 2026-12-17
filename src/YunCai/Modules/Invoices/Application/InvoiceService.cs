@@ -24,8 +24,8 @@ namespace YunCai.Modules.Invoices.Application
         private readonly IAccountSetRepository _accountSetRepository;
         private readonly IInvoiceRepository _invoiceRepository;
         private readonly IJournalRepository _journalRepository;
-        private readonly IAccountRepository _accountRepository;
         private readonly IVoucherRepository _voucherRepository;
+        private readonly BookingAccountResolver _accountResolver;
 
         public InvoiceService(
             IAccountSetRepository accountSetRepository,
@@ -37,8 +37,8 @@ namespace YunCai.Modules.Invoices.Application
             _accountSetRepository = accountSetRepository;
             _invoiceRepository = invoiceRepository;
             _journalRepository = journalRepository;
-            _accountRepository = accountRepository;
             _voucherRepository = voucherRepository;
+            _accountResolver = new BookingAccountResolver(accountRepository);
         }
 
         /// <summary>按方向与日期区间查询发票列表（含明细行）。</summary>
@@ -150,7 +150,12 @@ namespace YunCai.Modules.Invoices.Application
             return ToDto(invoice, await VoucherTextAsync(invoice, cancellationToken));
         }
 
-        /// <summary>删除发票；不存在时返回 false。</summary>
+        /// <summary>
+        /// 删除发票；不存在时返回 false。
+        /// 删除视为「撤销入账」：若该发票已生成凭证，先反过账再把凭证移入回收站，
+        /// 避免账上残留一张无来源凭证（凭证已进回收站，仍可在回收站还原）。
+        /// 凭证所属期间已结账时拒绝删除，防止事后改动已结账期间的账面。
+        /// </summary>
         public async Task<bool> DeleteAsync(Guid accountSetId, Guid id, CancellationToken cancellationToken = default)
         {
             var invoice = await _invoiceRepository.GetByIdAsync(accountSetId, id, cancellationToken);
@@ -159,12 +164,50 @@ namespace YunCai.Modules.Invoices.Application
                 return false;
             }
 
+            await DetachLinkedVoucherAsync(accountSetId, invoice, cancellationToken);
+
             _invoiceRepository.Remove(invoice);
             await _invoiceRepository.SaveChangesAsync(cancellationToken);
             return true;
         }
 
-        /// <summary>批量删除发票；不存在的计入跳过。</summary>
+        /// <summary>
+        /// 解除发票与凭证的关联：正常凭证先反过账（删除凭证本身要求非正常态），再软删进回收站。
+        /// 草稿凭证直接软删；引用已失效（凭证已被删干净）时只清引用，不报错。
+        /// </summary>
+        private async Task DetachLinkedVoucherAsync(Guid accountSetId, Invoice invoice, CancellationToken cancellationToken)
+        {
+            if (invoice.VoucherId is not { } voucherId)
+            {
+                return;
+            }
+
+            var voucher = await _voucherRepository.GetByIdAsync(accountSetId, voucherId, cancellationToken);
+            if (voucher is null || voucher.DeletedAt is not null)
+            {
+                invoice.AttachVoucher(Guid.Empty);
+                invoice.ChangeStatus(InvoiceStatus.Pending);
+                return;
+            }
+
+            var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
+                             ?? throw new InvoiceException("指定的账套不存在。");
+            if (accountSet.IsDateClosed(voucher.Date))
+            {
+                throw new InvoiceException(
+                    $"发票关联的凭证「{voucher.Word}-{voucher.Number}」所属期间已结账，不能删除。");
+            }
+
+            if (voucher.Status == VoucherStatus.Posted)
+            {
+                voucher.Unpost();
+            }
+
+            voucher.SoftDelete(DateTimeOffset.UtcNow);
+            await _voucherRepository.SaveChangesAsync(cancellationToken);
+        }
+
+        /// <summary>批量删除发票；不存在的计入跳过。已结账期间等单条受阻也计入跳过，不整批失败。</summary>
         public async Task<BulkInvoiceResultDto> DeleteManyAsync(
             Guid accountSetId,
             IReadOnlyList<Guid> ids,
@@ -174,12 +217,20 @@ namespace YunCai.Modules.Invoices.Application
             var skipped = 0;
             foreach (var id in ids.Distinct())
             {
-                if (await DeleteAsync(accountSetId, id, cancellationToken))
+                try
                 {
-                    affected++;
+                    if (await DeleteAsync(accountSetId, id, cancellationToken))
+                    {
+                        affected++;
+                    }
+                    else
+                    {
+                        skipped++;
+                    }
                 }
-                else
+                catch (InvoiceException)
                 {
+                    // 与批量出票同一口径：受阻的那张留下，其余照常处理。
                     skipped++;
                 }
             }
@@ -405,7 +456,7 @@ namespace YunCai.Modules.Invoices.Application
         }
 
         /// <summary>
-        /// 由发票生成一张凭证并回写关联：
+        /// 由发票生成一张已过账凭证并回写关联：
         /// 销项 借 对方科目 价税合计 / 贷 收入科目 金额、贷 销项税额科目 税额；
         /// 进项 借 商品科目 金额、借 进项税额科目 税额 / 贷 对方科目 价税合计。
         /// 已入账（已生成凭证）或暂不入账的发票不再重复出票；税额为 0 时不产生税额行。
@@ -432,13 +483,27 @@ namespace YunCai.Modules.Invoices.Application
 
             var amount = invoice.TotalAmount;
             var tax = invoice.TotalTax;
-            var withTax = invoice.TotalWithTax;
             if (amount == 0m && tax == 0m)
             {
                 throw new InvoiceException("发票金额为 0，无法生成凭证。");
             }
 
             var isSales = invoice.Direction == InvoiceDirection.Sales;
+            var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
+                             ?? throw new InvoiceException("指定的账套不存在。");
+            var word = string.IsNullOrWhiteSpace(request.Word) ? "记" : request.Word.Trim();
+            var date = request.Date ?? invoice.IssueDate;
+
+            // 凭证过账后即进入账簿与报表，已结账期间与凭证字列表必须与手工制单同样受控。
+            try
+            {
+                accountSet.GuardVoucherBookable(word, date);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new InvoiceException(ex.Message);
+            }
+
             var counter = await ResolveAccountAsync(accountSetId, request.CounterAccountId,
                 isSales ? "1122" : "2202", isSales ? "应收账款" : "应付账款", cancellationToken);
             var subject = await ResolveAccountAsync(accountSetId, request.SubjectAccountId,
@@ -451,24 +516,27 @@ namespace YunCai.Modules.Invoices.Application
                     isSales ? "222100105" : "222100101", isSales ? "销项税额" : "进项税额", cancellationToken);
             }
 
-            var word = string.IsNullOrWhiteSpace(request.Word) ? "记" : request.Word.Trim();
-            var date = request.Date ?? invoice.IssueDate;
             var number = await _voucherRepository.GetMaxNumberAsync(accountSetId, word, cancellationToken) + 1;
 
             var voucher = Voucher.Create(accountSetId, word, number, date, preparer);
             var summary = $"{invoice.PartnerName}{(string.IsNullOrWhiteSpace(invoice.BizType) ? "" : $"-{invoice.BizType}")}";
 
-            if (isSales)
+            BookingEntries.Compose(voucher,
+                isSales ? BookingDirection.Sales : BookingDirection.Purchase,
+                summary,
+                counter.Id, subject.Id, taxAccount?.Id,
+                amount, tax);
+
+            // 制单即入账，与手工凭证、日记账批量出票同一口径。
+            // 草稿凭证不参与账簿与报表（只统计 VoucherStatus.Posted），
+            // 不在此过账的话，「发票已入账」但收入/成本实际进不了利润表。
+            try
             {
-                voucher.AddEntry(summary, counter.Id, withTax, 0m);
-                voucher.AddEntry(summary, subject.Id, 0m, amount);
-                if (taxAccount is not null && tax != 0m) voucher.AddEntry(summary, taxAccount.Id, 0m, tax);
+                voucher.Post();
             }
-            else
+            catch (InvalidOperationException ex)
             {
-                voucher.AddEntry(summary, subject.Id, amount, 0m);
-                if (taxAccount is not null && tax != 0m) voucher.AddEntry(summary, taxAccount.Id, tax, 0m);
-                voucher.AddEntry(summary, counter.Id, 0m, withTax);
+                throw new InvoiceException(ex.Message);
             }
 
             await _voucherRepository.AddAsync(voucher, cancellationToken);
@@ -539,6 +607,7 @@ namespace YunCai.Modules.Invoices.Application
         /// <summary>
         /// 解析科目：显式指定时按 Id 取（须为末级且未停用）；
         /// 未指定时按科目编码取默认科目，取不到则给出可操作的提示。
+        /// 规则本身由 <see cref="BookingAccountResolver"/> 承载，与无票业务入账共用一套默认编码与提示口径。
         /// </summary>
         private async Task<Account> ResolveAccountAsync(
             Guid accountSetId,
@@ -547,32 +616,14 @@ namespace YunCai.Modules.Invoices.Application
             string roleName,
             CancellationToken cancellationToken)
         {
-            var account = explicitId is { } id
-                ? await _accountRepository.GetByIdAsync(accountSetId, id, cancellationToken)
-                : await _accountRepository.GetByCodeAsync(accountSetId, defaultCode, cancellationToken);
-
-            if (account is null)
+            try
             {
-                throw new InvoiceException(
-                    explicitId is null
-                        ? $"未找到{roleName}科目（编码 {defaultCode}），请在生成凭证时手动指定科目。"
-                        : $"指定的{roleName}科目不存在。");
+                return await _accountResolver.ResolveAsync(accountSetId, explicitId, defaultCode, roleName, cancellationToken);
             }
-
-            if (!account.IsLeaf)
+            catch (InvalidOperationException ex)
             {
-                // 默认科目在部分账套里被拆成了往来单位明细（如 2202 下挂 2202003），
-                // 此时不能替用户猜测，明确引导其在生成凭证时手动指定下级末级科目。
-                throw new InvoiceException(
-                    $"科目「{account.Code} {account.Name}」不是末级科目，不能用于记账，请在生成凭证时手动指定其下级末级科目。");
+                throw new InvoiceException(ex.Message);
             }
-
-            if (!account.IsEnabled)
-            {
-                throw new InvoiceException($"科目「{account.Code} {account.Name}」已停用，不能用于记账。");
-            }
-
-            return account;
         }
 
         /// <summary>进项发票认证（登记认证日期与税款所属期）。</summary>

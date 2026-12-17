@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { useLocation } from "react-router";
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
-import { findCategoryOf, ROUTE_TITLES } from "@/components/layout/dashboard/menu-model";
+import { resolveRouteTitle } from "@/components/layout/dashboard/menu-model";
 import { tabKeyOf, useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
 import { cn } from "@/lib/utils";
 import { usePageHeaderOwnership } from "./page-header-ownership";
@@ -27,8 +27,7 @@ export function PageHeader({
     const location = useLocation();
     const accountSetId = useCurrentAccountSetId() ?? "";
     const tabKey = tabKeyOf(location.pathname, accountSetId);
-    const category = findCategoryOf(tabKey).label;
-    const title = ROUTE_TITLES[tabKey] ?? category;
+    const title = resolveRouteTitle(tabKey);
 
     const active = useKeepAliveActive();
     const { setOwned } = usePageHeaderOwnership();

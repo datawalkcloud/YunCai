@@ -35,6 +35,7 @@ export * from './TaxPortalApi';
 export * from './TaxPortalBrowserSessionApi';
 export * from './TicketsApi';
 export * from './TransfersApi';
+export * from './UninvoicedApi';
 export * from './UsersApi';
 export * from './VoucherTemplatesApi';
 export * from './VoucherWordsApi';

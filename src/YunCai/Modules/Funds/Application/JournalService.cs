@@ -19,8 +19,8 @@ namespace YunCai.Modules.Funds.Application
     /// </summary>
     public sealed class JournalService
     {
-        /// <summary>货币资金末级科目编码前缀（库存现金 1001 / 银行存款 1002）。</summary>
-        private static readonly string[] CashCodePrefixes = ["1001", "1002"];
+        /// <summary>货币资金末级科目编码前缀（库存现金 1001 / 银行存款 1002 / 其他货币资金 1012）。</summary>
+        private static readonly string[] CashCodePrefixes = ["1001", "1002", "1012"];
 
         private readonly IAccountSetRepository _accountSetRepository;
         private readonly IAccountRepository _accountRepository;
@@ -108,7 +108,7 @@ namespace YunCai.Modules.Funds.Application
 
                 if (!CashCodePrefixes.Any(p => account.Code.StartsWith(p, StringComparison.Ordinal)))
                 {
-                    throw new JournalException("日记账只能对应货币资金科目（库存现金 1001 / 银行存款 1002）。");
+                    throw new JournalException("日记账只能对应货币资金科目（库存现金 1001 / 银行存款 1002 / 其他货币资金 1012）。");
                 }
 
                 if (await _journalRepository.GetByAccountIdAsync(accountSetId, accountId, cancellationToken) is not null)

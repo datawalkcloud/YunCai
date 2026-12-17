@@ -9,6 +9,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { PermissionsProvider, usePermissions } from "@/accountSets/PermissionsContext";
 import { StepUpProvider } from "@/lib/step-up";
 import { TicketUnreadProvider } from "@/lib/ticket-unread";
+import { AnnouncementsProvider } from "@/lib/announcements";
 import { useTheme } from "@/components/theme/theme-provider";
 import { PageHeaderOwnershipContext } from "@/components/page/page-header-ownership";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,7 @@ import {
     filterGroupsByPermission,
     findCategoryOf,
     menuCategories,
-    ROUTE_TITLES,
+    resolveRouteTitle,
     type MenuCategory,
     type MenuLeaf,
 } from "./menu-model";
@@ -26,6 +27,8 @@ import { isKeepAliveLocation, tabKeyOf } from "./route-tabs-context";
 import { RouteTabsProvider } from "./RouteTabsProvider";
 import { RouteTabs } from "./RouteTabs";
 import { AccountSetSwitcher, WorkspaceTopBar } from "./WorkspaceHeader";
+import { AnnouncementBanner } from "./AnnouncementBanner";
+import { AnnouncementLoginModal } from "./AnnouncementLoginModal";
 import { setPath } from "@/accountSets/url-id";
 
 /* ------------------------------------------------------------------ */
@@ -37,9 +40,11 @@ export default function DashboardLayout() {
         <StepUpProvider>
             <PermissionsProvider>
                 <TicketUnreadProvider>
-                    <RouteTabsProvider>
-                        <WorkspaceShell />
-                    </RouteTabsProvider>
+                    <AnnouncementsProvider>
+                        <RouteTabsProvider>
+                            <WorkspaceShell />
+                        </RouteTabsProvider>
+                    </AnnouncementsProvider>
                 </TicketUnreadProvider>
             </PermissionsProvider>
         </StepUpProvider>
@@ -81,6 +86,7 @@ function WorkspaceShell() {
 
     return (
         <div className="parking-shell admin-shell flex h-dvh w-full flex-col overflow-hidden">
+            <AnnouncementBanner />
             <WorkspaceTopBar onOpenNav={() => setNavOpen(true)} />
             <div className="flex min-h-0 flex-1">
                 {hasSidebar && (
@@ -119,6 +125,7 @@ function WorkspaceShell() {
                     </main>
                 </div>
             </div>
+            <AnnouncementLoginModal />
         </div>
     );
 }
@@ -133,7 +140,7 @@ function PageHeading() {
     const accountSetId = useCurrentAccountSetId() ?? "";
     const tabKey = tabKeyOf(location.pathname, accountSetId);
     if (!tabKey) return null;
-    const title = ROUTE_TITLES[tabKey] ?? findCategoryOf(tabKey).label;
+    const title = resolveRouteTitle(tabKey);
     return (
         // 与控制台口径一致：标题落在一条通栏白带上（页内页签的页面用 PageHeader 出带页签的版本）。
         // 尺寸与带页签版本共用 page-title-band：标题行 32px、上 10px、下 12px。

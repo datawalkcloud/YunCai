@@ -98,6 +98,88 @@ public sealed class TicketService
         return ToAdminDto(ticket, user?.DisplayName);
     }
 
+    /// <summary>管理端工单分页列表：数据库侧筛选 / 排序 / 分页，仅返回轻量投影（不含完整对话）。</summary>
+    public PagedResult<TicketAdminListItemDto> GetAdminPaged(TicketStatus? status, TicketCategory? category, string? keyword, int page, int pageSize)
+    {
+        if (page < 1) page = 1;
+        if (pageSize is < 1 or > 100) pageSize = 20;
+        var (total, rows) = _tickets.QueryAdminPage(status, category, keyword, page, pageSize);
+        var items = rows.Select(r => new TicketAdminListItemDto(
+            r.Id, r.Title, r.Category, r.Status, r.UserId, r.UserDisplayName,
+            r.MessageCount, r.CreatedAt, r.UpdatedAt, r.WaitSince)).ToList();
+        return new PagedResult<TicketAdminListItemDto>(items, total, page, pageSize);
+    }
+
+    /// <summary>管理端状态统计卡片：各状态工单数量（可叠加分类 / 关键词，口径与列表一致）。</summary>
+    public TicketAdminSummaryDto GetAdminSummary(TicketCategory? category, string? keyword)
+    {
+        var c = _tickets.CountByStatus(category, keyword);
+        return new TicketAdminSummaryDto(c.Pending, c.InProgress, c.Replied, c.Closed, c.Pending + c.InProgress + c.Replied + c.Closed);
+    }
+
+    /// <summary>
+    /// 管理端提交人资料卡片：由工单关联的 UserId 反查，手机号默认脱敏，附带历史工单汇总计数。
+    /// 提交人账号已注销 / 资料缺失时仍返回工单维度的基本信息，保证工单可查看。
+    /// </summary>
+    public TicketRequesterDto? GetRequester(Guid ticketId)
+    {
+        var ticket = _tickets.FindById(ticketId);
+        if (ticket == null) return null;
+
+        var user = _users.FindById(ticket.UserId);
+        var (total, open) = _tickets.CountRequesterTickets(ticket.UserId);
+        return new TicketRequesterDto(
+            ticket.UserId,
+            user?.DisplayName ?? ticket.UserId,
+            user == null ? null : MaskPhone(user),
+            user?.IsActive ?? false,
+            user?.IsSystemAdmin ?? false,
+            user?.CreatedAt ?? ticket.CreatedAt,
+            user?.LastLoginAt,
+            total,
+            open);
+    }
+
+    /// <summary>管理端查看提交人完整手机号（供授权后调用，调用方负责记录审计，本方法不落审计、不写日志明文）。</summary>
+    public string? GetRequesterPhone(Guid ticketId)
+    {
+        var ticket = _tickets.FindById(ticketId);
+        if (ticket == null) return null;
+        return _users.FindById(ticket.UserId)?.Phone;
+    }
+
+    /// <summary>提交人历史工单：按当前工单提交人查询，排除当前工单，默认最近 5 条。</summary>
+    public IReadOnlyList<TicketHistoryItemDto> GetRequesterHistory(Guid ticketId, int limit = 5)
+    {
+        var ticket = _tickets.FindById(ticketId);
+        if (ticket == null) return [];
+        return _tickets.GetRequesterHistory(ticket.UserId, ticket.Id, limit)
+            .Select(h => new TicketHistoryItemDto(h.Id, h.Title, h.Status, h.CreatedAt, h.UpdatedAt))
+            .ToList();
+    }
+
+    /// <summary>
+    /// 手机号脱敏：用户名可能即手机号，故用户名与手机号同样按脱敏规则展示。
+    /// 有手机号按 3-4-4 打码；无手机号但用户名形似手机号时同样打码；否则原样返回用户名。
+    /// </summary>
+    private static string? MaskPhone(User user)
+    {
+        var raw = !string.IsNullOrWhiteSpace(user.Phone) ? user.Phone
+            : LooksLikePhone(user.Username) ? user.Username
+            : null;
+        if (raw == null) return null;
+        return raw.Length switch
+        {
+            >= 11 => raw[..3] + "****" + raw[^4..],
+            >= 7 => raw[..3] + "****" + raw[^4..],
+            _ => raw[..1] + "****",
+        };
+    }
+
+    private static bool LooksLikePhone(string? value)
+        => !string.IsNullOrEmpty(value) && value.Length == 11 && value[0] == '1' && value.All(char.IsDigit);
+
+
     /// <summary>管理员回复工单（追加一条管理员消息，可带图片）。回复不推送企业微信通知——只有新建工单才通知。</summary>
     public TicketAdminDto? Reply(Guid id, string content, IReadOnlyList<(string FileName, string? ContentType, byte[] Content)>? images = null)
     {

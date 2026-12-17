@@ -14,16 +14,14 @@
 
 
 import * as runtime from '../runtime';
-import type {
-  TicketMessageRequest,
-} from '../models/index';
-import {
-    TicketMessageRequestFromJSON,
-    TicketMessageRequestToJSON,
-} from '../models/index';
 
 export interface AdminTicketsGetRequest {
     status?: number;
+}
+
+export interface AdminTicketsIdAttachmentsAttachmentIdGetRequest {
+    id: string;
+    attachmentId: string;
 }
 
 export interface AdminTicketsIdClosePutRequest {
@@ -36,7 +34,6 @@ export interface AdminTicketsIdGetRequest {
 
 export interface AdminTicketsIdReplyPutRequest {
     id: string;
-    ticketMessageRequest: TicketMessageRequest;
 }
 
 export interface AdminTicketsIdStartPutRequest {
@@ -70,6 +67,29 @@ export interface AdminTicketsApiInterface {
     /**
      */
     adminTicketsGet(requestParameters: AdminTicketsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for adminTicketsIdAttachmentsAttachmentIdGet without sending the request
+     * @param {string} id 
+     * @param {string} attachmentId 
+     * @throws {RequiredError}
+     * @memberof AdminTicketsApiInterface
+     */
+    adminTicketsIdAttachmentsAttachmentIdGetRequestOpts(requestParameters: AdminTicketsIdAttachmentsAttachmentIdGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} id 
+     * @param {string} attachmentId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AdminTicketsApiInterface
+     */
+    adminTicketsIdAttachmentsAttachmentIdGetRaw(requestParameters: AdminTicketsIdAttachmentsAttachmentIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    adminTicketsIdAttachmentsAttachmentIdGet(requestParameters: AdminTicketsIdAttachmentsAttachmentIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
     /**
      * Creates request options for adminTicketsIdClosePut without sending the request
@@ -116,7 +136,6 @@ export interface AdminTicketsApiInterface {
     /**
      * Creates request options for adminTicketsIdReplyPut without sending the request
      * @param {string} id 
-     * @param {TicketMessageRequest} ticketMessageRequest 
      * @throws {RequiredError}
      * @memberof AdminTicketsApiInterface
      */
@@ -125,7 +144,6 @@ export interface AdminTicketsApiInterface {
     /**
      * 
      * @param {string} id 
-     * @param {TicketMessageRequest} ticketMessageRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof AdminTicketsApiInterface
@@ -200,6 +218,56 @@ export class AdminTicketsApi extends runtime.BaseAPI implements AdminTicketsApiI
      */
     async adminTicketsGet(requestParameters: AdminTicketsGetRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.adminTicketsGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for adminTicketsIdAttachmentsAttachmentIdGet without sending the request
+     */
+    async adminTicketsIdAttachmentsAttachmentIdGetRequestOpts(requestParameters: AdminTicketsIdAttachmentsAttachmentIdGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling adminTicketsIdAttachmentsAttachmentIdGet().'
+            );
+        }
+
+        if (requestParameters['attachmentId'] == null) {
+            throw new runtime.RequiredError(
+                'attachmentId',
+                'Required parameter "attachmentId" was null or undefined when calling adminTicketsIdAttachmentsAttachmentIdGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/admin/tickets/{id}/attachments/{attachmentId}`;
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace(`{${"attachmentId"}}`, encodeURIComponent(String(requestParameters['attachmentId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async adminTicketsIdAttachmentsAttachmentIdGetRaw(requestParameters: AdminTicketsIdAttachmentsAttachmentIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.adminTicketsIdAttachmentsAttachmentIdGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async adminTicketsIdAttachmentsAttachmentIdGet(requestParameters: AdminTicketsIdAttachmentsAttachmentIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.adminTicketsIdAttachmentsAttachmentIdGetRaw(requestParameters, initOverrides);
     }
 
     /**
@@ -297,18 +365,9 @@ export class AdminTicketsApi extends runtime.BaseAPI implements AdminTicketsApiI
             );
         }
 
-        if (requestParameters['ticketMessageRequest'] == null) {
-            throw new runtime.RequiredError(
-                'ticketMessageRequest',
-                'Required parameter "ticketMessageRequest" was null or undefined when calling adminTicketsIdReplyPut().'
-            );
-        }
-
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
-
-        headerParameters['Content-Type'] = 'application/json';
 
 
         let urlPath = `/admin/tickets/{id}/reply`;
@@ -319,7 +378,6 @@ export class AdminTicketsApi extends runtime.BaseAPI implements AdminTicketsApiI
             method: 'PUT',
             headers: headerParameters,
             query: queryParameters,
-            body: TicketMessageRequestToJSON(requestParameters['ticketMessageRequest']),
         };
     }
 

@@ -456,6 +456,26 @@ namespace YunCai.Modules.AccountSets.Domain
         }
 
         /// <summary>
+        /// 制单前置校验：日期不得落在已结账期间，凭证字须取自账套维护的凭证字列表。
+        /// 手工制单、由单据批量出票（发票 / 无票业务）共用同一套判据与文案，
+        /// 否则不同入口会出现「这边拦、那边放行」的口径分裂。
+        /// </summary>
+        /// <exception cref="InvalidOperationException">期间已结账，或凭证字不在账套列表中。</exception>
+        public void GuardVoucherBookable(string word, DateOnly date)
+        {
+            if (IsDateClosed(date))
+            {
+                throw new InvalidOperationException($"{date.Year:D4}-{date.Month:D2} 期间已结账，不能再录入凭证。");
+            }
+
+            var allowed = VoucherWordList();
+            if (!allowed.Contains(word))
+            {
+                throw new InvalidOperationException($"凭证字「{word}」不在账套凭证字列表（{string.Join("、", allowed)}）中。");
+            }
+        }
+
+        /// <summary>
         /// 月末结账：只能按顺序结转下一个待结期间；期间内凭证须已全部过账（由应用层校验），
         /// 且该期间必须已完成结转损益（先结转、后结账）。
         /// </summary>

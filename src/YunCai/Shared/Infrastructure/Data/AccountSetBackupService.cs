@@ -56,6 +56,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             "bills",
             "invoices",
             "invoice_lines",
+            "uninvoiced_docs",
+            "uninvoiced_doc_lines",
             "salary_bills",
             "fixed_assets",
             "fixed_asset_changes",

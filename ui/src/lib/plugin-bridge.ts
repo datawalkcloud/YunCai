@@ -2,9 +2,12 @@
  * 浏览器插件「取数」的网页侧编排：换票据 → 建任务 → 唤醒插件执行 → 轮询取回结果。
  *
  * 与桌面助手通道（tax-assistant.ts）并列：助手走自定义协议唤起本机程序，插件走
- * chrome.runtime 外部消息唤醒已安装的扩展。底线同 tax-extension.ts：插件只是「有就更好」，
- * 没装 / 没响应时调用方要能回落到服务器通道，所以这里只抛可被 catch 的普通 Error，
- * 由界面负责提示，不静默改状态。
+ * chrome.runtime 外部消息唤醒已安装的扩展。
+ *
+ * 【决策 2026-12-16】浏览器插件是报税主通道，本编排即其落地入口；服务端 Playwright
+ * 通道已降为「弃用兜底」，由 tax-extension.ts 的 RPA_FALLBACK_ENABLED 统一控制。
+ * 现阶段本桥只跑通 probe（读 DOM / 明文报文）；其余 kind 的插件动作尚未实现，
+ * 迁移一类就在下方补一条 createPluginTask 的 kind 分支，并从「兜底」里摘掉该类。
  */
 import type { ExtensionPresence } from "./tax-extension";
 

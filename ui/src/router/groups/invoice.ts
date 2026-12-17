@@ -19,3 +19,5 @@ export {
 export { TaxLogin } from "@/pages/business/tax";
 
 export { VatCalc } from "@/pages/business/vat-calc";
+
+export { UninvoicedDocs } from "@/pages/business/uninvoiced";

@@ -215,6 +215,7 @@ const router = createBrowserRouter([
                     { path: "invoices/expense", ...lazyRoute(() => import("./groups/invoice"), "ExpenseBill") },
                     { path: "invoices/summary", ...lazyRoute(() => import("./groups/invoice"), "InvoiceSummary") },
                     { path: "invoices/vat-calc", ...lazyRoute(() => import("./groups/invoice"), "VatCalc") },
+                    { path: "uninvoiced/booking", ...lazyRoute(() => import("./groups/invoice"), "UninvoicedDocs") },
                     { path: "invoices/risk", ...lazyRoute(() => import("./groups/invoice"), "InvoiceRisk") },
                     { path: "salary/manage", ...lazyRoute(() => import("./groups/salary"), "SalaryManage") },
                     { path: "salary/employee", ...lazyRoute(() => import("./groups/salary"), "SalaryEmployee") },
@@ -287,6 +288,9 @@ const router = createBrowserRouter([
         children: [
             { index: true, element: <Navigate to="users" replace /> },
             { path: "users", ...lazyRoute(() => import("./groups/admin"), "Users") },
+            { path: "announcements", ...lazyRoute(() => import("./groups/admin"), "Announcements") },
+            { path: "tickets", ...lazyRoute(() => import("./groups/admin"), "AdminTickets") },
+            { path: "tickets/:ticketId", ...lazyRoute(() => import("./groups/admin"), "AdminTicketDetail") },
         ],
     },
     {

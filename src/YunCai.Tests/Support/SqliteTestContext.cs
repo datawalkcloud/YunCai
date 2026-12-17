@@ -27,6 +27,13 @@ internal sealed class SqliteTestContext : IDisposable
     public AppDbContext Context { get; }
 
     /// <summary>
+    /// 在同一连接上另开一个上下文，等于「另一个并发请求」：它的写入不会刷新主 <see cref="Context"/> 里
+    /// 已跟踪的实例。用于确定性验证「读到的是旧状态、库里已被别处改写」时的条件更新与事务回滚。
+    /// </summary>
+    public AppDbContext NewContext() => new(
+        new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+
+    /// <summary>
     /// 清空变更跟踪，模拟「一次 HTTP 请求一个新的 DbContext」。
     /// 生产仓储的读一律 AsNoTracking，同一个测试里连续调用多个服务时若不清跟踪，
     /// 前一次服务留在跟踪器里的实例会和后一次的 Remove/Update 撞主键。
