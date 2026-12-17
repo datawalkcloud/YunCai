@@ -282,6 +282,8 @@ namespace YunCai.Modules.Accounting.Domain
         public void SetForeignCurrencyAccounting(bool isEnabled, IEnumerable<Guid>? currencyIds = null)
         {
             // 关闭只需清列表，不要求传币别；判空必须放在开启分支之后，否则 SetForeignCurrencyAccounting(false) 直接抛 ArgumentNullException。
+            if (_currencies.Any(c => c.ForeignAmount != 0 && (!isEnabled || currencyIds?.Contains(c.CurrencyId) != true)))
+                throw new InvalidOperationException("请先清空要移除币别的外币期初余额。");
             if (!isEnabled)
             {
                 IsForeignCurrencyAccounted = false;
@@ -298,8 +300,8 @@ namespace YunCai.Modules.Accounting.Domain
             }
 
             IsForeignCurrencyAccounted = true;
-            _currencies.Clear();
-            foreach (var currencyId in distinct)
+            _currencies.RemoveAll(c => !distinct.Contains(c.CurrencyId));
+            foreach (var currencyId in distinct.Except(_currencies.Select(c => c.CurrencyId)))
             {
                 _currencies.Add(AccountCurrency.Create(Id, currencyId));
             }

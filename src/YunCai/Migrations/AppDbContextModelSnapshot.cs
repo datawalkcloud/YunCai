@@ -563,9 +563,27 @@ namespace YunCai.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("account_id");
 
+                    b.Property<int>("ConvertType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("convert_type");
+
                     b.Property<Guid>("CurrencyId")
                         .HasColumnType("uuid")
                         .HasColumnName("currency_id");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(20,8)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("exchange_rate");
+
+                    b.Property<decimal>("ForeignAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("foreign_amount");
 
                     b.HasKey("Id");
 
@@ -11626,13 +11644,29 @@ namespace YunCai.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("account_id");
 
+                    b.Property<int?>("ConvertType")
+                        .HasColumnType("integer")
+                        .HasColumnName("convert_type");
+
                     b.Property<decimal>("Credit")
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("credit");
 
+                    b.Property<Guid?>("CurrencyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("currency_id");
+
                     b.Property<decimal>("Debit")
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("debit");
+
+                    b.Property<decimal?>("ExchangeRate")
+                        .HasColumnType("numeric(20,8)")
+                        .HasColumnName("exchange_rate");
+
+                    b.Property<decimal?>("ForeignAmount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("foreign_amount");
 
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer")

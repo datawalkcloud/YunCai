@@ -204,6 +204,7 @@ docs/FixedAssetImportResultDto.md
 docs/FixedAssetSummaryRowDto.md
 docs/FixedAssetVoucherSettingDto.md
 docs/FixedAssetsApi.md
+docs/ForeignBalanceDto.md
 docs/FundReconciliationDto.md
 docs/FundReconciliationRowDto.md
 docs/FundReportDto.md
@@ -597,6 +598,7 @@ models/FixedAssetImportFailureDto.ts
 models/FixedAssetImportResultDto.ts
 models/FixedAssetSummaryRowDto.ts
 models/FixedAssetVoucherSettingDto.ts
+models/ForeignBalanceDto.ts
 models/FundReconciliationDto.ts
 models/FundReconciliationRowDto.ts
 models/FundReportDto.ts

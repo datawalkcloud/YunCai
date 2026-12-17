@@ -1,4 +1,5 @@
 using YunCai.Modules.Assist.Domain;
+using YunCai.Modules.Accounting.Domain;
 
 namespace YunCai.Modules.Vouchers.Domain
 {
@@ -62,6 +63,24 @@ namespace YunCai.Modules.Vouchers.Domain
 
         /// <summary>单价。仅数量核算科目使用；非数量科目恒为 0。</summary>
         public decimal UnitPrice { get; private set; }
+
+        public Guid? CurrencyId { get; private set; }
+        public decimal? ForeignAmount { get; private set; }
+        public decimal? ExchangeRate { get; private set; }
+        public int? ConvertType { get; private set; }
+
+        internal void SetForeign(ForeignMoney? money)
+        {
+            CurrencyId = money?.CurrencyId;
+            ForeignAmount = money?.ForeignAmount;
+            ExchangeRate = money?.ExchangeRate;
+            ConvertType = money?.ConvertType;
+        }
+
+        internal ForeignMoney? CopyForeign(bool negate = false) => CurrencyId is Guid id
+            ? new(id, ForeignAmount!.Value * (negate ? -1 : 1), ExchangeRate!.Value, ConvertType!.Value)
+            : null;
+
 
         /// <summary>该分录登记的辅助核算取值（未启用辅助核算时为空集合）。</summary>
         public IReadOnlyList<VoucherEntryAssist> Assists => _assists;

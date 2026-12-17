@@ -115,7 +115,7 @@ namespace YunCai.Modules.Funds.Application
 
         public string AccountName { get; init; } = "";
 
-        /// <summary>币别（当前账套仅本币，固定「人民币」）。</summary>
+        /// <summary>日记账币别，金额按该币别核对。</summary>
         public string Currency { get; init; } = "人民币";
 
         /// <summary>期初余额（会计期间起始日之前：账户期初 + 以前流水）。</summary>

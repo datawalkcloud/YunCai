@@ -14,9 +14,18 @@ import {
 
 import { useAuth } from "@/auth/AuthContext"
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
-import { AccountsApi, type OpeningBalanceRowDto, type OpeningBalancesDto } from "@/apis-gen"
+import {
+    AccountsApi,
+    CurrenciesApi,
+    type CurrencyDto,
+    type ForeignBalanceDto,
+    type OpeningBalanceItem,
+    type OpeningBalanceRowDto,
+    type OpeningBalancesDto,
+} from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { fmtAmount } from "@/lib/format"
+import { convertForeign } from "@/lib/foreign-currency"
 import { cn } from "@/lib/utils"
 import { SectionCard } from "@/components/page/section"
 import { StatusPill } from "@/components/page/status-pill"
@@ -24,6 +33,11 @@ import { NumberField } from "@/components/fields/number-field"
 
 /** 科目层级缩进：每级 1rem，等价原来的 paddingLeft: (level - 1) * 16。 */
 const LEVEL_INDENT = ["", "pl-4", "pl-8", "pl-12", "pl-16", "pl-20", "pl-24", "pl-28", "pl-32", "pl-36"]
+
+const DEFAULT_CONVERT_TYPE = 1
+
+/** 单个币种格子的本地编辑态（undefined 表示未编辑，null 表示清空原币金额）。 */
+type ForeignCellPatch = { amount?: number | null; rate?: number }
 
 /** 科目类别页签：与「期初」一致（资产/负债/共同/权益/成本/损益）；共同类在云财无对应枚举，暂列空页签。 */
 const CATEGORY_TABS = [
@@ -61,6 +75,10 @@ export default function OpeningBalancesPage() {
     const [qtyEdits, setQtyEdits] = useState<Record<string, number>>({})
     /** 当前科目类别页签 */
     const [activeCategory, setActiveCategory] = useState(1)
+    /** 币种列表（已过滤本位币），用于外币核算的汇率默认值与展示。 */
+    const [currencies, setCurrencies] = useState<CurrencyDto[]>([])
+    /** 外币本地未保存修改：accountId -> currencyId -> 编辑态。 */
+    const [foreignEdits, setForeignEdits] = useState<Record<string, Record<string, ForeignCellPatch>>>({})
 
     const load = useCallback(async () => {
         if (!accountSetId) return
@@ -71,6 +89,7 @@ export default function OpeningBalancesPage() {
             setData(dto)
             setEdits({})
             setQtyEdits({})
+            setForeignEdits({})
         } catch (err) {
             setError(await apiErrorMessage(err, "加载期初余额失败，请重试。"))
         } finally {
@@ -82,21 +101,87 @@ export default function OpeningBalancesPage() {
         void load()
     }, [load])
 
-    const dirty = Object.keys(edits).length > 0 || Object.keys(qtyEdits).length > 0
+    // 加载币种列表：过滤掉本位币，仅保留可用于外币核算的币种。
+    useEffect(() => {
+        if (!accountSetId) return
+        let cancelled = false
+        new CurrenciesApi(apiConfig(token))
+            .accountsetsAccountSetIdCurrenciesGet({ accountSetId })
+            .then((list) => {
+                if (!cancelled) setCurrencies((list ?? []).filter((c) => !c.isBase))
+            })
+            .catch(() => {
+                if (!cancelled) setError("币别档案加载失败，请刷新后重试。")
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [token, accountSetId])
 
-    // 本地实时试算：以末级科目的（编辑值优先）期初余额按方向换算净借方后汇总。
+    /** 解析某科目某币种的当前值：本地编辑优先，其次保存回显，最后取币种默认汇率。 */
+    const resolveForeignCell = useCallback(
+        (row: OpeningBalanceRowDto, currencyId: string) => {
+            const edit = row.accountId ? foreignEdits[row.accountId]?.[currencyId] : undefined
+            const saved = row.foreignBalances?.find((f) => f.currencyId === currencyId)
+            const currency = currencies.find((c) => c.id === currencyId)
+            const defaultRate = currency?.rate ?? 0
+            const amount = edit && edit.amount !== undefined ? edit.amount : saved?.foreignAmount ?? undefined
+            const rate = edit?.rate ?? saved?.exchangeRate ?? defaultRate
+            const convertType = currency?.convertType ?? saved?.convertType ?? DEFAULT_CONVERT_TYPE
+            return { amount, rate, convertType }
+        },
+        [foreignEdits, currencies],
+    )
+
+    /** 外币折算合计：返回该末级外币科目是否含外币核算、是否有录入的原币、以及折算到本币的合计。 */
+    const foreignBaseOf = useCallback(
+        (row: OpeningBalanceRowDto): { hasCurrency: boolean; hasInput: boolean; base: number } => {
+            const ids = row.currencyIds ?? []
+            if (!row.isLeaf || !row.accountId || ids.length === 0) {
+                return { hasCurrency: false, hasInput: false, base: 0 }
+            }
+            let hasInput = false
+            let base = 0
+            for (const cid of ids) {
+                const cell = resolveForeignCell(row, cid)
+                if (cell.amount !== undefined && cell.amount !== null) {
+                    hasInput = true
+                    base += convertForeign(cell.amount, cell.rate, cell.convertType)
+                }
+            }
+            return { hasCurrency: true, hasInput, base: Math.round(base * 100) / 100 }
+        },
+        [resolveForeignCell],
+    )
+
+    /** 本币期初的有效值：有外币录入时取折算合计，否则回退到本币编辑值/原值（未编辑时保留纯本币）。 */
+    const effectiveBase = useCallback(
+        (row: OpeningBalanceRowDto): number => {
+            const { hasCurrency, hasInput, base } = foreignBaseOf(row)
+            if (hasCurrency && (hasInput || (row.foreignBalances?.length && row.accountId && foreignEdits[row.accountId]))) return base
+            return (row.accountId ? edits[row.accountId] : undefined) ?? row.openingBalance ?? 0
+        },
+        [foreignBaseOf, edits, foreignEdits],
+    )
+
+    const dirty =
+        Object.keys(edits).length > 0 ||
+        Object.keys(qtyEdits).length > 0 ||
+        Object.keys(foreignEdits).length > 0
+
+    // 本地实时试算：以末级科目的有效期初余额（外币折算优先）按方向换算净借方后汇总。
     const totals = useMemo(() => {
         let debit = 0
         let credit = 0
         for (const row of data?.rows ?? []) {
             if (!row.isLeaf || !row.accountId) continue
-            const value = edits[row.accountId] ?? row.openingBalance ?? 0
+            const value = effectiveBase(row)
             const netDebit = row.direction === 1 ? value : -value
             if (netDebit > 0) debit += netDebit
             else credit += -netDebit
         }
         return { debit, credit, balanced: Math.abs(debit - credit) < 0.005 }
-    }, [data, edits])
+    }, [data, effectiveBase])
 
     async function save() {
         if (!accountSetId || !dirty) return
@@ -105,18 +190,41 @@ export default function OpeningBalancesPage() {
         setSavedTip(false)
         try {
             const rowsById = new Map((data?.rows ?? []).map((r) => [r.accountId ?? "", r]))
-            const changedIds = new Set([...Object.keys(edits), ...Object.keys(qtyEdits)])
-            const items = [...changedIds]
-                .map((accountId) => {
+            const changedIds = new Set([
+                ...Object.keys(edits),
+                ...Object.keys(qtyEdits),
+                ...Object.keys(foreignEdits),
+            ])
+            const items: OpeningBalanceItem[] = [...changedIds]
+                .map((accountId): OpeningBalanceItem | null => {
                     const row = rowsById.get(accountId)
                     if (!row) return null
                     // 数量科目回传现值兜底：只改金额时不会被清成 0；非数量科目 quantity 恒 0。
                     const quantity = row.isQuantityAccounted
                         ? (qtyEdits[accountId] ?? row.openingQuantity ?? 0)
                         : 0
+                    const { hasCurrency } = foreignBaseOf(row)
+                    if (hasCurrency && row.accountId) {
+                        // 外币科目：本币金额由各币折算合计，附带 foreignBalances 明细回传。
+                        const amount = effectiveBase(row)
+                        const foreignBalances: ForeignBalanceDto[] = (row.currencyIds ?? [])
+                            .map((cid) => {
+                                const cell = resolveForeignCell(row, cid)
+                                if (!cell.amount) return null
+                                if (!(cell.rate > 0)) throw new Error("请填写有效汇率")
+                                return {
+                                    currencyId: cid,
+                                    foreignAmount: cell.amount,
+                                    exchangeRate: cell.rate,
+                                    convertType: cell.convertType,
+                                } satisfies ForeignBalanceDto
+                            })
+                            .filter((x): x is ForeignBalanceDto => x !== null)
+                        return { accountId, amount, quantity, foreignBalances }
+                    }
                     return { accountId, amount: edits[accountId] ?? row.openingBalance ?? 0, quantity }
                 })
-                .filter((x): x is NonNullable<typeof x> => x !== null)
+                .filter((x): x is OpeningBalanceItem => x !== null)
             const dto = await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsOpeningBalancesPut({
                 accountSetId,
                 saveOpeningBalancesRequest: { items },
@@ -124,6 +232,7 @@ export default function OpeningBalancesPage() {
             setData(dto)
             setEdits({})
             setQtyEdits({})
+            setForeignEdits({})
             setSavedTip(true)
         } catch (err) {
             setError(await apiErrorMessage(err, "保存期初余额失败，请重试。"))
@@ -131,6 +240,15 @@ export default function OpeningBalancesPage() {
             setSaving(false)
         }
     }
+
+    /** 写入某科目某币种的外币编辑态。 */
+    const setForeign = useCallback((accountId: string, currencyId: string, patch: ForeignCellPatch) => {
+        setForeignEdits((prev) => ({
+            ...prev,
+            [accountId]: { ...prev[accountId], [currencyId]: { ...prev[accountId]?.[currencyId], ...patch } },
+        }))
+        setSavedTip(false)
+    }, [])
 
     const columns: TableColumnsType<OpeningBalanceRowDto> = useMemo(
         () => [
@@ -166,6 +284,11 @@ export default function OpeningBalancesPage() {
                         return <span className="text-(--muted-foreground)">{fmtAmount(row.openingBalance)}</span>
                     }
                     const id = row.accountId
+                    const { hasCurrency } = foreignBaseOf(row)
+                    // 外币核算科目：本币由各币折算自动汇总，只读展示，不允许直接录入。
+                    if (hasCurrency) {
+                        return <span className="tabular-nums text-(--muted-foreground)">{fmtAmount(effectiveBase(row))}</span>
+                    }
                     return (
                         <NumberField
                             className="w-40"
@@ -176,6 +299,56 @@ export default function OpeningBalancesPage() {
                                 setSavedTip(false)
                             }}
                         />
+                    )
+                },
+            },
+            {
+                title: "币别 / 原币 / 汇率 / 折合本币",
+                dataIndex: "currencyIds",
+                render: (_, row) => {
+                    const ids = row.currencyIds ?? []
+                    if (!row.isLeaf || !row.accountId || ids.length === 0) {
+                        return <span className="text-(--muted-foreground)">—</span>
+                    }
+                    const id = row.accountId
+                    return (
+                        <div className="flex flex-col gap-1.5">
+                            {ids.map((cid) => {
+                                const cell = resolveForeignCell(row, cid)
+                                const currency = currencies.find((c) => c.id === cid)
+                                if (!currency) return <span key={cid}>币别档案不可用，请刷新或检查设置</span>
+                                const label = currency.name || currency.code
+                                const hasAmount = cell.amount !== undefined && cell.amount !== null
+                                return (
+                                    <div key={cid} className="flex flex-wrap items-center gap-1.5">
+                                        <span className="w-16 truncate text-[12px] text-(--muted-foreground)" title={label}>
+                                            {label}
+                                        </span>
+                                        <NumberField
+                                            className="w-28"
+                                            precision={2}
+                                            value={cell.amount ?? 0}
+                                            onChange={(value) => setForeign(id, cid, { amount: value ?? null })}
+                                        />
+                                        <span>{cell.convertType === 2 ? "÷" : "×"}</span>
+                                        <NumberField
+                                            className="w-24"
+                                            precision={8}
+                                            value={cell.rate}
+                                            onChange={(value) => {
+                                                setForeign(id, cid, { rate: value ?? 0 })
+                                            }}
+                                        />
+
+                                        {hasAmount ? (
+                                            <span className="w-24 text-right text-[12px] tabular-nums text-(--muted-foreground)">
+                                                {fmtAmount(convertForeign(cell.amount as number, cell.rate, cell.convertType))}
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                )
+                            })}
+                        </div>
                     )
                 },
             },
@@ -230,7 +403,7 @@ export default function OpeningBalancesPage() {
                 render: (v) => fmtAmount(v),
             },
         ],
-        [edits, qtyEdits],
+        [edits, qtyEdits, currencies, resolveForeignCell, foreignBaseOf, effectiveBase, setForeign],
     )
 
                     /** 导出期初模板（后端生成 xlsx，含科目与期初列）。 */

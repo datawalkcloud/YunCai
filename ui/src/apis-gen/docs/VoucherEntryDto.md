@@ -16,6 +16,10 @@ Name | Type
 `credit` | number
 `quantity` | number
 `unitPrice` | number
+`currencyId` | string
+`foreignAmount` | number
+`exchangeRate` | number
+`convertType` | number
 `assists` | [Array&lt;VoucherEntryAssistDto&gt;](VoucherEntryAssistDto.md)
 
 ## Example
@@ -35,6 +39,10 @@ const example = {
   "credit": null,
   "quantity": null,
   "unitPrice": null,
+  "currencyId": null,
+  "foreignAmount": null,
+  "exchangeRate": null,
+  "convertType": null,
   "assists": null,
 } satisfies VoucherEntryDto
 

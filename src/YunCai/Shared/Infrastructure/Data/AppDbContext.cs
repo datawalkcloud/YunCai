@@ -333,6 +333,9 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
             modelBuilder.Entity<AccountCurrency>(entity =>
             {
+                entity.Property(e => e.ForeignAmount).HasColumnName("foreign_amount").HasColumnType("numeric(18,2)").HasDefaultValue(0m);
+                entity.Property(e => e.ExchangeRate).HasColumnName("exchange_rate").HasColumnType("numeric(20,8)").HasDefaultValue(0m);
+                entity.Property(e => e.ConvertType).HasColumnName("convert_type").HasDefaultValue(0);
                 entity.ToTable("account_currencies");
                 entity.HasKey(e => e.Id);
 
@@ -430,6 +433,10 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
             modelBuilder.Entity<VoucherEntry>(entity =>
             {
+                entity.Property(e => e.ForeignAmount).HasColumnName("foreign_amount").HasColumnType("numeric(18,2)");
+                entity.Property(e => e.ExchangeRate).HasColumnName("exchange_rate").HasColumnType("numeric(20,8)");
+                entity.Property(e => e.ConvertType).HasColumnName("convert_type");
+                entity.Property(e => e.CurrencyId).HasColumnName("currency_id");
                 entity.ToTable("voucher_entries");
                 entity.HasKey(e => e.Id);
 

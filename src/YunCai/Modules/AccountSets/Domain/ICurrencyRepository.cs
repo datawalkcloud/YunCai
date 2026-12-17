@@ -15,6 +15,8 @@ namespace YunCai.Modules.AccountSets.Domain
         /// <summary>新增币别。</summary>
         Task AddAsync(Currency currency, CancellationToken cancellationToken = default);
 
+        Task<bool> IsReferencedAsync(Guid id, CancellationToken cancellationToken = default);
+
         /// <summary>删除币别。</summary>
         void Remove(Currency currency);
 

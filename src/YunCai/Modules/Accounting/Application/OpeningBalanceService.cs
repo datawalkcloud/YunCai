@@ -21,19 +21,22 @@ namespace YunCai.Modules.Accounting.Application
         private readonly IAccountSetRepository _accountSetRepository;
         private readonly IAccountRepository _accountRepository;
 
+        private readonly ICurrencyRepository? _currencies;
+
         public OpeningBalanceService(
             IAccountSetRepository accountSetRepository,
-            IAccountRepository accountRepository)
+            IAccountRepository accountRepository, ICurrencyRepository? currencies = null)
         {
             _accountSetRepository = accountSetRepository;
             _accountRepository = accountRepository;
+            _currencies = currencies;
         }
 
         /// <summary>获取指定账套的期初余额表（全部科目，按编码排序，含试算平衡合计）。</summary>
         public async Task<OpeningBalancesDto> GetAsync(Guid accountSetId, CancellationToken cancellationToken = default)
         {
             await EnsureAccountSetExists(accountSetId, cancellationToken);
-            var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
+            var accounts = await _accountRepository.GetAllWithSettingsAsync(accountSetId, cancellationToken);
             return Build(accounts);
         }
 
@@ -45,10 +48,13 @@ namespace YunCai.Modules.Accounting.Application
         {
             await EnsureAccountSetExists(accountSetId, cancellationToken);
 
-            var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
+            var accounts = await _accountRepository.GetAllWithSettingsAsync(accountSetId, cancellationToken);
             var accountsById = accounts.ToDictionary(a => a.Id, a => a);
 
-            foreach (var item in request.Items ?? Array.Empty<OpeningBalanceItem>())
+            var items = request.Items ?? [];
+            Dictionary<Guid, Currency> currencies = items.Any(i => i.ForeignBalances?.Count > 0) && _currencies != null
+                ? (await _currencies.GetAllAsync(accountSetId, cancellationToken)).ToDictionary(c => c.Id) : [];
+            foreach (var item in items)
             {
                 if (!accountsById.TryGetValue(item.AccountId, out var account))
                 {
@@ -57,6 +63,22 @@ namespace YunCai.Modules.Accounting.Application
 
                 try
                 {
+                    if (item.ForeignBalances is { } balances)
+                    {
+                        if (balances.Select(b => b.CurrencyId).Distinct().Count() != balances.Count)
+                            throw new OpeningBalanceException("同一科目的外币期初不能重复录入同一币别。");
+                        var total = balances.Sum(b => new ForeignMoney(b.CurrencyId, b.ForeignAmount, b.ExchangeRate, b.ConvertType)
+                            .ToLocal(account, currencies));
+                        if (balances.Count > 0 && total != item.Amount)
+                            throw new OpeningBalanceException("外币期初折算合计与本币余额不一致。");
+                        foreach (var c in account.Currencies)
+                        {
+                            var b = balances.FirstOrDefault(x => x.CurrencyId == c.CurrencyId);
+                            c.SetOpening(b?.ForeignAmount ?? 0, b?.ExchangeRate ?? 0, b?.ConvertType ?? 0);
+                        }
+                    }
+                    else if (account.Currencies.Any(c => c.ForeignAmount != 0) && item.Amount != account.OpeningBalance)
+                        throw new OpeningBalanceException("请通过外币期初明细修改该科目的余额。");
                     account.SetOpeningBalance(item.Amount);
                     account.SetOpeningQuantity(item.Quantity);
                 }
@@ -104,6 +126,9 @@ namespace YunCai.Modules.Accounting.Application
                     var netDebit = netDebitById.GetValueOrDefault(a.Id);
                     return new OpeningBalanceRowDto
                     {
+                        CurrencyIds = a.Currencies.Select(c => c.CurrencyId).ToArray(),
+                        ForeignBalances = a.Currencies.Where(c => c.ForeignAmount != 0)
+                            .Select(c => new ForeignBalanceDto(c.CurrencyId, c.ForeignAmount, c.ExchangeRate, c.ConvertType)).ToArray(),
                         AccountId = a.Id,
                         Code = a.Code,
                         Name = a.Name,

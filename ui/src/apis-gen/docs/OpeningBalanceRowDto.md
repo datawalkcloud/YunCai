@@ -6,6 +6,8 @@
 
 Name | Type
 ------------ | -------------
+`currencyIds` | Array&lt;string&gt;
+`foreignBalances` | [Array&lt;ForeignBalanceDto&gt;](ForeignBalanceDto.md)
 `accountId` | string
 `code` | string
 `name` | string
@@ -28,6 +30,8 @@ import type { OpeningBalanceRowDto } from ''
 
 // TODO: Update the object below with actual values
 const example = {
+  "currencyIds": null,
+  "foreignBalances": null,
   "accountId": null,
   "code": null,
   "name": null,

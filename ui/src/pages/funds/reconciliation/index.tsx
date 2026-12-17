@@ -101,7 +101,7 @@ export default function ReconciliationPage() {
         void load()
     }, [load])
 
-    const rows = data?.rows ?? []
+    const rows = useMemo(() => data?.rows ?? [], [data])
     const visibleRows = useMemo(() => (onlyUnbalanced ? rows.filter((r) => !r.balanced) : rows), [rows, onlyUnbalanced])
     const pagedRows = visibleRows.slice((page - 1) * pageSize, page * pageSize)
 
@@ -161,7 +161,7 @@ export default function ReconciliationPage() {
             render: (_, r) => (
                 <span className="flex items-center gap-2">
                     <span className="font-medium text-(--brand)">{r.journalName ?? ""}</span>
-                    {!r.balanced && <span className="rounded-sm bg-(--table-neg-bg) px-1.5 text-[11px] leading-5 text-(--danger)">不平</span>}
+                    {!r.balanced && <span className="rounded-sm bg-(--table-neg-bg) px-1.5 text-[11px] leading-5 text-(--danger)" title={r.note ?? undefined}>不平</span>}
                     {!r.accountCode && <span className="text-[11px] text-(--warn-text)">未关联科目</span>}
                 </span>
             ),
@@ -290,28 +290,37 @@ export default function ReconciliationPage() {
                         locale={{ emptyText: <div className="py-10 text-[13px] text-(--muted-foreground)">暂无数据</div> }}
                         onRow={(r) => (r.balanced ? {} : { style: { background: "var(--table-neg-bg)" } })}
                         summary={() => {
-                            // 合计按当前筛选后的全部账户统计，而不是只加当前页。
-                            const sum = (pick: (r: FundReconciliationRowDto) => number) =>
-                                visibleRows.reduce((acc, r) => acc + pick(r), 0)
+                            const groups = new Map<string, FundReconciliationRowDto[]>()
+                            for (const row of visibleRows) {
+                                const key = row.currency || "人民币"
+                                if (!groups.has(key)) groups.set(key, [])
+                                groups.get(key)!.push(row)
+                            }
                             return (
                                 <Table.Summary fixed>
-                                    <Table.Summary.Row>
-                                        <Table.Summary.Cell index={0} colSpan={3} className="font-medium">
-                                            合计（{visibleRows.length} 个账户）
-                                        </Table.Summary.Cell>
-                                        <Table.Summary.Cell index={3} align="right" className={`${AMOUNT_RIGHT} font-medium`}>
-                                            {money(sum((r) => r.openingBalance ?? 0))}
-                                        </Table.Summary.Cell>
-                                        <Table.Summary.Cell index={4} align="right" className={`${AMOUNT_RIGHT} font-medium`}>
-                                            {money(sum((r) => r.debit ?? 0))}
-                                        </Table.Summary.Cell>
-                                        <Table.Summary.Cell index={5} align="right" className={`${AMOUNT_RIGHT} font-medium`}>
-                                            {money(sum((r) => r.credit ?? 0))}
-                                        </Table.Summary.Cell>
-                                        <Table.Summary.Cell index={6} align="right" className={`${AMOUNT_RIGHT} font-medium`}>
-                                            {money(sum((r) => r.balance ?? 0))}
-                                        </Table.Summary.Cell>
-                                    </Table.Summary.Row>
+                                    {Array.from(groups, ([currency, group]) => {
+                                        const sum = (pick: (r: FundReconciliationRowDto) => number) =>
+                                            group.reduce((acc, r) => acc + pick(r), 0)
+                                        return (
+                                            <Table.Summary.Row key={currency}>
+                                                <Table.Summary.Cell index={0} colSpan={3} className="font-medium">
+                                                    {currency}合计（{group.length} 个账户）
+                                                </Table.Summary.Cell>
+                                                <Table.Summary.Cell index={3} align="right" className={`${AMOUNT_RIGHT} font-medium`}>
+                                                    {money(sum((r) => r.openingBalance ?? 0))}
+                                                </Table.Summary.Cell>
+                                                <Table.Summary.Cell index={4} align="right" className={`${AMOUNT_RIGHT} font-medium`}>
+                                                    {money(sum((r) => r.debit ?? 0))}
+                                                </Table.Summary.Cell>
+                                                <Table.Summary.Cell index={5} align="right" className={`${AMOUNT_RIGHT} font-medium`}>
+                                                    {money(sum((r) => r.credit ?? 0))}
+                                                </Table.Summary.Cell>
+                                                <Table.Summary.Cell index={6} align="right" className={`${AMOUNT_RIGHT} font-medium`}>
+                                                    {money(sum((r) => r.balance ?? 0))}
+                                                </Table.Summary.Cell>
+                                            </Table.Summary.Row>
+                                        )
+                                    })}
                                 </Table.Summary>
                             )
                         }}

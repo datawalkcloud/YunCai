@@ -41,6 +41,10 @@ namespace YunCai.Modules.AccountSets.Infrastructure
             await _context.Currencies.AddAsync(currency, cancellationToken);
         }
 
+        public async Task<bool> IsReferencedAsync(Guid id, CancellationToken cancellationToken = default)
+            => await _context.Accounts.AnyAsync(a => a.Currencies.Any(c => c.CurrencyId == id), cancellationToken)
+                || await _context.VoucherEntries.AnyAsync(e => e.CurrencyId == id, cancellationToken);
+
         public void Remove(Currency currency)
         {
             _context.Currencies.Remove(currency);

@@ -27,6 +27,17 @@ namespace YunCai.Modules.Accounting.Domain
         /// <summary>币别标识（账套币别字典）。</summary>
         public Guid CurrencyId { get; private set; }
 
+        public decimal ForeignAmount { get; private set; }
+        public decimal ExchangeRate { get; private set; }
+        public int ConvertType { get; private set; }
+
+        public void SetOpening(decimal amount, decimal rate, int convertType)
+        {
+            ForeignAmount = amount;
+            ExchangeRate = rate;
+            ConvertType = convertType;
+        }
+
         internal static AccountCurrency Create(Guid accountId, Guid currencyId)
             => new(Guid.NewGuid(), accountId, currencyId);
     }

@@ -395,15 +395,6 @@ namespace YunCai.Modules.Accounting.Api
                 {
                     // 先按入参算出目标集合（不合法就地抛错，此时尚未提交任何改动）。
                     account.SetForeignCurrencyAccounting(foreignEnabled, currencyIds);
-                    if (foreignEnabled)
-                    {
-                        // account_currencies 上有 (account_id, currency_id) 唯一索引，而一次 SaveChanges
-                        // 内新增先于删除执行，直接覆盖会让新旧两行撞在同一索引键上，故分两次提交。
-                        var wanted = account.Currencies.Select(c => c.CurrencyId).ToList();
-                        account.SetForeignCurrencyAccounting(false);
-                        await _accountRepository.SaveChangesAsync(cancellationToken);
-                        account.SetForeignCurrencyAccounting(true, wanted);
-                    }
                 }
             }
             catch (InvalidOperationException ex)
@@ -471,10 +462,10 @@ namespace YunCai.Modules.Accounting.Api
                 return "开启外币核算的科目至少要选择一个币别。";
             }
 
-            var known = (await _currencyRepository.GetAllAsync(accountSetId, cancellationToken)).Select(c => c.Id).ToHashSet();
+            var known = (await _currencyRepository.GetAllAsync(accountSetId, cancellationToken)).Where(c => !c.IsBase).Select(c => c.Id).ToHashSet();
             return currencyIds.All(known.Contains)
                 ? null
-                : "所选币别不属于本账套，请先在账套设置的币别中维护后重试。";
+                : "所选币别不属于本账套的外币，请先在账套设置的币别中维护后重试。";
         }
 
         /// <summary>获取科目已设置的辅助核算维度（含每类是否必录）；未设置则返回空数组。</summary>

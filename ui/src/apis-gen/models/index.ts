@@ -148,6 +148,7 @@ export * from './FixedAssetImportFailureDto';
 export * from './FixedAssetImportResultDto';
 export * from './FixedAssetSummaryRowDto';
 export * from './FixedAssetVoucherSettingDto';
+export * from './ForeignBalanceDto';
 export * from './FundReconciliationDto';
 export * from './FundReconciliationRowDto';
 export * from './FundReportDto';

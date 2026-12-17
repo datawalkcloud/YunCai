@@ -64,18 +64,21 @@ namespace YunCai.Modules.Funds.Application
         private readonly IVoucherRepository _voucherRepository;
         private readonly IEntryCategoryRepository _entryCategoryRepository;
 
+        private readonly ICurrencyRepository? _currencies;
+
         public FundReportService(
             IAccountSetRepository accountSetRepository,
             IJournalRepository journalRepository,
             IAccountRepository accountRepository,
             IVoucherRepository voucherRepository,
-            IEntryCategoryRepository entryCategoryRepository)
+            IEntryCategoryRepository entryCategoryRepository, ICurrencyRepository? currencies = null)
         {
             _accountSetRepository = accountSetRepository;
             _journalRepository = journalRepository;
             _accountRepository = accountRepository;
             _voucherRepository = voucherRepository;
             _entryCategoryRepository = entryCategoryRepository;
+            _currencies = currencies;
         }
 
         /// <summary>按维度生成资金报表。</summary>
@@ -141,7 +144,10 @@ namespace YunCai.Modules.Funds.Application
             Guid? journalId = null,
             CancellationToken cancellationToken = default)
         {
-            await EnsureAccountSetExists(accountSetId, cancellationToken);
+            var accountSet = await EnsureAccountSetExists(accountSetId, cancellationToken);
+            IReadOnlyList<Currency> currencies = _currencies == null ? [] :
+                await _currencies.GetAllAsync(accountSetId, cancellationToken);
+            static string Normalize(string value) => value.Trim().ToUpperInvariant() is "人民币" or "RMB" ? "CNY" : value.Trim().ToUpperInvariant();
 
             var asOf = date ?? DateOnly.FromDateTime(DateTime.Today);
             var periodStart = new DateOnly(asOf.Year, asOf.Month, 1);
@@ -151,7 +157,11 @@ namespace YunCai.Modules.Funds.Application
                 journals = journals.Where(j => j.Id == id).ToList();
             }
 
-            var accountsById = await LoadAccountsById(accountSetId, cancellationToken);
+            var accountsById = (await _accountRepository.GetAllWithSettingsAsync(accountSetId, cancellationToken)).ToDictionary(a => a.Id);
+            var foreignNet = new Dictionary<(Guid, Guid), decimal>();
+            foreach (var a in accountsById.Values.Where(a => a.IsLeaf))
+                foreach (var c in a.Currencies)
+                    foreignNet[(a.Id, c.CurrencyId)] = a.Direction == BalanceDirection.Debit ? c.ForeignAmount : -c.ForeignAmount;
 
             // 总账侧：各科目截至核对日的累计净额（借 - 贷，仅已过账凭证 + 科目期初）。
             var ledgerNet = new Dictionary<Guid, decimal>();
@@ -178,6 +188,11 @@ namespace YunCai.Modules.Funds.Application
 
                 foreach (var entry in voucher.Entries)
                 {
+                    if (entry.CurrencyId is Guid idCurrency && entry.ForeignAmount is decimal original)
+                    {
+                        var key = (entry.AccountId, idCurrency);
+                        foreignNet[key] = foreignNet.GetValueOrDefault(key) + (entry.Debit != 0 ? original : -original);
+                    }
                     ledgerNet[entry.AccountId] = ledgerNet.GetValueOrDefault(entry.AccountId)
                         + entry.Debit - entry.Credit;
                 }
@@ -201,7 +216,14 @@ namespace YunCai.Modules.Funds.Application
                 var ledgerBalance = 0m;
                 if (accountsById.TryGetValue(journal.AccountId, out var account))
                 {
-                    ledgerBalance = ledgerNet.GetValueOrDefault(account.Id);
+                    var name = Normalize(journal.Currency);
+                    var matches = currencies.Where(c => Normalize(c.Code) == name || Normalize(c.Name) == name).ToList();
+                    if (name == Normalize(accountSet.BaseCurrency))
+                        ledgerBalance = ledgerNet.GetValueOrDefault(account.Id);
+                    else if (matches.Count == 1 && !matches[0].IsBase && account.Currencies.Any(c => c.CurrencyId == matches[0].Id))
+                        ledgerBalance = foreignNet.GetValueOrDefault((account.Id, matches[0].Id));
+                    else
+                        note = "请检查账户币别与科目的外币核算设置。";
                 }
                 else
                 {
@@ -211,6 +233,7 @@ namespace YunCai.Modules.Funds.Application
                 var difference = balance - ledgerBalance;
                 rows.Add(new FundReconciliationRowDto
                 {
+                    Currency = journal.Currency,
                     JournalId = journal.Id,
                     JournalName = journal.Name,
                     JournalType = (int)journal.Type,
@@ -572,12 +595,13 @@ namespace YunCai.Modules.Funds.Application
             return (start, end);
         }
 
-        private async Task EnsureAccountSetExists(Guid accountSetId, CancellationToken cancellationToken)
+        private async Task<AccountSet> EnsureAccountSetExists(Guid accountSetId, CancellationToken cancellationToken)
         {
-            if (accountSetId == Guid.Empty || await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken) is null)
+            if (accountSetId == Guid.Empty || await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken) is not { } accountSet)
             {
                 throw new FundReportException("指定的账套不存在。");
             }
+            return accountSet;
         }
 
         /// <summary>装载全部日记账（含分录）；日记账数量有限，逐本装载以复用聚合根的余额排序口径。</summary>

@@ -13,12 +13,32 @@
  */
 
 import { mapValues } from '../runtime';
+import type { ForeignBalanceDto } from './ForeignBalanceDto';
+import {
+    ForeignBalanceDtoFromJSON,
+    ForeignBalanceDtoFromJSONTyped,
+    ForeignBalanceDtoToJSON,
+    ForeignBalanceDtoToJSONTyped,
+} from './ForeignBalanceDto';
+
 /**
  * 
  * @export
  * @interface OpeningBalanceRowDto
  */
 export interface OpeningBalanceRowDto {
+    /**
+     * 
+     * @type {Array<string>}
+     * @memberof OpeningBalanceRowDto
+     */
+    currencyIds?: Array<string>;
+    /**
+     * 
+     * @type {Array<ForeignBalanceDto>}
+     * @memberof OpeningBalanceRowDto
+     */
+    foreignBalances?: Array<ForeignBalanceDto>;
     /**
      * 
      * @type {string}
@@ -122,6 +142,8 @@ export function OpeningBalanceRowDtoFromJSONTyped(json: any, ignoreDiscriminator
     }
     return {
         
+        'currencyIds': json['currencyIds'] == null ? undefined : json['currencyIds'],
+        'foreignBalances': json['foreignBalances'] == null ? undefined : ((json['foreignBalances'] as Array<any>).map(ForeignBalanceDtoFromJSON)),
         'accountId': json['accountId'] == null ? undefined : json['accountId'],
         'code': json['code'] == null ? undefined : json['code'],
         'name': json['name'] == null ? undefined : json['name'],
@@ -150,6 +172,8 @@ export function OpeningBalanceRowDtoToJSONTyped(value?: OpeningBalanceRowDto | n
 
     return {
         
+        'currencyIds': value['currencyIds'],
+        'foreignBalances': value['foreignBalances'] == null ? undefined : ((value['foreignBalances'] as Array<any>).map(ForeignBalanceDtoToJSON)),
         'accountId': value['accountId'],
         'code': value['code'],
         'name': value['name'],

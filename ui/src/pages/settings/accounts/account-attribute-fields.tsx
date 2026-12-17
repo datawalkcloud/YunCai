@@ -266,7 +266,7 @@ export function AccountAttributeFields({
                         />
                     )}
                     <p className="text-[12.5px] text-(--muted-foreground)">
-                        可勾选的币别已保存在科目上，但凭证分录暂未接入原币与汇率，此设置当前不影响制单与账簿。
+                        凭证和期初余额可按所选币别录入原币和汇率，折算后的本币金额参与试算平衡。
                     </p>
                 </div>
             )}

@@ -94,6 +94,9 @@ namespace YunCai.Modules.AccountSets.Application
 
             try
             {
+                if ((request.IsBase != currency.IsBase || request.ConvertType != currency.ConvertType)
+                    && await _currencyRepository.IsReferencedAsync(id, cancellationToken))
+                    throw new SettingsException("币别已关联科目或凭证，不能切换本位币或折算方式。");
                 currency.Update(code, request.Name, request.Rate, request.ConvertType, request.IsBase);
             }
             catch (ArgumentException ex)
@@ -124,6 +127,8 @@ namespace YunCai.Modules.AccountSets.Application
                 throw new SettingsException("本位币不可删除，请先将其他币别设为本位币。");
             }
 
+            if (await _currencyRepository.IsReferencedAsync(id, cancellationToken))
+                throw new SettingsException("币别已关联科目或凭证，不能删除。");
             _currencyRepository.Remove(currency);
             await _currencyRepository.SaveChangesAsync(cancellationToken);
             return true;

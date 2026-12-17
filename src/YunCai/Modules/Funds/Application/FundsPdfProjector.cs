@@ -318,14 +318,17 @@ namespace YunCai.Modules.Funds.Application
                 ]))
                 .ToList();
 
-            body.Add(new PrintRow(
-            [
-                new PrintCell($"合计（{rows.Count} 个账户）", ColSpan: 3, Css: PdfCss.Strong),
-                new PrintCell(PdfText.AmountAlways(rows.Sum(r => r.OpeningBalance)), Css: PdfCss.Strong),
-                new PrintCell(PdfText.AmountAlways(rows.Sum(r => r.Debit)), Css: PdfCss.Strong),
-                new PrintCell(PdfText.AmountAlways(rows.Sum(r => r.Credit)), Css: PdfCss.Strong),
-                new PrintCell(PdfText.AmountAlways(rows.Sum(r => r.Balance)), Css: PdfCss.Strong),
-            ]));
+            foreach (var group in rows.GroupBy(r => r.Currency))
+            {
+                body.Add(new PrintRow(
+                [
+                    new PrintCell($"{group.Key}合计（{group.Count()} 个账户）", ColSpan: 3, Css: PdfCss.Strong),
+                    new PrintCell(PdfText.AmountAlways(group.Sum(r => r.OpeningBalance)), Css: PdfCss.Strong),
+                    new PrintCell(PdfText.AmountAlways(group.Sum(r => r.Debit)), Css: PdfCss.Strong),
+                    new PrintCell(PdfText.AmountAlways(group.Sum(r => r.Credit)), Css: PdfCss.Strong),
+                    new PrintCell(PdfText.AmountAlways(group.Sum(r => r.Balance)), Css: PdfCss.Strong),
+                ]));
+            }
 
             var head = new List<PrintMeta>();
             if (!string.IsNullOrWhiteSpace(context.CompanyName)) head.Add(new PrintMeta($"编制单位：{context.CompanyName}"));

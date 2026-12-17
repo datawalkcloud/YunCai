@@ -7,6 +7,7 @@
 Name | Type
 ------------ | -------------
 `accountId` | string
+`foreignBalances` | [Array&lt;ForeignBalanceDto&gt;](ForeignBalanceDto.md)
 `amount` | number
 `quantity` | number
 
@@ -18,6 +19,7 @@ import type { OpeningBalanceItem } from ''
 // TODO: Update the object below with actual values
 const example = {
   "accountId": null,
+  "foreignBalances": null,
   "amount": null,
   "quantity": null,
 } satisfies OpeningBalanceItem

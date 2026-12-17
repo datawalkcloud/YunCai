@@ -65,6 +65,30 @@ export interface CreateVoucherEntryRequest {
     unitPrice?: number;
     /**
      * 
+     * @type {string}
+     * @memberof CreateVoucherEntryRequest
+     */
+    currencyId?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof CreateVoucherEntryRequest
+     */
+    foreignAmount?: number | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof CreateVoucherEntryRequest
+     */
+    exchangeRate?: number | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof CreateVoucherEntryRequest
+     */
+    convertType?: number | null;
+    /**
+     * 
      * @type {Array<VoucherEntryAssistRequest>}
      * @memberof CreateVoucherEntryRequest
      */
@@ -94,6 +118,10 @@ export function CreateVoucherEntryRequestFromJSONTyped(json: any, ignoreDiscrimi
         'credit': json['credit'] == null ? undefined : json['credit'],
         'quantity': json['quantity'] == null ? undefined : json['quantity'],
         'unitPrice': json['unitPrice'] == null ? undefined : json['unitPrice'],
+        'currencyId': json['currencyId'] == null ? undefined : json['currencyId'],
+        'foreignAmount': json['foreignAmount'] == null ? undefined : json['foreignAmount'],
+        'exchangeRate': json['exchangeRate'] == null ? undefined : json['exchangeRate'],
+        'convertType': json['convertType'] == null ? undefined : json['convertType'],
         'assists': json['assists'] == null ? undefined : ((json['assists'] as Array<any>).map(VoucherEntryAssistRequestFromJSON)),
     };
 }
@@ -115,6 +143,10 @@ export function CreateVoucherEntryRequestToJSONTyped(value?: CreateVoucherEntryR
         'credit': value['credit'],
         'quantity': value['quantity'],
         'unitPrice': value['unitPrice'],
+        'currencyId': value['currencyId'],
+        'foreignAmount': value['foreignAmount'],
+        'exchangeRate': value['exchangeRate'],
+        'convertType': value['convertType'],
         'assists': value['assists'] == null ? undefined : ((value['assists'] as Array<any>).map(VoucherEntryAssistRequestToJSON)),
     };
 }

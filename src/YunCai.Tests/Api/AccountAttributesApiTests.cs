@@ -22,6 +22,97 @@ public sealed class AccountAttributesApiTests : IDisposable
 
     public void Dispose() => _h.Dispose();
 
+    [Fact]
+    public async Task ForeignBalance_OpeningVoucherAndReconciliation_RoundTrip()
+    {
+        var id = await _h.CreateAccountSetAsync("外币核算");
+        var usd = await AddCurrencyAsync(id, "USD", "美元");
+        var eur = await AddCurrencyAsync(id, "EUR", "欧元");
+        var created = await CreateAsync(id, new
+        {
+            code = "1002", name = "银行存款", category = 1, direction = 1, isCashAccount = true,
+            isForeignCurrencyAccounted = true, currencyIds = new[] { usd, eur }
+        });
+        var accountId = created.Account!.Id;
+        var counter = _h.AddRootAccount(id, "1001", "库存现金");
+        var path = AccountsPath(id) + "/opening-balances";
+        var balances = new[] {
+            new { currencyId = usd, foreignAmount = 90.40m, exchangeRate = 7m, convertType = 1 },
+            new { currencyId = eur, foreignAmount = -1m, exchangeRate = 8m, convertType = 1 }
+        };
+        var opening = await _client.PutAsJsonAsync(path, new { items = new[] {
+            new { accountId, amount = 624.80m, foreignBalances = balances }
+        } });
+        Assert.True(opening.IsSuccessStatusCode, await opening.Content.ReadAsStringAsync());
+        var read = await _client.GetFromJsonAsync<Modules.Accounting.Application.OpeningBalancesDto>(path);
+        var row = read!.Rows.Single(r => r.AccountId == accountId);
+        Assert.Equal(624.80m, row.OpeningBalance);
+        Assert.Equal(2, row.ForeignBalances.Count);
+
+        var vouchers = ApiHarness.ResourcePath(id, "Vouchers");
+        object Request(decimal rate) => new {
+            word = "记", date = "2026-02-15", entries = new object[] {
+                new { summary = "收款", accountId, debit = 14.40m, currencyId = usd, foreignAmount = 2m, exchangeRate = rate, convertType = 1 },
+                new { summary = "转出", accountId = counter, credit = 14.40m }
+            }
+        };
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(vouchers, Request(7m))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(vouchers, Request(0m))).StatusCode);
+        var posted = await _client.PostAsJsonAsync(vouchers, Request(7.2m));
+        Assert.True(posted.IsSuccessStatusCode, await posted.Content.ReadAsStringAsync());
+        var voucher = await posted.Content.ReadFromJsonAsync<Modules.Vouchers.Application.VoucherDetailDto>();
+        var detail = await _client.GetFromJsonAsync<Modules.Vouchers.Application.VoucherDetailDto>($"{vouchers}/{voucher!.Id}");
+        var entry = detail!.Entries.Single(e => e.AccountId == accountId);
+        Assert.Equal(usd, entry.CurrencyId);
+        Assert.Equal(2m, entry.ForeignAmount);
+        Assert.Equal(7.2m, entry.ExchangeRate);
+        var journal = await _client.PostAsJsonAsync(ApiHarness.ResourcePath(id, "Journals"), new {
+            accountId, name = "美元户", code = "001", currency = "美元", type = 2, openingBalance = 92.40m
+        });
+        Assert.True(journal.IsSuccessStatusCode, await journal.Content.ReadAsStringAsync());
+        var reportPath = ApiHarness.ResourcePath(id, "fund-reports/reconciliation") + "?date=2026-02-28";
+        var report = await _client.GetFromJsonAsync<Modules.Funds.Application.FundReconciliationDto>(reportPath);
+        var result = Assert.Single(report!.Rows);
+        Assert.Equal("美元", result.Currency);
+        Assert.Equal(92.40m, result.LedgerBalance);
+        Assert.True(result.Balanced);
+        (await _client.PostAsync($"{vouchers}/{voucher.Id}/unpost", null)).EnsureSuccessStatusCode();
+        report = await _client.GetFromJsonAsync<Modules.Funds.Application.FundReconciliationDto>(reportPath);
+        Assert.Equal(90.40m, Assert.Single(report!.Rows).LedgerBalance);
+    }
+
+    [Fact]
+    public async Task ForeignBalance_DivideAndClear_PreservesSettings()
+    {
+        var id = await _h.CreateAccountSetAsync("原币除法折算");
+        var currencyId = await AddCurrencyAsync(id, "JPY", "日元", 2);
+        var settings = new { isForeignCurrencyAccounted = true, currencyIds = new[] { currencyId } };
+        var created = await CreateAsync(id, new
+        {
+            code = "1002", name = "银行存款", category = 1, direction = 1,
+            settings.isForeignCurrencyAccounted, settings.currencyIds
+        });
+        var accountId = created.Account!.Id;
+        var path = AccountsPath(id) + "/opening-balances";
+        var fx = new { currencyId, foreignAmount = -1m, exchangeRate = 8m, convertType = 2 };
+        Task<HttpResponseMessage> Save(decimal amount, params object[] foreignBalances) =>
+            _client.PutAsJsonAsync(path, new { items = new[] { new { accountId, amount, foreignBalances } } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(-0.26m, fx, fx)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(-0.12m, fx)).StatusCode);
+        (await Save(-0.13m, fx)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.OK, (await UpdateAsync(id, accountId, settings)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await UpdateAsync(id, accountId, new { isForeignCurrencyAccounted = false })).Status);
+        var read = await _client.GetFromJsonAsync<Modules.Accounting.Application.OpeningBalancesDto>(path);
+        Assert.Equal(-1m, Assert.Single(Assert.Single(read!.Rows).ForeignBalances).ForeignAmount);
+        (await Save(0m)).EnsureSuccessStatusCode();
+        read = await _client.GetFromJsonAsync<Modules.Accounting.Application.OpeningBalancesDto>(path);
+        var row = Assert.Single(read!.Rows);
+        Assert.Empty(row.ForeignBalances);
+        Assert.Equal(0m, row.OpeningBalance);
+        Assert.Equal(currencyId, Assert.Single(row.CurrencyIds));
+    }
+
     private static string AccountsPath(Guid accountSetId) => ApiHarness.ResourcePath(accountSetId, "Accounts");
 
     private static readonly System.Text.Json.JsonSerializerOptions JsonWeb =
@@ -66,11 +157,11 @@ public sealed class AccountAttributesApiTests : IDisposable
         => await _client.GetFromJsonAsync<List<AccountModel>>(AccountsPath(accountSetId)) ?? [];
 
     /// <summary>新建一枚非本位币并返回标识（首次访问币别列表会自动补种人民币本位币）。</summary>
-    private async Task<Guid> AddCurrencyAsync(Guid accountSetId, string code, string name)
+    private async Task<Guid> AddCurrencyAsync(Guid accountSetId, string code, string name, int convertType = 1)
     {
         var response = await _client.PostAsJsonAsync(
             ApiHarness.ResourcePath(accountSetId, "Currencies"),
-            new { code, name, rate = 1m, isBase = false });
+            new { code, name, rate = 1m, isBase = false, convertType });
         response.EnsureSuccessStatusCode();
         var currency = await response.Content.ReadFromJsonAsync<CurrencyModel>();
         return currency!.Id;

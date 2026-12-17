@@ -28,18 +28,43 @@ namespace YunCai.Modules.Vouchers.Application
         private readonly IVoucherRepository _voucherRepository;
         private readonly AccountAssistGuard _assistGuard;
 
+        private readonly ICurrencyRepository? _currencies;
+
+        private async Task<IReadOnlyDictionary<Guid, Currency>> LoadCurrencies(Guid accountSetId,
+            IReadOnlyList<CreateVoucherEntryRequest> entries, CancellationToken cancellationToken)
+        {
+            if (_currencies == null || !entries.Any(e => e.CurrencyId.HasValue))
+                return new Dictionary<Guid, Currency>();
+            return (await _currencies.GetAllAsync(accountSetId, cancellationToken)).ToDictionary(c => c.Id);
+        }
+
+        private static ForeignMoney? ValidateForeign(Account account, CreateVoucherEntryRequest entry,
+            IReadOnlyDictionary<Guid, Currency> currencies)
+        {
+            if (entry.CurrencyId == null && entry.ForeignAmount == null && entry.ExchangeRate == null && entry.ConvertType == null)
+                return null;
+            if (entry.CurrencyId is not Guid id || entry.ForeignAmount is not decimal amount ||
+                entry.ExchangeRate is not decimal rate || !currencies.TryGetValue(id, out var currency))
+                throw new VoucherException("请完整填写本账套币别、原币金额和汇率。");
+            var money = new ForeignMoney(id, amount, rate, entry.ConvertType ?? (int)currency.ConvertType);
+            if (money.ToLocal(account, currencies) != entry.Debit + entry.Credit)
+                throw new VoucherException("原币按汇率折算后与分录本币金额不一致。");
+            return money;
+        }
+
         public VoucherService(
             IAccountSetRepository accountSetRepository,
             IAccountRepository accountRepository,
             IAssistItemRepository assistItemRepository,
             IVoucherRepository voucherRepository,
-            AccountAssistGuard assistGuard)
+            AccountAssistGuard assistGuard, ICurrencyRepository? currencies = null)
         {
             _accountSetRepository = accountSetRepository;
             _accountRepository = accountRepository;
             _assistItemRepository = assistItemRepository;
             _voucherRepository = voucherRepository;
             _assistGuard = assistGuard;
+            _currencies = currencies;
         }
 
         /// <summary>获取指定账套的凭证（按日期范围过滤，含借贷合计与分录明细）。</summary>
@@ -237,6 +262,7 @@ namespace YunCai.Modules.Vouchers.Application
             try
             {
                 voucher = Voucher.Create(accountSetId, word, number, request.Date, preparer, request.AttachmentCount, request.Remark);
+                var currencies = await LoadCurrencies(accountSetId, request.Entries, cancellationToken);
                 var lines = new List<AssistLine>(request.Entries.Count);
 
                 foreach (var entry in request.Entries)
@@ -264,7 +290,8 @@ namespace YunCai.Modules.Vouchers.Application
 
                     var references = ToAssistReferences(entry.Assists);
                     lines.Add(new AssistLine(account, references));
-                    voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, references, entry.Quantity, entry.UnitPrice);
+                    voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, references, entry.Quantity, entry.UnitPrice,
+                        ValidateForeign(account, entry, currencies));
                 }
 
                 // 末级科目与借贷平衡之外，还要按科目的辅助核算维度配置逐条校验（设计文档 A2）。
@@ -330,6 +357,7 @@ namespace YunCai.Modules.Vouchers.Application
                 // 以原地更新方式替换分录，避免 DELETE 操作触发 Npgsql 并发校验。
                 var existingEntries = voucher.Entries.ToList();
                 var requestEntries = request.Entries;
+                var currencies = await LoadCurrencies(accountSetId, request.Entries, cancellationToken);
                 var lines = new List<AssistLine>(requestEntries.Count);
 
                 // 更新已有分录（按位置一一对应）
@@ -359,7 +387,8 @@ namespace YunCai.Modules.Vouchers.Application
 
                     var references = ToAssistReferences(entry.Assists);
                     lines.Add(new AssistLine(account, references));
-                    voucher.UpdateEntry(existingEntries[i].Id, entry.Summary, entry.AccountId, entry.Debit, entry.Credit, references, entry.Quantity, entry.UnitPrice);
+                    voucher.UpdateEntry(existingEntries[i].Id, entry.Summary, entry.AccountId, entry.Debit, entry.Credit, references, entry.Quantity, entry.UnitPrice,
+                        ValidateForeign(account, entry, currencies));
                 }
 
                 // 新增多余分录
@@ -389,7 +418,8 @@ namespace YunCai.Modules.Vouchers.Application
 
                     var references = ToAssistReferences(entry.Assists);
                     lines.Add(new AssistLine(account, references));
-                    voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, references, entry.Quantity, entry.UnitPrice);
+                    voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, references, entry.Quantity, entry.UnitPrice,
+                        ValidateForeign(account, entry, currencies));
                 }
 
                 // 删除多余分录

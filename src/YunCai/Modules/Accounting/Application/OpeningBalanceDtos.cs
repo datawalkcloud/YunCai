@@ -2,9 +2,14 @@ using YunCai.Modules.Accounting.Domain;
 
 namespace YunCai.Modules.Accounting.Application
 {
+    public sealed record ForeignBalanceDto(Guid CurrencyId, decimal ForeignAmount, decimal ExchangeRate, int ConvertType);
+
     /// <summary>期初余额表单行：末级科目可录入，非末级科目由下级汇总（只读）。</summary>
     public sealed class OpeningBalanceRowDto
     {
+        public IReadOnlyList<Guid> CurrencyIds { get; init; } = [];
+        public IReadOnlyList<ForeignBalanceDto> ForeignBalances { get; init; } = [];
+
         public Guid AccountId { get; init; }
 
         public string Code { get; init; } = null!;
@@ -67,6 +72,7 @@ namespace YunCai.Modules.Accounting.Application
     {
         public Guid AccountId { get; init; }
 
+        public IReadOnlyList<ForeignBalanceDto>? ForeignBalances { get; init; }
         public decimal Amount { get; init; }
 
         /// <summary>期初数量（数量核算科目可选，按余额方向为正）。</summary>

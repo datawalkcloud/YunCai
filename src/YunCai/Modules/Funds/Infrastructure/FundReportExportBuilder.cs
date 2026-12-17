@@ -133,19 +133,19 @@ namespace YunCai.Modules.Funds.Infrastructure
             {
                 rows.Add(ReconciliationColumns.ToDictionary(c => c, _ => (object?)string.Empty));
             }
-            else
+            foreach (var group in data.Rows.GroupBy(r => r.Currency))
             {
                 rows.Add(new Dictionary<string, object?>
                 {
                     ["项目"] = "合计",
                     ["名称"] = string.Empty,
-                    ["币别"] = string.Empty,
-                    ["期初余额"] = Amount(data.Rows.Sum(r => r.OpeningBalance)),
-                    ["借方(收入)"] = Amount(data.Rows.Sum(r => r.Debit)),
-                    ["贷方(支出)"] = Amount(data.Rows.Sum(r => r.Credit)),
-                    ["余额"] = Amount(data.Rows.Sum(r => r.Balance)),
-                    ["账面余额"] = Amount(data.Rows.Sum(r => r.LedgerBalance)),
-                    ["差异"] = Amount(data.Rows.Sum(r => r.Difference)),
+                    ["币别"] = group.Key,
+                    ["期初余额"] = Amount(group.Sum(r => r.OpeningBalance)),
+                    ["借方(收入)"] = Amount(group.Sum(r => r.Debit)),
+                    ["贷方(支出)"] = Amount(group.Sum(r => r.Credit)),
+                    ["余额"] = Amount(group.Sum(r => r.Balance)),
+                    ["账面余额"] = Amount(group.Sum(r => r.LedgerBalance)),
+                    ["差异"] = Amount(group.Sum(r => r.Difference)),
                 });
             }
 

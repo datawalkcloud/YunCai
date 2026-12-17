@@ -30,10 +30,12 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useCurrentAccountSet, useDefaultAccountingPeriod, type AccountingPeriod } from "@/accountSets/useCurrentAccountSet"
 import {
     AccountsApi,
+    CurrenciesApi,
     ReportsApi,
     VouchersApi,
     VoucherTemplatesApi,
     type AccountDto,
+    type CurrencyDto,
     type VoucherAttachmentDto,
     type VoucherDetailDto,
     type VoucherEntryDto,
@@ -42,6 +44,7 @@ import {
 } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { amountToChineseUppercase } from "@/lib/amount-uppercase"
+import { convertForeign } from "@/lib/foreign-currency"
 import { toISODate, fmtAmount } from "@/lib/format"
 import { setPath } from "@/accountSets/url-id"
 import { cn } from "@/lib/utils"
@@ -84,6 +87,16 @@ interface EntryRow {
     quantity: string
     unitPrice: string
     assists: Record<number, string>
+    /** 外币核算：币种 id；空串表示本币（兼容历史凭证）。 */
+    currencyId: string
+    /** 原币金额（文本，最多 2 位小数）。 */
+    foreignAmount: string
+    /** 汇率（文本，最多 8 位小数）。 */
+    exchangeRate: string
+    /** 折算方式：2 除（本币 = 原币 ÷ 汇率）、1 乘（本币 = 原币 × 汇率）。 */
+    convertType: number
+    /** 外币折算时本币落账的方向。 */
+    fxSide: "debit" | "credit"
 }
 
 const blankRow = (key: number): EntryRow => ({
@@ -95,6 +108,11 @@ const blankRow = (key: number): EntryRow => ({
     quantity: "",
     unitPrice: "",
     assists: {},
+    currencyId: "",
+    foreignAmount: "",
+    exchangeRate: "",
+    convertType: 1,
+    fxSide: "debit",
 })
 const blankRows = () => [0, 1, 2, 3, 4].map(blankRow)
 
@@ -111,6 +129,23 @@ function assistsOf(entry: VoucherEntryDto): Record<number, string> {
         if (a.type != null && a.assistItemId) assists[a.type] = a.assistItemId
     }
     return assists
+}
+
+/** 金额文本（两位小数本币）→ 定点字符串。 */
+function fmt2(n: number): string {
+    return n.toFixed(2)
+}
+
+/** 金额输入净化：仅保留数字与首个小数点，限制小数位数（原币 2 位、汇率 8 位），并拒绝负号。 */
+function sanitizeDecimal(raw: string, maxDecimals: number): string {
+    let s = raw.replace(/[^\d.]/g, "")
+    const firstDot = s.indexOf(".")
+    if (firstDot >= 0) {
+        const int = s.slice(0, firstDot)
+        const dec = s.slice(firstDot + 1).replace(/\./g, "").slice(0, maxDecimals)
+        return `${int}.${dec}`
+    }
+    return s
 }
 
 /** 制单默认日期：今天，若不在当前会计期间内则归到期间边界。 */
@@ -445,6 +480,8 @@ export default function VoucherSheet({
     const { message, modal } = App.useApp()
 
     const [accounts, setAccounts] = useState<AccountDto[]>([])
+    /** 账套币种档案，用于外币核算下拉（含本币 isBase）。 */
+    const [currencies, setCurrencies] = useState<CurrencyDto[]>([])
     /** 全量科目（含上级），用于拼层级路径与推导下一个可用下级编码。 */
     const [allAccounts, setAllAccounts] = useState<AccountDto[]>([])
     /** 科目 id → 层级名称（上级名称-本级名称），凭证录入格与下拉都按「末级编码 + 层级名称」展示。 */
@@ -645,6 +682,90 @@ export default function VoucherSheet({
         commitRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)))
 
     const accountsById = useMemo(() => new Map(accounts.map((a) => [a.id ?? "", a])), [accounts])
+
+    /* ── 外币核算：币种档案与派生工具 ── */
+    // 账套切换时重新加载可用币别。
+    useEffect(() => {
+        if (!token || !accountSetId) return
+        let cancelled = false
+        setCurrencies([])
+        new CurrenciesApi(apiConfig(token))
+            .accountsetsAccountSetIdCurrenciesGet({ accountSetId })
+            .then((list) => {
+                if (!cancelled) setCurrencies(list ?? [])
+            })
+            .catch(() => {
+                if (!cancelled) message.warning("币别档案加载失败，请刷新后再录入外币。")
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [token, accountSetId, message])
+
+    /** 本币（isBase），用于「本币」选项文案。 */
+    const baseCurrency = useMemo(() => currencies.find((c) => c.isBase) ?? null, [currencies])
+    /** 全部外币候选（排除本币）。 */
+    const foreignCurrencies = useMemo(() => currencies.filter((c) => !c.isBase), [currencies])
+    /** 科目可用外币：按科目 currencyIds 过滤；未挂币种的科目视为纯本币。 */
+    const foreignCurrenciesOf = useCallback(
+        (account?: AccountDto): CurrencyDto[] => {
+            const ids = account?.currencyIds
+            if (!ids || ids.length === 0) return []
+            const set = new Set(ids.map((x) => String(x)))
+            return foreignCurrencies.filter((c) => set.has(String(c.id)))
+        },
+        [foreignCurrencies],
+    )
+    /** 币种默认汇率文本（取不到留空由用户填）。 */
+    const rateTextOf = (c?: CurrencyDto | null): string => (c?.rate != null ? String(c.rate) : "")
+
+    /** 币种显示名（编码 + 名称）。 */
+    const currencyLabel = (c: CurrencyDto) => `${c.code ?? ""} ${c.name ?? ""}`.trim()
+
+    /** 外币重算：改原币 / 汇率 / 方向后按 convertForeign 回写本币到 fxSide 一侧。 */
+    const setFx = (row: EntryRow, patch: Partial<EntryRow>) =>
+        commitRows((prev) =>
+            prev.map((r) => {
+                if (r.key !== row.key) return r
+                const merged: EntryRow = { ...r, ...patch }
+                if (!merged.currencyId) return merged
+                const amount = toAmount(merged.foreignAmount)
+                const rate = toAmount(merged.exchangeRate)
+                if (amount !== 0 && rate > 0) {
+                    const base = fmt2(convertForeign(amount, rate, merged.convertType ?? 1))
+                    if (merged.fxSide === "credit") return { ...merged, credit: base, debit: "" }
+                    return { ...merged, debit: base, credit: "" }
+                }
+                return { ...merged, debit: "", credit: "" }
+            }),
+        )
+
+    /** 借贷方向切换：在两侧间移动已算出的本币金额。 */
+    const toggleFxSide = (row: EntryRow) =>
+        commitRows((prev) =>
+            prev.map((r) => {
+                if (r.key !== row.key) return r
+                const nextSide: "debit" | "credit" = r.fxSide === "credit" ? "debit" : "credit"
+                const amount = r.debit || r.credit
+                return nextSide === "debit"
+                    ? { ...r, fxSide: "debit", debit: amount, credit: "" }
+                    : { ...r, fxSide: "credit", debit: "", credit: amount }
+            }),
+        )
+
+    /** 选择币种：本币清空原币/汇率保留已录本币；外币套用默认汇率并立即重算。 */
+    const onCurrencyChange = (row: EntryRow, id: string) => {
+        if (!id) {
+            patchRow(row.key, { currencyId: "", foreignAmount: "", exchangeRate: "", convertType: 1 })
+            return
+        }
+        const currency = currencies.find((c) => c.id === id)
+        setFx(row, {
+            currencyId: id,
+            exchangeRate: rateTextOf(currency),
+            convertType: currency?.convertType ?? 1,
+        })
+    }
 
     /* ── 下拉里「＋」快速新增下一级科目（编码位数按账套编码方案推导，类别/方向由后端继承上级）── */
     const codingScheme = accountSet?.accountCodingScheme ?? "4-2-2-2"
@@ -850,7 +971,11 @@ export default function VoucherSheet({
     /** 借贷方金额互换（空格键）。 */
     const swapRow = (key: number) =>
         commitRows((prev) =>
-            prev.map((r) => (r.key === key ? { ...r, debit: r.credit, credit: r.debit } : r)),
+            prev.map((r) =>
+                r.key === key
+                    ? { ...r, debit: r.credit, credit: r.debit, fxSide: r.fxSide === "credit" ? "debit" : "credit" }
+                    : r,
+            ),
         )
 
     /**
@@ -1071,6 +1196,11 @@ export default function VoucherSheet({
                 quantity: e.quantity ? String(e.quantity) : "",
                 unitPrice: e.unitPrice ? String(e.unitPrice) : "",
                 assists: assistsOf(e),
+                currencyId: e.currencyId ?? "",
+                foreignAmount: e.foreignAmount != null ? String(e.foreignAmount) : "",
+                exchangeRate: e.exchangeRate != null ? String(e.exchangeRate) : "",
+                convertType: e.convertType ?? 1,
+                fxSide: e.credit && !e.debit ? ("credit" as const) : ("debit" as const),
             }))
             clearHistory()
             setRows(mapped.length > 0 ? mapped : blankRows())
@@ -1123,6 +1253,11 @@ export default function VoucherSheet({
                     quantity: toAmount(r.quantity) || undefined,
                     unitPrice: toAmount(r.unitPrice) || undefined,
                     assists: assists.length > 0 ? assists : undefined,
+                    // 外币核算：本币（未选外币）时相关字段留空，兼容历史凭证。
+                    currencyId: r.currencyId || undefined,
+                    foreignAmount: r.currencyId && toAmount(r.foreignAmount) !== 0 ? toAmount(r.foreignAmount) : undefined,
+                    exchangeRate: r.currencyId && toAmount(r.exchangeRate) !== 0 ? toAmount(r.exchangeRate) : undefined,
+                    convertType: r.currencyId ? r.convertType ?? 1 : undefined,
                 }
             })
         setSaving(true)
@@ -1188,11 +1323,28 @@ export default function VoucherSheet({
         const noAccount: number[] = []
         const badAmount: number[] = []
         const noAssist: string[] = []
+        const emptyForeign: number[] = []
+        const noRate: number[] = []
+        const mismatchForeign: number[] = []
         rows.forEach((r, i) => {
             if (!active.includes(r)) return
             const line = i + 1
             if (!r.accountId) noAccount.push(line)
             if ((toAmount(r.debit) !== 0) === (toAmount(r.credit) !== 0)) badAmount.push(line)
+            // 外币行：原币必填且本币须等于折算结果，防止空原币被过滤丢行或手改本币导致不一致。
+            if (r.currencyId) {
+                const amount = toAmount(r.foreignAmount)
+                const rate = toAmount(r.exchangeRate)
+                if (amount === 0) {
+                    emptyForeign.push(line)
+                } else if (rate <= 0) {
+                    noRate.push(line)
+                } else {
+                    const base = convertForeign(amount, rate, r.convertType ?? 1)
+                    const entered = toAmount(r.debit) || toAmount(r.credit)
+                    if (Math.abs(entered - base) >= 0.005) mismatchForeign.push(line)
+                }
+            }
             const missing = assistTypesOf(r.accountId)
                 .filter((c) => c.isRequired !== false && !r.assists[c.type as number])
                 .map((c) => assistLabel(c.type))
@@ -1201,6 +1353,9 @@ export default function VoucherSheet({
         const problems = [
             noAccount.length > 0 ? `第 ${noAccount.join("、")} 行未选科目` : "",
             badAmount.length > 0 ? `第 ${badAmount.join("、")} 行需且只能填借方或贷方之一` : "",
+            emptyForeign.length > 0 ? `第 ${emptyForeign.join("、")} 行选择了外币但未填原币` : "",
+            noRate.length > 0 ? `第 ${noRate.join("、")} 行外币原币已填但汇率需大于 0` : "",
+            mismatchForeign.length > 0 ? `第 ${mismatchForeign.join("、")} 行本币与原币折算结果不一致，请重填原币或汇率` : "",
             ...noAssist,
         ].filter(Boolean)
         if (problems.length > 0) {
@@ -1317,6 +1472,11 @@ export default function VoucherSheet({
                 quantity: "",
                 unitPrice: "",
                 assists: {},
+                currencyId: "",
+                foreignAmount: "",
+                exchangeRate: "",
+                convertType: 1,
+                fxSide: "debit" as const,
             })),
         )
         // 模板行科目可能是非末级/停用（不在末级候选里），补禁用项保住回显；制单时改选末级即可。
@@ -1670,7 +1830,9 @@ export default function VoucherSheet({
             }}
             onChange={(v) => {
                 const patch: Partial<EntryRow> =
-                    side === "debit" ? { debit: v, credit: "" } : { credit: v, debit: "" }
+                    side === "debit"
+                        ? { debit: v, credit: "", fxSide: "debit" }
+                        : { credit: v, debit: "", fxSide: "credit" }
                 const qty = toAmount(r.quantity)
                 if (qty !== 0) {
                     const amount = toAmount(v)
@@ -1745,6 +1907,84 @@ export default function VoucherSheet({
                         金额自动 = 数量 × 单价；也可先填金额，再由数量反算单价。
                     </p>
                 </div>
+            </div>
+        )
+    }
+
+    /**
+     * 外币核算紧凑面板：科目选中后即显示，含币别选择、原币、汇率与借贷方向切换。
+     * 仅在科目挂有外币候选、或该行历史已选外币时展示；否则回退到本币余额行。
+     */
+    const renderFxPanel = (r: EntryRow, account: AccountDto | undefined) => {
+        const fxList = foreignCurrenciesOf(account)
+        if (fxList.length === 0 && !r.currencyId) {
+            if (account?.isForeignCurrencyAccounted)
+                return <span className="px-2 text-xs text-(--muted-foreground)">外币档案尚未就绪，请检查币别设置</span>
+            return null
+        }
+        const options = [
+            { value: "", label: baseCurrency ? currencyLabel(baseCurrency) : "本币" },
+            ...fxList.map((c) => ({ value: c.id ?? "", label: currencyLabel(c) })),
+        ]
+        const isForeign = !!r.currencyId
+        return (
+            <div
+                className="flex shrink-0 items-center gap-1 overflow-x-auto whitespace-nowrap px-1 text-[11.5px] leading-4"
+                onKeyDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+            >
+                <Select
+                    size="small"
+                    variant="borderless"
+                    className="min-w-[70px]"
+                    style={{ width: 88 }}
+                    popupMatchSelectWidth={false}
+                    suffixIcon={<ChevronDownIcon className="text-[9px]" />}
+                    value={r.currencyId || undefined}
+                    placeholder="本币"
+                    options={options}
+                    onChange={(v) => onCurrencyChange(r, String(v ?? ""))}
+                />
+                {isForeign && (
+                    <>
+                        <span className="text-(--muted-foreground)">原币</span>
+                        <Input
+                            size="small"
+                            variant="borderless"
+                            aria-label="原币金额"
+                            style={{ width: 90 }}
+                            inputMode="decimal"
+                            value={r.foreignAmount}
+                            placeholder="0.00"
+                            onChange={(e) => setFx(r, { foreignAmount: (e.target.value.startsWith("-") ? "-" : "") + sanitizeDecimal(e.target.value, 2) })}
+                        />
+                        <span className="text-(--muted-foreground)">{r.convertType === 2 ? "÷" : "×"} 汇率</span>
+                        <Input
+                            size="small"
+                            variant="borderless"
+                            aria-label="汇率"
+                            style={{ width: 86 }}
+                            inputMode="decimal"
+                            value={r.exchangeRate}
+                            placeholder="汇率"
+                            onChange={(e) => setFx(r, { exchangeRate: sanitizeDecimal(e.target.value, 8) })}
+                        />
+                        <Tooltip title="切换借贷方向">
+                            <button
+                                type="button"
+                                className={cn(
+                                    "shrink-0 rounded border border-(--border) px-1 text-[11px] leading-4",
+                                    r.fxSide === "credit"
+                                        ? "border-(--brand) text-(--brand)"
+                                        : "text-(--muted-foreground)",
+                                )}
+                                onClick={() => toggleFxSide(r)}
+                            >
+                                {r.fxSide === "credit" ? "贷" : "借"}
+                            </button>
+                        </Tooltip>
+                    </>
+                )}
             </div>
         )
     }
@@ -2077,17 +2317,52 @@ export default function VoucherSheet({
                                                     onOpenChange={(open) => {
                                                         if (open) setAssistPanelRow(r.key)
                                                     }}
-                                                    // 换科目后原辅助核算取值不再适用，清空重选。
+                                                    // 换科目后原辅助核算取值不再适用，清空重选；外币核算按新科目重置币种与折算。
                                                     onChange={(v) => {
-                                                        patchRow(r.key, { accountId: v, assists: {}, quantity: "", unitPrice: "" })
+                                                        const next = accountsById.get(v)
+                                                        const fxList = foreignCurrenciesOf(next)
+                                                        const def = fxList[0]
+                                                        const side: "debit" | "credit" =
+                                                            optFollowDirection && (next?.direction ?? 1) === 2
+                                                                ? "credit"
+                                                                : "debit"
+                                                        if (def) {
+                                                            // 挂外币的科目默认首币，清空原币与本币待用户重录。
+                                                            patchRow(r.key, {
+                                                                accountId: v,
+                                                                assists: {},
+                                                                quantity: "",
+                                                                unitPrice: "",
+                                                                currencyId: def.id ?? "",
+                                                                foreignAmount: "",
+                                                                exchangeRate: rateTextOf(def),
+                                                                convertType: def.convertType ?? 1,
+                                                                fxSide: side,
+                                                                debit: "",
+                                                                credit: "",
+                                                            })
+                                                        } else {
+                                                            patchRow(r.key, {
+                                                                accountId: v,
+                                                                assists: {},
+                                                                quantity: "",
+                                                                unitPrice: "",
+                                                                currencyId: "",
+                                                                foreignAmount: "",
+                                                                exchangeRate: "",
+                                                                convertType: 1,
+                                                                fxSide: side,
+                                                            })
+                                                        }
                                                         if (v) setAssistPanelRow(r.key)
                                                     }}
                                                 />
-                                                {account?.code && (
-                                                    <div className="shrink-0 pl-3 text-[12.5px] leading-4 font-medium tabular-nums text-(--muted-foreground)">
-                                                        余额：{(balances[account.code] ?? 0).toFixed(2)}
-                                                    </div>
-                                                )}
+                                                {renderFxPanel(r, account) ??
+                                                    (account?.code && (
+                                                        <div className="shrink-0 pl-3 text-[12.5px] leading-4 font-medium tabular-nums text-(--muted-foreground)">
+                                                            余额：{(balances[account.code] ?? 0).toFixed(2)}
+                                                        </div>
+                                                    ))}
                                                 {assistConfigsOfRow.length > 0 && assistPanelRow === r.key && (
                                                     <div className="absolute left-0 top-full z-30 w-[340px] rounded border border-(--border) bg-(--card) p-2 shadow-lg">
                                                         {assistConfigsOfRow.map((cfg) => (

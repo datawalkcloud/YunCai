@@ -1,4 +1,5 @@
 using YunCai.Modules.Assist.Domain;
+using YunCai.Modules.Accounting.Domain;
 
 namespace YunCai.Modules.Vouchers.Domain
 {
@@ -176,12 +177,13 @@ namespace YunCai.Modules.Vouchers.Domain
         }
 
         /// <summary>新增一条分录（仅暂存状态可用）。传入辅助核算取值时按科目配置登记。数量/单价仅数量核算科目使用。</summary>
-        public VoucherEntry AddEntry(string summary, Guid accountId, decimal debit, decimal credit, IReadOnlyCollection<AssistRef>? assists = null, decimal quantity = 0m, decimal unitPrice = 0m)
+        public VoucherEntry AddEntry(string summary, Guid accountId, decimal debit, decimal credit, IReadOnlyCollection<AssistRef>? assists = null, decimal quantity = 0m, decimal unitPrice = 0m, ForeignMoney? foreign = null)
         {
             EnsureDraft();
             GuardEntry(summary, accountId, debit, credit, quantity, unitPrice);
 
             var entry = new VoucherEntry(Guid.NewGuid(), Id, summary.Trim(), accountId, debit, credit, quantity, unitPrice);
+            entry.SetForeign(foreign);
             _entries.Add(entry);
             if (assists is { Count: > 0 })
             {
@@ -192,7 +194,7 @@ namespace YunCai.Modules.Vouchers.Domain
         }
 
         /// <summary>修改一条分录（仅暂存状态可用）。传入空集合表示清除该分录的辅助核算取值。数量/单价仅数量核算科目使用。</summary>
-        public void UpdateEntry(Guid entryId, string summary, Guid accountId, decimal debit, decimal credit, IReadOnlyCollection<AssistRef>? assists = null, decimal quantity = 0m, decimal unitPrice = 0m)
+        public void UpdateEntry(Guid entryId, string summary, Guid accountId, decimal debit, decimal credit, IReadOnlyCollection<AssistRef>? assists = null, decimal quantity = 0m, decimal unitPrice = 0m, ForeignMoney? foreign = null)
         {
             EnsureDraft();
             var entry = _entries.FirstOrDefault(e => e.Id == entryId)
@@ -200,6 +202,7 @@ namespace YunCai.Modules.Vouchers.Domain
 
             GuardEntry(summary, accountId, debit, credit, quantity, unitPrice);
             entry.Update(summary.Trim(), accountId, debit, credit, quantity, unitPrice);
+            entry.SetForeign(foreign);
             entry.SetAssists(assists ?? []);
             Reindex();
         }
@@ -299,6 +302,7 @@ namespace YunCai.Modules.Vouchers.Domain
                 // 红冲时数量随金额取反，单价不变，保持「数量×单价=金额」自洽。
                 var quantity = negateAmounts ? -entry.Quantity : entry.Quantity;
                 var cloned = new VoucherEntry(Guid.NewGuid(), copy.Id, summary, entry.AccountId, debit, credit, quantity, entry.UnitPrice);
+                cloned.SetForeign(entry.CopyForeign(negateAmounts));
                 cloned.SetLineNumber(entry.LineNumber);
                 copy._entries.Add(cloned);
                 if (entry.Assists.Count > 0)
@@ -333,6 +337,7 @@ namespace YunCai.Modules.Vouchers.Domain
             foreach (var entry in source._entries.OrderBy(e => e.LineNumber))
             {
                 var appended = new VoucherEntry(Guid.NewGuid(), Id, entry.Summary, entry.AccountId, entry.Debit, entry.Credit, entry.Quantity, entry.UnitPrice);
+                appended.SetForeign(entry.CopyForeign());
                 _entries.Add(appended);
                 if (entry.Assists.Count > 0)
                 {
