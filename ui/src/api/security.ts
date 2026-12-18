@@ -78,8 +78,23 @@ export function setUserEnabled(token: string, id: string, enabled: boolean): Pro
   return request<AdminUserDto>(`/users/${id}/status`, { method: 'PUT', body: JSON.stringify({ enabled }) }, token)
 }
 
-export function adminResetPassword(token: string, id: string, newPassword: string): Promise<void> {
-  return request<void>(`/users/${id}/reset-password`, { method: 'POST', body: JSON.stringify({ newPassword }) }, token)
+/** 管理员重置密码方式：自定义 / 随机强口令 / 手机号后六位。 */
+export type AdminResetMode = "custom" | "random" | "phoneTail"
+
+/**
+ * 管理员重置指定账号密码，返回重置后的明文口令（随机 / 后六位由服务端生成，供管理员复制转告）。
+ * 自定义模式下由前端传入 newPassword，返回的仍是同一口令。
+ */
+export function adminResetPassword(
+  token: string,
+  id: string,
+  payload: { mode: AdminResetMode; newPassword?: string },
+): Promise<{ password: string }> {
+  return request<{ password: string }>(
+    `/users/${id}/reset-password`,
+    { method: "POST", body: JSON.stringify(payload) },
+    token,
+  )
 }
 
 /** 换取高危操作令牌（5 分钟有效），请求头 X-Step-Up-Token 携带。 */

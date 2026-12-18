@@ -192,11 +192,7 @@ export default function LoginPage() {
     try {
       const res = await sendSmsCode(phone.trim());
       setCountdown(res.retrySeconds > 0 ? res.retrySeconds : 60);
-      setHint(
-        res.debugCode
-          ? `验证码已发送（本地模拟：${res.debugCode}）`
-          : res.message || "验证码已发送",
-      );
+      setHint(res.message || "验证码已发送");
     } catch (err) {
       setError(err instanceof Error ? err.message : "验证码发送失败，请重试");
     } finally {

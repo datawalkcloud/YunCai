@@ -11,11 +11,13 @@ namespace YunCai.Modules.Identity.Application
     {
         private readonly IUserRepository _userRepository;
         private readonly ITokenService _tokenService;
+        private readonly ILoginAuditRecorder _loginAudit;
 
-        public LoginCommandHandler(IUserRepository userRepository, ITokenService tokenService)
+        public LoginCommandHandler(IUserRepository userRepository, ITokenService tokenService, ILoginAuditRecorder loginAudit)
         {
             _userRepository = userRepository;
             _tokenService = tokenService;
+            _loginAudit = loginAudit;
         }
 
         public Task<LoginResult?> Handle(LoginCommand request, CancellationToken cancellationToken)
@@ -35,6 +37,7 @@ namespace YunCai.Modules.Identity.Application
             }
 
             user.RecordLogin();
+            _loginAudit.Record(user.Id);
             _userRepository.SaveChanges();
 
             var (token, expiresAt) = _tokenService.CreateToken(user);

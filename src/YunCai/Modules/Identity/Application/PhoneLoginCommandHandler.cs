@@ -16,15 +16,18 @@ namespace YunCai.Modules.Identity.Application
         private readonly IUserRepository _userRepository;
         private readonly ITokenService _tokenService;
         private readonly SmsCodeService _smsCodes;
+        private readonly ILoginAuditRecorder _loginAudit;
 
         public PhoneLoginCommandHandler(
             IUserRepository userRepository,
             ITokenService tokenService,
-            SmsCodeService smsCodes)
+            SmsCodeService smsCodes,
+            ILoginAuditRecorder loginAudit)
         {
             _userRepository = userRepository;
             _tokenService = tokenService;
             _smsCodes = smsCodes;
+            _loginAudit = loginAudit;
         }
 
         public Task<LoginResult?> Handle(PhoneLoginCommand request, CancellationToken cancellationToken)
@@ -42,6 +45,7 @@ namespace YunCai.Modules.Identity.Application
             }
 
             user.RecordLogin();
+            _loginAudit.Record(user.Id);
             _userRepository.SaveChanges();
 
             var (token, expiresAt) = _tokenService.CreateToken(user);

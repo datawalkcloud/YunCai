@@ -179,7 +179,8 @@ namespace YunCai.Modules.Identity.Application
             var user = _userRepository.FindByPhone(phone);
             if (user is null)
             {
-                return Task.CompletedTask;
+                // 重置是「找回已有账号」：手机号没注册就该明确告知，不能静默返回成功骗用户。
+                throw new ArgumentException("该手机号尚未注册。");
             }
 
             if (!user.IsActive)

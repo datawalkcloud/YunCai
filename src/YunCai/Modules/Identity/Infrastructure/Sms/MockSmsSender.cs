@@ -13,7 +13,7 @@ namespace YunCai.Modules.Identity.Infrastructure.Sms
         public Task<SmsSendOutcome> SendAsync(string phone, string code, CancellationToken cancellationToken = default)
         {
             logger.LogInformation("【模拟短信】手机号 {Phone} 的登录验证码为 {Code}", phone, code);
-            return Task.FromResult(new SmsSendOutcome(true, "验证码已发送（本地模拟）", code));
+            return Task.FromResult(new SmsSendOutcome(true, $"验证码已发送（本地模拟：{code}）", code));
         }
     }
 }

@@ -55,6 +55,14 @@ services:
       # 其余功能照常）。启用 tax profile 时填 http://tax:8080。
       YunCai__TaxGateway__BaseUrl: ${YUNCAI_TAX_GATEWAY_URL:-}
       YunCai__TaxGateway__InternalKey: ${YUNCAI_TAX_INTERNAL_KEY:-}
+      # 手机验证码登录的短信通道。Provider 留空=未配置（拒绝发送），=Mock 仅本地回显，=Aliyun 走阿里云短信。
+      # 启用阿里云时下面四项必填，AccessKeySecret 属机密（建议用仅短信权限的子账号 AK），只放 .env / Secret。
+      YunCai__Sms__Provider: ${YUNCAI_SMS_PROVIDER:-}
+      YunCai__Sms__AccessKeyId: ${YUNCAI_SMS_ACCESS_KEY_ID:-}
+      YunCai__Sms__AccessKeySecret: ${YUNCAI_SMS_ACCESS_KEY_SECRET:-}
+      YunCai__Sms__SignName: ${YUNCAI_SMS_SIGN_NAME:-}
+      YunCai__Sms__TemplateCode: ${YUNCAI_SMS_TEMPLATE_CODE:-}
+      YunCai__Sms__TemplateCodeParam: ${YUNCAI_SMS_TEMPLATE_CODE_PARAM:-code}
     # 故意不映射到宿主机端口：只有 nginx 能直连后端，
     # 否则客户端可绕过代理伪造 X-Forwarded-For，登录限流形同虚设。
     expose:

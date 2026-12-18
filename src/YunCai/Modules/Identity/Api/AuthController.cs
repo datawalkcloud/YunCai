@@ -37,7 +37,10 @@ namespace YunCai.Modules.Identity.Api
         {
             try
             {
-                return Ok(await _smsCodes.SendAsync(request.Phone, cancellationToken));
+                return Ok(await _smsCodes.SendAsync(
+                    request.Phone,
+                    HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    cancellationToken));
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {

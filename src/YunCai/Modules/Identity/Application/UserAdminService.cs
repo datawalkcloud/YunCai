@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using YunCai.Modules.Identity.Domain;
 using YunCai.Modules.Identity.Infrastructure;
@@ -120,11 +122,51 @@ namespace YunCai.Modules.Identity.Application
             return UserDto.From(user);
         }
 
-        public void ResetPassword(string userId, string newPassword)
+        /// <summary>
+        /// 管理员重置密码，返回重置后的明文口令供管理员复制转告（仅此接口回显，登录仍走哈希校验）。
+        /// 随机与后六位为管理员代设的便捷口令，跳过自助改密的长度策略；自定义仍按策略校验。
+        /// </summary>
+        public string ResetPassword(string userId, AdminResetPasswordRequest request)
         {
             var user = _users.FindById(userId) ?? throw new ArgumentException("用户不存在。");
-            user.SetPassword(PasswordHasher.Hash(PasswordPolicy.Validate(newPassword)));
+            var mode = string.IsNullOrWhiteSpace(request.Mode) ? "custom" : request.Mode.Trim();
+            var password = mode switch
+            {
+                "custom" => PasswordPolicy.Validate(request.NewPassword),
+                "random" => GenerateRandomPassword(),
+                "phoneTail" => PhoneTail(user),
+                _ => throw new ArgumentException("未知的重置方式。")
+            };
+
+            user.SetPassword(PasswordHasher.Hash(password));
             _users.SaveChanges();
+            return password;
+        }
+
+        private static string PhoneTail(User user)
+        {
+            var digits = new string(((user.Phone ?? user.Username) ?? string.Empty).Where(char.IsDigit).ToArray());
+            if (digits.Length < 6)
+            {
+                throw new ArgumentException("该账号没有可用的手机号，无法重置为后六位，请改用随机或自定义。");
+            }
+
+            return digits.Substring(digits.Length - 6);
+        }
+
+        private const string RandomAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        private const int RandomLength = 10;
+
+        private static string GenerateRandomPassword()
+        {
+            var bytes = RandomNumberGenerator.GetBytes(RandomLength);
+            var sb = new StringBuilder(RandomLength);
+            foreach (var b in bytes)
+            {
+                sb.Append(RandomAlphabet[b % RandomAlphabet.Length]);
+            }
+
+            return sb.ToString();
         }
     }
 

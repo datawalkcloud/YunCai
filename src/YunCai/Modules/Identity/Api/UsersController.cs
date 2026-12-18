@@ -72,14 +72,14 @@ namespace YunCai.Modules.Identity.Api
             }
         }
 
-        /// <summary>管理员重置密码；该账号已签发的令牌随即失效。</summary>
+        /// <summary>管理员重置密码；该账号已签发的令牌随即失效。返回重置后的明文口令，供管理员复制转告。</summary>
         [HttpPost("{id}/reset-password")]
         public IActionResult ResetPassword(string id, [FromBody] AdminResetPasswordRequest request)
         {
             try
             {
-                _users.ResetPassword(id, request.NewPassword);
-                return NoContent();
+                var password = _users.ResetPassword(id, request);
+                return Ok(new { password });
             }
             catch (ArgumentException ex)
             {

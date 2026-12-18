@@ -25,11 +25,13 @@ namespace YunCai.Modules.Identity.Application
 
         private readonly IUserRepository _userRepository;
         private readonly ITokenService _tokenService;
+        private readonly ILoginAuditRecorder _loginAudit;
 
-        public RegisterCommandHandler(IUserRepository userRepository, ITokenService tokenService)
+        public RegisterCommandHandler(IUserRepository userRepository, ITokenService tokenService, ILoginAuditRecorder loginAudit)
         {
             _userRepository = userRepository;
             _tokenService = tokenService;
+            _loginAudit = loginAudit;
         }
 
         public Task<LoginResult> Handle(RegisterCommand request, CancellationToken cancellationToken)
@@ -56,6 +58,7 @@ namespace YunCai.Modules.Identity.Application
             };
             user.SetPassword(PasswordHasher.Hash(password));
             user.RecordLogin();
+            _loginAudit.Record(user.Id);
             _userRepository.Add(user);
 
             try

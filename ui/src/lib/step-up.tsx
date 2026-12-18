@@ -133,7 +133,7 @@ function StepUpModal({
         try {
             const res = await sendSmsCode(phone)
             setCountdown(res.retrySeconds > 0 ? res.retrySeconds : 60)
-            setHint(res.debugCode ? `验证码已发送（本地模拟：${res.debugCode}）` : res.message || "验证码已发送")
+            setHint(res.message || "验证码已发送")
             const timer = window.setInterval(() => {
                 setCountdown((value) => {
                     if (value <= 1) {

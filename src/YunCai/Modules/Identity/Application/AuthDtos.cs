@@ -84,7 +84,14 @@ namespace YunCai.Modules.Identity.Application
     /// <summary>系统管理员重置指定账号密码。</summary>
     public class AdminResetPasswordRequest
     {
-        public string NewPassword { get; set; } = string.Empty;
+        /// <summary>
+        /// 重置方式：<c>custom</c> 自定义（走密码长度策略）、
+        /// <c>random</c> 随机强口令、<c>phoneTail</c> 手机号后六位。默认 <c>custom</c>。
+        /// </summary>
+        public string Mode { get; set; } = "custom";
+
+        /// <summary>自定义模式下的新密码；随机 / 后六位模式忽略此字段。</summary>
+        public string? NewPassword { get; set; }
     }
 
     /// <summary>首次登录后设置登录密码的请求。</summary>
