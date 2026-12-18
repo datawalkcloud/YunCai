@@ -299,6 +299,28 @@ public sealed class SalaryServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SyncIit_UpdateExistingFalse_SkipsMatchedButStillAddsNew()
+    {
+        var employee = await _service.CreateEmployeeAsync(_accountSet.Id, new SaveEmployeeRequest
+        {
+            Code = "001",
+            Name = "张三",
+            Phone = "13800000000",
+        });
+
+        // 对应弹窗「导入相同姓名和身份证号的人员时是否更新」选「否」：命中已有的张三不动，新人李四照常新增。
+        var result = await _service.SyncIitPersonnelAsync(_accountSet.Id, [
+            new IitPersonnelSyncRow { Name = "张三", IdNo = "341201199001010097", Phone = "13911112222" },
+            new IitPersonnelSyncRow { Name = "李四", IdNo = "341201199001010098" },
+        ], updateExisting: false);
+
+        Assert.Equal(0, result.Updated);
+        Assert.Equal(1, result.Imported);
+        var kept = (await _service.GetEmployeesAsync(_accountSet.Id)).Single(e => e.Id == employee.Id);
+        Assert.Equal("13800000000", kept.Phone);
+    }
+
+    [Fact]
     public async Task SyncIit_TwoRowsSameName_ResignsFirstAndRegistersSecondSeparately()
     {
         await AddEmployee("001", "张三", dept: "销售部");
@@ -794,6 +816,54 @@ public sealed class SalaryServiceTests : IDisposable
         Assert.Equal(1, result.Updated);
         var emp = Assert.Single(await _service.GetEmployeesAsync(_accountSet.Id));
         Assert.Equal("新部门", emp.Dept);
+    }
+
+    [Fact]
+    public async Task ImportEmployees_TaxListColumns_LandOnProfile()
+    {
+        // 系统模板按「境内人员信息列表」补的列：出生日期 / 从业类型 / 三标志 / 银行 / 学历 / 离职 / 是否扣除减除费用，新建都要落库。
+        var result = await _service.ImportEmployeesAsync(_accountSet.Id, [
+            new EmployeeImportRow
+            {
+                Row = 2, Code = "E001", Name = "韩柯钦",
+                BirthDate = "1965-03-01", LeaveDate = "2026-06-30",
+                EmployTypeText = "雇员", IsDisabled = true, IsMartyrFamily = false, IsSoloElder = false,
+                BankName = "招商银行", BankAccountNo = "6225880000000000", Education = "本科",
+                DeductBasicExpense = false,
+            },
+        ]);
+
+        Assert.Equal(1, result.Imported);
+        var emp = Assert.Single(await _service.GetEmployeesAsync(_accountSet.Id));
+        Assert.Equal(new DateOnly(1965, 3, 1), emp.BirthDate);
+        Assert.Equal("雇员", emp.EmploymentTypeText);
+        Assert.True(emp.IsDisabled);
+        Assert.False(emp.IsMartyrFamily);
+        Assert.Equal("招商银行", emp.BankName);
+        Assert.Equal("6225880000000000", emp.BankAccountNo);
+        Assert.Equal("本科", emp.Education);
+        Assert.False(emp.DeductBasicExpense);
+    }
+
+    [Fact]
+    public async Task ImportEmployees_BlankOptionalColumns_PreserveExistingOnUpdate()
+    {
+        // 更新时，没给的列（null）保留档案原值，不被清空。
+        await AddEmployee("E001", "张三");
+        await _service.ImportEmployeesAsync(_accountSet.Id, [
+            new EmployeeImportRow { Row = 2, Code = "E001", Name = "张三", IsDisabled = true, BirthDate = "1990-01-01" },
+        ]);
+        _db.DetachAll();
+
+        // 第二次只改部门，出生日期 / 残疾标志留空 → 应保留。
+        await _service.ImportEmployeesAsync(_accountSet.Id, [
+            new EmployeeImportRow { Row = 2, Code = "E001", Name = "张三", Dept = "销售部" },
+        ]);
+
+        var emp = Assert.Single(await _service.GetEmployeesAsync(_accountSet.Id));
+        Assert.Equal("销售部", emp.Dept);
+        Assert.Equal(new DateOnly(1990, 1, 1), emp.BirthDate);
+        Assert.True(emp.IsDisabled);
     }
 
     // ===================== 批量删除员工计数 =====================

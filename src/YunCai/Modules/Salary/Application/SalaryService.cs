@@ -105,6 +105,7 @@ namespace YunCai.Modules.Salary.Application
                         SubjectText = subject is null ? string.Empty : $"{subject.Code} {subject.Name}",
                         StatusText = EmployeeDto.StatusTextOf(e.Status),
                         HireDate = e.HireDate,
+                        LeaveDate = e.LeaveDate,
                         Remark = e.Remark,
                     };
                 })
@@ -484,6 +485,8 @@ namespace YunCai.Modules.Salary.Application
                 var idType = ParseIdType(row.IdTypeText);
                 var status = ParseStatus(row.StatusText);
                 var hireDate = ParseDate(row.HireDate);
+                var birthDate = ParseDate(row.BirthDate);
+                var leaveDate = ParseDate(row.LeaveDate);
 
                 try
                 {
@@ -492,20 +495,32 @@ namespace YunCai.Modules.Salary.Application
                         var tracked = await _salaryRepository.GetEmployeeForUpdateAsync(accountSetId, current.Id, cancellationToken);
                         if (tracked is not null)
                         {
-                            // 模板只含基础列，个税档案列与银行/出生日期等保持档案原值。
+                            var genderProvided = !string.IsNullOrWhiteSpace(row.GenderText);
+                            var employType = row.EmployTypeText?.Trim();
                             tracked.Update(ProfileOf(tracked) with
                             {
                                 Code = code,
                                 Name = name,
-                                Gender = gender,
+                                Gender = genderProvided ? gender : tracked.Gender,
                                 IdType = idType,
                                 IdNo = row.IdNo,
                                 Dept = row.Dept,
                                 Phone = row.Phone,
                                 Email = row.Email,
                                 HireDate = hireDate,
+                                BirthDate = birthDate ?? tracked.BirthDate,
+                                LeaveDate = leaveDate ?? tracked.LeaveDate,
+                                EmploymentType = string.IsNullOrEmpty(employType) ? tracked.EmploymentType : ParseEmploymentType(employType),
                                 Post = row.Post,
                                 Title = row.Title,
+                                Education = row.Education ?? tracked.Education,
+                                BankName = row.BankName ?? tracked.BankName,
+                                BankAccountNo = row.BankAccountNo ?? tracked.BankAccountNo,
+                                IsDisabled = row.IsDisabled ?? tracked.IsDisabled,
+                                IsMartyrFamily = row.IsMartyrFamily ?? tracked.IsMartyrFamily,
+                                IsSoloElder = row.IsSoloElder ?? tracked.IsSoloElder,
+                                IsSeniorExpert = row.IsSeniorExpert ?? tracked.IsSeniorExpert,
+                                DeductBasicExpense = row.DeductBasicExpense ?? tracked.DeductBasicExpense,
                                 SubjectAccountId = subjectId ?? tracked.SubjectAccountId,
                                 Status = status,
                                 Remark = row.Remark,
@@ -527,8 +542,19 @@ namespace YunCai.Modules.Salary.Application
                             Phone = row.Phone,
                             Email = row.Email,
                             HireDate = hireDate,
+                            BirthDate = birthDate,
+                            LeaveDate = leaveDate,
+                            EmploymentType = ParseEmploymentType(row.EmployTypeText),
                             Post = row.Post,
                             Title = row.Title,
+                            Education = row.Education,
+                            BankName = row.BankName,
+                            BankAccountNo = row.BankAccountNo,
+                            IsDisabled = row.IsDisabled ?? false,
+                            IsMartyrFamily = row.IsMartyrFamily ?? false,
+                            IsSoloElder = row.IsSoloElder ?? false,
+                            IsSeniorExpert = row.IsSeniorExpert,
+                            DeductBasicExpense = row.DeductBasicExpense ?? true,
                             SubjectAccountId = subjectId,
                             Status = status,
                             Remark = row.Remark,
@@ -569,7 +595,8 @@ namespace YunCai.Modules.Salary.Application
         public async Task<EmployeeImportResultDto> SyncIitPersonnelAsync(
             Guid accountSetId,
             IReadOnlyList<IitPersonnelSyncRow> rows,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool updateExisting = true)
         {
             await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
             var employees = await _salaryRepository.GetEmployeesAsync(accountSetId, cancellationToken);
@@ -614,6 +641,7 @@ namespace YunCai.Modules.Salary.Application
                 var idNo = IdKeyOf(row.IdNo);
                 var hireDate = ParseDate(row.HireDate);
                 var leaveDate = ParseDate(row.LeaveDate);
+                var birthDate = ParseDate(row.BirthDate);
                 var matched = byIdNo.GetValueOrDefault(idNo) ?? FindByNameMatch(name);
                 if (matched is not null)
                 {
@@ -624,6 +652,13 @@ namespace YunCai.Modules.Salary.Application
                 {
                     if (matched is not null)
                     {
+                        // 弹窗「导入相同姓名和身份证号的人员时是否更新」选「否」：已有人员一律不动，计入跳过。
+                        if (!updateExisting)
+                        {
+                            failures.Add(new SalaryImportFailureDto { Row = index + 1, Reason = "已存在同名同证号人员，按设置未更新。" });
+                            continue;
+                        }
+
                         var tracked = await _salaryRepository.GetEmployeeForUpdateAsync(accountSetId, matched.Id, cancellationToken);
                         if (tracked is not null)
                         {
@@ -640,6 +675,11 @@ namespace YunCai.Modules.Salary.Application
                                 Phone = Writable(row.Phone) ?? tracked.Phone,
                                 Dept = Writable(row.Dept) ?? tracked.Dept,
                                 HireDate = hireDate ?? tracked.HireDate,
+                                BirthDate = birthDate ?? tracked.BirthDate,
+                                // 减免三标志由税局权威给出（列表恒带 cjbz/lsbz/glbz），同步即覆盖，避免档案与报税口径不一致。
+                                IsDisabled = row.IsDisabled,
+                                IsMartyrFamily = row.IsMartyrFamily,
+                                IsSoloElder = row.IsSoloElder,
                                 Status = leaveDate is null ? tracked.Status : EmployeeStatus.Resigned,
                                 LeaveDate = leaveDate ?? tracked.LeaveDate,
                             });
@@ -671,6 +711,10 @@ namespace YunCai.Modules.Salary.Application
                         Phone = Writable(row.Phone),
                         Dept = Writable(row.Dept),
                         HireDate = hireDate,
+                        BirthDate = birthDate,
+                        IsDisabled = row.IsDisabled,
+                        IsMartyrFamily = row.IsMartyrFamily,
+                        IsSoloElder = row.IsSoloElder,
                         LeaveDate = leaveDate,
                         Status = leaveDate is null ? EmployeeStatus.Active : EmployeeStatus.Resigned,
                     });

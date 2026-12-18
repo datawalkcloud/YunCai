@@ -14,7 +14,7 @@ namespace YunCai.Modules.Salary.Infrastructure
         /// <summary>.xlsx 对应的 MIME 类型。</summary>
         public const string ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-        /// <summary>员工名册导出（与导入模板同列，便于回填后原样导入）。</summary>
+        /// <summary>员工名册导出（与导入模板同列，便于回填后原样导入；列集对齐税局「境内人员信息列表」）。</summary>
         public static byte[] BuildEmployees(IReadOnlyList<EmployeeDto> employees)
         {
             var rows = employees.Select(e => new Dictionary<string, object?>
@@ -24,13 +24,27 @@ namespace YunCai.Modules.Salary.Infrastructure
                 ["性别"] = e.GenderText,
                 ["证件类型"] = e.IdTypeText,
                 ["证件号码"] = e.IdNo ?? string.Empty,
+                ["纳税人识别号"] = e.IdNo ?? string.Empty,
+                ["出生日期"] = Date(e.BirthDate),
+                ["手机号码"] = e.Phone ?? string.Empty,
+                ["任职受雇从业日期"] = Date(e.HireDate),
+                ["离职日期"] = Date(e.LeaveDate),
+                ["任职受雇从业类型"] = e.EmploymentTypeText,
+                ["是否残疾"] = YesNo(e.IsDisabled),
+                ["是否烈属"] = YesNo(e.IsMartyrFamily),
+                ["是否孤老"] = YesNo(e.IsSoloElder),
+                ["是否高级专家"] = YesNoOpt(e.IsSeniorExpert),
+                ["是否扣除减除费用"] = YesNo(e.DeductBasicExpense),
                 ["部门"] = e.Dept,
-                ["手机"] = e.Phone ?? string.Empty,
-                ["邮箱"] = e.Email ?? string.Empty,
-                ["入职日期"] = e.HireDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
+                ["职务"] = e.Post ?? string.Empty,
+                ["职称"] = e.Title ?? string.Empty,
+                ["学历"] = e.Education ?? string.Empty,
+                ["开户银行"] = e.BankName ?? string.Empty,
+                ["银行账号"] = e.BankAccountNo ?? string.Empty,
+                ["电子邮箱"] = e.Email ?? string.Empty,
+                ["员工状态"] = e.StatusText,
                 ["计提工资科目编码"] = CodeOf(e.SubjectText),
                 ["计提工资科目名称"] = NameOf(e.SubjectText),
-                ["员工状态"] = e.StatusText,
                 ["备注"] = e.Remark ?? string.Empty,
             }).ToList();
 
@@ -133,15 +147,36 @@ namespace YunCai.Modules.Salary.Infrastructure
             ["性别"] = string.Empty,
             ["证件类型"] = string.Empty,
             ["证件号码"] = string.Empty,
+            ["纳税人识别号"] = string.Empty,
+            ["出生日期"] = string.Empty,
+            ["手机号码"] = string.Empty,
+            ["任职受雇从业日期"] = string.Empty,
+            ["离职日期"] = string.Empty,
+            ["任职受雇从业类型"] = string.Empty,
+            ["是否残疾"] = string.Empty,
+            ["是否烈属"] = string.Empty,
+            ["是否孤老"] = string.Empty,
+            ["是否高级专家"] = string.Empty,
+            ["是否扣除减除费用"] = string.Empty,
             ["部门"] = string.Empty,
-            ["手机"] = string.Empty,
-            ["邮箱"] = string.Empty,
-            ["入职日期"] = string.Empty,
+            ["职务"] = string.Empty,
+            ["职称"] = string.Empty,
+            ["学历"] = string.Empty,
+            ["开户银行"] = string.Empty,
+            ["银行账号"] = string.Empty,
+            ["电子邮箱"] = string.Empty,
+            ["员工状态"] = string.Empty,
             ["计提工资科目编码"] = string.Empty,
             ["计提工资科目名称"] = string.Empty,
-            ["员工状态"] = string.Empty,
             ["备注"] = string.Empty,
         };
+
+        private static string Date(DateOnly? value)
+            => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+
+        private static string YesNo(bool value) => value ? "是" : "否";
+
+        private static string YesNoOpt(bool? value) => value is null ? string.Empty : (value.Value ? "是" : "否");
 
         private static byte[] Save(List<Dictionary<string, object?>> rows, string sheetName)
         {

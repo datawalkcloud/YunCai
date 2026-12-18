@@ -344,6 +344,18 @@ namespace YunCai.TaxGateway.Contracts
         /// <summary>部门（税局侧登记的部门名，可能为空）。</summary>
         public string Dept { get; init; } = string.Empty;
 
+        /// <summary>出生日期（yyyy-MM-dd）：从 18 位明文身份证号第 7–14 位推；脱敏号为空。</summary>
+        public string BirthDate { get; init; } = string.Empty;
+
+        /// <summary>是否残疾人（cjbz = Y/N）。</summary>
+        public bool IsDisabled { get; init; }
+
+        /// <summary>是否烈属（lsbz = Y/N）。</summary>
+        public bool IsMartyrFamily { get; init; }
+
+        /// <summary>是否孤老（glbz = Y/N）。</summary>
+        public bool IsSoloElder { get; init; }
+
         /// <summary>报送状态：报送成功 / 报送失败 / 待报送 / 报送中。</summary>
         public string ReportStateText { get; init; } = string.Empty;
 

@@ -17,6 +17,8 @@ import {
     taxPortalRequest,
     type TaxPortalLoginResponse,
 } from "@/lib/tax-portal";
+import { browserIitPersonnelViaPlugin, type IitPersonnelPluginResult } from "@/lib/plugin-bridge";
+import type { ExtensionPresence } from "@/lib/tax-extension";
 
 /** 个税登录方式：实名账号密码，或用个人所得税 APP 扫码。 */
 export type TaxIitLoginMode = "password" | "scan";
@@ -38,6 +40,14 @@ export interface TaxIitPersonnelRow {
     hireDate: string;
     leaveDate: string;
     dept: string;
+    /** 出生日期（yyyy-MM-dd）：从明文身份证号推，脱敏号为空。 */
+    birthDate: string;
+    /** 是否残疾人（cjbz）。 */
+    isDisabled: boolean;
+    /** 是否烈属（lsbz）。 */
+    isMartyrFamily: boolean;
+    /** 是否孤老（glbz）。 */
+    isSoloElder: boolean;
     /** 报送状态：报送成功 / 报送失败 / 待报送 / 报送中。 */
     reportStateText: string;
     /** 身份验证状态：验证通过 / 验证不通过 / 待验证 / 验证中 / 暂不校验。 */
@@ -317,6 +327,10 @@ export async function saveIitPersonnel(
                     statusText: row.statusText,
                     hireDate: row.hireDate,
                     leaveDate: row.leaveDate,
+                    birthDate: row.birthDate,
+                    isDisabled: row.isDisabled,
+                    isMartyrFamily: row.isMartyrFamily,
+                    isSoloElder: row.isSoloElder,
                 })),
             }),
         },
@@ -328,11 +342,40 @@ export async function saveIitPersonnel(
     return (await response.json()) as TaxIitSyncResult;
 }
 
-/** 取回个税人员名单并落库到员工档案；未登录或没有数据时不落库。 */
+/** 插件回的人员行 → saveIitPersonnel 需要的 TaxIitPersonnelRow（补 raw 占位；写库只用结构化列）。 */
+function pluginRowsToTaxRows(result: IitPersonnelPluginResult): TaxIitPersonnelRow[] {
+    return result.rows.map((row) => ({ ...row, raw: "" }));
+}
+
+/**
+ * 取回个税人员名单并落库到员工档案；未登录或没有数据时不落库。
+ *
+ * 主通道是浏览器插件：presence 就绪且 iitPersonnel 已迁移（tax-extension.ts 的 EXTENSION_SUPPORTED_KINDS）
+ * 时，读用户浏览器里已登录的个税「人员信息采集」页明文，解析成行后写库（写库仍走网页 JWT）。
+ * 插件不可用时回落到已弃用的服务端 Playwright（RPA）通道。needLogin 供界面弹「个税申报登录」。
+ */
 export async function syncIitPersonnel(
     accountSetId: string,
     token: string | null,
+    presence?: ExtensionPresence | null,
 ): Promise<IitPersonnelSyncOutcome> {
+    if (presence?.ready) {
+        const result = await browserIitPersonnelViaPlugin(presence, accountSetId, token);
+        if (result.status === "succeeded" && result.rows.length > 0) {
+            const rows = pluginRowsToTaxRows(result);
+            const sync = await saveIitPersonnel(accountSetId, token, rows);
+            return { rows, needLogin: false, message: result.suggestion, sync };
+        }
+        // 环境没就绪 / 需要登录：不落库，把插件给的中文提示原样回给界面。
+        return {
+            rows: pluginRowsToTaxRows(result),
+            needLogin: result.status === "needs_human" || result.status === "waiting_environment",
+            message: result.suggestion ?? "未从个税页面取到人员信息，请先在浏览器里打开并加载「人员信息采集」名单。",
+            sync: null,
+        };
+    }
+
+    // 弃用兜底：插件不在，走服务端 Playwright 通道。
     const result = await fetchIitPersonnel(accountSetId, token);
     if (result.needLogin || result.rows.length === 0) {
         return { rows: result.rows, needLogin: result.needLogin ?? false, message: result.message, sync: null };

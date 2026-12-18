@@ -175,6 +175,7 @@ docker compose --profile tax up -d   # 需要智能报税时再加启 tax（yunc
 - **FormData 枚举参数**：前端用 `FormData.append()` 提交的枚举/标量参数，控制器参数必须加 `[FromForm]`，否则默认从 query string 绑定、永远是默认值。
 - **apis-gen 目录**：由 openapi-generator 生成，任何手改都会在下次 `npm run gen` 时丢失。
 - **凭证 .xls 导入**：走 NPOI 解析（`XlsVoucherImportReader`）；科目 .xlsx 导入走 MiniExcel（`XlsxAccountImportReader`），两条链路依赖库不同。
+- **导入导出往返一致（硬约束，见开发规范 §4）**：凡提供导入的数据表，导出列须与导入模板一致、导出文件可直接回导（只读列可多带、导入端忽略，必填列须被识别）。做法：导出与模板同一构造产出，或导入端用别名表归一（别名首写法＝本系统列名）；改任一侧列须同步另一侧并跑回导样例验收。纯查询报表只出不进，不受此约束。
 - **EF 投影后再过滤/分组无法翻译**：把分录投影成自定义记录（`select new EntryRow(...)`）之后，再对其 `.Where(日期)` 或 `.GroupBy` 会抛 "The LINQ expression could not be translated"。日期条件必须写在查询表达式的 `where` 里（聚合则直接对实体 `join` 后 `group e by ...`），见 `Modules/Ledgers/Infrastructure/LedgerSource`。
 - **前端日期（DateOnly）序列化**：apis-gen 生成的 Date 参数按 `toISOString().substring(0,10)` 序列化（UTC），直接传本地 `new Date(2026, 0, 1)` 会在东八区回退一天；日期字段一律先构造 `new Date("YYYY-MM-DD")` 再交给生成的 API。
 - **apis-gen 日期运行时是 Date 对象**：生成客户端的 `FromJSON` 会把日期字段 `new Date(...)` 解析成真正的 Date（类型与运行时一致），前端展示用 `new Date(x).toISOString().substring(0,10)` 得 yyyy-MM-dd，不要直接 `String(x).slice(0,10)`（会渲染出英文星期）。

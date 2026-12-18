@@ -69,6 +69,9 @@ namespace YunCai.Modules.Salary.Application
 
         public DateOnly? HireDate { get; init; }
 
+        /// <summary>离职日期（仅离职员工有值）。</summary>
+        public DateOnly? LeaveDate { get; init; }
+
         public string? Remark { get; init; }
 
         public static string GenderTextOf(EmployeeGender gender) => gender == EmployeeGender.Male ? "男" : "女";
@@ -389,7 +392,7 @@ namespace YunCai.Modules.Salary.Application
         public IReadOnlyList<Guid>? Ids { get; init; }
     }
 
-    /// <summary>员工导入行（由控制器解析 .xlsx 得到，服务层负责校验与落库）。</summary>
+    /// <summary>员工导入行（由控制器解析 .xlsx 得到，服务层负责校验与落库）。列集对齐税局「境内人员信息列表」。</summary>
     public sealed class EmployeeImportRow
     {
         public int Row { get; init; }
@@ -422,6 +425,38 @@ namespace YunCai.Modules.Salary.Application
         public string? StatusText { get; init; }
 
         public string? Remark { get; init; }
+
+        // —— 对齐税局「境内人员信息列表」补充列（留空 = 该列没给，更新时保留档案原值）——
+
+        /// <summary>出生日期（yyyy-MM-dd）。</summary>
+        public string? BirthDate { get; init; }
+
+        /// <summary>离职日期。</summary>
+        public string? LeaveDate { get; init; }
+
+        /// <summary>任职受雇从业类型：雇员 / 保险营销员 / 证券经纪人 / 劳务派遣 / 其他。</summary>
+        public string? EmployTypeText { get; init; }
+
+        public string? Education { get; init; }
+
+        public string? BankName { get; init; }
+
+        public string? BankAccountNo { get; init; }
+
+        /// <summary>是否残疾（null=该列没给）。</summary>
+        public bool? IsDisabled { get; init; }
+
+        /// <summary>是否烈属。</summary>
+        public bool? IsMartyrFamily { get; init; }
+
+        /// <summary>是否孤老。</summary>
+        public bool? IsSoloElder { get; init; }
+
+        /// <summary>是否高级专家。</summary>
+        public bool? IsSeniorExpert { get; init; }
+
+        /// <summary>是否扣除减除费用（个税 5000 元/月基本减除）。</summary>
+        public bool? DeductBasicExpense { get; init; }
     }
 
     /// <summary>
@@ -456,6 +491,18 @@ namespace YunCai.Modules.Salary.Application
         public string? HireDate { get; init; }
 
         public string? LeaveDate { get; init; }
+
+        /// <summary>出生日期（yyyy-MM-dd）；由插件/后端从明文身份证号推，脱敏号为空。</summary>
+        public string? BirthDate { get; init; }
+
+        /// <summary>是否残疾人（个税减除情形）。</summary>
+        public bool IsDisabled { get; init; }
+
+        /// <summary>是否烈属（个税减除情形）。</summary>
+        public bool IsMartyrFamily { get; init; }
+
+        /// <summary>是否孤老（个税减除情形）。</summary>
+        public bool IsSoloElder { get; init; }
     }
 
     /// <summary>同步税局人员信息的请求。</summary>

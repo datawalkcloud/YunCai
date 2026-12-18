@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { CheckCircleFilledIcon } from "tdesign-icons-react";
-import { Spin } from "antd";
+import { Form, Input, Select as AntSelect, Spin } from "antd";
 import { useNavigate } from "react-router";
 
 import { useAccountSets, useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
@@ -28,13 +28,13 @@ import { describeChannel, probeExtension, resolveTaxChannel, type ExtensionPrese
 import { TaxLoginPrompt } from "@/pages/tax/TaxLoginPrompt";
 import { DEFAULT_TAX_IDENTITY_TYPE, DEFAULT_TAX_LOGIN_TYPE, TAX_REGIONS } from "@/lib/tax-regions";
 
-import { AgreementRow, FieldRow, StepBar, TaxLoginStepFields } from "./components/TaxLoginStep";
+import { AgreementRow, StepBar, TaxLoginStepFields } from "./components/TaxLoginStep";
 import {
     DEFAULT_TAX_LOGIN_VALUES,
     useTaxPortalLogin,
     type TaxLoginValues,
 } from "./components/useTaxPortalLogin";
-import { Btn, Dialog, HintBox, Page, Select, TextInput, Toast, WipNotice } from "./components/ui";
+import { Btn, Dialog, HintBox, Page, Toast, WipNotice } from "./components/ui";
 import { FORM_CONTROL_W } from "@/components/page/styles";
 import { setPath } from "@/accountSets/url-id";
 
@@ -61,9 +61,8 @@ export function TaxLogin() {
     const [agreed, setAgreed] = useState(false);
     const [step, setStep] = useState<1 | 2>(1);
     /** 企业与税务身份：默认取自账套，也能在弹窗里直接改，保存时一并写回账套。 */
-    const [companyName, setCompanyName] = useState("");
-    const [taxpayerNumber, setTaxpayerNumber] = useState("");
-    const [region, setRegion] = useState("");
+    const [companyForm] = Form.useForm();
+    const taxpayerNumberWatch = Form.useWatch("taxpayerNumber", companyForm);
     const [login, setLogin] = useState<TaxLoginValues>(DEFAULT_TAX_LOGIN_VALUES);
     const [toast, setToast] = useState<string | null>(null);
     /** 打开电子税务局：唤起本机助手，未检测到助手时弹出下载提示。 */
@@ -116,9 +115,11 @@ export function TaxLogin() {
 
     /** 打开弹窗时按账套已存的资料预填，用户不必每次从头选。 */
     const openDialog = useCallback(() => {
-        setCompanyName(accountSet?.companyName ?? "");
-        setTaxpayerNumber(accountSet?.taxpayerNumber ?? "");
-        setRegion(accountSet?.taxRegion ?? "");
+        companyForm.setFieldsValue({
+            companyName: accountSet?.companyName ?? "",
+            taxpayerNumber: accountSet?.taxpayerNumber ?? "",
+            region: accountSet?.taxRegion ?? "",
+        });
         setLogin({
             loginType: accountSet?.taxLoginType ?? DEFAULT_TAX_LOGIN_TYPE,
             identityType: accountSet?.taxIdentityType ?? DEFAULT_TAX_IDENTITY_TYPE,
@@ -128,7 +129,7 @@ export function TaxLogin() {
         });
         setStep(1);
         setGuideOpen(true);
-    }, [accountSet]);
+    }, [accountSet, companyForm]);
 
     /**
      * 登录有效时直接进税局办理：先向后端换一张一次性票据，再唤起本机助手。
@@ -213,6 +214,9 @@ export function TaxLogin() {
      */
     const saveTaxInfo = useCallback(async () => {
         if (!accountSetId) return;
+        const companyName = String(companyForm.getFieldValue("companyName") ?? "");
+        const taxpayerNumber = String(companyForm.getFieldValue("taxpayerNumber") ?? "");
+        const region = String(companyForm.getFieldValue("region") ?? "");
         const api = new AccountSetsApi(apiConfig(token));
         const full = await api.accountSetsIdGet({ id: accountSetId });
         await api.accountSetsIdPut({
@@ -240,7 +244,7 @@ export function TaxLogin() {
             },
         });
         refresh();
-    }, [accountSetId, companyName, login, refresh, region, taxpayerNumber, token]);
+    }, [accountSetId, companyForm, login, refresh, token]);
 
     /** 发起登录前的校验：缺哪一项就把原因原样吐回给用户，登录不发出。 */
     const validateLogin = useCallback(() => {
@@ -249,9 +253,11 @@ export function TaxLogin() {
         if (!login.password.trim() && !login.passwordSaved) {
             return "请填写税局实名密码，或先到【设置-账套】维护税局登录信息";
         }
+        const taxpayerNumber = String(companyForm.getFieldValue("taxpayerNumber") ?? "");
+        const region = String(companyForm.getFieldValue("region") ?? "");
         if (!taxpayerNumber.trim() || !region) return "请先补全统一社会信用代码与报税地区";
         return null;
-    }, [accountSetId, login, region, taxpayerNumber]);
+    }, [accountSetId, companyForm, login]);
 
     /** 登录进展：成功就关弹窗并把页面切到「已登录」，其余状态变化只在首次提示。 */
     const handleFlowEvent = useCallback((result: TaxPortalLoginResponse, changed: boolean) => {
@@ -289,26 +295,16 @@ export function TaxLogin() {
         if (blocked) setToast(blocked);
     }, [flow]);
 
-    const handleNext = useCallback(() => {
+    const handleNext = useCallback(async () => {
         if (!agreed) {
             setToast("请先阅读并同意《税局登录业务隐私政策》");
             return;
         }
-        // 缺公司名称或纳税人识别号时留在弹窗里，让上方的说明自己解释原因。
-        if (!companyName.trim()) {
-            setToast("请填写公司名称");
-            return;
-        }
-        if (!taxpayerNumber.trim()) {
-            setToast("请填写统一社会信用代码，服务器需要它才能确定要登录哪家企业");
-            return;
-        }
-        if (!region) {
-            setToast("请选择报税地区，服务器需要它才能打开对应省份的电子税务局");
-            return;
-        }
+        // 公司名称 / 统一社会信用代码 / 报税地区的必填交给 antd Form，错误显示在字段下方。
+        const ok = await companyForm.validateFields().then(() => true).catch(() => false);
+        if (!ok) return;
         setStep(2);
-    }, [agreed, companyName, region, taxpayerNumber]);
+    }, [agreed, companyForm]);
 
     /** 关弹窗只停网页侧轮询；服务器上的登录会话保留，用户仍可继续办理。 */
     const closeDialog = useCallback(() => setGuideOpen(false), []);
@@ -456,25 +452,43 @@ export function TaxLogin() {
                     <StepBar steps={DIALOG_STEPS} current={step} />
 
                     {step === 1 ? (
-                        <div className="mt-5 flex flex-col gap-4">
-                            {!taxpayerNumber.trim() && (
+                        <Form
+                            form={companyForm}
+                            layout="vertical"
+                            className="mt-5"
+                        >
+                            {!String(taxpayerNumberWatch ?? "").trim() && (
                                 <HintBox>当前未填写统一社会信用代码，服务器无法确定要登录哪家企业，请补全后继续。</HintBox>
                             )}
-                            <FieldRow label="公司名称" required hint="默认取自当前账套，保存时一并写回账套">
-                                <TextInput className={FORM_CONTROL_W} value={companyName} onChange={setCompanyName} placeholder="营业执照上的公司全称" />
-                            </FieldRow>
-                            <FieldRow label="统一社会信用代码" required>
-                                <TextInput className={FORM_CONTROL_W} value={taxpayerNumber} onChange={setTaxpayerNumber} placeholder="18 位统一社会信用代码" />
-                            </FieldRow>
-                            <FieldRow label="报税地区" required hint="决定服务器打开哪个省的电子税务局">
-                                <Select className={FORM_CONTROL_W} value={region} options={TAX_REGIONS} onChange={setRegion} />
-                            </FieldRow>
+                            <Form.Item
+                                label="公司名称"
+                                name="companyName"
+                                extra="默认取自当前账套，保存时一并写回账套"
+                                rules={[{ required: true, whitespace: true, message: "请填写公司名称" }]}
+                            >
+                                <Input className={FORM_CONTROL_W} placeholder="营业执照上的公司全称" />
+                            </Form.Item>
+                            <Form.Item
+                                label="统一社会信用代码"
+                                name="taxpayerNumber"
+                                rules={[{ required: true, whitespace: true, message: "请填写统一社会信用代码，服务器需要它才能确定要登录哪家企业" }]}
+                            >
+                                <Input className={FORM_CONTROL_W} placeholder="18 位统一社会信用代码" />
+                            </Form.Item>
+                            <Form.Item
+                                label="报税地区"
+                                name="region"
+                                extra="决定服务器打开哪个省的电子税务局"
+                                rules={[{ required: true, message: "请选择报税地区，服务器需要它才能打开对应省份的电子税务局" }]}
+                            >
+                                <AntSelect className={FORM_CONTROL_W} placeholder="请选择" options={TAX_REGIONS.map((v) => ({ value: v, label: v }))} />
+                            </Form.Item>
                             <AgreementRow
                                 checked={agreed}
                                 onChange={setAgreed}
                                 label={<>我已阅读并同意 <span className="text-(--brand)">《税局登录业务隐私政策》</span></>}
                             />
-                        </div>
+                        </Form>
                     ) : (
                         <TaxLoginStepFields
                             flow={flow}

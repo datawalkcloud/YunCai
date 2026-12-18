@@ -54,6 +54,7 @@ import {
     type SalaryVoucherSettingDto,
 } from "@/apis-gen";
 import { syncIitPersonnel } from "@/lib/tax-iit";
+import { probeExtension, resolveTaxChannel, type ExtensionPresence } from "@/lib/tax-extension";
 import { IitLoginModal } from "@/pages/tax/IitLoginModal";
 
 /* ---------- 公共小工具 ---------- */
@@ -1480,12 +1481,35 @@ export function SalaryEmployee() {
     const [deleting, setDeleting] = useState<EmployeeDto | null>(null);
     const [busy, setBusy] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
+    /** toast 语义色：默认「提示」（warning），同步/生成成功这类明确回执切「成功」（success）。 */
+    const [toastType, setToastType] = useState<"warning" | "success">("warning");
+    const showSuccess = (text: string) => { setToastType("success"); setToast(text) };
+    const showWarn = (text: string) => { setToastType("warning"); setToast(text) };
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [importResult, setImportResult] = useState<EmployeeImportResultDto | null>(null);
-    /** 税局人员同步：取数在服务端的无头浏览器里跑，按分钟计；未登录时弹个税登录窗。 */
+    /** 税局人员同步：主通道是浏览器插件（读用户已登录的个税页），插件不在时回落服务端 RPA；未登录时弹个税登录窗。 */
     const [syncing, setSyncing] = useState(false);
     const [loginOpen, setLoginOpen] = useState(false);
+    /** 浏览器插件存在感：决定人员同步走插件还是弃用的服务端 RPA 兜底。 */
+    const [plugin, setPlugin] = useState<ExtensionPresence | null>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        void probeExtension().then((presence) => {
+            if (!cancelled) setPlugin(presence);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
     const empFileRef = useRef<HTMLInputElement | null>(null);
+    /** 员工导入弹窗：mode=tax 走「税局人员信息采集表导入」，template 走原「系统模板导入」。 */
+    const [importOpen, setImportOpen] = useState(false);
+    const [importMode, setImportMode] = useState<"tax" | "template">("tax");
+    /** 对应弹窗「导入相同姓名和身份证号的人员时是否更新已有人员」：否=只新增不动已有（仅税局表模式生效）。 */
+    const [taxUpdateExisting, setTaxUpdateExisting] = useState(true);
+    const [pendingFile, setPendingFile] = useState<File | null>(null);
+    const [importBusy, setImportBusy] = useState(false);
     /** 列表筛选：部门为空表示不限，status 为空表示不限，active 在职，disabled 已停用。 */
     const [deptFilter, setDeptFilter] = useState("");
     const [statusFilter, setStatusFilter] = useState<"" | "active" | "disabled">("");
@@ -1516,18 +1540,32 @@ export function SalaryEmployee() {
         }
     };
 
-    /** 导入员工：按编号匹配，存在则更新、不存在则新增。 */
-    const importEmployees = async (file: File) => {
+    /** 弹窗「导入」：按当前模式打到对应端点。税局表走 import-tax-table（带 updateExisting），模板走 import。 */
+    const submitImport = async () => {
         if (!token || !accountSetId) {
             return;
         }
-        const { data: result, error } = await uploadFile<EmployeeImportResultDto>(`${empBase}/employees/import`, token, file);
-        if (error) {
-            setToast(error);
+        if (!pendingFile) {
+            showWarn("请先选择要导入的文件。");
             return;
         }
-        setImportResult(result ?? null);
-        await data.reload();
+        setImportBusy(true);
+        try {
+            const url = importMode === "tax"
+                ? `${empBase}/employees/import-tax-table?updateExisting=${taxUpdateExisting}`
+                : `${empBase}/employees/import`;
+            const { data: result, error } = await uploadFile<EmployeeImportResultDto>(url, token, pendingFile);
+            if (error) {
+                showWarn(error);
+                return;
+            }
+            setImportResult(result ?? null);
+            setImportOpen(false);
+            setPendingFile(null);
+            await data.reload();
+        } finally {
+            setImportBusy(false);
+        }
     };
 
     /** 同步税局人员信息：取回个税「人员信息采集」名单并写进员工档案，税局没给的字段用档案默认值。 */
@@ -1537,23 +1575,26 @@ export function SalaryEmployee() {
         }
         setSyncing(true);
         try {
-            const outcome = await syncIitPersonnel(accountSetId, token);
-            if (outcome.needLogin) {
-                setLoginOpen(true);
-                return;
-            }
+            // 主通道 = 浏览器插件（读用户已登录的个税「人员信息采集」页）；插件不在才回落弃用的服务端 RPA。
+            const viaPlugin = resolveTaxChannel(plugin, "iitPersonnel") === "extension";
+            const outcome = await syncIitPersonnel(accountSetId, token, viaPlugin ? plugin : null);
             if (!outcome.sync) {
-                setToast(outcome.message ?? "未从个税系统取回人员信息。");
+                // RPA 兜底缺登录态时弹个税登录窗；插件通道要的是「在浏览器里打开并加载名单」，直接给文案。
+                if (!viaPlugin && outcome.needLogin) {
+                    setLoginOpen(true);
+                    return;
+                }
+                showWarn(outcome.message ?? "未从个税系统取回人员信息。");
                 return;
             }
             const { imported, updated, skipped } = outcome.sync;
-            setToast(
+            showSuccess(
                 `已同步个税人员 ${outcome.rows.length} 人：新增 ${imported} 人、更新 ${updated} 人` +
                     (skipped ? `，${skipped} 条缺姓名未登记` : ""),
             );
             await data.reload();
         } catch (e) {
-            setToast(e instanceof Error ? e.message : "同步税局人员信息失败");
+            showWarn(e instanceof Error ? e.message : "同步税局人员信息失败");
         } finally {
             setSyncing(false);
         }
@@ -1723,7 +1764,7 @@ export function SalaryEmployee() {
                         >
                             {syncing ? "同步中…" : "同步税局人员信息"}
                         </Btn>
-                        <Btn dropdown onClick={() => empFileRef.current?.click()} title="从 .xlsx 导入员工（按编号匹配，存在则更新）">
+                        <Btn dropdown onClick={() => setImportOpen(true)} title="导入员工：支持税局人员信息采集表 / 系统模板">
                             导入
                         </Btn>
                         <ExportBtn onClick={() => void exportEmployees()} title="导出员工名册为 .xlsx">
@@ -1788,20 +1829,84 @@ export function SalaryEmployee() {
                     void syncFromIit();
                 }}
             />
-            {toast && <Toast text={toast} onClose={() => setToast(null)} />}
+            {toast && <Toast text={toast} type={toastType} onClose={() => setToast(null)} />}
             <input
                 ref={empFileRef}
                 type="file"
-                accept=".xlsx"
+                accept=".xls,.xlsx"
                 className="hidden"
                 onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = "";
                     if (file) {
-                        void importEmployees(file);
+                        setPendingFile(file);
                     }
                 }}
             />
+            {importOpen && (
+                <Dialog
+                    title="导入人员信息"
+                    width={560}
+                    onClose={() => { setImportOpen(false); setPendingFile(null); }}
+                    footer={
+                        <div className="flex justify-end gap-2">
+                            <Btn onClick={() => { setImportOpen(false); setPendingFile(null); }}>取消</Btn>
+                            <Btn variant="primary" disabled={importBusy || !pendingFile} onClick={() => void submitImport()}>
+                                {importBusy ? "导入中…" : "导入"}
+                            </Btn>
+                        </div>
+                    }
+                >
+                    <div className="space-y-4 px-1 py-1 text-[13px]">
+                        <div>
+                            <div className="mb-1 font-medium">选择导入方式：</div>
+                            <Radio.Group
+                                value={importMode}
+                                onChange={(e) => setImportMode(e.target.value as "tax" | "template")}
+                            >
+                                <div className="space-y-1">
+                                    <Radio value="tax">
+                                        税局人员信息采集表导入
+                                        <span className="ml-1 text-[12px] text-(--muted-foreground)">
+                                            （从自然人电子税务局（扣缴端/Web端）下载或导出的人员信息表直接导入）
+                                        </span>
+                                    </Radio>
+                                    <Radio value="template">
+                                        系统模板导入
+                                        <span
+                                            className="ml-2 text-(--brand) cursor-pointer"
+                                            onClick={(ev) => { ev.preventDefault(); void downloadTemplate(); }}
+                                        >
+                                            点击下载模板
+                                        </span>
+                                    </Radio>
+                                </div>
+                            </Radio.Group>
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <span className="font-medium">选择导入文件：</span>
+                            <span className="text-(--brand) cursor-pointer" onClick={() => empFileRef.current?.click()}>
+                                选择文件
+                            </span>
+                            <span className="text-[12px] text-(--muted-foreground)">
+                                {pendingFile ? pendingFile.name : "未选择（.xlsx）"}
+                            </span>
+                        </div>
+                        {importMode === "tax" && (
+                            <div className="flex items-center gap-3">
+                                <span className="font-medium">导入相同姓名和身份证号的人员时，是否更新已有人员的信息：</span>
+                                <Radio.Group
+                                    value={taxUpdateExisting ? "yes" : "no"}
+                                    onChange={(e) => setTaxUpdateExisting(e.target.value === "yes")}
+                                >
+                                    <Radio value="yes">是</Radio>
+                                    <Radio value="no">否</Radio>
+                                </Radio.Group>
+                            </div>
+                        )}
+                    </div>
+                </Dialog>
+            )}
             {importResult && (
                 <Dialog
                     title="导入结果"

@@ -28,6 +28,13 @@ namespace YunCai.TaxGateway.Contracts
 
         /// <summary>取发票。</summary>
         Invoices = 6,
+
+        /// <summary>
+        /// 取个税「人员信息采集」名单，用于同步员工档案。
+        /// 插件在已登录并加载了人员采集页的个税标签页里，读取页面解密后回流的 queryRyxxcjList 明文报文，
+        /// 解析成人员行回传（个税 web/dkdj/* 网络层是整包密文，插件不直连接口、不点界面，只读已解密的明文缓冲）。
+        /// </summary>
+        IitPersonnel = 7,
     }
 
     /// <summary>网页换取一次性票据：证明当前用户在某个账套下确实已登录。</summary>

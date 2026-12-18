@@ -63,11 +63,12 @@ export type TaxExtensionKind =
 /**
  * 插件通道「已经真正落地取数动作」的种类。
  *
- * 迁移进度看板：只有探测类动作（读页面 DOM 与明文报文）已在插件里跑通；
- * 其余企业五类 + 个税四项的插件侧真实动作尚未实现，仍会落到弃用兜底（Playwright）。
+ * 迁移进度看板：探测类动作（probe，读页面 DOM 与明文报文）与个税「人员信息采集」→ 员工档案同步
+ * （iitPersonnel，读已解密人员明文、解析成行回传）已在插件里落地；
+ * 其余企业五类 + 个税另三项的插件侧真实动作尚未实现，仍会落到弃用兜底（Playwright）。
  * 每在插件里补齐一类，就在这里追加该 kind；全部补齐后把 RPA_FALLBACK_ENABLED 置 false。
  */
-export const EXTENSION_SUPPORTED_KINDS: readonly TaxExtensionKind[] = ["probe"];
+export const EXTENSION_SUPPORTED_KINDS: readonly TaxExtensionKind[] = ["probe", "iitPersonnel"];
 
 /**
  * 弃用兜底开关：是否允许在插件不支持某类取数时，回落到已弃用的服务端 Playwright 通道。
