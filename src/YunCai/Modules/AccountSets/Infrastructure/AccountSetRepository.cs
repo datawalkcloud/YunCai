@@ -42,6 +42,14 @@ namespace YunCai.Modules.AccountSets.Infrastructure
             return _context.AccountSets.AnyAsync(a => a.Name == name, cancellationToken);
         }
 
+        public Task<bool> ExistsByNameInAnyAsync(IReadOnlyCollection<Guid> accountSetIds, string name, CancellationToken cancellationToken = default)
+        {
+            // 空集合（新用户还没任何账套）直接 false，绝不与别人的同名账套冲突。
+            return accountSetIds.Count == 0
+                ? Task.FromResult(false)
+                : _context.AccountSets.AnyAsync(a => accountSetIds.Contains(a.Id) && a.Name == name, cancellationToken);
+        }
+
         public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default)
         {
             return _context.AccountSets.AnyAsync(a => a.Id == id, cancellationToken);

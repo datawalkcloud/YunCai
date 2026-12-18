@@ -11,7 +11,7 @@ import {
     DeleteIcon,
 } from "tdesign-icons-react";
 import dayjs from "dayjs"
-import { useNavigate } from "react-router"
+import { useLocation, useNavigate } from "react-router"
 
 import { useAuth } from "@/auth/AuthContext"
 import { useAccountSets, useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
@@ -69,6 +69,7 @@ export default function AccountSetsPage() {
     const { run: withStepUp } = useStepUp()
     const { message } = App.useApp()
     const navigate = useNavigate()
+    const location = useLocation()
 
     const [sets, setSets] = useState<AccountSetDto[]>([])
     const [loading, setLoading] = useState(false)
@@ -98,6 +99,15 @@ export default function AccountSetsPage() {
     useEffect(() => {
         void load()
     }, [load])
+
+    // 从账套切换器「添加账套」入口进来时（路由 state.create），落地即打开新增抽屉，并清掉一次性标记。
+    useEffect(() => {
+        if (!(location.state as { create?: boolean } | null)?.create) return
+        openCreate()
+        navigate(location.pathname, { replace: true, state: null })
+        // openCreate / navigate / location.pathname 稳定，仅在 create 标记出现时触发一次。
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.state])
 
     /** 整体预填表单，对应原 setFieldsValue。 */
     function fillForm(next: AccountSetForm) {

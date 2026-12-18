@@ -20,6 +20,12 @@ namespace YunCai.Modules.AccountSets.Domain
         /// <summary>判断指定名称的账套是否已存在。</summary>
         Task<bool> ExistsByNameAsync(string name, CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// 仅在给定账套 id 集合内判断是否存在同名账套——用于「按用户维度查重名」：
+        /// 传入当前用户参与的账套 id，避免不同用户之间的账套名互相冲突（多租户下名字不该全局唯一）。
+        /// </summary>
+        Task<bool> ExistsByNameInAnyAsync(IReadOnlyCollection<Guid> accountSetIds, string name, CancellationToken cancellationToken = default);
+
         /// <summary>判断指定标识的账套是否存在（访问校验用，不做实体物化）。</summary>
         Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
 

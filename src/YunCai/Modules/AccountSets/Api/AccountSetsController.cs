@@ -138,9 +138,11 @@ namespace YunCai.Modules.AccountSets.Api
                 return Unauthorized();
             }
 
-            if (await _accountSetRepository.ExistsByNameAsync(request.Name?.Trim() ?? string.Empty, cancellationToken))
+            // 账套名只在「当前用户参与的账套」范围内查重，不同用户之间不互斥（多租户）。
+            var ownedIds = await _memberRepository.GetAccountSetIdsAsync(userId, CurrentPhone, cancellationToken);
+            if (await _accountSetRepository.ExistsByNameInAnyAsync(ownedIds, request.Name?.Trim() ?? string.Empty, cancellationToken))
             {
-                return BadRequest(new { message = "同名账套已存在。" });
+                return BadRequest(new { message = "你已有同名账套。" });
             }
 
             AccountSet accountSet;
@@ -212,10 +214,18 @@ namespace YunCai.Modules.AccountSets.Api
             }
 
             var newName = request.Name?.Trim() ?? string.Empty;
-            if (!string.Equals(newName, accountSet.Name, StringComparison.Ordinal)
-                && await _accountSetRepository.ExistsByNameAsync(newName, cancellationToken))
+            if (!string.Equals(newName, accountSet.Name, StringComparison.Ordinal))
             {
-                return BadRequest(new { message = "同名账套已存在。" });
+                // 改名同样只在当前用户参与的账套范围内查重（排除自己），不同用户互不影响。
+                var userId = CurrentUserId;
+                var ownedIds = userId is null
+                    ? new HashSet<Guid> { id }
+                    : await _memberRepository.GetAccountSetIdsAsync(userId, CurrentPhone, cancellationToken);
+                var others = ownedIds.Where(x => x != id).ToList();
+                if (await _accountSetRepository.ExistsByNameInAnyAsync(others, newName, cancellationToken))
+                {
+                    return BadRequest(new { message = "你已有同名账套。" });
+                }
             }
 
             // 记录编码方案是否发生变更。

@@ -53,7 +53,11 @@ namespace YunCai.Modules.AccountSets.Domain
             StartMonth = startMonth;
             AccountCodingScheme = accountCodingScheme;
             IsCurrent = false;
+            CreatedAt = DateTime.UtcNow;
         }
+
+        /// <summary>建账时间（UTC）。历史存量账套由迁移按「最早创建者成员」的建账时间回填。</summary>
+        public DateTime CreatedAt { get; private set; }
 
         /// <summary>账套标识。</summary>
         public Guid Id { get; private set; }
