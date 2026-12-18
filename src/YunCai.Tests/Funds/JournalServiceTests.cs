@@ -50,7 +50,8 @@ public sealed class JournalServiceTests : IDisposable
             new AccountRepository(_db.Context),
             _journals,
             _vouchers,
-            _categories);
+            _categories,
+            new CurrencyRepository(_db.Context));
     }
 
     public void Dispose() => _db.Dispose();
@@ -725,6 +726,43 @@ public sealed class JournalServiceTests : IDisposable
 
         var next = await _service.PreviewVouchersAsync(_accountSet.Id, journal.Id, [journal.Entries[2].Id]);
         Assert.Equal(child.Id, Assert.Single(next.Suggestions).AccountId);
+    }
+
+    /// <summary>
+    /// 回归：资金科目绑定外币核算后，外币日记账仍可智能生成凭证——货币资金分录按「原币 × 汇率」折算本位币并挂外币信息，
+    /// 对方科目按本位币记账，凭证借贷平衡；不再误报「资金科目需要外币…」。
+    /// </summary>
+    [Fact]
+    public async Task SmartVoucherPreview_ForeignMoneyAccount_GeneratesConvertedVoucher()
+    {
+        var usd = Currency.Create(_accountSet.Id, "USD", "美元", 7m, CurrencyConvertType.Multiply, isBase: false);
+        _db.Context.Currencies.Add(usd);
+        _bankAccount.SetForeignCurrencyAccounting(true, new[] { usd.Id });
+        _db.Context.SaveChanges();
+
+        var journal = Journal.Create(_accountSet.Id, JournalType.BankDeposit, "速卖通美元", _bankAccount.Id, 0m, null, "美元");
+        journal.AddEntry(Mar(2), "收到货款", 100m, 0m);
+        _db.Context.Journals.Add(journal);
+        _db.Context.SaveChanges();
+
+        var entryId = Assert.Single(journal.Entries).Id;
+        var preview = await _service.PreviewVouchersAsync(_accountSet.Id, journal.Id, [entryId]);
+
+        var result = await _service.GenerateVouchersBatchAsync(_accountSet.Id, journal.Id, "出纳张三", new()
+        {
+            EntryIds = [entryId], PreviewToken = preview.Token, MergeBy = 5,
+            CounterAccountOverrides = [new(entryId, _incomeAccount.Id)],
+        });
+        Assert.Single(result.Vouchers);
+
+        var voucher = await _db.Context.Vouchers.Include(v => v.Entries).SingleAsync();
+        var moneyLine = voucher.Entries.Single(e => e.AccountId == _bankAccount.Id);
+        Assert.Equal(700m, moneyLine.Debit);
+        Assert.Equal(100m, moneyLine.ForeignAmount);
+        Assert.Equal(usd.Id, moneyLine.CurrencyId);
+        var counterLine = voucher.Entries.Single(e => e.AccountId == _incomeAccount.Id);
+        Assert.Equal(700m, counterLine.Credit);
+        Assert.Null(counterLine.CurrencyId);
     }
 
     [Fact]
