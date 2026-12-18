@@ -11,6 +11,7 @@ import {
     Drawer,
     Dropdown,
     Flex,
+    Form,
     Input,
     InputNumber,
     Modal,
@@ -736,8 +737,7 @@ export default function VoucherManagePage() {
     const [insertSeed, setInsertSeed] = useState<{ date: string; word: string } | null>(null)
     /** 存为模板弹窗的目标凭证与表单值。 */
     const [templateTarget, setTemplateTarget] = useState<VoucherListItemDto | null>(null)
-    const [templateName, setTemplateName] = useState("")
-    const [templateType, setTemplateType] = useState(1)
+    const [templateForm] = Form.useForm<{ name: string; type: number }>()
     const [templateSaving, setTemplateSaving] = useState(false)
     /** 单张打印：表格行「打印」动作的目标凭证。 */
     const [printVoucherId, setPrintVoucherId] = useState<string | null>(null)
@@ -1274,16 +1274,13 @@ export default function VoucherManagePage() {
     /** 存为模板：把该凭证的摘要与科目（不记金额）保存成凭证模板。 */
     function handleSaveTemplate(v: VoucherListItemDto) {
         setTemplateTarget(v)
-        setTemplateName(`${v.voucherNo} 模板`)
-        setTemplateType(1)
+        templateForm.setFieldsValue({ name: `${v.voucherNo} 模板`, type: 1 })
     }
 
     async function confirmSaveTemplate() {
         if (!templateTarget?.id || templateSaving) return
-        if (!templateName.trim()) {
-            message.warning("请填写模板名称")
-            return
-        }
+        const v = await templateForm.validateFields().catch(() => null)
+        if (!v) return
         setTemplateSaving(true)
         try {
             const api = new VouchersApi(apiConfig(token))
@@ -1295,7 +1292,7 @@ export default function VoucherManagePage() {
             }))
             await new VoucherTemplatesApi(apiConfig(token)).accountsetsAccountSetIdVouchertemplatesPost({
                 accountSetId,
-                saveVoucherTemplateRequest: { name: templateName.trim(), type: templateType, lines },
+                saveVoucherTemplateRequest: { name: String(v.name).trim(), type: v.type, lines },
             })
             message.success("已保存为凭证模板")
             setTemplateTarget(null)
@@ -1813,17 +1810,13 @@ export default function VoucherManagePage() {
                 okText="保存"
                 cancelText="取消"
             >
-                <div className="flex flex-col gap-4 py-2">
-                    <div className="flex items-center gap-3">
-                        <span className="w-[72px] text-right text-[13px] text-(--muted-foreground)">模板名称：</span>
-                        <Input value={templateName} onChange={(e) => setTemplateName(e.target.value)} placeholder="请输入模板名称" />
-                    </div>
-                    <div className="flex items-center gap-3">
-                        <span className="w-[72px] text-right text-[13px] text-(--muted-foreground)">模板类型：</span>
+                <Form form={templateForm} layout="vertical" className="py-1">
+                    <Form.Item label="模板名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写模板名称" }]}>
+                        <Input placeholder="请输入模板名称" />
+                    </Form.Item>
+                    <Form.Item label="模板类型" name="type">
                         <Select
                             style={{ width: 160 }}
-                            value={templateType}
-                            onChange={setTemplateType}
                             options={[
                                 { value: 1, label: "日常支出" },
                                 { value: 2, label: "采购" },
@@ -1831,9 +1824,9 @@ export default function VoucherManagePage() {
                                 { value: 4, label: "其他" },
                             ]}
                         />
-                    </div>
+                    </Form.Item>
                     <div className="text-[12px] text-(--muted-foreground)">模板只记录摘要、科目与借贷方向，不记金额。</div>
-                </div>
+                </Form>
             </Modal>
 
             {/* 凭证打印 */}

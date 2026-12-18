@@ -623,14 +623,28 @@ export function SubTabs({
     );
 }
 
-/** 右下角提示 toast（警告条 + 标题「提示」+ 文案）。 */
-export function Toast({ text, onClose }: { text: string; onClose?: () => void }) {
+/**
+ * 右下角提示 toast。默认「警告条 + 标题『提示』」；
+ * 传 `type="success"` 换成绿色对勾 + 标题「成功」，用于同步/保存/生成这类明确的成功回执。
+ */
+export function Toast({
+    text,
+    onClose,
+    type = "warning",
+    title,
+}: {
+    text: string;
+    onClose?: () => void;
+    type?: "warning" | "success" | "info" | "error";
+    title?: string;
+}) {
+    const defaultTitle = type === "success" ? "成功" : type === "error" ? "失败" : type === "info" ? "提示" : "提示";
     return (
         <div className="fixed right-4 bottom-5 z-50 w-[330px]">
             <Alert
-                type="warning"
+                type={type}
                 showIcon
-                title="提示"
+                title={title ?? defaultTitle}
                 description={text}
                 closable={Boolean(onClose)}
                 onClose={onClose}

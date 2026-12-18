@@ -168,16 +168,16 @@ function parseVoucherWords(raw?: string): string[] {
 /** 快捷键说明：[左功能, 左按键, 右功能, 右按键]。 */
 const SHORTCUTS: Array<[string, string, string, string]> = [
     ["保存入账", "Ctrl + S", "上一行", "↑"],
-    ["入账并新增", "F12", "前一格", "←"],
-    ["新增", "Alt + N", "下一行", "↓"],
+    ["入账并新增", "Ctrl + Enter", "前一格", "←"],
+    ["新增空白凭证", "Alt + N", "下一行", "↓"],
     ["前一张", "PgUp", "后一格", "→"],
     ["后一张", "PgDn", "余额反算", "F9"],
     ["跳转单元格或换行", "Enter", "新增一行", "Ctrl + '+'"],
     ["自动平衡借贷方金额", "双击鼠标 或 =", "删除一行", "Ctrl + '-'"],
     ["借贷方金额互换", "空格键", "删除当前凭证", "Ctrl + Delete"],
-    ["从凭证模板引入", "Ctrl + Q", "另存为凭证模板", "Ctrl + E"],
-    ["跳转至附单据数栏", "F4", "复制上一格", "F3"],
-    ["跳转至记账日期", "Ctrl + L", "撤销", "Ctrl + Z"],
+    ["从凭证模板引入", "Ctrl + Q", "另存为凭证模板", "Ctrl + Shift + S"],
+    ["跳转至附单据数栏", "F8", "复制上一格", "Alt + C"],
+    ["跳转至记账日期", "F2", "撤销", "Ctrl + Z"],
     ["打印凭证", "Ctrl + P", "恢复", "Ctrl + Y"],
 ]
 
@@ -507,7 +507,7 @@ export default function VoucherSheet({
     const [staleAccounts, setStaleAccounts] = useState<{ value: string; label: string; disabled: boolean }[]>([])
     const [printVoucherId, setPrintVoucherId] = useState<string | null>(null)
     const [activeRow, setActiveRow] = useState(0)
-    /** 当前聚焦单元格的行 key 与列，供 F3 复制上一格 / 空格互换等使用。 */
+    /** 当前聚焦单元格的行 key 与列，供 Alt+C 复制上一格 / 空格互换等使用。 */
     const [focusInfo, setFocusInfo] = useState<{ rowKey: number; col: string } | null>(null)
     const [zoom, setZoom] = useState(false)
     const [fullscreen, setFullscreen] = useState(false)
@@ -995,7 +995,7 @@ export default function VoucherSheet({
         commitRows((prev) => prev.map((r) => (r.key === key ? { ...r, [side]: target.toFixed(2) } : r)))
     }
 
-    /** 复制上一格（F3）：同列上一行的内容；科目列复制科目。 */
+    /** 复制上一格（Alt+C）：同列上一行的内容；科目列复制科目。 */
     const copyAbove = () => {
         if (!focusInfo) return
         const list = rowsRef.current
@@ -1547,16 +1547,16 @@ export default function VoucherSheet({
         const onKey = (e: KeyboardEvent) => {
             const mod = e.ctrlKey || e.metaKey
             const key = e.key.toLowerCase()
-            if (mod && key === "s") {
+            if (mod && e.shiftKey && key === "s") {
+                e.preventDefault()
+                openTemplateSave()
+            } else if (mod && key === "s") {
                 e.preventDefault()
                 void save(false)
             } else if (mod && key === "q") {
                 e.preventDefault()
                 openTemplateLoad()
-            } else if (mod && key === "e") {
-                e.preventDefault()
-                openTemplateSave()
-            } else if (mod && key === "l") {
+            } else if (e.key === "F2") {
                 e.preventDefault()
                 dateRef.current?.querySelector<HTMLInputElement>("input")?.focus()
             } else if (mod && key === "p") {
@@ -1577,15 +1577,15 @@ export default function VoucherSheet({
             } else if (mod && key === "y") {
                 e.preventDefault()
                 redo()
-            } else if (e.key === "F12") {
-                // 抽屉里没有「入账并新增」，F12 不生效。
+            } else if (mod && e.key === "Enter") {
+                // 抽屉里没有「入账并新增」，Ctrl+Enter 不生效。
                 if (embedded) return
                 e.preventDefault()
                 void save(true)
-            } else if (e.key === "F3") {
+            } else if (e.altKey && key === "c") {
                 e.preventDefault()
                 copyAbove()
-            } else if (e.key === "F4") {
+            } else if (e.key === "F8") {
                 e.preventDefault()
                 attachmentRef.current?.focus()
             } else if (e.key === "PageUp") {

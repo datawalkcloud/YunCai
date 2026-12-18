@@ -5,6 +5,7 @@ import {
     Button,
     Card,
     Checkbox,
+    Form,
     Input,
     Modal,
     Table,
@@ -19,7 +20,6 @@ import { useAuth } from "@/auth/AuthContext"
 import { VoucherWordsApi, type SaveVoucherWordRequest, type VoucherWordDto } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { useConfirm } from "@/hooks/useConfirm"
-import { FormField } from "@/components/page/form-field"
 import { StatusPill } from "@/components/page/status-pill"
 
 /** 与后端 VoucherWord.MaxWordLength / MaxPrintTitleLength 保持一致。 */
@@ -64,7 +64,7 @@ export default function VoucherWordPage() {
 
     const [formOpen, setFormOpen] = useState(false)
     const [editing, setEditing] = useState<VoucherWordDto | null>(null)
-    const [form, setForm] = useState<WordForm>(emptyForm)
+    const [wordForm] = Form.useForm<WordForm>()
     const [formError, setFormError] = useState("")
     const [saving, setSaving] = useState(false)
     /** 打印标题是否被手动改过；没改过时跟随凭证字自动联动。 */
@@ -103,7 +103,7 @@ export default function VoucherWordPage() {
 
     function openCreate() {
         setEditing(null)
-        setForm(emptyForm)
+        wordForm.setFieldsValue(emptyForm)
         setTitleTouched(false)
         setFormError("")
         setFormOpen(true)
@@ -111,7 +111,7 @@ export default function VoucherWordPage() {
 
     function openEdit(w: VoucherWordDto) {
         setEditing(w)
-        setForm({ word: w.word ?? "", printTitle: w.printTitle ?? "", isDefault: w.isDefault === true })
+        wordForm.setFieldsValue({ word: w.word ?? "", printTitle: w.printTitle ?? "", isDefault: w.isDefault === true })
         setTitleTouched(true)
         setFormError("")
         setFormOpen(true)
@@ -119,43 +119,28 @@ export default function VoucherWordPage() {
 
     /** 输入凭证字：标题尚未手动修改时，按常用字自动带出打印标题。 */
     function changeWord(next: string) {
-        setForm((prev) => ({
-            ...prev,
+        const prev = wordForm.getFieldsValue()
+        wordForm.setFieldsValue({
             word: next,
             printTitle: titleTouched ? prev.printTitle : next.trim() ? defaultPrintTitle(next.trim()) : "",
-        }))
+        })
     }
 
     function applyPreset(preset: (typeof PRESETS)[number]) {
-        setForm((prev) => ({ ...prev, word: preset.word, printTitle: preset.printTitle }))
+        wordForm.setFieldsValue({ word: preset.word, printTitle: preset.printTitle })
         setTitleTouched(false)
-    }
-
-    function validate(): string | null {
-        const word = form.word.trim()
-        if (!word) return "请填写凭证字。"
-        if (word.length > WORD_MAX_LENGTH) return `凭证字不能超过 ${WORD_MAX_LENGTH} 个字符。`
-        if (WORD_INVALID_PATTERN.test(form.word)) return "凭证字不能包含逗号、顿号或空格。"
-        if (words.some((w) => w.id !== editing?.id && w.word === word)) return `凭证字「${word}」已存在。`
-        const title = form.printTitle.trim()
-        if (!title) return "请填写打印标题。"
-        if (title.length > TITLE_MAX_LENGTH) return `打印标题不能超过 ${TITLE_MAX_LENGTH} 个字符。`
-        return null
     }
 
     async function save() {
         if (saving) return
-        const invalid = validate()
-        if (invalid) {
-            setFormError(invalid)
-            return
-        }
+        const v = await wordForm.validateFields().catch(() => null)
+        if (!v) return
         setSaving(true)
         setFormError("")
         const payload: SaveVoucherWordRequest = {
-            word: form.word.trim(),
-            printTitle: form.printTitle.trim(),
-            isDefault: form.isDefault,
+            word: String(v.word).trim(),
+            printTitle: String(v.printTitle).trim(),
+            isDefault: !!v.isDefault,
         }
         try {
             const api = new VoucherWordsApi(apiConfig(token))
@@ -380,27 +365,35 @@ export default function VoucherWordPage() {
                 onOk={() => void save()}
                 onCancel={() => setFormOpen(false)}
             >
-                <div className="flex flex-col gap-4">
-                    <FormField
+                <Form form={wordForm} layout="vertical" initialValues={emptyForm}>
+                    <Form.Item
                         label="凭证字"
-                        htmlFor="voucher-word"
-                        required
-                        error={formError && !form.word.trim() ? formError : undefined}
-                        description={`1–${WORD_MAX_LENGTH} 个字符，不能含逗号、顿号或空格。`}
+                        name="word"
+                        extra={`1–${WORD_MAX_LENGTH} 个字符，不能含逗号、顿号或空格。`}
+                        rules={[
+                            { required: true, whitespace: true, message: "请填写凭证字。" },
+                            { max: WORD_MAX_LENGTH, message: `凭证字不能超过 ${WORD_MAX_LENGTH} 个字符。` },
+                            { validator: (_, value) => (WORD_INVALID_PATTERN.test(String(value ?? "")) ? Promise.reject(new Error("凭证字不能包含逗号、顿号或空格。")) : Promise.resolve()) },
+                            {
+                                validator: (_, value) => {
+                                    const word = String(value ?? "").trim()
+                                    return word && words.some((w) => w.id !== editing?.id && w.word === word)
+                                        ? Promise.reject(new Error(`凭证字「${word}」已存在。`))
+                                        : Promise.resolve()
+                                },
+                            },
+                        ]}
                     >
                         <Input
-                            id="voucher-word"
-                            value={form.word}
                             maxLength={WORD_MAX_LENGTH}
                             showCount
                             placeholder="如 记、收、付、转"
-                            status={formError && !form.word.trim() ? "error" : undefined}
                             onChange={(e) => changeWord(e.target.value)}
                             onPressEnter={() => void save()}
                         />
-                    </FormField>
+                    </Form.Item>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="mb-4 flex flex-wrap items-center gap-2">
                         <span className="text-[12.5px] text-(--muted-foreground)">常用：</span>
                         {PRESETS.map((preset) => {
                             const taken = words.some((w) => w.id !== editing?.id && w.word === preset.word)
@@ -418,33 +411,30 @@ export default function VoucherWordPage() {
                         })}
                     </div>
 
-                    <FormField
+                    <Form.Item
                         label="打印标题"
-                        htmlFor="voucher-print-title"
-                        required
-                        description="打印凭证时显示在表头的标题，如「记账凭证」。"
+                        name="printTitle"
+                        extra="打印凭证时显示在表头的标题，如「记账凭证」。"
+                        rules={[
+                            { required: true, whitespace: true, message: "请填写打印标题。" },
+                            { max: TITLE_MAX_LENGTH, message: `打印标题不能超过 ${TITLE_MAX_LENGTH} 个字符。` },
+                        ]}
                     >
                         <Input
-                            id="voucher-print-title"
-                            value={form.printTitle}
                             maxLength={TITLE_MAX_LENGTH}
                             showCount
                             placeholder="如 记账凭证"
                             onChange={(e) => {
                                 setTitleTouched(true)
-                                setForm((prev) => ({ ...prev, printTitle: e.target.value }))
+                                wordForm.setFieldsValue({ printTitle: e.target.value })
                             }}
                         />
-                    </FormField>
+                    </Form.Item>
 
                     <div className="flex flex-col gap-1">
-                        <Checkbox
-                            checked={form.isDefault}
-                            disabled={editing?.isDefault === true}
-                            onChange={(e) => setForm((prev) => ({ ...prev, isDefault: e.target.checked }))}
-                        >
-                            设为默认凭证字
-                        </Checkbox>
+                        <Form.Item name="isDefault" valuePropName="checked" noStyle>
+                            <Checkbox disabled={editing?.isDefault === true}>设为默认凭证字</Checkbox>
+                        </Form.Item>
                         <span className="pl-6 text-[12px] text-(--muted-foreground)">
                             {editing?.isDefault
                                 ? "当前默认凭证字不能取消默认，请先把其他凭证字设为默认。"
@@ -452,10 +442,8 @@ export default function VoucherWordPage() {
                         </span>
                     </div>
 
-                    {formError && form.word.trim() && (
-                        <Alert type="error" showIcon title={formError} />
-                    )}
-                </div>
+                    {formError && <Alert type="error" showIcon title={formError} />}
+                </Form>
             </Modal>
 
             {confirmDialog}

@@ -4,7 +4,7 @@
  * 档案本身落库在 Assist 模块，选中后把「名称」回填到流水的 counterparty 自由文本字段。
  */
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { App, Button, Flex, Input, Modal, Pagination, Space, Table, Tabs } from "antd"
+import { App, Button, Flex, Form, Input, Modal, Pagination, Space, Table, Tabs } from "antd"
 import type { TableColumnsType } from "antd"
 import { AddIcon } from "tdesign-icons-react";
 
@@ -54,7 +54,7 @@ export function CounterpartyPicker({ open, accountSetId, token, onSelect, onClea
     const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0])
 
     const [createOpen, setCreateOpen] = useState(false)
-    const [createForm, setCreateForm] = useState<CreateForm>(blankCreate)
+    const [createForm] = Form.useForm<CreateForm>()
     const [creating, setCreating] = useState(false)
 
     const tab = PARTNER_TABS.find((t) => t.type === activeType) ?? PARTNER_TABS[0]
@@ -113,7 +113,7 @@ export function CounterpartyPicker({ open, accountSetId, token, onSelect, onClea
     }
 
     async function openCreate() {
-        setCreateForm(blankCreate())
+        createForm.setFieldsValue(blankCreate())
         setCreateOpen(true)
         if (!token || !accountSetId) return
         try {
@@ -121,7 +121,7 @@ export function CounterpartyPicker({ open, accountSetId, token, onSelect, onClea
                 accountSetId,
                 type: activeType,
             })
-            setCreateForm((prev) => ({ ...prev, code }))
+            createForm.setFieldsValue({ code })
         } catch (err) {
             message.warning(await apiErrorMessage(err, "获取建议编码失败，可手动填写。"))
         }
@@ -129,19 +129,17 @@ export function CounterpartyPicker({ open, accountSetId, token, onSelect, onClea
 
     async function submitCreate() {
         if (!token || !accountSetId || creating) return
-        if (!createForm.name.trim()) {
-            message.warning(`请填写${tab.label}名称。`)
-            return
-        }
+        const v = await createForm.validateFields().catch(() => null)
+        if (!v) return
         setCreating(true)
         try {
             const created = await new AssistItemsApi(apiConfig(token)).accountsetsAccountSetIdAssistItemsPost({
                 accountSetId,
                 createAssistItemRequest: {
                     type: activeType,
-                    code: createForm.code.trim(),
-                    name: createForm.name.trim(),
-                    remark: createForm.remark.trim() || null,
+                    code: String(v.code).trim(),
+                    name: String(v.name).trim(),
+                    remark: String(v.remark).trim() || null,
                 },
             })
             invalidateAssistItems(accountSetId, activeType)
@@ -268,25 +266,17 @@ export function CounterpartyPicker({ open, accountSetId, token, onSelect, onClea
                 confirmLoading={creating}
                 mask={{ closable: false }}
             >
-                <div className="flex flex-col gap-3 py-2">
-                    {(
-                        [
-                            ["code", `${tab.label}编码`, "系统自动编号，可修改"],
-                            ["name", `${tab.label}名称`, `请输入${tab.label}名称`],
-                            ["remark", "备注", "选填"],
-                        ] as const
-                    ).map(([key, label, placeholder]) => (
-                        <label key={key} className="flex items-center gap-3 text-[13px]">
-                            <span className="w-[92px] shrink-0 text-right text-(--foreground)">{label}：</span>
-                            <Input
-                                className="flex-1"
-                                value={createForm[key]}
-                                placeholder={placeholder}
-                                onChange={(e) => setCreateForm((prev) => ({ ...prev, [key]: e.target.value }))}
-                            />
-                        </label>
-                    ))}
-                </div>
+                <Form form={createForm} layout="vertical" className="py-1" initialValues={blankCreate()}>
+                    <Form.Item label={`${tab.label}编码`} name="code">
+                        <Input placeholder="系统自动编号，可修改" />
+                    </Form.Item>
+                    <Form.Item label={`${tab.label}名称`} name="name" rules={[{ required: true, whitespace: true, message: `请输入${tab.label}名称` }]}>
+                        <Input placeholder={`请输入${tab.label}名称`} />
+                    </Form.Item>
+                    <Form.Item label="备注" name="remark">
+                        <Input placeholder="选填" />
+                    </Form.Item>
+                </Form>
             </Modal>
         </>
     )

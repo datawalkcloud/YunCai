@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Alert, App, Button, Card, Form, Input, Modal, Popconfirm, Space, Table, Tag } from "antd"
+import { Alert, App, Button, Card, Form, Input, Modal, Popconfirm, Segmented, Space, Table, Tag, Typography } from "antd"
 import type { TableColumnsType } from "antd"
 import { AddIcon, RefreshIcon, SearchIcon } from "tdesign-icons-react";
 import dayjs from "dayjs"
@@ -11,6 +11,7 @@ import {
     fetchUsers,
     setUserEnabled,
     updateUser,
+    type AdminResetMode,
     type AdminUserDto,
 } from "@/api/security"
 import { StatusPill } from "@/components/page/status-pill"
@@ -28,10 +29,22 @@ export default function UsersPage() {
     const [createOpen, setCreateOpen] = useState(false)
     const [editing, setEditing] = useState<AdminUserDto | null>(null)
     const [resetting, setResetting] = useState<AdminUserDto | null>(null)
+    const [resetMode, setResetMode] = useState<AdminResetMode>("phoneTail")
+    const [resetResult, setResetResult] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
     const [createForm] = Form.useForm<{ displayName: string; phone: string; password?: string }>()
     const [editForm] = Form.useForm<{ displayName: string; phone?: string }>()
     const [resetForm] = Form.useForm<{ password: string; confirm: string }>()
+
+    const openReset = useCallback(
+        (row: AdminUserDto) => {
+            setResetting(row)
+            setResetResult(null)
+            setResetMode(row.phone ? "phoneTail" : "random")
+            resetForm.resetFields()
+        },
+        [resetForm],
+    )
 
     const load = useCallback(async () => {
         if (!token) return
@@ -145,7 +158,7 @@ export default function UsersPage() {
                             >
                                 编辑
                             </Button>
-                            <Button type="link" size="small" onClick={() => setResetting(row)}>
+                            <Button type="link" size="small" onClick={() => openReset(row)}>
                                 重置密码
                             </Button>
                             <Popconfirm
@@ -165,7 +178,7 @@ export default function UsersPage() {
                 },
             },
         ],
-        [busyId, editForm, user?.id, toggleStatus],
+        [busyId, editForm, user?.id, toggleStatus, openReset],
     )
 
     async function submitCreate() {
@@ -203,13 +216,18 @@ export default function UsersPage() {
 
     async function submitReset() {
         if (!token || !resetting) return
-        const values = await resetForm.validateFields()
+        let payload: { mode: AdminResetMode; newPassword?: string }
+        if (resetMode === "custom") {
+            const values = await resetForm.validateFields()
+            payload = { mode: "custom", newPassword: values.password }
+        } else {
+            payload = { mode: resetMode }
+        }
         setSubmitting(true)
         try {
-            await adminResetPassword(token, resetting.id, values.password)
+            const res = await adminResetPassword(token, resetting.id, payload)
             message.success("密码已重置，该账号已登录的会话已失效")
-            setResetting(null)
-            resetForm.resetFields()
+            setResetResult(res.password)
         } catch (err) {
             message.error(err instanceof Error ? err.message : "重置密码失败，请重试。")
         } finally {
@@ -330,41 +348,91 @@ export default function UsersPage() {
             <Modal
                 open={resetting !== null}
                 title={`重置密码${resetting?.displayName ? `：${resetting.displayName}` : ""}`}
-                okText="重置"
+                okText={resetResult ? "完成" : "重置"}
                 cancelText="取消"
-                confirmLoading={submitting}
-                onOk={() => void submitReset()}
+                confirmLoading={submitting && !resetResult}
+                onOk={resetResult ? () => setResetting(null) : () => void submitReset()}
                 onCancel={() => setResetting(null)}
                 destroyOnHidden
             >
-                <Form form={resetForm} layout="vertical" className="pt-2">
-                    <Form.Item
-                        name="password"
-                        label="新密码"
-                        rules={[
-                            { required: true, message: "请输入新密码" },
-                            { min: 8, max: 64, message: "密码长度需为 8–64 位" },
-                        ]}
-                    >
-                        <Input.Password maxLength={64} autoComplete="new-password" />
-                    </Form.Item>
-                    <Form.Item
-                        name="confirm"
-                        label="确认新密码"
-                        dependencies={["password"]}
-                        rules={[
-                            { required: true, message: "请再次输入新密码" },
-                            ({ getFieldValue }) => ({
-                                validator(_, value) {
-                                    if (!value || getFieldValue("password") === value) return Promise.resolve()
-                                    return Promise.reject(new Error("两次输入的密码不一致"))
-                                },
-                            }),
-                        ]}
-                    >
-                        <Input.Password maxLength={64} autoComplete="new-password" />
-                    </Form.Item>
-                </Form>
+                {resetResult ? (
+                    <div className="py-1">
+                        <Alert
+                            type="warning"
+                            showIcon
+                            className="mb-3"
+                            title="请立即复制并告知用户；关闭本窗口后不再显示。"
+                        />
+                        <div className="flex items-center justify-between gap-3 rounded-md border border-(--border) bg-(--muted) px-3 py-2">
+                            <span className="text-[12.5px] text-(--muted-foreground)">新密码</span>
+                            <Typography.Text
+                                copyable={{ text: resetResult }}
+                                className="font-mono text-[15px] tabular-nums text-(--foreground)"
+                            >
+                                {resetResult}
+                            </Typography.Text>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="pt-1">
+                        <Segmented
+                            block
+                            value={resetMode}
+                            onChange={(v) => setResetMode(v as AdminResetMode)}
+                            options={[
+                                { label: "手机号后六位", value: "phoneTail" },
+                                { label: "随机密码", value: "random" },
+                                { label: "自定义", value: "custom" },
+                            ]}
+                        />
+                        {resetMode === "phoneTail" && (
+                            <p className="mt-3 text-[12.5px] leading-5 text-(--muted-foreground)">
+                                将重置为手机号{" "}
+                                <span className="tabular-nums text-(--foreground)">{resetting?.phone || "—"}</span>{" "}
+                                的后六位{" "}
+                                <span className="font-mono text-(--foreground)">
+                                    {(resetting?.phone || "").replace(/\D/g, "").slice(-6) || "—"}
+                                </span>
+                                。
+                            </p>
+                        )}
+                        {resetMode === "random" && (
+                            <p className="mt-3 text-[12.5px] leading-5 text-(--muted-foreground)">
+                                将生成一个随机强口令，重置后在弹窗中显示，请复制告知用户。
+                            </p>
+                        )}
+                        {resetMode === "custom" && (
+                            <Form form={resetForm} layout="vertical" className="pt-3">
+                                <Form.Item
+                                    name="password"
+                                    label="新密码"
+                                    rules={[
+                                        { required: true, message: "请输入新密码" },
+                                        { min: 8, max: 64, message: "密码长度需为 8–64 位" },
+                                    ]}
+                                >
+                                    <Input.Password maxLength={64} autoComplete="new-password" />
+                                </Form.Item>
+                                <Form.Item
+                                    name="confirm"
+                                    label="确认新密码"
+                                    dependencies={["password"]}
+                                    rules={[
+                                        { required: true, message: "请再次输入新密码" },
+                                        ({ getFieldValue }) => ({
+                                            validator(_, value) {
+                                                if (!value || getFieldValue("password") === value) return Promise.resolve()
+                                                return Promise.reject(new Error("两次输入的密码不一致"))
+                                            },
+                                        }),
+                                    ]}
+                                >
+                                    <Input.Password maxLength={64} autoComplete="new-password" />
+                                </Form.Item>
+                            </Form>
+                        )}
+                    </div>
+                )}
             </Modal>
         </Card>
     )

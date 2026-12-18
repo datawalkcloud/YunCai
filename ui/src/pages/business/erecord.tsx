@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import dayjs from "dayjs";
-import { App, Button, DatePicker, Dropdown, Empty, Input, Popover, Select as AntSelect, Table } from "antd";
+import { App, Button, DatePicker, Dropdown, Empty, Form, Input, InputNumber, Popover, Select as AntSelect, Table } from "antd";
 import {
     ChevronDownIcon,
     ChevronRightIcon,
@@ -27,7 +27,7 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
 import { StatusPill } from "@/components/page/status-pill";
 import { FilterTriggerButton } from "@/components/page/filter-trigger-button";
-import { ICON_STYLE, type PillTone, FORM_CONTROL_W } from "@/components/page/styles";
+import { ICON_STYLE, type PillTone } from "@/components/page/styles";
 
 import {
     Btn,
@@ -431,7 +431,7 @@ export default function ERecord() {
     /** 由档案生成凭证弹窗：日期 / 摘要 / 金额 / 借贷科目。 */
     const [genOpen, setGenOpen] = useState(false);
     const [genSaving, setGenSaving] = useState(false);
-    const [genForm, setGenForm] = useState({ date: dayjs().format("YYYY-MM-DD"), summary: "", amount: "", debitAccountId: "", creditAccountId: "" });
+    const [genForm] = Form.useForm();
     const [leafAccounts, setLeafAccounts] = useState<AccountDto[]>([]);
     const addRef = useRef<HTMLInputElement>(null);
     /** 旧版 localStorage 自建目录只迁移一次到后端分类树；展开状态与凭证索引只初始化一次。 */
@@ -558,7 +558,7 @@ export default function ERecord() {
             setToast("请先勾选要生成凭证的档案。");
             return;
         }
-        setGenForm({ date: dayjs().format("YYYY-MM-DD"), summary: "", amount: "", debitAccountId: "", creditAccountId: "" });
+        genForm.setFieldsValue({ date: dayjs(), summary: "", amount: undefined, debitAccountId: "", creditAccountId: "" });
         setGenOpen(true);
         try {
             const list = await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsGet({ accountSetId, leafOnly: true });
@@ -571,18 +571,8 @@ export default function ERecord() {
     /** 保存：把勾选档案合并为一张借贷凭证。 */
     const saveGen = async () => {
         if (!token || !accountSetId) return;
-        if (!genForm.amount || Number(genForm.amount) <= 0) {
-            setToast("请填写大于 0 的凭证金额。");
-            return;
-        }
-        if (!genForm.debitAccountId || !genForm.creditAccountId) {
-            setToast("请选择借方与贷方科目。");
-            return;
-        }
-        if (genForm.debitAccountId === genForm.creditAccountId) {
-            setToast("借方与贷方科目不能相同。");
-            return;
-        }
+        const v = await genForm.validateFields().catch(() => null);
+        if (!v) return;
         setGenSaving(true);
         try {
             const res = await fetch(`/api/accountsets/${accountSetId}/archives/voucher-from`, {
@@ -590,12 +580,12 @@ export default function ERecord() {
                 headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
                 body: JSON.stringify({
                     ids: [...selected],
-                    date: genForm.date,
+                    date: v.date.format("YYYY-MM-DD"),
                     word: "记",
-                    summary: genForm.summary || null,
-                    amount: Number(genForm.amount),
-                    debitAccountId: genForm.debitAccountId,
-                    creditAccountId: genForm.creditAccountId,
+                    summary: v.summary || null,
+                    amount: Number(v.amount),
+                    debitAccountId: v.debitAccountId,
+                    creditAccountId: v.creditAccountId,
                 }),
             });
             const body = await res.json().catch(() => null);
@@ -1718,60 +1708,52 @@ export default function ERecord() {
                         </div>
                     }
                 >
-                    <div className="flex flex-col gap-3 px-1 text-[13px] text-(--foreground)">
-                        <div className="flex items-center gap-3">
-                            <span className="w-[80px] text-right">凭证日期：</span>
-                            <DatePicker
-                                className={FORM_CONTROL_W}
-                                allowClear={false}
-                                value={genForm.date ? dayjs(genForm.date) : null}
-                                onChange={(_, text) => setGenForm({ ...genForm, date: (text as string) || genForm.date })}
+                    <Form
+                        form={genForm}
+                        layout="horizontal"
+                        labelAlign="right"
+                        labelCol={{ style: { width: 80 } }}
+                        wrapperCol={{ style: { flex: 1 } }}
+                        className="px-1 text-[13px] text-(--foreground)"
+                    >
+                        <Form.Item label="凭证日期" name="date" rules={[{ required: true, message: "请选择凭证日期" }]}>
+                            <DatePicker className="w-full" allowClear={false} />
+                        </Form.Item>
+                        <Form.Item label="摘要" name="summary">
+                            <Input placeholder="留空取档案事项 / 文件名" />
+                        </Form.Item>
+                        <Form.Item
+                            label="金额"
+                            name="amount"
+                            rules={[
+                                { required: true, message: "请填写凭证金额" },
+                                { validator: (_, v) => (Number(v) > 0 ? Promise.resolve() : Promise.reject(new Error("请填写大于 0 的凭证金额"))) },
+                            ]}
+                        >
+                            <InputNumber className="w-full" min={0} controls={false} />
+                        </Form.Item>
+                        <Form.Item label="借方科目" name="debitAccountId" rules={[{ required: true, message: "请选择借方科目" }]}>
+                            <AntSelect
+                                placeholder="请选择科目"
+                                options={leafAccounts.map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` }))}
                             />
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <span className="w-[80px] text-right">摘要：</span>
-                            <TextInput
-                                className="flex-1"
-                                placeholder="留空取档案事项 / 文件名"
-                                value={genForm.summary}
-                                onChange={(v) => setGenForm({ ...genForm, summary: v })}
+                        </Form.Item>
+                        <Form.Item
+                            label="贷方科目"
+                            name="creditAccountId"
+                            dependencies={["debitAccountId"]}
+                            rules={[
+                                { required: true, message: "请选择贷方科目" },
+                                { validator: (_, v) => (v && v === genForm.getFieldValue("debitAccountId") ? Promise.reject(new Error("借方与贷方科目不能相同")) : Promise.resolve()) },
+                            ]}
+                        >
+                            <AntSelect
+                                placeholder="请选择科目"
+                                options={leafAccounts.map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` }))}
                             />
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <span className="w-[80px] text-right">金额：</span>
-                            <TextInput
-                                className={FORM_CONTROL_W}
-                                type="number"
-                                value={genForm.amount}
-                                onChange={(v) => setGenForm({ ...genForm, amount: v })}
-                            />
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <span className="w-[80px] text-right">借方科目：</span>
-                            <Select
-                                className="flex-1"
-                                value={genForm.debitAccountId}
-                                onChange={(v) => setGenForm({ ...genForm, debitAccountId: v })}
-                                options={[
-                                    { value: "", label: "请选择科目" },
-                                    ...leafAccounts.map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` })),
-                                ]}
-                            />
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <span className="w-[80px] text-right">贷方科目：</span>
-                            <Select
-                                className="flex-1"
-                                value={genForm.creditAccountId}
-                                onChange={(v) => setGenForm({ ...genForm, creditAccountId: v })}
-                                options={[
-                                    { value: "", label: "请选择科目" },
-                                    ...leafAccounts.map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` })),
-                                ]}
-                            />
-                        </div>
+                        </Form.Item>
                         <div className="text-[12px] text-(--muted-foreground)">生成后凭证字号会自动回写到所选档案的「关联凭证」列。</div>
-                    </div>
+                    </Form>
                 </Dialog>
             )}
 

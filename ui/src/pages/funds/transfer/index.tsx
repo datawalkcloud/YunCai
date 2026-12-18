@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react"
 import dayjs from "dayjs"
-import { Alert, Button, Card, Checkbox, DatePicker, Dropdown, Input, InputNumber, Modal, Pagination, Select, Space, Table, Tooltip } from "antd"
+import { Alert, Button, Card, Checkbox, DatePicker, Dropdown, Form, Input, InputNumber, Modal, Pagination, Select, Space, Table, Tooltip } from "antd"
 import type { TableColumnsType } from "antd"
 import {
     ChevronDownIcon,
@@ -82,19 +82,20 @@ export default function TransferPage() {
     const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0])
 
     // 行内登记（首行即为一张录入表单）
-    const [draft, setDraft] = useState<TransferDraft>(() => ({
+    const [draftForm] = Form.useForm<TransferDraft>()
+    const defaultDraft = (): TransferDraft => ({
         date: dayjs().format("YYYY-MM-DD"),
         summary: "资金内部调拨",
-        fromJournalId: "",
-        toJournalId: "",
+        fromJournalId: enabledJournals[0]?.id ?? "",
+        toJournalId: enabledJournals[1]?.id ?? "",
         amount: "",
         remark: "",
-    }))
+    })
     const [savingDraft, setSavingDraft] = useState(false)
 
     // 编辑已有转账（行内「编辑」走弹窗，避免与登记行冲突）
     const [editing, setEditing] = useState<TransferDto | null>(null)
-    const [editForm, setEditForm] = useState<TransferDraft | null>(null)
+    const [editForm] = Form.useForm()
     const [savingEdit, setSavingEdit] = useState(false)
     const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -116,18 +117,18 @@ export default function TransferPage() {
             setJournals(journalList)
             // 默认把行内登记的两个账户填上，减少重复选择。
             const enabled = journalList.filter((j) => j.isEnabled !== false)
-            setDraft((prev) => ({
-                ...prev,
-                fromJournalId: prev.fromJournalId || enabled[0]?.id || "",
-                toJournalId: prev.toJournalId || enabled[1]?.id || "",
-            }))
+            const cur = draftForm.getFieldsValue()
+            draftForm.setFieldsValue({
+                fromJournalId: cur.fromJournalId || enabled[0]?.id || "",
+                toJournalId: cur.toJournalId || enabled[1]?.id || "",
+            })
         } catch (err) {
             setError(await apiErrorMessage(err, "加载内部转账失败，请重试。"))
             setTransfers([])
         } finally {
             setLoading(false)
         }
-    }, [accountSetId, token])
+    }, [accountSetId, draftForm, token])
 
     useEffect(() => {
         void loadTransfers()
@@ -177,27 +178,9 @@ export default function TransferPage() {
 
     async function saveDraft() {
         if (!accountSetId || savingDraft) return
-        if (!draft.date) {
-            setError("请选择转账日期。")
-            return
-        }
-        if (!draft.summary.trim()) {
-            setError("请填写摘要。")
-            return
-        }
-        if (!draft.fromJournalId || !draft.toJournalId) {
-            setError("请选择转出与转入账户。")
-            return
-        }
-        if (draft.fromJournalId === draft.toJournalId) {
-            setError("转出与转入账户不能相同。")
-            return
-        }
-        const amount = Number(draft.amount)
-        if (!amount || amount <= 0) {
-            setError("请填写大于 0 的转账金额。")
-            return
-        }
+        const v = await draftForm.validateFields().catch(() => null)
+        if (!v) return
+        const amount = Number(v.amount)
 
         setSavingDraft(true)
         setError(null)
@@ -205,15 +188,15 @@ export default function TransferPage() {
             await new TransfersApi(apiConfig(token)).accountsetsAccountSetIdTransfersPost({
                 accountSetId,
                 saveTransferRequest: {
-                    date: new Date(draft.date),
-                    summary: draft.summary.trim(),
-                    fromJournalId: draft.fromJournalId,
-                    toJournalId: draft.toJournalId,
+                    date: new Date(String(v.date)),
+                    summary: String(v.summary).trim(),
+                    fromJournalId: v.fromJournalId,
+                    toJournalId: v.toJournalId,
                     amount,
-                    remark: draft.remark.trim() || null,
+                    remark: String(v.remark ?? "").trim() || null,
                 },
             })
-            setDraft((prev) => ({ ...prev, amount: "", remark: "" }))
+            draftForm.setFieldsValue({ amount: "", remark: "" })
             setNotice("转账已保存，两端账户已登记流水。")
             await loadTransfers()
         } catch (err) {
@@ -225,7 +208,7 @@ export default function TransferPage() {
 
     function startEdit(t: TransferDto) {
         setEditing(t)
-        setEditForm({
+        editForm.setFieldsValue({
             date: toISODate(t.date),
             summary: t.summary ?? "",
             fromJournalId: t.fromJournalId ?? "",
@@ -236,21 +219,19 @@ export default function TransferPage() {
     }
 
     async function saveEdit() {
-        if (!editing?.id || !editForm || savingEdit) return
-        const amount = Number(editForm.amount)
-        if (!editForm.summary.trim() || !editForm.fromJournalId || !editForm.toJournalId || amount <= 0) {
-            setError("请补全摘要、转出 / 转入账户与金额。")
-            return
-        }
+        if (!editing?.id || savingEdit) return
+        const v = await editForm.validateFields().catch(() => null)
+        if (!v) return
+        const amount = Number(v.amount)
         setSavingEdit(true)
         try {
             const request: SaveTransferRequest = {
-                date: new Date(editForm.date),
-                summary: editForm.summary.trim(),
-                fromJournalId: editForm.fromJournalId,
-                toJournalId: editForm.toJournalId,
+                date: new Date(v.date),
+                summary: String(v.summary).trim(),
+                fromJournalId: v.fromJournalId,
+                toJournalId: v.toJournalId,
                 amount,
-                remark: editForm.remark.trim() || null,
+                remark: String(v.remark ?? "").trim() || null,
             }
             await new TransfersApi(apiConfig(token)).accountsetsAccountSetIdTransfersIdPut({
                 accountSetId,
@@ -258,7 +239,6 @@ export default function TransferPage() {
                 saveTransferRequest: request,
             })
             setEditing(null)
-            setEditForm(null)
             await loadTransfers()
         } catch (err) {
             setError(await apiErrorMessage(err, "保存转账失败，请重试。"))
@@ -470,13 +450,9 @@ export default function TransferPage() {
             ...textFilter("date"),
             render: (_, row) =>
                 row.kind === "draft" ? (
-                    <DatePicker
-                                               className="w-full"
-                        allowClear={false}
-                        value={draft.date ? dayjs(draft.date) : null}
-                        format="YYYY-MM-DD"
-                        onChange={(d) => setDraft((prev) => ({ ...prev, date: d ? d.format("YYYY-MM-DD") : "" }))}
-                    />
+                    <Form.Item name="date" className="!mb-0" rules={[{ required: true, message: "请选择日期" }]} getValueProps={(d) => ({ value: d ? dayjs(d as string) : null })} normalize={(d) => (d ? (d as dayjs.Dayjs).format("YYYY-MM-DD") : "")}>
+                        <DatePicker className="w-full" allowClear={false} format="YYYY-MM-DD" />
+                    </Form.Item>
                 ) : (
                     <span className="whitespace-nowrap">{toISODate(row.t.date)}</span>
                 ),
@@ -486,11 +462,9 @@ export default function TransferPage() {
             ...textFilter("summary"),
             render: (_, row) =>
                 row.kind === "draft" ? (
-                    <Input
-                                               value={draft.summary}
-                        placeholder="资金内部调拨"
-                        onChange={(e) => setDraft((prev) => ({ ...prev, summary: e.target.value }))}
-                    />
+                    <Form.Item name="summary" className="!mb-0" rules={[{ required: true, whitespace: true, message: "请填写摘要" }]}>
+                        <Input placeholder="资金内部调拨" />
+                    </Form.Item>
                 ) : (
                     <span className="cursor-pointer text-(--brand) hover:underline" onClick={() => startEdit(row.t)}>
                         {row.t.summary}
@@ -504,13 +478,9 @@ export default function TransferPage() {
             ...textFilter("from"),
             render: (_, row) =>
                 row.kind === "draft" ? (
-                    <Select
-                                               className="w-full"
-                        value={draft.fromJournalId || undefined}
-                        placeholder="选择账户"
-                        options={journalOptions}
-                        onChange={(v) => setDraft((prev) => ({ ...prev, fromJournalId: v }))}
-                    />
+                    <Form.Item name="fromJournalId" className="!mb-0" rules={[{ required: true, message: "请选择转出账户" }]}>
+                        <Select className="w-full" placeholder="选择账户" options={journalOptions} />
+                    </Form.Item>
                 ) : (
                     <span className="text-(--foreground)">{row.t.fromJournalName}</span>
                 ),
@@ -522,13 +492,17 @@ export default function TransferPage() {
             ...textFilter("to"),
             render: (_, row) =>
                 row.kind === "draft" ? (
-                    <Select
-                                               className="w-full"
-                        value={draft.toJournalId || undefined}
-                        placeholder="选择账户"
-                        options={journalOptions}
-                        onChange={(v) => setDraft((prev) => ({ ...prev, toJournalId: v }))}
-                    />
+                    <Form.Item
+                        name="toJournalId"
+                        className="!mb-0"
+                        dependencies={["fromJournalId"]}
+                        rules={[
+                            { required: true, message: "请选择转入账户" },
+                            { validator: (_, v) => (v && v === draftForm.getFieldValue("fromJournalId") ? Promise.reject(new Error("转出与转入账户不能相同")) : Promise.resolve()) },
+                        ]}
+                    >
+                        <Select className="w-full" placeholder="选择账户" options={journalOptions} />
+                    </Form.Item>
                 ) : (
                     <span className="text-(--foreground)">{row.t.toJournalName}</span>
                 ),
@@ -540,14 +514,9 @@ export default function TransferPage() {
             ...textFilter("amount"),
             render: (_, row) =>
                 row.kind === "draft" ? (
-                    <InputNumber
-                                               className="w-full"
-                        min={0}
-                        precision={2}
-                        value={draft.amount ? Number(draft.amount) : null}
-                        placeholder="0.00"
-                        onChange={(v: number | null) => setDraft((prev) => ({ ...prev, amount: v == null ? "" : String(v) }))}
-                    />
+                    <Form.Item name="amount" className="!mb-0" rules={[{ required: true, message: "请填写转账金额" }, { validator: (_, v) => (Number(v) > 0 ? Promise.resolve() : Promise.reject(new Error("请填写大于 0 的转账金额"))) }]}>
+                        <InputNumber className="w-full" min={0} precision={2} placeholder="0.00" />
+                    </Form.Item>
                 ) : (
                     <span className="font-medium text-(--foreground)">{fmtMoney(row.t.amount ?? 0)}</span>
                 ),
@@ -557,11 +526,9 @@ export default function TransferPage() {
             width: 180,
             render: (_, row) =>
                 row.kind === "draft" ? (
-                    <Input
-                                               value={draft.remark}
-                        placeholder="备注"
-                        onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))}
-                    />
+                    <Form.Item name="remark" className="!mb-0">
+                        <Input placeholder="备注" />
+                    </Form.Item>
                 ) : (
                     <div className="truncate text-(--muted-foreground)">{row.t.remark ?? ""}</div>
                 ),
@@ -594,16 +561,7 @@ export default function TransferPage() {
                             </Button>
                             <Button
                                 type="link"
-                                                               onClick={() =>
-                                    setDraft({
-                                        date: dayjs().format("YYYY-MM-DD"),
-                                        summary: "资金内部调拨",
-                                        fromJournalId: enabledJournals[0]?.id ?? "",
-                                        toJournalId: enabledJournals[1]?.id ?? "",
-                                        amount: "",
-                                        remark: "",
-                                    })
-                                }
+                                onClick={() => draftForm.setFieldsValue(defaultDraft())}
                             >
                                 重置
                             </Button>
@@ -735,20 +693,22 @@ export default function TransferPage() {
                 </div>
 
                 <div className="overflow-hidden rounded-lg">
-                    <Table<TransferRow>
+                    <Form form={draftForm} component={false}>
+                        <Table<TransferRow>
                                                rowKey="key"
-                        columns={columns}
-                        dataSource={tableRows}
-                        loading={loading && transfers.length === 0}
-                        pagination={false}
-                        scroll={{ x: 1180 }}
-                        rowSelection={{
-                            selectedRowKeys: selected,
-                            onChange: (keys) => setSelected(keys.map(String)),
-                            getCheckboxProps: (row) => ({ disabled: row.kind === "draft" }),
-                        }}
-                        locale={{ emptyText: enabledJournals.length < 2 ? "至少需要两个启用的资金账户才能登记内部转账。" : "暂无数据" }}
-                    />
+                            columns={columns}
+                            dataSource={tableRows}
+                            loading={loading && transfers.length === 0}
+                            pagination={false}
+                            scroll={{ x: 1180 }}
+                            rowSelection={{
+                                selectedRowKeys: selected,
+                                onChange: (keys) => setSelected(keys.map(String)),
+                                getCheckboxProps: (row) => ({ disabled: row.kind === "draft" }),
+                            }}
+                            locale={{ emptyText: enabledJournals.length < 2 ? "至少需要两个启用的资金账户才能登记内部转账。" : "暂无数据" }}
+                        />
+                    </Form>
                 </div>
 
                 <div className="flex items-center justify-between text-[12.5px] text-(--muted-foreground)" style={{ marginTop: 16 }}>
@@ -825,72 +785,52 @@ export default function TransferPage() {
                 width={520}
                 onCancel={() => {
                     setEditing(null)
-                    setEditForm(null)
                 }}
                 onOk={() => void saveEdit()}
                 okText="保存"
                 cancelText="取消"
                 confirmLoading={savingEdit}
             >
-                {editForm && (
-                    <div className="flex flex-col gap-3 py-1 text-[13px]">
-                        <label className="flex items-center gap-3">
-                            <span className="w-[76px] shrink-0 text-right text-(--foreground)">日期：</span>
-                            <DatePicker
-                                className="flex-1"
-                                allowClear={false}
-                                value={editForm.date ? dayjs(editForm.date) : null}
-                                onChange={(d) => setEditForm({ ...editForm, date: d ? d.format("YYYY-MM-DD") : "" })}
-                            />
-                        </label>
-                        <label className="flex items-center gap-3">
-                            <span className="w-[76px] shrink-0 text-right text-(--foreground)">摘要：</span>
-                            <Input
-                                className="flex-1"
-                                value={editForm.summary}
-                                onChange={(e) => setEditForm({ ...editForm, summary: e.target.value })}
-                            />
-                        </label>
-                        <label className="flex items-center gap-3">
-                            <span className="w-[76px] shrink-0 text-right text-(--foreground)">转出账户：</span>
-                            <Select
-                                className="flex-1"
-                                value={editForm.fromJournalId || undefined}
-                                options={journalOptions}
-                                onChange={(v) => setEditForm({ ...editForm, fromJournalId: v })}
-                            />
-                        </label>
-                        <label className="flex items-center gap-3">
-                            <span className="w-[76px] shrink-0 text-right text-(--foreground)">转入账户：</span>
-                            <Select
-                                className="flex-1"
-                                value={editForm.toJournalId || undefined}
-                                options={journalOptions}
-                                onChange={(v) => setEditForm({ ...editForm, toJournalId: v })}
-                            />
-                        </label>
-                        <label className="flex items-center gap-3">
-                            <span className="w-[76px] shrink-0 text-right text-(--foreground)">金额：</span>
-                            <InputNumber
-                                className="flex-1"
-                                min={0}
-                                precision={2}
-                                value={editForm.amount ? Number(editForm.amount) : null}
-                                onChange={(v: number | null) => setEditForm({ ...editForm, amount: v == null ? "" : String(v) })}
-                            />
-                        </label>
-                        <label className="flex items-center gap-3">
-                            <span className="w-[76px] shrink-0 text-right text-(--foreground)">备注：</span>
-                            <Input
-                                className="flex-1"
-                                value={editForm.remark}
-                                onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })}
-                            />
-                        </label>
+                {editing && (
+                    <Form
+                        form={editForm}
+                        layout="horizontal"
+                        labelAlign="right"
+                        labelCol={{ style: { width: 76 } }}
+                        wrapperCol={{ flex: 1 }}
+                        colon={false}
+                        className="py-1 text-[13px]"
+                    >
+                        <Form.Item label="日期" name="date" rules={[{ required: true, message: "请选择日期" }]} getValueProps={(d) => ({ value: d ? dayjs(d as string) : null })} normalize={(d) => (d ? (d as dayjs.Dayjs).format("YYYY-MM-DD") : "")}>
+                            <DatePicker className="w-full" allowClear={false} />
+                        </Form.Item>
+                        <Form.Item label="摘要" name="summary" rules={[{ required: true, whitespace: true, message: "请填写摘要" }]}>
+                            <Input />
+                        </Form.Item>
+                        <Form.Item label="转出账户" name="fromJournalId" rules={[{ required: true, message: "请选择转出账户" }]}>
+                            <Select placeholder="选择账户" options={journalOptions} />
+                        </Form.Item>
+                        <Form.Item
+                            label="转入账户"
+                            name="toJournalId"
+                            dependencies={["fromJournalId"]}
+                            rules={[
+                                { required: true, message: "请选择转入账户" },
+                                { validator: (_, v) => (v && v === editForm.getFieldValue("fromJournalId") ? Promise.reject(new Error("转出与转入账户不能相同")) : Promise.resolve()) },
+                            ]}
+                        >
+                            <Select placeholder="选择账户" options={journalOptions} />
+                        </Form.Item>
+                        <Form.Item label="金额" name="amount" rules={[{ required: true, message: "请填写转账金额" }, { validator: (_, v) => (Number(v) > 0 ? Promise.resolve() : Promise.reject(new Error("请填写大于 0 的转账金额"))) }]}>
+                            <InputNumber className="w-full" min={0} precision={2} />
+                        </Form.Item>
+                        <Form.Item label="备注" name="remark">
+                            <Input />
+                        </Form.Item>
                         <p className="ps-[88px] text-[12px] leading-5 text-(--muted-foreground)">
                             保存后会重建两端账户的转出 / 转入流水；已生成凭证的转账不允许修改。
                         </p>
-                    </div>
+                    </Form>
                 )}
             </Modal>
 

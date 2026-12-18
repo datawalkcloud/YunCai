@@ -11,8 +11,8 @@
  * - 账套 / 科目 / 期初 / 辅助核算：能力引导页（真实管理走既有页面或后续迭代）。
  * 视觉遵循全站统一「云财蓝」：主色 #273cf3、slate 灰阶文字、白卡，控件一律用 ./components/ui 基元。
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Radio, Table as AntTable } from "antd";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, AutoComplete, Checkbox, Form, Input, InputNumber, Radio, Select as AntSelect, Table as AntTable } from "antd";
 import { ErrorCircleFilledIcon } from "tdesign-icons-react";
 
 import { useAuth } from "@/auth/AuthContext";
@@ -55,7 +55,6 @@ import {
 
     ExportBtn,
     CheckBox,
-    ComboBox,
     DateInput,
     Dialog,
     EmptyTip,
@@ -74,7 +73,6 @@ import {
     WipTag,
 } from "./components/ui";
 import type { Col, Row } from "./components/ui";
-import { FORM_CONTROL_W } from "@/components/page/styles";
 
 /** 账套上下文：id / token。 */
 function useAccountContext() {
@@ -155,7 +153,7 @@ export function Currency() {
     const [error, setError] = useState<string | null>(null);
     const [editing, setEditing] = useState<CurrencyDto | null>(null);
     const [formOpen, setFormOpen] = useState(false);
-    const [form, setForm] = useState<SaveCurrencyRequest>({ code: "", name: "", rate: 1, convertType: 1, isBase: false });
+    const [form] = Form.useForm();
     const [pendingDelete, setPendingDelete] = useState<CurrencyDto | null>(null);
 
     const load = useCallback(async () => {
@@ -177,35 +175,37 @@ export function Currency() {
 
     function openCreate() {
         setEditing(null);
-        setForm({ code: "", name: "", rate: 1, convertType: 1, isBase: false });
+        form.setFieldsValue({ code: "", name: "", rate: 1, convertType: 1, isBase: false });
         setFormOpen(true);
     }
 
     function openEdit(c: CurrencyDto) {
         setEditing(c);
-        setForm({ code: c.code, name: c.name, rate: c.rate, convertType: c.convertType ?? 1, isBase: c.isBase });
+        form.setFieldsValue({ code: c.code, name: c.name, rate: c.rate, convertType: c.convertType ?? 1, isBase: c.isBase });
         setFormOpen(true);
     }
 
     /** 选币别代码：命中字典时顺手带出中文名称，用户仍可再改。 */
     function setCode(code: string) {
         const preset = CURRENCY_PRESETS.find((p) => p.code === code.toUpperCase());
-        setForm((prev) => ({ ...prev, code: code.toUpperCase(), name: preset && !prev.name ? preset.name : prev.name }));
+        const prevName = String(form.getFieldValue("name") ?? "");
+        form.setFieldsValue({ code: code.toUpperCase(), name: preset && !prevName ? preset.name : prevName });
     }
 
     async function submit() {
-        if (!(form.code ?? "").trim() || !(form.name ?? "").trim()) {
-            setToast("币别代码与名称不能为空。");
-            return;
-        }
-        if (!(Number(form.rate) > 0)) {
-            setToast("汇率必须大于零。");
-            return;
-        }
+        const v = await form.validateFields().catch(() => null);
+        if (!v) return;
+        const payload: SaveCurrencyRequest = {
+            code: String(v.code).trim(),
+            name: String(v.name).trim(),
+            rate: Number(v.rate),
+            convertType: Number(v.convertType),
+            isBase: !!v.isBase,
+        };
         try {
             const api = new CurrenciesApi(apiConfig(token));
-            if (editing) await api.accountsetsAccountSetIdCurrenciesIdPut({ accountSetId, id: editing.id ?? "", saveCurrencyRequest: form });
-            else await api.accountsetsAccountSetIdCurrenciesPost({ accountSetId, saveCurrencyRequest: form });
+            if (editing) await api.accountsetsAccountSetIdCurrenciesIdPut({ accountSetId, id: editing.id ?? "", saveCurrencyRequest: payload });
+            else await api.accountsetsAccountSetIdCurrenciesPost({ accountSetId, saveCurrencyRequest: payload });
             setFormOpen(false);
             await load();
         } catch (err) {
@@ -271,41 +271,28 @@ export function Currency() {
                         </>
                     }
                 >
-                    <div className="flex flex-col gap-4 py-2">
-                        <FormRow label="币别" required>
-                            <ComboBox
-                                value={form.code ?? ""}
+                    <Form form={form} layout="vertical" className="py-2">
+                        <Form.Item label="币别" name="code" rules={[{ required: true, whitespace: true, message: "请填写币别代码" }]}>
+                            <AutoComplete
+                                placeholder="选择/录入币别编码"
                                 onChange={setCode}
                                 options={CURRENCY_PRESETS.map((p) => ({ value: p.code, label: `${p.code}（${p.name}）` }))}
-                                placeholder="选择/录入币别编码"
-                                className="flex-1"
                             />
-                        </FormRow>
-                        <FormRow label="名称" required>
-                            <TextInput value={form.name ?? ""} onChange={(v) => setForm({ ...form, name: v })} placeholder="示例：美元" className="flex-1" />
-                        </FormRow>
-                        <FormRow label="折算方式">
-                            <Select
-                                value={String(form.convertType ?? 1)}
-                                onChange={(v) => setForm({ ...form, convertType: Number(v) })}
-                                options={CONVERT_TYPES}
-                                className="flex-1"
-                            />
-                        </FormRow>
-                        <FormRow label="汇率" required>
-                            <TextInput
-                                type="number"
-                                value={String(form.rate ?? 1)}
-                                onChange={(v) => setForm({ ...form, rate: Number(v) || 0 })}
-                                placeholder="示例：7.1800"
-                                className="flex-1"
-                            />
-                        </FormRow>
-                        <FormRow label="">
-                            <CheckBox label="设为本位币" checked={!!form.isBase} onChange={(v) => setForm({ ...form, isBase: v })} />
-                        </FormRow>
+                        </Form.Item>
+                        <Form.Item label="名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写币别名称" }]}>
+                            <Input placeholder="示例：美元" />
+                        </Form.Item>
+                        <Form.Item label="折算方式" name="convertType">
+                            <AntSelect options={CONVERT_TYPES.map((o) => ({ value: Number(o.value), label: o.label }))} />
+                        </Form.Item>
+                        <Form.Item label="汇率" name="rate" rules={[{ required: true, message: "请填写汇率" }, { validator: (_, v) => (Number(v) > 0 ? Promise.resolve() : Promise.reject(new Error("汇率必须大于零"))) }]}>
+                            <InputNumber className="w-full" min={0} placeholder="示例：7.1800" />
+                        </Form.Item>
+                        <Form.Item name="isBase" valuePropName="checked" noStyle>
+                            <Checkbox>设为本位币</Checkbox>
+                        </Form.Item>
                         <RateSourceHint />
-                    </div>
+                    </Form>
                 </Dialog>
             )}
             {pendingDelete && (
@@ -326,18 +313,6 @@ export function Currency() {
     );
 }
 
-/** 弹窗内的一行「标签 + 控件」：标签定宽右对齐，控件占满剩余宽度；label 留空即只放控件。 */
-function FormRow({ label, required, children }: { label: string; required?: boolean; children: ReactNode }) {
-    return (
-        <div className="flex items-center gap-3">
-            <span className="w-[80px] shrink-0 text-right text-[13px] text-(--foreground)">
-                {label && (<>{required && <span className="text-(--danger)">*</span>} {label}：</>)}
-            </span>
-            {children}
-        </div>
-    );
-}
-
 /* ---------- 凭证字（已接后端） ---------- */
 
 export function VoucherWord() {
@@ -348,7 +323,7 @@ export function VoucherWord() {
     const [error, setError] = useState<string | null>(null);
     const [editing, setEditing] = useState<VoucherWordDto | null>(null);
     const [formOpen, setFormOpen] = useState(false);
-    const [form, setForm] = useState<SaveVoucherWordRequest>({ word: "", printTitle: "", isDefault: false });
+    const [form] = Form.useForm();
 
     const load = useCallback(async () => {
         if (!accountSetId) return;
@@ -369,25 +344,24 @@ export function VoucherWord() {
 
     function openCreate() {
         setEditing(null);
-        setForm({ word: "", printTitle: "", isDefault: false });
+        form.setFieldsValue({ word: "", printTitle: "", isDefault: false });
         setFormOpen(true);
     }
 
     function openEdit(w: VoucherWordDto) {
         setEditing(w);
-        setForm({ word: w.word, printTitle: w.printTitle, isDefault: w.isDefault });
+        form.setFieldsValue({ word: w.word, printTitle: w.printTitle, isDefault: w.isDefault });
         setFormOpen(true);
     }
 
     async function submit() {
-        if (!(form.word ?? "").trim()) {
-            setToast("凭证字不能为空。");
-            return;
-        }
+        const v = await form.validateFields().catch(() => null);
+        if (!v) return;
+        const payload: SaveVoucherWordRequest = { word: String(v.word).trim(), printTitle: String(v.printTitle ?? "").trim(), isDefault: !!v.isDefault };
         try {
             const api = new VoucherWordsApi(apiConfig(token));
-            if (editing) await api.accountsetsAccountSetIdVoucherwordsIdPut({ accountSetId, id: editing.id ?? "", saveVoucherWordRequest: form });
-            else await api.accountsetsAccountSetIdVoucherwordsPost({ accountSetId, saveVoucherWordRequest: form });
+            if (editing) await api.accountsetsAccountSetIdVoucherwordsIdPut({ accountSetId, id: editing.id ?? "", saveVoucherWordRequest: payload });
+            else await api.accountsetsAccountSetIdVoucherwordsPost({ accountSetId, saveVoucherWordRequest: payload });
             setFormOpen(false);
             await load();
         } catch (err) {
@@ -447,20 +421,17 @@ export function VoucherWord() {
                         </>
                     }
                 >
-                    <div className="flex flex-col gap-4">
-                        <div className="flex items-center">
-                            <span className="w-[120px] text-right text-[13px] text-(--foreground)"><span className="text-(--danger)">*</span> 凭证字：</span>
-                            <TextInput value={form.word ?? ""} onChange={(v) => setForm({ ...form, word: v })} placeholder="如 记、收、付" className={FORM_CONTROL_W} />
-                        </div>
-                        <div className="flex items-center">
-                            <span className="w-[120px] text-right text-[13px] text-(--foreground)"><span className="text-(--danger)">*</span> 打印标题：</span>
-                            <TextInput value={form.printTitle ?? ""} onChange={(v) => setForm({ ...form, printTitle: v })} placeholder="打印凭证时显示的标题" className={FORM_CONTROL_W} />
-                        </div>
-                        <div className="flex items-center">
-                            <span className="w-[120px]" />
-                            <CheckBox label="设为默认凭证字" checked={!!form.isDefault} onChange={(v) => setForm({ ...form, isDefault: v })} />
-                        </div>
-                    </div>
+                    <Form form={form} layout="horizontal" labelAlign="right" labelCol={{ style: { width: 120 } }} wrapperCol={{ style: { width: 240 } }}>
+                        <Form.Item label="凭证字" name="word" rules={[{ required: true, whitespace: true, message: "凭证字不能为空" }]}>
+                            <Input placeholder="如 记、收、付" />
+                        </Form.Item>
+                        <Form.Item label="打印标题" name="printTitle" rules={[{ required: true, whitespace: true, message: "请填写打印标题" }]}>
+                            <Input placeholder="打印凭证时显示的标题" />
+                        </Form.Item>
+                        <Form.Item name="isDefault" valuePropName="checked" noStyle>
+                            <Checkbox className="ml-[120px]">设为默认凭证字</Checkbox>
+                        </Form.Item>
+                    </Form>
                 </Dialog>
             )}
         </Page>
@@ -514,24 +485,19 @@ const TEMPLATE_TYPE_OPTIONS = [
     { value: "4", label: "其他" },
 ];
 
-/** 模板编辑器行（模板只存摘要 / 科目 / 借贷方向，金额留空按次填写）。 */
-type TemplateEditorLine = { key: number; summary: string; accountId: string; isDebit: boolean };
-
-/** 模板编辑器状态：id 为 null 表示新建。 */
-type TemplateEditor = { id: string | null; name: string; type: string; lines: TemplateEditorLine[] };
-
 export function VoucherTemplate() {
     const { accountSetId, token } = useAccountContext();
     const [templates, setTemplates] = useState<VoucherTemplateDto[]>([]);
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
     const [accounts, setAccounts] = useState<AccountDto[]>([]);
-    const [editor, setEditor] = useState<TemplateEditor | null>(null);
+    const [editor, setEditor] = useState<{ id: string | null } | null>(null);
+    const [tplForm] = Form.useForm();
+    const lineValues = (Form.useWatch("lines", tplForm) as { summary?: string; accountId?: string; isDebit?: boolean }[] | undefined) ?? [];
     const [saving, setSaving] = useState(false);
     const [busy, setBusy] = useState(false);
     const [importResult, setImportResult] = useState<VoucherTemplateImportResultDto | null>(null);
     const importRef = useRef<HTMLInputElement>(null);
-    const editorLineSeq = useRef(1);
 
     const load = useCallback(async () => {
         if (!accountSetId) return;
@@ -549,23 +515,17 @@ export function VoucherTemplate() {
         void load();
     }, [load]);
 
-    function newEditorLine(): TemplateEditorLine {
-        return { key: editorLineSeq.current++, summary: "", accountId: "", isDebit: true };
-    }
-
     /** 科目选项：启用科目即可（模板允许非末级，制单时再落到末级）；补上已停用引用保住回显。 */
     const accountOptions = (() => {
         const opts = accounts
             .filter((a) => a.isEnabled !== false)
             .map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` }));
         const known = new Set(opts.map((o) => o.value));
-        if (editor) {
-            for (const l of editor.lines) {
-                if (l.accountId && !known.has(l.accountId)) {
-                    const a = accounts.find((x) => x.id === l.accountId);
-                    opts.push({ value: l.accountId, label: a ? `${a.code} ${a.name}（已停用）` : l.accountId });
-                    known.add(l.accountId);
-                }
+        for (const l of lineValues) {
+            if (l.accountId && !known.has(l.accountId)) {
+                const a = accounts.find((x) => x.id === l.accountId);
+                opts.push({ value: l.accountId, label: a ? `${a.code} ${a.name}（已停用）` : l.accountId });
+                known.add(l.accountId);
             }
         }
         return opts;
@@ -577,7 +537,8 @@ export function VoucherTemplate() {
                 .accountsetsAccountSetIdAccountsGet({ accountSetId })
                 .catch(() => []),
         );
-        setEditor({ id: null, name: "", type: "1", lines: [newEditorLine()] });
+        setEditor({ id: null });
+        tplForm.setFieldsValue({ name: "", type: "1", lines: [{ summary: "", accountId: "", isDebit: true }] });
     }
 
     async function openEdit(t: VoucherTemplateDto) {
@@ -586,12 +547,11 @@ export function VoucherTemplate() {
                 .accountsetsAccountSetIdAccountsGet({ accountSetId })
                 .catch(() => []),
         );
-        setEditor({
-            id: t.id ?? null,
+        setEditor({ id: t.id ?? null });
+        tplForm.setFieldsValue({
             name: t.name ?? "",
             type: String(t.type ?? 1),
             lines: (t.lines ?? []).map((l) => ({
-                key: editorLineSeq.current++,
                 summary: l.summary ?? "",
                 accountId: l.accountId ?? "",
                 isDebit: l.isDebit !== false,
@@ -599,38 +559,20 @@ export function VoucherTemplate() {
         });
     }
 
-    function setEditorLine(key: number, patch: Partial<TemplateEditorLine>) {
-        setEditor((e) => (e ? { ...e, lines: e.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) } : e));
-    }
-
     async function saveTemplate() {
         if (!editor || saving || busy) return;
-        const name = editor.name.trim();
-        if (!name) {
-            setToast("请填写模板名称");
-            return;
-        }
-        if (editor.lines.length === 0) {
-            setToast("模板至少要有一行分录");
-            return;
-        }
-        const lines: SaveVoucherTemplateLineRequest[] = [];
-        for (let i = 0; i < editor.lines.length; i++) {
-            const l = editor.lines[i];
-            if (!l.summary.trim()) {
-                setToast(`第 ${i + 1} 行：请填写摘要`);
-                return;
-            }
-            if (!l.accountId) {
-                setToast(`第 ${i + 1} 行：请选择会计科目`);
-                return;
-            }
-            lines.push({ summary: l.summary.trim(), accountId: l.accountId, isDebit: l.isDebit });
-        }
+        const v = await tplForm.validateFields().catch(() => null);
+        if (!v) return;
+        const name = String(v.name).trim();
+        const lines: SaveVoucherTemplateLineRequest[] = ((v.lines as { summary: string; accountId: string; isDebit: boolean }[]) ?? []).map((l) => ({
+            summary: String(l.summary).trim(),
+            accountId: l.accountId,
+            isDebit: !!l.isDebit,
+        }));
 
         setSaving(true);
         try {
-            const request = { name, type: Number(editor.type) || 1, lines };
+            const request = { name, type: Number(v.type) || 1, lines };
             if (editor.id) {
                 await new VoucherTemplatesApi(apiConfig(token)).accountsetsAccountSetIdVouchertemplatesIdPut({
                     accountSetId,
@@ -722,118 +664,86 @@ export function VoucherTemplate() {
     if (editor) {
         return (
             <Page>
-                <ToolRow
-                    left={
-                        <>
-                            <span className="text-[13px] text-(--foreground)">模板名称：</span>
-                            <TextInput
-                                value={editor.name}
-                                onChange={(v) => setEditor({ ...editor, name: v })}
-                                placeholder="请输入模板名称"
-                                maxLength={100}
-                                style={{ width: 180 }}
-                            />
-                            <span className="text-[13px] text-(--foreground)">模板类型：</span>
-                            <Select
-                                value={editor.type}
-                                onChange={(v) => setEditor({ ...editor, type: v })}
-                                options={TEMPLATE_TYPE_OPTIONS}
-                                style={{ width: 130 }}
-                            />
-                        </>
-                    }
-                    right={
-                        <>
-                            <Btn variant="primary" disabled={saving} onClick={() => void saveTemplate()}>
-                                保存
-                            </Btn>
-                            <Btn onClick={() => setEditor(null)}>取消</Btn>
-                        </>
-                    }
-                />
-                <div className="mx-auto max-w-[1200px] w-full flex-1 px-4 py-4">
-                    <AntTable
-                        pagination={false}
-                        rowKey={(r) => String(r.key)}
-                        dataSource={editor.lines}
-                        footer={() => (
-                            <Btn onClick={() => setEditor({ ...editor, lines: [...editor.lines, newEditorLine()] })}>添加行</Btn>
-                        )}
-                        columns={[
-                            {
-                                title: <span className="whitespace-nowrap">序号</span>,
-                                width: 64,
-                                align: "center",
-                                render: (_, l) => editor.lines.findIndex((x) => x.key === l.key) + 1,
-                            },
-                            {
-                                title: "摘要",
-                                width: 200,
-                                render: (_, l) => (
-                                    <TextInput
-                                        value={l.summary}
-                                        onChange={(v) => setEditorLine(l.key, { summary: v })}
-                                        placeholder="请输入摘要"
-                                        maxLength={200}
-                                        style={{ width: "100%" }}
-                                    />
-                                ),
-                            },
-                            {
-                                title: "会计科目",
-                                render: (_, l) => (
-                                    <Select
-                                        value={l.accountId}
-                                        onChange={(v) => setEditorLine(l.key, { accountId: v })}
-                                        options={accountOptions}
-                                        placeholder="请选择会计科目"
-                                        style={{ width: "100%", minWidth: 200 }}
-                                    />
-                                ),
-                            },
-                            {
-                                title: "借贷方向",
-                                width: 90,
-                                align: "center",
-                                render: (_, l) => (
-                                    <Select
-                                        value={l.isDebit ? "借" : "贷"}
-                                        onChange={(v) => setEditorLine(l.key, { isDebit: v === "借" })}
-                                        options={["借", "贷"]}
-                                        style={{ width: 72 }}
-                                    />
-                                ),
-                            },
-                            { title: <AmountHeader title="借方金额" />, width: 260, render: () => <AmountSlots /> },
-                            { title: <AmountHeader title="贷方金额" />, width: 260, render: () => <AmountSlots /> },
-                            {
-                                title: "操作",
-                                width: 76,
-                                render: (_, l) => (
-                                    <LinkAction
-                                        danger
-                                        onClick={() => setEditor((e) => (e ? { ...e, lines: e.lines.filter((x) => x.key !== l.key) } : e))}
-                                    >
-                                        删除
-                                    </LinkAction>
-                                ),
-                            },
-                        ]}
-                        summary={() => (
-                            <AntTable.Summary.Row>
-                                <AntTable.Summary.Cell index={0} colSpan={4} className="text-[13px] text-(--foreground)">
-                                    合计：零元整
-                                </AntTable.Summary.Cell>
-                                <AntTable.Summary.Cell index={4} className="bg-(--table-zebra-bg)" />
-                                <AntTable.Summary.Cell index={5} className="bg-(--table-zebra-bg)" />
-                                <AntTable.Summary.Cell index={6} />
-                            </AntTable.Summary.Row>
-                        )}
+                <Form form={tplForm} component={false}>
+                    <ToolRow
+                        left={
+                            <>
+                                <span className="text-[13px] text-(--foreground)">模板名称：</span>
+                                <Form.Item name="name" rules={[{ required: true, whitespace: true, message: "请填写模板名称" }]} noStyle>
+                                    <Input placeholder="请输入模板名称" maxLength={100} style={{ width: 180 }} />
+                                </Form.Item>
+                                <span className="text-[13px] text-(--foreground)">模板类型：</span>
+                                <Form.Item name="type" noStyle>
+                                    <AntSelect options={TEMPLATE_TYPE_OPTIONS} style={{ width: 130 }} />
+                                </Form.Item>
+                            </>
+                        }
+                        right={
+                            <>
+                                <Btn variant="primary" disabled={saving} onClick={() => void saveTemplate()}>
+                                    保存
+                                </Btn>
+                                <Btn onClick={() => setEditor(null)}>取消</Btn>
+                            </>
+                        }
                     />
-                    <div className="py-4 text-[12px] leading-5 text-(--muted-foreground)">
-                        提示：模板只保存摘要、科目与借贷方向，金额在套用模板录凭证时按业务填写；允许选择非末级科目，制单时再落到末级。
+                    <div className="mx-auto max-w-[1200px] w-full flex-1 px-4 py-4">
+                        <Form.List
+                            name="lines"
+                            rules={[{ validator: async (_, lines) => (lines && lines.length > 0 ? Promise.resolve() : Promise.reject(new Error("模板至少要有一行分录"))) }]}
+                        >
+                            {(fields, { add, remove }, { errors }) => (
+                                <>
+                                    <div className="overflow-hidden rounded-lg border border-(--border)">
+                                        <div
+                                            className="grid items-center gap-2 border-b border-(--border) bg-(--table-zebra-bg) px-3 py-2 text-[13px] text-(--muted-foreground)"
+                                            style={{ gridTemplateColumns: "48px 200px minmax(200px,1fr) 90px 260px 260px 76px" }}
+                                        >
+                                            <span className="whitespace-nowrap">序号</span>
+                                            <span>摘要</span>
+                                            <span>会计科目</span>
+                                            <span>借贷方向</span>
+                                            <AmountHeader title="借方金额" />
+                                            <AmountHeader title="贷方金额" />
+                                            <span>操作</span>
+                                        </div>
+                                        {fields.map((field, index) => (
+                                            <div
+                                                key={field.key}
+                                                className="grid items-start gap-2 border-b border-(--border) px-3 py-2 last:border-b-0"
+                                                style={{ gridTemplateColumns: "48px 200px minmax(200px,1fr) 90px 260px 260px 76px" }}
+                                            >
+                                                <span className="pt-1 text-[13px] text-(--foreground)">{index + 1}</span>
+                                                <Form.Item name={[field.name, "summary"]} rules={[{ required: true, whitespace: true, message: "请填写摘要" }]} className="mb-0">
+                                                    <Input placeholder="请输入摘要" maxLength={200} />
+                                                </Form.Item>
+                                                <Form.Item name={[field.name, "accountId"]} rules={[{ required: true, message: "请选择会计科目" }]} className="mb-0">
+                                                    <AntSelect options={accountOptions} placeholder="请选择会计科目" />
+                                                </Form.Item>
+                                                <Form.Item name={[field.name, "isDebit"]} className="mb-0">
+                                                    <AntSelect options={[{ value: true, label: "借" }, { value: false, label: "贷" }]} style={{ width: 72 }} />
+                                                </Form.Item>
+                                                <AmountSlots />
+                                                <AmountSlots />
+                                                <LinkAction danger className="pt-1" onClick={() => remove(field.name)}>
+                                                    删除
+                                                </LinkAction>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="flex items-center gap-4 py-3">
+                                        <Btn onClick={() => add({ summary: "", accountId: "", isDebit: true })}>添加行</Btn>
+                                        <span className="text-[13px] text-(--foreground)">合计：零元整</span>
+                                        {errors.length > 0 && <span className="text-[12.5px] text-(--danger)">{errors[0]}</span>}
+                                    </div>
+                                </>
+                            )}
+                        </Form.List>
+                        <div className="py-4 text-[12px] leading-5 text-(--muted-foreground)">
+                            提示：模板只保存摘要、科目与借贷方向，金额在套用模板录凭证时按业务填写；允许选择非末级科目，制单时再落到末级。
+                        </div>
                     </div>
-                </div>
+                </Form>
             </Page>
         );
     }
@@ -990,6 +900,39 @@ const emptyRoleDraft = (): RoleDraft => ({ id: "", name: "", isSystem: false, is
 
 const emptyMemberForm = (roleId = ""): SaveAccountSetMemberRequest => ({ name: "", phone: "", email: "", roleId, password: "" });
 
+/** 受控权限勾选网格：作为 antd Form.Item(name="permissions") 的控件，value 为已选权限键数组。 */
+function PermissionsGrid({ value = [], onChange, catalog }: { value?: string[]; onChange?: (v: string[]) => void; catalog: PermissionModuleDto[] }) {
+    const togglePermission = (key: string, checked: boolean) =>
+        onChange?.(checked ? Array.from(new Set([...value, key])) : value.filter((k) => k !== key));
+    const toggleModule = (module: PermissionModuleDto, checked: boolean) => {
+        const keys = (module.actions ?? []).map((a) => `${module.key}.${a.key}`);
+        onChange?.(checked ? Array.from(new Set([...value, ...keys])) : value.filter((k) => !keys.includes(k)));
+    };
+    return (
+        <div className="max-h-[380px] overflow-auto rounded-lg border border-(--border) px-3">
+            {catalog.length === 0 ? (
+                <div className="py-4 text-center text-[13px] text-(--muted-foreground)">权限目录加载中…</div>
+            ) : (
+                catalog.map((module) => {
+                    const actions = module.actions ?? [];
+                    const moduleKeys = actions.map((a) => `${module.key}.${a.key}`);
+                    const allChecked = moduleKeys.length > 0 && moduleKeys.every((k) => value.includes(k));
+                    return (
+                        <div key={module.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-(--border) py-2 last:border-b-0">
+                            <span className="w-[92px] shrink-0 text-[13px] text-(--foreground)">{module.name}</span>
+                            <CheckBox label="全选" checked={allChecked} onChange={(checked) => toggleModule(module, checked)} />
+                            {actions.map((action) => {
+                                const key = `${module.key}.${action.key}`;
+                                return <CheckBox key={key} label={action.name} checked={value.includes(key)} onChange={(checked) => togglePermission(key, checked)} />;
+                            })}
+                        </div>
+                    );
+                })
+            )}
+        </div>
+    );
+}
+
 export function Permission() {
     const { accountSetId, token } = useAccountContext();
     const accountSet = useCurrentAccountSet();
@@ -999,9 +942,11 @@ export function Permission() {
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
     const [editing, setEditing] = useState<AccountSetMemberDto | null>(null);
-    const [form, setForm] = useState<SaveAccountSetMemberRequest>(emptyMemberForm());
+    const [memberForm] = Form.useForm();
     const [saving, setSaving] = useState(false);
     const [roleDraft, setRoleDraft] = useState<RoleDraft | null>(null);
+    const [roleForm] = Form.useForm();
+    const rolePerms = (Form.useWatch("permissions", roleForm) as string[] | undefined) ?? [];
     const [roleSaving, setRoleSaving] = useState(false);
 
     const load = useCallback(async () => {
@@ -1041,51 +986,32 @@ export function Permission() {
     // 首次加载或角色被删除后，保证表单里选中的角色仍然有效；新增成员默认给第一个非管理员角色。
     useEffect(() => {
         if (roles.length === 0) return;
-        setForm((current) =>
-            roles.some((r) => r.id === current.roleId)
-                ? current
-                : { ...current, roleId: roles.find((r) => !r.isAdmin)?.id ?? roles[0].id ?? "" },
-        );
-    }, [roles]);
+        const current = String(memberForm.getFieldValue("roleId") ?? "");
+        if (!roles.some((r) => r.id === current)) {
+            memberForm.setFieldsValue({ roleId: roles.find((r) => !r.isAdmin)?.id ?? roles[0].id ?? "" });
+        }
+    }, [roles, memberForm]);
 
     function resetForm() {
         setEditing(null);
-        setForm(emptyMemberForm(roles.find((r) => !r.isAdmin)?.id ?? roles[0]?.id ?? ""));
+        memberForm.setFieldsValue({ ...emptyMemberForm(roles.find((r) => !r.isAdmin)?.id ?? roles[0]?.id ?? "") });
     }
 
     function startEdit(m: AccountSetMemberDto) {
         setEditing(m);
-        setForm({ name: m.name ?? "", phone: m.phone ?? "", email: m.email ?? "", roleId: m.roleId ?? "", password: "" });
+        memberForm.setFieldsValue({ name: m.name ?? "", phone: m.phone ?? "", email: m.email ?? "", roleId: m.roleId ?? "", password: "" });
     }
 
     async function save() {
-        const name = (form.name ?? "").trim();
-        const phone = (form.phone ?? "").trim();
-        if (!name) {
-            setToast("请填写成员姓名。");
-            return;
-        }
-        if (!editing && !/^1\d{10}$/.test(phone)) {
-            setToast("请填写 11 位手机号。");
-            return;
-        }
-        if (phone && !/^1\d{10}$/.test(phone)) {
-            setToast("手机号需为 11 位数字且以 1 开头。");
-            return;
-        }
-        if (!form.roleId) {
-            setToast("请选择角色。");
-            return;
-        }
-        const password = (form.password ?? "").trim();
-        if (!editing && password && (password.length < 8 || password.length > 64)) {
-            setToast("初始密码长度需为 8～64 位。");
-            return;
-        }
+        const v = await memberForm.validateFields().catch(() => null);
+        if (!v) return;
+        const name = String(v.name ?? "").trim();
+        const phone = String(v.phone ?? "").trim();
+        const password = String(v.password ?? "").trim();
         setSaving(true);
         try {
             const api = new MembersApi(apiConfig(token));
-            const body: SaveAccountSetMemberRequest = { name, phone, email: (form.email ?? "").trim(), roleId: form.roleId };
+            const body: SaveAccountSetMemberRequest = { name, phone, email: String(v.email ?? "").trim(), roleId: v.roleId };
             if (editing) {
                 await api.accountsetsAccountSetIdMembersIdPut({ accountSetId, id: editing.id ?? "", saveAccountSetMemberRequest: body });
             } else {
@@ -1128,55 +1054,27 @@ export function Permission() {
     }
 
     function openRoleEditor(role: AccountSetRoleDto) {
+        const permissions = [...(role.permissions ?? [])];
         setRoleDraft({
             id: role.id ?? "",
             name: role.name ?? "",
             isSystem: role.isSystem ?? false,
             isAdmin: role.isAdmin ?? false,
-            permissions: [...(role.permissions ?? [])],
+            permissions,
         });
-    }
-
-    function togglePermission(key: string, checked: boolean) {
-        setRoleDraft(
-            (draft) =>
-                draft && {
-                    ...draft,
-                    permissions: checked
-                        ? Array.from(new Set([...draft.permissions, key]))
-                        : draft.permissions.filter((k) => k !== key),
-                },
-        );
-    }
-
-    function toggleModule(module: PermissionModuleDto, checked: boolean) {
-        const keys = (module.actions ?? []).map((a) => `${module.key}.${a.key}`);
-        setRoleDraft(
-            (draft) =>
-                draft && {
-                    ...draft,
-                    permissions: checked
-                        ? Array.from(new Set([...draft.permissions, ...keys]))
-                        : draft.permissions.filter((k) => !keys.includes(k)),
-                },
-        );
+        roleForm.setFieldsValue({ name: role.name ?? "", permissions });
     }
 
     async function saveRole() {
         if (!roleDraft) return;
-        const name = roleDraft.name.trim();
-        if (!name) {
-            setToast("请填写角色名称。");
-            return;
-        }
-        if (roleDraft.permissions.length === 0) {
-            setToast("请至少勾选一项权限。");
-            return;
-        }
+        const v = await roleForm.validateFields().catch(() => null);
+        if (!v) return;
+        const name = String(v.name).trim();
+        const permissions = (v.permissions as string[]) ?? [];
         setRoleSaving(true);
         try {
             const api = new RolesApi(apiConfig(token));
-            const body: SaveAccountSetRoleRequest = { name, permissions: roleDraft.permissions };
+            const body: SaveAccountSetRoleRequest = { name, permissions };
             if (roleDraft.id) {
                 await api.accountsetsAccountSetIdRolesIdPut({ accountSetId, id: roleDraft.id, saveAccountSetRoleRequest: body });
             } else {
@@ -1222,87 +1120,71 @@ export function Permission() {
                         </span>
                     </div>
 
-                    <div className="flex flex-col gap-3">
-                        <label className="flex items-center gap-3">
-                            <span className="w-[88px] text-right text-[13px] text-(--muted-foreground)">成员姓名：</span>
-                            <TextInput
-                                value={form.name ?? ""}
-                                onChange={(v) => setForm({ ...form, name: v })}
-                                placeholder="请输入成员姓名"
-                                className="flex-1"
-                            />
-                        </label>
-                        <label className="flex items-center gap-3">
-                            <span className="w-[88px] text-right text-[13px] text-(--muted-foreground)">
-                                <span className="mr-0.5 text-(--danger)">*</span>手机用户：
-                            </span>
-                            <TextInput
-                                value={form.phone ?? ""}
-                                onChange={(v) => setForm({ ...form, phone: v })}
-                                placeholder="请输入 11 位手机号"
-                                className="flex-1"
-                            />
-                        </label>
-                        <label className="flex items-center gap-3">
-                            <span className="w-[88px] text-right text-[13px] text-(--muted-foreground)">邮箱：</span>
-                            <TextInput
-                                value={form.email ?? ""}
-                                onChange={(v) => setForm({ ...form, email: v })}
-                                placeholder="可留空"
-                                className="flex-1"
-                            />
-                        </label>
+                    <Form
+                        form={memberForm}
+                        layout="horizontal"
+                        labelAlign="right"
+                        labelCol={{ style: { width: 88 } }}
+                        wrapperCol={{ flex: 1 }}
+                        className="text-[13px]"
+                    >
+                        <Form.Item label="成员姓名" name="name" rules={[{ required: true, whitespace: true, message: "请填写成员姓名" }]}>
+                            <Input placeholder="请输入成员姓名" />
+                        </Form.Item>
+                        <Form.Item
+                            label="手机用户"
+                            name="phone"
+                            rules={[
+                                { required: !editing, message: "请填写 11 位手机号" },
+                                { validator: (_, v) => (!v || /^1\d{10}$/.test(String(v)) ? Promise.resolve() : Promise.reject(new Error("手机号需为 11 位数字且以 1 开头"))) },
+                            ]}
+                        >
+                            <Input placeholder="请输入 11 位手机号" />
+                        </Form.Item>
+                        <Form.Item label="邮箱" name="email">
+                            <Input placeholder="可留空" />
+                        </Form.Item>
                         {!editing && (
-                            <label className="flex items-center gap-3">
-                                <span className="w-[88px] text-right text-[13px] text-(--muted-foreground)">初始密码：</span>
-                                <TextInput
-                                    value={form.password ?? ""}
-                                    onChange={(v) => setForm({ ...form, password: v })}
-                                    placeholder="可留空；填写后即以此手机号+密码开通登录账号（8～64 位）"
-                                    className="flex-1"
-                                />
-                            </label>
+                            <Form.Item
+                                label="初始密码"
+                                name="password"
+                                rules={[{ validator: (_, v) => (!v || (String(v).length >= 8 && String(v).length <= 64) ? Promise.resolve() : Promise.reject(new Error("初始密码长度需为 8～64 位"))) }]}
+                            >
+                                <Input.Password placeholder="可留空；填写后即以此手机号+密码开通登录账号（8～64 位）" />
+                            </Form.Item>
                         )}
-                        <div className="flex items-start gap-3">
-                            <span className="mt-2 w-[88px] shrink-0 text-right text-[13px] text-(--muted-foreground)">角色权限：</span>
-                            <div className="min-w-0 flex-1">
-                                {roles.length === 0 ? (
-                                    <div className="py-2 text-[13px] text-(--muted-foreground)">{loading ? "加载中…" : "暂无角色"}</div>
-                                ) : (
-                                    <Radio.Group
-                                        className="flex w-full flex-col gap-1"
-                                        value={form.roleId}
-                                        onChange={(e) => setForm({ ...form, roleId: String(e.target.value) })}
-                                    >
-                                        {roles.map((role) => (
-                                            <div key={role.id} className="flex items-start gap-2">
-                                                <Radio
-                                                    value={role.id ?? ""}
-                                                    disabled={Boolean(editing?.isOwner) && !role.isAdmin}
-                                                >
-                                                    <span className="text-[13px] text-(--foreground)">{role.name}</span>
-                                                </Radio>
-                                                <span className="min-w-0 flex-1 pt-[5px] text-[12.5px] leading-5 text-(--muted-foreground)">
-                                                    {role.permissionText}
-                                                </span>
-                                                {!role.isAdmin && (
-                                                    <LinkAction className="shrink-0" onClick={() => openRoleEditor(role)}>
-                                                        编辑
-                                                    </LinkAction>
-                                                )}
-                                            </div>
-                                        ))}
-                                    </Radio.Group>
-                                )}
-                                <div className="mt-1">
-                                    <LinkAction onClick={() => setRoleDraft(emptyRoleDraft())}>+ 新增角色</LinkAction>
-                                </div>
-                                {editing?.isOwner && (
-                                    <div className="mt-1 text-[12px] text-(--muted-foreground)">创建者固定为账套管理员，不能更换角色。</div>
-                                )}
-                            </div>
+                        {roles.length === 0 ? (
+                            <Form.Item label="角色权限">
+                                <div className="py-2 text-[13px] text-(--muted-foreground)">{loading ? "加载中…" : "暂无角色"}</div>
+                            </Form.Item>
+                        ) : (
+                            <Form.Item label="角色权限" name="roleId" rules={[{ required: true, message: "请选择角色" }]}>
+                                <Radio.Group className="flex w-full flex-col gap-1">
+                                    {roles.map((role) => (
+                                        <div key={role.id} className="flex items-start gap-2">
+                                            <Radio value={role.id ?? ""} disabled={Boolean(editing?.isOwner) && !role.isAdmin}>
+                                                <span className="text-[13px] text-(--foreground)">{role.name}</span>
+                                            </Radio>
+                                            <span className="min-w-0 flex-1 pt-[5px] text-[12.5px] leading-5 text-(--muted-foreground)">
+                                                {role.permissionText}
+                                            </span>
+                                            {!role.isAdmin && (
+                                                <LinkAction className="shrink-0" onClick={() => openRoleEditor(role)}>
+                                                    编辑
+                                                </LinkAction>
+                                            )}
+                                        </div>
+                                    ))}
+                                </Radio.Group>
+                            </Form.Item>
+                        )}
+                        <div className="pl-[88px]">
+                            <LinkAction onClick={() => setRoleDraft(emptyRoleDraft())}>+ 新增角色</LinkAction>
+                            {editing?.isOwner && (
+                                <div className="mt-1 text-[12px] text-(--muted-foreground)">创建者固定为账套管理员，不能更换角色。</div>
+                            )}
                         </div>
-                    </div>
+                    </Form>
 
                     <div className="mt-5 flex items-center gap-3 pl-[100px]">
                         <Btn variant="primary" onClick={() => void save()} disabled={saving}>
@@ -1398,59 +1280,24 @@ export function Permission() {
                         </div>
                     }
                 >
-                    <div className="flex flex-col gap-3">
-                        <label className="flex items-center gap-3">
-                            <span className="w-[70px] text-right text-[13px] text-(--muted-foreground)">角色名称：</span>
-                            <TextInput
-                                value={roleDraft.name}
-                                onChange={(v) => setRoleDraft({ ...roleDraft, name: v })}
-                                placeholder="如：审核员"
-                                disabled={roleDraft.isSystem}
-                                className="flex-1"
-                            />
-                        </label>
+                    <Form form={roleForm} layout="horizontal" labelAlign="right" labelCol={{ style: { width: 70 } }} wrapperCol={{ flex: 1 }}>
+                        <Form.Item label="角色名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写角色名称" }]}>
+                            <Input placeholder="如：审核员" disabled={roleDraft.isSystem} />
+                        </Form.Item>
                         {roleDraft.isSystem && (
                             <div className="pl-[82px] text-[12px] text-(--muted-foreground)">预置角色名称不可修改，可调整权限。</div>
                         )}
-                        <div className="rounded-lg bg-(--table-zebra-bg) px-3 py-2 text-[12.5px] leading-5 text-(--muted-foreground)">
-                            权限说明：{summarizePermissions(catalog, roleDraft.permissions)}
+                        <div className="mb-2 rounded-lg bg-(--table-zebra-bg) px-3 py-2 text-[12.5px] leading-5 text-(--muted-foreground)">
+                            权限说明：{summarizePermissions(catalog, rolePerms)}
                         </div>
-                        <div className="max-h-[380px] overflow-auto rounded-lg border border-(--border) px-3">
-                            {catalog.length === 0 ? (
-                                <div className="py-4 text-center text-[13px] text-(--muted-foreground)">权限目录加载中…</div>
-                            ) : (
-                                catalog.map((module) => {
-                                    const actions = module.actions ?? [];
-                                    const moduleKeys = actions.map((a) => `${module.key}.${a.key}`);
-                                    const allChecked = moduleKeys.length > 0 && moduleKeys.every((k) => roleDraft.permissions.includes(k));
-                                    return (
-                                        <div
-                                            key={module.key}
-                                            className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-(--border) py-2 last:border-b-0"
-                                        >
-                                            <span className="w-[92px] shrink-0 text-[13px] text-(--foreground)">{module.name}</span>
-                                            <CheckBox
-                                                label="全选"
-                                                checked={allChecked}
-                                                onChange={(checked) => toggleModule(module, checked)}
-                                            />
-                                            {actions.map((action) => {
-                                                const key = `${module.key}.${action.key}`;
-                                                return (
-                                                    <CheckBox
-                                                        key={key}
-                                                        label={action.name}
-                                                        checked={roleDraft.permissions.includes(key)}
-                                                        onChange={(checked) => togglePermission(key, checked)}
-                                                    />
-                                                );
-                                            })}
-                                        </div>
-                                    );
-                                })
-                            )}
-                        </div>
-                    </div>
+                        <Form.Item
+                            label="权限"
+                            name="permissions"
+                            rules={[{ validator: (_, v) => ((v as string[] | undefined)?.length ? Promise.resolve() : Promise.reject(new Error("请至少勾选一项权限"))) }]}
+                        >
+                            <PermissionsGrid catalog={catalog} />
+                        </Form.Item>
+                    </Form>
                 </Dialog>
             )}
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}

@@ -4,8 +4,9 @@
  * 资金报表（六页签汇总）、核对总账、收支类别（收入/支出 + 新增表单）、账户设置（现金/银行存款，启停用/编辑/删除/新增已接后端）。
  * 视觉遵循全站统一风格（云财蓝）：主色 #273cf3、白卡 + slate 灰阶文字、收入 #10b981 / 支出与错误 #ef4444。
  */
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Popconfirm } from "antd";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, Form, Input, InputNumber, Popconfirm, Select as AntSelect } from "antd";
+import type { FormInstance } from "antd";
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
@@ -20,7 +21,6 @@ import {
     Page,
     Pager,
     RefreshIcon,
-    Select,
     StateBar,
     Table,
     TextInput,
@@ -82,16 +82,6 @@ export function Draft() {
 
 const CURRENCIES = ["人民币", "美元", "欧元", "港币", "日元", "英镑"];
 
-type AccountFormState = {
-    code: string;
-    name: string;
-    currency: string;
-    accountId: string;
-    openingBalance: string;
-    bankName: string;
-    bankAccountNo: string;
-};
-
 /** 按账户类型筛选可绑定的末级货币资金科目（1=现金 1001 开头，2=银行存款 1002 / 1012 开头，即其他货币资金）。 */
 function subjectOptionsOf(accounts: AccountDto[], type: number) {
     const prefixes = type === 2 ? ["1002", "1012"] : ["1001"];
@@ -100,75 +90,65 @@ function subjectOptionsOf(accounts: AccountDto[], type: number) {
         .map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` }));
 }
 
-/** 表单行：左 80px 右对齐标签 + 右侧自适应控件（本页 Dialog 表单共用）。 */
-function LabelRow({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <div className="flex items-center gap-3">
-            <span className="w-[80px] text-right">{label}</span>
-            {children}
-        </div>
-    );
-}
-
 /** 账户新增/编辑共用的表单字段（编码 / 名称 / 币别 / 会计科目 / 期初余额 / 开户行·账号）。 */
 function AccountFormFields({
     form,
-    setForm,
     accounts,
     type,
     hideBank,
     accountReadOnly,
 }: {
-    form: AccountFormState;
-    setForm: (f: AccountFormState) => void;
+    form: FormInstance;
     accounts: AccountDto[];
     type: number;
     hideBank?: boolean;
     accountReadOnly?: boolean;
 }) {
-    const currentSubject = accounts.find((a) => a.id === form.accountId);
+    const accountId = Form.useWatch("accountId", form);
+    const currentSubject = accounts.find((a) => a.id === accountId);
     return (
-        <div className="flex flex-col gap-3 px-1 text-[13px] text-(--foreground)">
-            <LabelRow label="编码：">
-                <TextInput className="flex-1" placeholder="留空自动生成" value={form.code} onChange={(v) => setForm({ ...form, code: v })} />
-            </LabelRow>
-            <LabelRow label="名称：">
-                <TextInput className="flex-1" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
-            </LabelRow>
-            <LabelRow label="币别：">
-                <Select className="flex-1" value={form.currency} onChange={(v) => setForm({ ...form, currency: v })} options={CURRENCIES} />
-            </LabelRow>
-            <LabelRow label="会计科目：">
+        <Form
+            form={form}
+            layout="horizontal"
+            labelAlign="right"
+            labelCol={{ style: { width: 80 } }}
+            wrapperCol={{ style: { flex: 1 } }}
+            className="px-1 text-[13px] text-(--foreground)"
+        >
+            <Form.Item label="编码" name="code">
+                <Input placeholder="留空自动生成" />
+            </Form.Item>
+            <Form.Item label="名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写账户名称" }]}>
+                <Input />
+            </Form.Item>
+            <Form.Item label="币别" name="currency">
+                <AntSelect options={CURRENCIES.map((v) => ({ value: v, label: v }))} />
+            </Form.Item>
+            <Form.Item label="会计科目">
                 {accountReadOnly ? (
-                    <FakeInput className="flex-1" text={currentSubject ? `${currentSubject.code} ${currentSubject.name}` : "—"} />
+                    <FakeInput className="w-full" text={currentSubject ? `${currentSubject.code} ${currentSubject.name}` : "—"} />
                 ) : (
-                    <Select
-                        className="flex-1"
-                        value={form.accountId}
-                        onChange={(v) => setForm({ ...form, accountId: v })}
-                        options={[{ value: "", label: "（不指定，自动建明细科目）" }, ...subjectOptionsOf(accounts, type)]}
-                    />
+                    <Form.Item name="accountId" noStyle>
+                        <AntSelect
+                            options={[{ value: "", label: "（不指定，自动建明细科目）" }, ...subjectOptionsOf(accounts, type)]}
+                        />
+                    </Form.Item>
                 )}
-            </LabelRow>
-            <LabelRow label="期初余额：">
-                <TextInput
-                    className="flex-1"
-                    type="number"
-                    value={form.openingBalance}
-                    onChange={(v) => setForm({ ...form, openingBalance: v.replace(/[^\d.]/g, "") })}
-                />
-            </LabelRow>
+            </Form.Item>
+            <Form.Item label="期初余额" name="openingBalance">
+                <InputNumber className="w-full" min={0} controls={false} />
+            </Form.Item>
             {!hideBank && (
                 <>
-                    <LabelRow label="开户行：">
-                        <TextInput className="flex-1" value={form.bankName} onChange={(v) => setForm({ ...form, bankName: v })} />
-                    </LabelRow>
-                    <LabelRow label="银行账号：">
-                        <TextInput className="flex-1" value={form.bankAccountNo} onChange={(v) => setForm({ ...form, bankAccountNo: v })} />
-                    </LabelRow>
+                    <Form.Item label="开户行" name="bankName">
+                        <Input />
+                    </Form.Item>
+                    <Form.Item label="银行账号" name="bankAccountNo">
+                        <Input />
+                    </Form.Item>
                 </>
             )}
-        </div>
+        </Form>
     );
 }
 
@@ -182,9 +162,9 @@ export function AccountSettings() {
     const [keyword, setKeyword] = useState("");
     const [applied, setApplied] = useState("");
     const [editTarget, setEditTarget] = useState<JournalListItemDto | null>(null);
-    const [editForm, setEditForm] = useState({ code: "", name: "", currency: "人民币", accountId: "", openingBalance: "", bankName: "", bankAccountNo: "" });
+    const [editForm] = Form.useForm();
     const [showAdd, setShowAdd] = useState(false);
-    const [addForm, setAddForm] = useState({ code: "", name: "", currency: "人民币", accountId: "", openingBalance: "", bankName: "", bankAccountNo: "" });
+    const [addForm] = Form.useForm();
     const [accounts, setAccounts] = useState<AccountDto[]>([]);
     const accountImportRef = useRef<HTMLInputElement>(null);
     const [importing, setImporting] = useState(false);
@@ -259,12 +239,12 @@ export function AccountSettings() {
 
     const openEdit = (j: JournalListItemDto) => {
         setEditTarget(j);
-        setEditForm({
+        editForm.setFieldsValue({
             code: j.code ?? "",
             name: j.name ?? "",
             currency: j.currency ?? "人民币",
             accountId: j.accountId ?? "",
-            openingBalance: j.openingBalance != null ? String(j.openingBalance) : "",
+            openingBalance: j.openingBalance ?? 0,
             bankName: j.bankName ?? "",
             bankAccountNo: j.bankAccountNo ?? "",
         });
@@ -273,21 +253,19 @@ export function AccountSettings() {
     /** 保存编辑（编码/名称/币别/科目/期初/开户行/银行账号）：PUT /journals/{id}。 */
     const saveEdit = async () => {
         if (!token || !accountSetId || !editTarget) return;
-        if (!editForm.name.trim()) {
-            setToast("请填写账户名称");
-            return;
-        }
+        const v = await editForm.validateFields().catch(() => null);
+        if (!v) return;
         try {
             await new JournalsApi(apiConfig(token)).accountsetsAccountSetIdJournalsIdPut({
                 accountSetId,
                 id: editTarget.id ?? "",
                 updateJournalRequest: {
-                    name: editForm.name.trim(),
-                    code: editForm.code.trim() || null,
-                    currency: editForm.currency.trim() || null,
-                    openingBalance: Number(editForm.openingBalance) || 0,
-                    bankName: editTarget.type === 2 ? editForm.bankName.trim() || null : null,
-                    bankAccountNo: editTarget.type === 2 ? editForm.bankAccountNo.trim() || null : null,
+                    name: String(v.name).trim(),
+                    code: String(v.code ?? "").trim() || null,
+                    currency: String(v.currency ?? "").trim() || null,
+                    openingBalance: Number(v.openingBalance) || 0,
+                    bankName: editTarget.type === 2 ? String(v.bankName ?? "").trim() || null : null,
+                    bankAccountNo: editTarget.type === 2 ? String(v.bankAccountNo ?? "").trim() || null : null,
                 },
             });
             setEditTarget(null);
@@ -301,26 +279,24 @@ export function AccountSettings() {
     /** 新增账户：POST /journals，类型跟随当前页签（现金=1 / 银行=2）。 */
     const createAccount = async () => {
         if (!token || !accountSetId) return;
-        if (!addForm.name.trim()) {
-            setToast("请填写账户名称");
-            return;
-        }
+        const v = await addForm.validateFields().catch(() => null);
+        if (!v) return;
         try {
             await new JournalsApi(apiConfig(token)).accountsetsAccountSetIdJournalsPost({
                 accountSetId,
                 createJournalRequest: {
-                    name: addForm.name.trim(),
+                    name: String(v.name).trim(),
                     type: tab === 0 ? 1 : 2,
-                    code: addForm.code.trim() || null,
-                    currency: addForm.currency.trim() || null,
-                    accountId: addForm.accountId ? addForm.accountId : null,
-                    openingBalance: Number(addForm.openingBalance) || 0,
-                    bankName: tab === 1 ? addForm.bankName.trim() || null : null,
-                    bankAccountNo: tab === 1 ? addForm.bankAccountNo.trim() || null : null,
+                    code: String(v.code ?? "").trim() || null,
+                    currency: String(v.currency ?? "").trim() || null,
+                    accountId: v.accountId ? v.accountId : null,
+                    openingBalance: Number(v.openingBalance) || 0,
+                    bankName: tab === 1 ? String(v.bankName ?? "").trim() || null : null,
+                    bankAccountNo: tab === 1 ? String(v.bankAccountNo ?? "").trim() || null : null,
                 },
             });
             setShowAdd(false);
-            setAddForm({ code: "", name: "", currency: "人民币", accountId: "", openingBalance: "", bankName: "", bankAccountNo: "" });
+            addForm.resetFields();
             setToast("账户已新增");
             await reload();
         } catch (e) {
@@ -437,7 +413,7 @@ export function AccountSettings() {
                                 if (f) void doImportAccounts(f);
                             }}
                         />
-                        <Btn variant="primary" onClick={() => setShowAdd(true)}>新增</Btn>
+                        <Btn variant="primary" onClick={() => { addForm.setFieldsValue({ code: "", name: "", currency: "人民币", accountId: "", openingBalance: 0, bankName: "", bankAccountNo: "" }); setShowAdd(true); }}>新增</Btn>
                         <RefreshIcon onClick={() => void reload()} />
                     </>
                 }
@@ -476,7 +452,7 @@ export function AccountSettings() {
                         </div>
                     }
                 >
-                    <AccountFormFields form={editForm} setForm={setEditForm} accounts={accounts} type={editTarget.type ?? 1} hideBank={editTarget.type !== 2} accountReadOnly />
+                    <AccountFormFields form={editForm} accounts={accounts} type={editTarget.type ?? 1} hideBank={editTarget.type !== 2} accountReadOnly />
                 </Dialog>
             )}
             {/* 新增账户弹窗 */}
@@ -492,7 +468,7 @@ export function AccountSettings() {
                         </div>
                     }
                 >
-                    <AccountFormFields form={addForm} setForm={setAddForm} accounts={accounts} type={tab === 0 ? 1 : 2} hideBank={tab !== 1} />
+                    <AccountFormFields form={addForm} accounts={accounts} type={tab === 0 ? 1 : 2} hideBank={tab !== 1} />
                 </Dialog>
             )}
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}

@@ -6,7 +6,6 @@
  * 新增 / 编辑弹窗三列布局铺开全部票据要素（含票面与附件上传）。
  */
 import { useCallback, useEffect, useMemo, useState } from "react"
-import type { ReactNode } from "react"
 import {
     App,
     Button,
@@ -16,6 +15,7 @@ import {
     Dropdown,
     Empty,
     Flex,
+    Form,
     Input,
     InputNumber,
     Modal,
@@ -145,7 +145,7 @@ export function BillLedgerPage() {
     const [formOpen, setFormOpen] = useState(false)
     const [formMode, setFormMode] = useState<"create" | "edit">("create")
     const [formBillId, setFormBillId] = useState<string | null>(null)
-    const [form, setForm] = useState<BillFormModel>(emptyForm())
+    const [billForm] = Form.useForm<BillFormModel>()
     const [saving, setSaving] = useState(false)
     const [pendingFile, setPendingFile] = useState<UploadFile | null>(null)
 
@@ -241,7 +241,7 @@ export function BillLedgerPage() {
     const openCreate = () => {
         setFormMode("create")
         setFormBillId(null)
-        setForm(emptyForm())
+        billForm.setFieldsValue(emptyForm())
         setPendingFile(null)
         setFormOpen(true)
     }
@@ -249,7 +249,7 @@ export function BillLedgerPage() {
     const openEdit = (bill: BillDto) => {
         setFormMode("edit")
         setFormBillId(bill.id ?? null)
-        setForm({
+        billForm.setFieldsValue({
             category: bill.category ?? "",
             issueDate: fmtDate(bill.issueDate),
             billNo: bill.billNo ?? "",
@@ -273,7 +273,7 @@ export function BillLedgerPage() {
         setFormOpen(true)
     }
 
-    const buildRequest = (): SaveBillRequest => ({
+    const buildRequest = (form: BillFormModel): SaveBillRequest => ({
         category: form.category.trim(),
         issueDate: new Date(form.issueDate),
         billNo: form.billNo.trim(),
@@ -294,23 +294,10 @@ export function BillLedgerPage() {
         remark: form.remark.trim() || null,
     })
 
-    /** 校验必填项（与红点一致：票据号码 / 出票日 / 票据金额 / 承兑人全称 / 承兑人账号行号）。 */
-    function validateForm(): string | null {
-        if (!form.billNo.trim()) return "请填写票据号码。"
-        if (!form.issueDate) return "出票日不能为空。"
-        if (!form.amount || form.amount <= 0) return "请填写正确的票据金额。"
-        if (!form.acceptor.trim()) return "请填写承兑人全称。"
-        if (!form.acceptorAccountNo.trim()) return "请填写承兑人账号/行号。"
-        return null
-    }
-
     async function submitForm() {
         if (saving) return
-        const invalid = validateForm()
-        if (invalid) {
-            message.warning(invalid)
-            return
-        }
+        const values = await billForm.validateFields().catch(() => null)
+        if (!values) return
 
         setSaving(true)
         try {
@@ -318,14 +305,14 @@ export function BillLedgerPage() {
             if (formMode === "create") {
                 const created = await api.accountsetsAccountSetIdBillsPost({
                     accountSetId,
-                    saveBillRequest: buildRequest(),
+                    saveBillRequest: buildRequest(values),
                 })
                 billId = created.id ?? null
             } else if (billId) {
                 await api.accountsetsAccountSetIdBillsIdPut({
                     accountSetId,
                     id: billId,
-                    saveBillRequest: buildRequest(),
+                    saveBillRequest: buildRequest(values),
                 })
             }
 
@@ -871,7 +858,16 @@ export function BillLedgerPage() {
                 onCancel={() => setFormOpen(false)}
                 destroyOnHidden
             >
-                <div className="grid grid-cols-3 gap-x-6 gap-y-3 py-2">
+                <Form
+                    form={billForm}
+                    layout="horizontal"
+                    labelAlign="right"
+                    labelCol={{ style: { width: 104 } }}
+                    wrapperCol={{ flex: 1 }}
+                    colon={false}
+                    initialValues={emptyForm()}
+                    className="grid grid-cols-3 gap-x-6 gap-y-1 py-2"
+                >
                     <div className="flex items-start gap-2">
                         <span className="w-[104px] shrink-0 pt-1 text-right text-[13px] text-(--foreground)">上传票面：</span>
                         <Upload
@@ -888,103 +884,85 @@ export function BillLedgerPage() {
                         </Upload>
                     </div>
 
-                    <Field label="出票日" required>
-                        <DatePicker
-                            className="w-full"
-                            value={form.issueDate ? dayjs(form.issueDate) : null}
-                            onChange={(value) => setForm({ ...form, issueDate: toDateStr(value) })}
-                        />
-                    </Field>
-                    <Field label="票据种类" required>
-                        <Select
-                            className="w-full"
-                            value={form.kind}
-                            options={KIND_OPTIONS}
-                            onChange={(value) => setForm({ ...form, kind: value })}
-                        />
-                    </Field>
+                    <Form.Item
+                        label="出票日"
+                        name="issueDate"
+                        rules={[{ required: true, message: "出票日不能为空" }]}
+                        getValueProps={(v) => ({ value: v ? dayjs(v as string) : null })}
+                        normalize={(v) => (v ? (v as dayjs.Dayjs).format("YYYY-MM-DD") : "")}
+                    >
+                        <DatePicker className="w-full" />
+                    </Form.Item>
+                    <Form.Item label="票据种类" name="kind">
+                        <Select className="w-full" options={KIND_OPTIONS} />
+                    </Form.Item>
 
-                    <Field label="票据号码" required>
-                        <Input value={form.billNo} onChange={(e) => setForm({ ...form, billNo: e.target.value })} />
-                    </Field>
-                    <Field label="汇票到期日">
-                        <DatePicker
-                            className="w-full"
-                            value={form.dueDate ? dayjs(form.dueDate) : null}
-                            onChange={(value) => setForm({ ...form, dueDate: toDateStr(value) })}
-                        />
-                    </Field>
-                    <Field label="票据状态" required>
-                        <Select
-                            className="w-full"
-                            value={form.status}
-                            options={STATUS_OPTIONS}
-                            onChange={(value) => setForm({ ...form, status: value })}
-                        />
-                    </Field>
+                    <Form.Item label="票据号码" name="billNo" rules={[{ required: true, whitespace: true, message: "请填写票据号码" }]}>
+                        <Input />
+                    </Form.Item>
+                    <Form.Item
+                        label="汇票到期日"
+                        name="dueDate"
+                        getValueProps={(v) => ({ value: v ? dayjs(v as string) : null })}
+                        normalize={(v) => (v ? (v as dayjs.Dayjs).format("YYYY-MM-DD") : "")}
+                    >
+                        <DatePicker className="w-full" />
+                    </Form.Item>
+                    <Form.Item label="票据状态" name="status">
+                        <Select className="w-full" options={STATUS_OPTIONS} />
+                    </Form.Item>
 
-                    <Field label="出票人全称">
-                        <Input value={form.drawer} onChange={(e) => setForm({ ...form, drawer: e.target.value })} />
-                    </Field>
-                    <Field label="票据金额" required>
-                        <InputNumber
-                            className="w-full"
-                            min={0}
-                            precision={2}
-                            value={form.amount}
-                            onChange={(value) => setForm({ ...form, amount: (value as number | null) ?? null })}
-                        />
-                    </Field>
-                    <Field label="能否转让" required>
-                        <Radio.Group
-                            value={form.transferable}
-                            onChange={(e) => setForm({ ...form, transferable: e.target.value as boolean })}
-                        >
+                    <Form.Item label="出票人全称" name="drawer">
+                        <Input />
+                    </Form.Item>
+                    <Form.Item
+                        label="票据金额"
+                        name="amount"
+                        rules={[{ required: true, message: "请填写正确的票据金额" }, { validator: (_, v) => (Number(v) > 0 ? Promise.resolve() : Promise.reject(new Error("请填写正确的票据金额"))) }]}
+                    >
+                        <InputNumber className="w-full" min={0} precision={2} />
+                    </Form.Item>
+                    <Form.Item label="能否转让" name="transferable">
+                        <Radio.Group>
                             <Radio value={true}>能</Radio>
                             <Radio value={false}>否</Radio>
                         </Radio.Group>
-                    </Field>
+                    </Form.Item>
 
-                    <Field label="收票人全称">
-                        <Input value={form.payee} onChange={(e) => setForm({ ...form, payee: e.target.value })} />
-                    </Field>
-                    <Field label="出票人账号">
-                        <Input value={form.drawerAccountNo} onChange={(e) => setForm({ ...form, drawerAccountNo: e.target.value })} />
-                    </Field>
-                    <Field label="出票人开户银行">
-                        <Input value={form.drawerBank} onChange={(e) => setForm({ ...form, drawerBank: e.target.value })} />
-                    </Field>
+                    <Form.Item label="收票人全称" name="payee">
+                        <Input />
+                    </Form.Item>
+                    <Form.Item label="出票人账号" name="drawerAccountNo">
+                        <Input />
+                    </Form.Item>
+                    <Form.Item label="出票人开户银行" name="drawerBank">
+                        <Input />
+                    </Form.Item>
 
-                    <Field label="承兑人全称" required>
-                        <Input value={form.acceptor} onChange={(e) => setForm({ ...form, acceptor: e.target.value })} />
-                    </Field>
-                    <Field label="收票人账号">
-                        <Input value={form.payeeAccountNo} onChange={(e) => setForm({ ...form, payeeAccountNo: e.target.value })} />
-                    </Field>
-                    <Field label="收票人开户银行">
-                        <Input value={form.payeeBank} onChange={(e) => setForm({ ...form, payeeBank: e.target.value })} />
-                    </Field>
+                    <Form.Item label="承兑人全称" name="acceptor" rules={[{ required: true, whitespace: true, message: "请填写承兑人全称" }]}>
+                        <Input />
+                    </Form.Item>
+                    <Form.Item label="收票人账号" name="payeeAccountNo">
+                        <Input />
+                    </Form.Item>
+                    <Form.Item label="收票人开户银行" name="payeeBank">
+                        <Input />
+                    </Form.Item>
 
-                    <Field label="收支类别">
-                        <Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="生成凭证时按此类别匹配" />
-                    </Field>
-                    <Field label="承兑人账号/行号" required>
-                        <Input value={form.acceptorAccountNo} onChange={(e) => setForm({ ...form, acceptorAccountNo: e.target.value })} />
-                    </Field>
-                    <Field label="承兑人开户银行">
-                        <Input value={form.acceptorBank} onChange={(e) => setForm({ ...form, acceptorBank: e.target.value })} />
-                    </Field>
+                    <Form.Item label="收支类别" name="category">
+                        <Input placeholder="生成凭证时按此类别匹配" />
+                    </Form.Item>
+                    <Form.Item label="承兑人账号/行号" name="acceptorAccountNo" rules={[{ required: true, whitespace: true, message: "请填写承兑人账号/行号" }]}>
+                        <Input />
+                    </Form.Item>
+                    <Form.Item label="承兑人开户银行" name="acceptorBank">
+                        <Input />
+                    </Form.Item>
 
-                    <div className="col-span-3">
-                        <Field label="备注" labelWidth={104}>
-                            <Input.TextArea
-                                rows={2}
-                                value={form.remark}
-                                onChange={(e) => setForm({ ...form, remark: e.target.value })}
-                            />
-                        </Field>
-                    </div>
-                </div>
+                    <Form.Item label="备注" name="remark" className="col-span-3">
+                        <Input.TextArea rows={2} />
+                    </Form.Item>
+                </Form>
             </Modal>
 
             {/* 附件 */}
@@ -1106,25 +1084,3 @@ export function BillLedgerPage() {
     )
 }
 
-/** 表单里的「标签 + 控件」一行。 */
-function Field({
-    label,
-    required,
-    labelWidth = 104,
-    children,
-}: {
-    label: string
-    required?: boolean
-    labelWidth?: number
-    children: ReactNode
-}) {
-    return (
-        <div className="flex items-center gap-2">
-            <span className="shrink-0 text-right text-[13px] text-(--foreground)" style={{ width: labelWidth }}>
-                {required && <span className="me-0.5 text-(--danger)">*</span>}
-                {label}：
-            </span>
-            <div className="min-w-0 flex-1">{children}</div>
-        </div>
-    )
-}

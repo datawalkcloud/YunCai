@@ -17,6 +17,7 @@ import {
     Dropdown,
     Empty,
     Flex,
+    Form,
     Input,
     Modal,
     Pagination,
@@ -340,14 +341,14 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
     const [pickerTarget, setPickerTarget] = useState<"form" | "bulk" | "filter" | null>(null)
     /** 「+点击添加」快速新增收支类别。 */
     const [categoryQuickOpen, setCategoryQuickOpen] = useState(false)
-    const [categoryQuickForm, setCategoryQuickForm] = useState({ type: 1, name: "" })
+    const [categoryQuickForm] = Form.useForm<{ type: number; name: string }>()
     const [categoryQuickSaving, setCategoryQuickSaving] = useState(false)
     /** 凭证字候选（高级筛选「凭证字号」用）。 */
     const [voucherWords, setVoucherWords] = useState<VoucherWordDto[]>([])
 
     const [createOpen, setCreateOpen] = useState(false)
     const [creating, setCreating] = useState(false)
-    const [createForm, setCreateForm] = useState({ name: "", openingBalance: "", bankName: "", bankAccountNo: "" })
+    const [createForm] = Form.useForm<{ name: string; openingBalance: string; bankName: string; bankAccountNo: string }>()
 
     const [batchOpen, setBatchOpen] = useState(false)
     const [batchSaving, setBatchSaving] = useState(false)
@@ -690,22 +691,20 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
 
     function openCategoryQuick() {
         // 已填支出时默认建「支出类别」，否则默认「收入类别」。
-        setCategoryQuickForm({ type: Number(form.expense) > 0 ? 2 : 1, name: "" })
+        categoryQuickForm.setFieldsValue({ type: Number(form.expense) > 0 ? 2 : 1, name: "" })
         setCategoryQuickOpen(true)
     }
 
     async function submitCategoryQuick() {
         if (!token || !accountSetId || categoryQuickSaving) return
-        const name = categoryQuickForm.name.trim()
-        if (!name) {
-            message.warning("请填写收支类别名称。")
-            return
-        }
+        const v = await categoryQuickForm.validateFields().catch(() => null)
+        if (!v) return
+        const name = String(v.name).trim()
         setCategoryQuickSaving(true)
         try {
             const created = await new EntryCategoriesApi(apiConfig(token)).accountsetsAccountSetIdEntrycategoriesPost({
                 accountSetId,
-                createEntryCategoryRequest: { type: categoryQuickForm.type, name },
+                createEntryCategoryRequest: { type: v.type, name },
             })
             setCategories((prev) => [...prev, created])
             patchForm({ category: created.name ?? name })
@@ -1189,24 +1188,22 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
 
     async function createJournal() {
         if (!token || !accountSetId || creating) return
-        if (!createForm.name.trim()) {
-            message.warning("请填写日记账名称。")
-            return
-        }
+        const v = await createForm.validateFields().catch(() => null)
+        if (!v) return
         setCreating(true)
         try {
             const created = await new JournalsApi(apiConfig(token)).accountsetsAccountSetIdJournalsPost({
                 accountSetId,
                 createJournalRequest: {
-                    name: createForm.name.trim(),
+                    name: String(v.name).trim(),
                     type: journalType,
-                    openingBalance: Number(createForm.openingBalance) || 0,
-                    bankName: isCash ? null : createForm.bankName.trim() || null,
-                    bankAccountNo: isCash ? null : createForm.bankAccountNo.trim() || null,
+                    openingBalance: Number(v.openingBalance) || 0,
+                    bankName: isCash ? null : String(v.bankName ?? "").trim() || null,
+                    bankAccountNo: isCash ? null : String(v.bankAccountNo ?? "").trim() || null,
                 },
             })
             setCreateOpen(false)
-            setCreateForm({ name: "", openingBalance: "", bankName: "", bankAccountNo: "" })
+            createForm.setFieldsValue({ name: "", openingBalance: "", bankName: "", bankAccountNo: "" })
             await loadJournals()
             if (created.id) setJournalId(created.id)
             message.success("日记账已创建。")
@@ -2196,51 +2193,39 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 cancelText="取消"
                 confirmLoading={creating}
             >
-                <div className="flex flex-col gap-3 py-2">
-                    <label className="flex items-center gap-3 text-[13px]">
-                        <span className="w-[84px] text-right">名称：</span>
+                <Form
+                    form={createForm}
+                    layout="horizontal"
+                    labelAlign="right"
+                    labelCol={{ style: { width: 84 } }}
+                    wrapperCol={{ flex: 1 }}
+                    className="py-1 text-[13px]"
+                    initialValues={{ name: "", openingBalance: "", bankName: "", bankAccountNo: "" }}
+                >
+                    <Form.Item label="名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写日记账名称" }]}>
+                        <Input placeholder={isCash ? "如：现金、备用金" : "如：工商银行基本户"} />
+                    </Form.Item>
+                    <Form.Item label="期初余额" name="openingBalance">
                         <Input
-                            className="flex-1"
-                            value={createForm.name}
-                            placeholder={isCash ? "如：现金、备用金" : "如：工商银行基本户"}
-                            onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-                        />
-                    </label>
-                    <label className="flex items-center gap-3 text-[13px]">
-                        <span className="w-[84px] text-right">期初余额：</span>
-                        <Input
-                            className="flex-1 text-right"
-                            value={createForm.openingBalance}
+                            className="text-right"
                             placeholder="0.00"
-                            onChange={(e) =>
-                                setCreateForm({ ...createForm, openingBalance: e.target.value.replace(/[^\d.]/g, "") })
-                            }
+                            onChange={(e) => createForm.setFieldsValue({ openingBalance: e.target.value.replace(/[^\d.]/g, "") })}
                         />
-                    </label>
+                    </Form.Item>
                     {!isCash && (
                         <>
-                            <label className="flex items-center gap-3 text-[13px]">
-                                <span className="w-[84px] text-right">开户行：</span>
-                                <Input
-                                    className="flex-1"
-                                    value={createForm.bankName}
-                                    onChange={(e) => setCreateForm({ ...createForm, bankName: e.target.value })}
-                                />
-                            </label>
-                            <label className="flex items-center gap-3 text-[13px]">
-                                <span className="w-[84px] text-right">银行账号：</span>
-                                <Input
-                                    className="flex-1"
-                                    value={createForm.bankAccountNo}
-                                    onChange={(e) => setCreateForm({ ...createForm, bankAccountNo: e.target.value })}
-                                />
-                            </label>
+                            <Form.Item label="开户行" name="bankName">
+                                <Input />
+                            </Form.Item>
+                            <Form.Item label="银行账号" name="bankAccountNo">
+                                <Input />
+                            </Form.Item>
                         </>
                     )}
                     <p className="ps-[96px] text-[12px] leading-5 text-(--muted-foreground)">
                         保存后系统会自动在「{isCash ? "库存现金 1001" : "银行存款 1002"}」下建立同名明细科目并与账簿绑定。
                     </p>
-                </div>
+                </Form>
             </Modal>
 
             {/* 批量生成凭证 */}
@@ -2423,35 +2408,30 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 confirmLoading={categoryQuickSaving}
                 mask={{ closable: false }}
             >
-                <div className="flex flex-col gap-3 py-2">
-                    <div className="flex items-center gap-3 text-[13px]">
-                        <span className="w-[84px] shrink-0 text-right text-(--foreground)">类别方向：</span>
+                <Form
+                    form={categoryQuickForm}
+                    layout="horizontal"
+                    labelAlign="right"
+                    labelCol={{ style: { width: 84 } }}
+                    wrapperCol={{ flex: 1 }}
+                    className="py-1 text-[13px]"
+                    initialValues={{ type: 1, name: "" }}
+                >
+                    <Form.Item label="类别方向" name="type">
                         <Radio.Group
-                            value={categoryQuickForm.type}
-                            onChange={(e) =>
-                                setCategoryQuickForm((prev) => ({ ...prev, type: Number(e.target.value) }))
-                            }
                             options={[
                                 { value: 1, label: "收入" },
                                 { value: 2, label: "支出" },
                             ]}
                         />
-                    </div>
-                    <label className="flex items-center gap-3 text-[13px]">
-                        <span className="w-[84px] shrink-0 text-right text-(--foreground)">类别名称：</span>
-                        <Input
-                            className="flex-1"
-                            autoFocus
-                            value={categoryQuickForm.name}
-                            placeholder="如：销售收入"
-                            onChange={(e) => setCategoryQuickForm((prev) => ({ ...prev, name: e.target.value }))}
-                            onPressEnter={() => void submitCategoryQuick()}
-                        />
-                    </label>
+                    </Form.Item>
+                    <Form.Item label="类别名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写收支类别名称" }]}>
+                        <Input autoFocus placeholder="如：销售收入" onPressEnter={() => void submitCategoryQuick()} />
+                    </Form.Item>
                     <p className="ps-[96px] text-[12px] leading-5 text-(--muted-foreground)">
                         编码由系统自动编号。
                     </p>
-                </div>
+                </Form>
             </Modal>
         </div>
     )

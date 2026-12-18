@@ -172,36 +172,39 @@ export default function AdminTicketDetailPage() {
                 </Card>
             </div>
 
-            {/* 右：提交人资料 + 历史工单 */}
-            <div className="w-full shrink-0 space-y-4 lg:w-[340px]">
-                <Card size="small" title="提交人信息">
-                    <RequesterPanel ticketId={detail.id} />
-                </Card>
+            {/* 右：提交人资料 + 历史工单，合为一张卡片、中间分隔线衔接，不留空隙 */}
+            <div className="w-full shrink-0 lg:w-[340px]">
+                <Card size="small" styles={{ body: { padding: 0 } }}>
+                    <div className="border-b border-gray-100 px-4 py-3 text-sm font-medium">提交人信息</div>
+                    <div className="px-4 py-3">
+                        <RequesterPanel ticketId={detail.id} />
+                    </div>
 
-                <Card
-                    size="small"
-                    title="历史工单"
-                    extra={<span className="text-xs text-(--muted-foreground)">最近 5 条（不含当前）</span>}
-                >
-                    {history.length === 0 ? (
-                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="无其它工单" />
-                    ) : (
-                        <div className="divide-y divide-gray-100">
-                            {history.map((h) => (
-                                <div
-                                    key={h.id}
-                                    className="flex cursor-pointer items-center justify-between gap-2 py-2 hover:bg-gray-50"
-                                    onClick={() => navigate(`/admin/tickets/${h.id}`)}
-                                >
-                                    <span className="min-w-0 flex-1 truncate text-sm">{h.title}</span>
-                                    <Space size={6}>
-                                        <span className="text-xs text-gray-400">{fmt(h.createdAt)}</span>
-                                        <Tag>{STATUS_LABELS[h.status]}</Tag>
-                                    </Space>
-                                </div>
-                            ))}
-                        </div>
-                    )}
+                    <div className="flex items-center justify-between border-t border-gray-100 px-4 py-3">
+                        <span className="text-sm font-medium">历史工单</span>
+                        <span className="text-xs text-(--muted-foreground)">最近 5 条（不含当前）</span>
+                    </div>
+                    <div className="px-4 pb-2">
+                        {history.length === 0 ? (
+                            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="无其它工单" />
+                        ) : (
+                            <div className="divide-y divide-gray-100">
+                                {history.map((h) => (
+                                    <div
+                                        key={h.id}
+                                        className="flex cursor-pointer items-center justify-between gap-2 py-2 hover:bg-gray-50"
+                                        onClick={() => navigate(`/admin/tickets/${h.id}`)}
+                                    >
+                                        <span className="min-w-0 flex-1 truncate text-sm">{h.title}</span>
+                                        <Space size={6}>
+                                            <span className="text-xs text-gray-400">{fmt(h.createdAt)}</span>
+                                            <Tag>{STATUS_LABELS[h.status]}</Tag>
+                                        </Space>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
                 </Card>
             </div>
         </div>

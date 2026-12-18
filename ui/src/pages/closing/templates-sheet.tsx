@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Alert, Button, Checkbox, Drawer, Empty, Input, Modal, Select, Spin } from "antd"
+import { Alert, Button, Checkbox, Drawer, Empty, Form, Input, Modal, Select, Spin } from "antd"
 import { AppIcon, DeleteIcon, EditIcon, AddIcon, RefreshIcon } from "tdesign-icons-react";
 
 import {
@@ -13,7 +13,6 @@ import {
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { useConfirm } from "@/hooks/useConfirm"
 import { NumberField } from "@/components/fields/number-field"
-import { FormField } from "@/components/page/form-field"
 import { StatusPill } from "@/components/page/status-pill"
 import { ICON_STYLE } from "@/components/page/styles"
 
@@ -42,10 +41,8 @@ interface EditorLine {
     amount?: number
 }
 
-let lineKeySeq = 1
-
-function newLine(): EditorLine {
-    return { key: lineKeySeq++, summary: "", accountId: "", direction: 1, sourceType: 1, sourceAccountId: "", amount: undefined }
+function defaultLine() {
+    return { summary: "", accountId: "", direction: 1, sourceType: 1, sourceAccountId: "", amount: undefined as number | undefined }
 }
 
 /**
@@ -75,9 +72,8 @@ export function ClosingTemplatesSheet({
 
     const [editorOpen, setEditorOpen] = useState(false)
     const [editingId, setEditingId] = useState<string | null>(null)
-    const [name, setName] = useState("")
-    const [isEnabled, setIsEnabled] = useState(true)
-    const [lines, setLines] = useState<EditorLine[]>([])
+    const [tplForm] = Form.useForm()
+    const lineVals = (Form.useWatch("lines", tplForm) as { sourceType?: number }[] | undefined) ?? []
     const [saving, setSaving] = useState(false)
     const [editorError, setEditorError] = useState<string | null>(null)
 
@@ -114,20 +110,17 @@ export function ClosingTemplatesSheet({
 
     function openNew() {
         setEditingId(null)
-        setName("")
-        setIsEnabled(true)
-        setLines([newLine(), newLine()])
+        tplForm.setFieldsValue({ name: "", isEnabled: true, lines: [defaultLine(), defaultLine()] })
         setEditorError(null)
         setEditorOpen(true)
     }
 
     function openEdit(template: ClosingTemplateDto) {
         setEditingId(template.id ?? null)
-        setName(template.name ?? "")
-        setIsEnabled(template.isEnabled !== false)
-        setLines(
-            (template.lines ?? []).map((l) => ({
-                key: lineKeySeq++,
+        tplForm.setFieldsValue({
+            name: template.name ?? "",
+            isEnabled: template.isEnabled !== false,
+            lines: (template.lines ?? []).map((l) => ({
                 summary: l.summary ?? "",
                 accountId: l.accountId ?? "",
                 direction: l.direction ?? 1,
@@ -135,59 +128,27 @@ export function ClosingTemplatesSheet({
                 sourceAccountId: l.sourceAccountId ?? "",
                 amount: l.amount ? l.amount : undefined,
             })),
-        )
+        })
         setEditorError(null)
         setEditorOpen(true)
-    }
-
-    function setLine(key: number, patch: Partial<EditorLine>) {
-        setLines((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)))
     }
 
     async function save() {
         if (saving) return
         setEditorError(null)
-        const trimmed = name.trim()
-        if (!trimmed) {
-            setEditorError("请填写模板名称")
-            return
-        }
-        if (lines.length === 0) {
-            setEditorError("模板至少需要一行分录")
-            return
-        }
+        const v = await tplForm.validateFields().catch(() => null)
+        if (!v) return
+        const trimmed = String(v.name).trim()
+        const payloadLines: SaveClosingTemplateLineRequest[] = ((v.lines as EditorLine[]) ?? []).map((l) => ({
+            summary: String(l.summary).trim(),
+            accountId: l.accountId,
+            direction: l.direction,
+            sourceType: l.sourceType,
+            sourceAccountId: l.sourceType === 1 ? null : l.sourceAccountId,
+            amount: l.sourceType === 1 ? (l.amount ?? 0) : 0,
+        }))
 
-        const payloadLines: SaveClosingTemplateLineRequest[] = []
-        for (let i = 0; i < lines.length; i++) {
-            const l = lines[i]
-            if (!l.summary.trim()) {
-                setEditorError(`第 ${i + 1} 行：请填写摘要`)
-                return
-            }
-            if (!l.accountId) {
-                setEditorError(`第 ${i + 1} 行：请选择会计科目`)
-                return
-            }
-            if (l.sourceType === 1 && (!l.amount || l.amount <= 0)) {
-                setEditorError(`第 ${i + 1} 行：请填写大于 0 的固定金额`)
-                return
-            }
-            if (l.sourceType !== 1 && !l.sourceAccountId) {
-                setEditorError(`第 ${i + 1} 行：取数方式需要选择来源科目`)
-                return
-            }
-
-            payloadLines.push({
-                summary: l.summary.trim(),
-                accountId: l.accountId,
-                direction: l.direction,
-                sourceType: l.sourceType,
-                sourceAccountId: l.sourceType === 1 ? null : l.sourceAccountId,
-                amount: l.sourceType === 1 ? (l.amount ?? 0) : 0,
-            })
-        }
-
-        const request: SaveClosingTemplateRequest = { name: trimmed, isEnabled, lines: payloadLines }
+        const request: SaveClosingTemplateRequest = { name: trimmed, isEnabled: !!v.isEnabled, lines: payloadLines }
         setSaving(true)
         try {
             if (editingId) {
@@ -323,112 +284,84 @@ export function ClosingTemplatesSheet({
                     每行一条分录；全部为固定金额时保存即校验借贷平衡，取数型模板在结转时计算并校验。
                 </p>
 
-                <div className="flex flex-col gap-3">
+                <Form form={tplForm} layout="vertical" className="flex flex-col gap-3">
                     <div className="flex items-end gap-3">
-                        <FormField label="模板名称" htmlFor="closing-template-name" className="min-w-0 flex-1">
-                            <Input
-                                id="closing-template-name"
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                placeholder="如：计提工资"
-                                maxLength={50}
-                            />
-                        </FormField>
-                        <label className="flex items-center gap-2 pb-2 text-[13px] text-(--foreground)">
-                            <Checkbox checked={isEnabled} onChange={(e) => setIsEnabled(e.target.checked)} />
-                            启用（结转时默认勾选）
-                        </label>
+                        <Form.Item label="模板名称" name="name" className="min-w-0 flex-1 !mb-0" rules={[{ required: true, whitespace: true, message: "请填写模板名称" }]}>
+                            <Input placeholder="如：计提工资" maxLength={50} />
+                        </Form.Item>
+                        <Form.Item name="isEnabled" valuePropName="checked" noStyle>
+                            <Checkbox className="pb-2 text-[13px] text-(--foreground)">启用（结转时默认勾选）</Checkbox>
+                        </Form.Item>
                     </div>
 
-                    <div className="flex flex-col gap-2">
-                        {lines.map((l, index) => (
-                            <div key={l.key} className="rounded-xl border border-(--border) p-2.5">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-[12px] text-(--muted-foreground)">第 {index + 1} 行</span>
-                                    <Button
-                                        type="text"
-                                        danger
-                                        title="删除该行"
-                                        icon={<DeleteIcon />}
-                                        onClick={() => setLines((rows) => rows.filter((r) => r.key !== l.key))}
-                                    />
-                                </div>
-                                <div className="mt-1 grid grid-cols-12 gap-2">
-                                    <Input
-                                        className="col-span-4"
-                                        value={l.summary}
-                                        onChange={(e) => setLine(l.key, { summary: e.target.value })}
-                                        placeholder="摘要"
-                                        maxLength={100}
-                                    />
-                                    <div className="col-span-4">
-                                        <Select<string>
-                                            className="w-full"
-                                            placeholder="会计科目"
-                                            allowClear
-                                            value={l.accountId || undefined}
-                                            options={accountOptions}
-                                            onChange={(v) => setLine(l.key, { accountId: v ?? "" })}
-                                        />
-                                    </div>
-                                    <div className="col-span-2">
-                                        <Select<number>
-                                            className="w-full"
-                                            value={l.direction}
-                                            options={DIRECTION_OPTIONS}
-                                            onChange={(v) => setLine(l.key, { direction: v })}
-                                        />
-                                    </div>
-                                    <div className="col-span-2">
-                                        <Select<number>
-                                            className="w-full"
-                                            value={l.sourceType}
-                                            options={SOURCE_OPTIONS}
-                                            onChange={(v) => setLine(l.key, { sourceType: v })}
-                                        />
-                                    </div>
-                                </div>
-                                <div className="mt-2 grid grid-cols-12 gap-2">
-                                    {l.sourceType === 1 ? (
-                                        <>
-                                            <span className="col-span-8 flex items-center text-[12px] text-(--muted-foreground)">
-                                                固定金额将原样记入该行方向
-                                            </span>
-                                            <NumberField
-                                                className="col-span-4"
-                                                value={l.amount}
-                                                onChange={(v) => setLine(l.key, { amount: v })}
-                                                min={0.01}
-                                                max={99999999.99}
-                                                precision={2}
-                                                placeholder="金额"
-                                            />
-                                        </>
-                                    ) : (
-                                        <>
-                                            <div className="col-span-8">
-                                                <Select<string>
-                                                    className="w-full"
-                                                    placeholder="来源科目"
-                                                    allowClear
-                                                    value={l.sourceAccountId || undefined}
-                                                    options={accountOptions}
-                                                    onChange={(v) => setLine(l.key, { sourceAccountId: v ?? "" })}
-                                                />
+                    <Form.List
+                        name="lines"
+                        rules={[{ validator: async (_, ls) => (ls && ls.length > 0 ? Promise.resolve() : Promise.reject(new Error("模板至少需要一行分录"))) }]}
+                    >
+                        {(fields, { add, remove }, { errors }) => (
+                            <div className="flex flex-col gap-2">
+                                {fields.map((field, index) => {
+                                    const st = lineVals[index]?.sourceType ?? 1
+                                    return (
+                                        <div key={field.key} className="rounded-xl border border-(--border) p-2.5">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-[12px] text-(--muted-foreground)">第 {index + 1} 行</span>
+                                                <Button type="text" danger title="删除该行" icon={<DeleteIcon />} onClick={() => remove(field.name)} />
                                             </div>
-                                            <span className="col-span-4 flex items-center text-[12px] text-(--muted-foreground)">按结转期间计算金额</span>
-                                        </>
-                                    )}
-                                </div>
+                                            <div className="mt-1 grid grid-cols-12 gap-2">
+                                                <Form.Item name={[field.name, "summary"]} className="col-span-4 !mb-0" rules={[{ required: true, whitespace: true, message: "请填写摘要" }]}>
+                                                    <Input placeholder="摘要" maxLength={100} />
+                                                </Form.Item>
+                                                <Form.Item name={[field.name, "accountId"]} className="col-span-4 !mb-0" rules={[{ required: true, message: "请选择会计科目" }]}>
+                                                    <Select<string> className="w-full" placeholder="会计科目" allowClear options={accountOptions} />
+                                                </Form.Item>
+                                                <Form.Item name={[field.name, "direction"]} className="col-span-2 !mb-0">
+                                                    <Select<number> className="w-full" options={DIRECTION_OPTIONS} />
+                                                </Form.Item>
+                                                <Form.Item name={[field.name, "sourceType"]} className="col-span-2 !mb-0">
+                                                    <Select<number> className="w-full" options={SOURCE_OPTIONS} />
+                                                </Form.Item>
+                                            </div>
+                                            <div className="mt-2 grid grid-cols-12 gap-2">
+                                                {st === 1 ? (
+                                                    <>
+                                                        <span className="col-span-8 flex items-center text-[12px] text-(--muted-foreground)">
+                                                            固定金额将原样记入该行方向
+                                                        </span>
+                                                        <Form.Item
+                                                            name={[field.name, "amount"]}
+                                                            className="col-span-4 !mb-0"
+                                                            rules={[{ validator: (_, v) => (Number(v) > 0 ? Promise.resolve() : Promise.reject(new Error("请填写大于 0 的固定金额"))) }]}
+                                                        >
+                                                            <NumberField className="w-full" min={0.01} max={99999999.99} precision={2} placeholder="金额" />
+                                                        </Form.Item>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Form.Item
+                                                            name={[field.name, "sourceAccountId"]}
+                                                            className="col-span-8 !mb-0"
+                                                            rules={[{ required: true, message: "取数方式需要选择来源科目" }]}
+                                                        >
+                                                            <Select<string> className="w-full" placeholder="来源科目" allowClear options={accountOptions} />
+                                                        </Form.Item>
+                                                        <span className="col-span-4 flex items-center text-[12px] text-(--muted-foreground)">按结转期间计算金额</span>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )
+                                })}
+                                <Button type="primary" icon={<AddIcon />} onClick={() => add(defaultLine())}>
+                                    添加行
+                                </Button>
+                                {errors.length > 0 && <p className="text-[12.5px] text-(--danger)">{errors[0]}</p>}
                             </div>
-                        ))}
-                        <Button type="primary" icon={<AddIcon />} onClick={() => setLines((rows) => [...rows, newLine()])}>
-                            添加行
-                        </Button>
-                    </div>
+                        )}
+                    </Form.List>
 
                     {editorError && <Alert type="error" showIcon title={editorError} />}
-                </div>
+                </Form>
             </Modal>
 
             {confirmDialog}

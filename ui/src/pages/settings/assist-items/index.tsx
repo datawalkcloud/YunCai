@@ -5,6 +5,7 @@ import {
     App,
     Button,
     Card,
+    Form,
     Input,
     Modal,
     Spin,
@@ -47,7 +48,6 @@ import {
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { useConfirm } from "@/hooks/useConfirm"
 import { cn } from "@/lib/utils"
-import { FormField } from "@/components/page/form-field"
 import { StatusPill } from "@/components/page/status-pill"
 import {
     ASSIST_CODE_MAX_LENGTH,
@@ -399,9 +399,8 @@ function AssistItemPanel({
     const [formMode, setFormMode] = useState<"create" | "edit">("create")
     const [parentItem, setParentItem] = useState<AssistItemDto | null>(null)
     const [editTarget, setEditTarget] = useState<AssistItemDto | null>(null)
-    const [form, setForm] = useState<ItemForm>(emptyForm)
+    const [itemForm] = Form.useForm<ItemForm>()
     const [formError, setFormError] = useState<string | null>(null)
-    const [formFieldError, setFormFieldError] = useState<string | null>(null)
     const [codeLoading, setCodeLoading] = useState(false)
     const [saving, setSaving] = useState(false)
 
@@ -520,9 +519,8 @@ function AssistItemPanel({
         setFormMode("create")
         setParentItem(parent)
         setEditTarget(null)
-        setForm(emptyForm)
+        itemForm.setFieldsValue(emptyForm)
         setFormError(null)
-        setFormFieldError(null)
         setFormOpen(true)
         setCodeLoading(true)
         try {
@@ -531,7 +529,7 @@ function AssistItemPanel({
                 type,
                 parentId: parent?.id ?? undefined,
             })
-            setForm((prev) => ({ ...prev, code }))
+            itemForm.setFieldsValue({ code })
         } catch (err) {
             setFormError(await apiErrorMessage(err, "获取建议编码失败，可手动填写。"))
         } finally {
@@ -543,7 +541,7 @@ function AssistItemPanel({
         setFormMode("edit")
         setParentItem(null)
         setEditTarget(item)
-        setForm({
+        itemForm.setFieldsValue({
             code: item.code ?? "",
             name: item.name ?? "",
             contact: item.contact ?? "",
@@ -551,7 +549,6 @@ function AssistItemPanel({
             extra: Object.fromEntries((item.extraAttributes ?? []).map((a) => [a.key, a.value])),
         })
         setFormError(null)
-        setFormFieldError(null)
         setFormOpen(true)
     }
 
@@ -559,45 +556,16 @@ function AssistItemPanel({
         setFormOpen(false)
         setParentItem(null)
         setEditTarget(null)
-        setFormFieldError(null)
     }
 
     const createLevel = (parentItem?.level ?? 0) + 1
     const expectedLength = assistExpectedCodeLength(type, createLevel)
 
-    /** 本地校验编码规则与必填，给出与后端一致的中文提示；保存仍以后端校验为准。 */
-    function validateForm(): boolean {
-        if (formMode === "create") {
-            const code = form.code.trim()
-            if (!code) {
-                setFormFieldError("请填写档案编码")
-                return false
-            }
-            if (code.length > ASSIST_CODE_MAX_LENGTH) {
-                setFormFieldError(`档案编码不能超过 ${ASSIST_CODE_MAX_LENGTH} 个字符`)
-                return false
-            }
-            if (code.length !== expectedLength) {
-                setFormFieldError(
-                    `第 ${createLevel} 级档案编码应为 ${expectedLength} 位，当前为 ${code.length} 位`,
-                )
-                return false
-            }
-            if (parentItem?.code && !code.startsWith(parentItem.code)) {
-                setFormFieldError(`编码须以上级编码「${parentItem.code}」为前缀`)
-                return false
-            }
-        }
-        if (!form.name.trim()) {
-            setFormFieldError("请填写档案名称")
-            return false
-        }
-        setFormFieldError(null)
-        return true
-    }
-
     async function submitForm() {
-        if (saving || !validateForm()) return
+        if (saving) return
+        const v = await itemForm.validateFields().catch(() => null)
+        if (!v) return
+        const extra = v.extra ?? {}
         setSaving(true)
         setFormError(null)
         const creating = formMode === "create"
@@ -608,10 +576,10 @@ function AssistItemPanel({
                     accountSetId,
                     id: editTarget.id,
                     updateAssistItemRequest: {
-                        name: form.name.trim(),
-                        contact: form.contact.trim(),
-                        remark: form.remark.trim(),
-                        extraAttributes: Object.entries(form.extra).map(([key, value]) => ({ key, value })),
+                        name: String(v.name).trim(),
+                        contact: String(v.contact ?? "").trim(),
+                        remark: String(v.remark ?? "").trim(),
+                        extraAttributes: Object.entries(extra).map(([key, value]) => ({ key, value: String(value ?? "") })),
                     },
                 })
             } else {
@@ -619,12 +587,12 @@ function AssistItemPanel({
                     accountSetId,
                     createAssistItemRequest: {
                         type,
-                        code: form.code.trim(),
-                        name: form.name.trim(),
+                        code: String(v.code).trim(),
+                        name: String(v.name).trim(),
                         parentId: parentItem?.id ?? null,
-                        contact: form.contact.trim() || null,
-                        remark: form.remark.trim() || null,
-                        extraAttributes: Object.entries(form.extra).map(([key, value]) => ({ key, value })),
+                        contact: String(v.contact ?? "").trim() || null,
+                        remark: String(v.remark ?? "").trim() || null,
+                        extraAttributes: Object.entries(extra).map(([key, value]) => ({ key, value: String(value ?? "") })),
                     },
                 })
             }
@@ -1184,67 +1152,52 @@ function AssistItemPanel({
                           ? `第 ${createLevel} 级编码应为 ${expectedLength} 位，以上级编码「${parentItem.code}」为前缀。`
                           : `第 1 级编码应为 ${expectedLength} 位，同类别内唯一。`}
                 </p>
-                <div className="flex flex-col gap-4">
+                <Form form={itemForm} layout="vertical" initialValues={emptyForm}>
                     {formMode === "create" ? (
-                        <FormField
+                        <Form.Item
                             label="档案编码"
-                            htmlFor="assist-code"
-                            required
-                            description={codeLoading ? "正在生成建议编码…" : "建议编码已自动带出，可修改"}
+                            name="code"
+                            extra={codeLoading ? "正在生成建议编码…" : "建议编码已自动带出，可修改"}
+                            rules={[
+                                { required: true, whitespace: true, message: "请填写档案编码" },
+                                { max: ASSIST_CODE_MAX_LENGTH, message: `档案编码不能超过 ${ASSIST_CODE_MAX_LENGTH} 个字符` },
+                                {
+                                    validator: (_, value) => {
+                                        const code = String(value ?? "").trim()
+                                        if (!code) return Promise.resolve()
+                                        if (code.length !== expectedLength) return Promise.reject(new Error(`第 ${createLevel} 级档案编码应为 ${expectedLength} 位，当前为 ${code.length} 位`))
+                                        if (parentItem?.code && !code.startsWith(parentItem.code)) return Promise.reject(new Error(`编码须以上级编码「${parentItem.code}」为前缀`))
+                                        return Promise.resolve()
+                                    },
+                                },
+                            ]}
                         >
-                            <Input
-                                id="assist-code"
-                                value={form.code}
-                                onChange={(e) => setForm((p) => ({ ...p, code: e.target.value }))}
-                                placeholder={codeLoading ? "正在生成…" : "如 0001"}
-                            />
-                        </FormField>
+                            <Input placeholder={codeLoading ? "正在生成…" : "如 0001"} />
+                        </Form.Item>
                     ) : (
-                        <FormField label="档案编码" htmlFor="assist-code-view">
-                            <Input id="assist-code-view" value={form.code} disabled />
-                        </FormField>
+                        <Form.Item label="档案编码" name="code">
+                            <Input disabled />
+                        </Form.Item>
                     )}
-                    <FormField label={columnLabel("name", "档案名称")} htmlFor="assist-name" required>
-                        <Input
-                            id="assist-name"
-                            value={form.name}
-                            onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                            placeholder="如 杭州某某贸易有限公司"
-                        />
-                    </FormField>
-                    <FormField label={columnLabel("contact", "联系资料")} htmlFor="assist-contact">
-                        <Input
-                            id="assist-contact"
-                            value={form.contact}
-                            onChange={(e) => setForm((p) => ({ ...p, contact: e.target.value }))}
-                            placeholder="联系人 / 电话 / 税号等，可留空"
-                        />
-                    </FormField>
-                    <FormField label={columnLabel("remark", "备注")} htmlFor="assist-remark">
-                        <Input.TextArea
-                            id="assist-remark"
-                            value={form.remark}
-                            onChange={(e) => setForm((p) => ({ ...p, remark: e.target.value }))}
-                            rows={2}
-                        />
-                    </FormField>
+                    <Form.Item label={columnLabel("name", "档案名称")} name="name" rules={[{ required: true, whitespace: true, message: "请填写档案名称" }]}>
+                        <Input placeholder="如 杭州某某贸易有限公司" />
+                    </Form.Item>
+                    <Form.Item label={columnLabel("contact", "联系资料")} name="contact">
+                        <Input placeholder="联系人 / 电话 / 税号等，可留空" />
+                    </Form.Item>
+                    <Form.Item label={columnLabel("remark", "备注")} name="remark">
+                        <Input.TextArea rows={2} />
+                    </Form.Item>
                     {customColumns.map((column) => {
                         const key = column.key ?? ""
                         return (
-                            <FormField key={column.id ?? key} label={column.label} htmlFor={`assist-extra-${key}`}>
-                                <Input
-                                    id={`assist-extra-${key}`}
-                                    value={form.extra[key] ?? ""}
-                                    onChange={(e) =>
-                                        setForm((p) => ({ ...p, extra: { ...p.extra, [key]: e.target.value } }))
-                                    }
-                                />
-                            </FormField>
+                            <Form.Item key={column.id ?? key} label={column.label} name={["extra", key]}>
+                                <Input />
+                            </Form.Item>
                         )
                     })}
-                    {formFieldError && <p className="text-sm text-(--danger)">{formFieldError}</p>}
                     {formError && <Alert type="error" showIcon title={formError} />}
-                </div>
+                </Form>
             </Modal>
 
             {/* 导入 */}

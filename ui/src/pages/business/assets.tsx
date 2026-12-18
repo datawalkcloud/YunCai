@@ -6,7 +6,7 @@
  * 视觉遵循全站云财蓝：主色 #273cf3、直角卡片、白卡 + slate 灰阶文字。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Dropdown, Table as AntTable } from "antd";
+import { DatePicker, Dropdown, Form, Input, InputNumber, Table as AntTable, Select as AntSelect } from "antd";
 import { ChevronDownIcon } from "tdesign-icons-react";
 
 import { HelpTip } from "@/components/page/help-tip";
@@ -17,7 +17,6 @@ import {
     ExportBtn,
     PrintBtn,
     CheckBox,
-    DateInput,
     Dialog,
     EmptyTip,
     HintBox,
@@ -666,7 +665,7 @@ export function AssetManage() {
     const [initDialog, setInitDialog] = useState(false);
     const [showAdd, setShowAdd] = useState(false);
     const [addInitial, setAddInitial] = useState(false);
-    const [addForm, setAddForm] = useState({ categoryId: "", name: "", model: "", dept: "", startDate: "", originValue: "", initialAccumulatedDepreciation: "" });
+    const [addForm] = Form.useForm();
     const [toast, setToast] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     /** 显示所有信息：把部门、累计折旧、状态、清理日期等完整字段一并展开。 */
@@ -739,8 +738,8 @@ export function AssetManage() {
         if (!token || !accountSetId || busy) {
             return;
         }
-        if (!addForm.name.trim() || !addForm.categoryId || !addForm.startDate) {
-            setToast("类别、名称、开始使用日期必填");
+        const v = await addForm.validateFields().catch(() => null);
+        if (!v) {
             return;
         }
         setBusy(true);
@@ -748,13 +747,13 @@ export function AssetManage() {
             const api = new FixedAssetsApi(apiConfig(token));
             const body = {
                 saveFixedAssetRequest: {
-                    name: addForm.name.trim(),
-                    categoryId: addForm.categoryId,
-                    model: addForm.model.trim() || null,
-                    dept: addForm.dept.trim() || null,
-                    startDate: new Date(addForm.startDate),
-                    originValue: Number(addForm.originValue) || 0,
-                    initialAccumulatedDepreciation: Number(addForm.initialAccumulatedDepreciation) || 0,
+                    name: String(v.name).trim(),
+                    categoryId: v.categoryId,
+                    model: String(v.model ?? "").trim() || null,
+                    dept: String(v.dept ?? "").trim() || null,
+                    startDate: new Date(v.startDate.format("YYYY-MM-DD")),
+                    originValue: Number(v.originValue) || 0,
+                    initialAccumulatedDepreciation: Number(v.initialAccumulatedDepreciation) || 0,
                     code: "",
                 },
             };
@@ -765,7 +764,7 @@ export function AssetManage() {
             }
             setShowAdd(false);
             setAddInitial(false);
-            setAddForm({ categoryId: "", name: "", model: "", dept: "", startDate: "", originValue: "", initialAccumulatedDepreciation: "" });
+            addForm.resetFields();
             setToast("资产已增加");
             await data.reload();
         } catch (e) {
@@ -958,6 +957,7 @@ export function AssetManage() {
 
     const openAdd = (initial: boolean) => {
         setAddInitial(initial);
+        addForm.resetFields();
         setShowAdd(true);
     };
 
@@ -1483,51 +1483,45 @@ export function AssetManage() {
                     </div>
                 }
             >
-                <div className="flex flex-col gap-3 px-1 text-[13px] text-(--foreground)">
-                    <label className="flex items-center gap-3">
-                        <span className={`${FORM_LABEL_W} text-right`}>资产类别：</span>
-                        <Select
-                            className={FORM_CONTROL_W}
-                            value={addForm.categoryId}
-                            onChange={(v) => setAddForm({ ...addForm, categoryId: v })}
+                <Form
+                    form={addForm}
+                    layout="horizontal"
+                    labelAlign="right"
+                    labelCol={{ style: { width: 110 } }}
+                    wrapperCol={{ style: { width: 240 } }}
+                    className="px-1 text-[13px] text-(--foreground)"
+                    initialValues={{ categoryId: "", name: "", model: "", dept: "", startDate: null, originValue: "", initialAccumulatedDepreciation: "" }}
+                >
+                    <Form.Item label="资产类别" name="categoryId" rules={[{ required: true, message: "请选择资产类别" }]}>
+                        <AntSelect
                             options={[
                                 { value: "", label: "（请选择）" },
                                 ...(data.categories ?? []).map((c) => ({ value: c.id ?? "", label: `${c.code ?? ""} ${c.name ?? ""}` })),
                             ]}
                         />
-                    </label>
-                    {[
-                        ["资产名称：", "name", false, false],
-                        ["规格型号：", "model", false, false],
-                        ["使用部门：", "dept", false, false],
-                        ["开始使用日期：", "startDate", false, true],
-                        ["资产原值：", "originValue", true, false],
-                        ["期初累计折旧：", "initialAccumulatedDepreciation", true, false],
-                    ].map(([label, key, numeric, isDate]) => (
-                        <label key={String(key)} className="flex items-center gap-3">
-                            <span className={`${FORM_LABEL_W} text-right`}>{label}</span>
-                            {isDate ? (
-                                <DateInput
-                                    className={FORM_CONTROL_W}
-                                    value={String(addForm[key as keyof typeof addForm] ?? "")}
-                                    onChange={(v) => setAddForm({ ...addForm, [key as keyof typeof addForm]: v })}
-                                />
-                            ) : (
-                                <TextInput
-                                    className={`${FORM_CONTROL_W}${numeric ? " text-right" : ""}`}
-                                    value={String(addForm[key as keyof typeof addForm] ?? "")}
-                                    onChange={(v) =>
-                                        setAddForm({
-                                            ...addForm,
-                                            [key as keyof typeof addForm]: numeric ? v.replace(/[^\d.]/g, "") : v,
-                                        })
-                                    }
-                                />
-                            )}
-                        </label>
-                    ))}
-                    <div className="pl-[122px] text-[12.5px] text-(--muted-foreground)">资产编号由系统按类别自动生成，可导入后统一调整。</div>
-                </div>
+                    </Form.Item>
+                    <Form.Item label="资产名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写资产名称" }]}>
+                        <Input />
+                    </Form.Item>
+                    <Form.Item label="规格型号" name="model">
+                        <Input />
+                    </Form.Item>
+                    <Form.Item label="使用部门" name="dept">
+                        <Input />
+                    </Form.Item>
+                    <Form.Item label="开始使用日期" name="startDate" rules={[{ required: true, message: "请选择开始使用日期" }]}>
+                        <DatePicker className="w-full" placeholder="请选择" />
+                    </Form.Item>
+                    <Form.Item label="资产原值" name="originValue">
+                        <InputNumber className="w-full" min={0} controls={false} />
+                    </Form.Item>
+                    <Form.Item label="期初累计折旧" name="initialAccumulatedDepreciation">
+                        <InputNumber className="w-full" min={0} controls={false} />
+                    </Form.Item>
+                    <Form.Item label=" " colon={false}>
+                        <span className="text-[12.5px] text-(--muted-foreground)">资产编号由系统按类别自动生成，可导入后统一调整。</span>
+                    </Form.Item>
+                </Form>
             </Dialog>
         );
     }
@@ -1799,35 +1793,26 @@ function CategoryEditDialog({
     onSaved: () => void;
 }) {
     const { token, accountSetId } = useAccountContext();
-    const [form, setForm] = useState(() => ({
-        code: category?.code ?? "",
-        name: category?.name ?? "",
-        method: "1",
-        attr: String(attrOf(category?.attrText)),
-        subjectAccountId: category?.subjectAccountId ?? "",
-        months: category?.months != null ? String(category.months) : "",
-        residualRate: category?.residualRate != null ? String(category.residualRate) : "",
-    }));
+    const [form] = Form.useForm();
     const [toast, setToast] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
-    const set = (patch: Partial<typeof form>) => setForm((prev) => ({ ...prev, ...patch }));
 
     const save = async () => {
         if (!token || !accountSetId || busy) {
             return;
         }
-        if (!form.code.trim() || !form.name.trim() || !form.subjectAccountId) {
-            setToast("编码、名称与资产科目必填");
+        const v = await form.validateFields().catch(() => null);
+        if (!v) {
             return;
         }
         const body = {
-            code: form.code.trim(),
-            name: form.name.trim(),
-            method: Number(form.method),
-            attr: Number(form.attr),
-            subjectAccountId: form.subjectAccountId,
-            months: Number(form.months) || 0,
-            residualRate: Number(form.residualRate) || 0,
+            code: String(v.code).trim(),
+            name: String(v.name).trim(),
+            method: Number(v.method),
+            attr: Number(v.attr),
+            subjectAccountId: v.subjectAccountId,
+            months: Number(v.months) || 0,
+            residualRate: Number(v.residualRate) || 0,
         };
         setBusy(true);
         try {
@@ -1859,44 +1844,50 @@ function CategoryEditDialog({
                 </div>
             }
         >
-            <div className="flex flex-col gap-3 px-1 text-[13px] text-(--foreground)">
-                <label className="flex items-center gap-3">
-                    <span className={`${FORM_LABEL_W} text-right`}>类别编码：</span>
-                    <TextInput className={FORM_CONTROL_W} value={form.code} onChange={(v) => set({ code: v })} />
-                </label>
-                <label className="flex items-center gap-3">
-                    <span className={`${FORM_LABEL_W} text-right`}>类别名称：</span>
-                    <TextInput className={FORM_CONTROL_W} value={form.name} onChange={(v) => set({ name: v })} />
-                </label>
-                <label className="flex items-center gap-3">
-                    <span className={`${FORM_LABEL_W} text-right`}>折旧方法：</span>
-                    <Select className={FORM_CONTROL_W} value={form.method} onChange={(v) => set({ method: v })} options={CATEGORY_METHOD_OPTIONS} />
-                </label>
-                <label className="flex items-center gap-3">
-                    <span className={`${FORM_LABEL_W} text-right`}>资产属性：</span>
-                    <Select className={FORM_CONTROL_W} value={form.attr} onChange={(v) => set({ attr: v })} options={CATEGORY_ATTR_OPTIONS} />
-                </label>
-                <label className="flex items-center gap-3">
-                    <span className={`${FORM_LABEL_W} text-right`}>资产科目：</span>
-                    <Select
-                        className={FORM_CONTROL_W}
-                        value={form.subjectAccountId}
-                        onChange={(v) => set({ subjectAccountId: v })}
+            <Form
+                form={form}
+                layout="horizontal"
+                labelAlign="right"
+                labelCol={{ style: { width: 110 } }}
+                wrapperCol={{ style: { width: 240 } }}
+                className="px-1 text-[13px] text-(--foreground)"
+                initialValues={{
+                    code: category?.code ?? "",
+                    name: category?.name ?? "",
+                    method: "1",
+                    attr: String(attrOf(category?.attrText)),
+                    subjectAccountId: category?.subjectAccountId ?? "",
+                    months: category?.months ?? "",
+                    residualRate: category?.residualRate ?? "",
+                }}
+            >
+                <Form.Item label="类别编码" name="code" rules={[{ required: true, whitespace: true, message: "请填写类别编码" }]}>
+                    <Input />
+                </Form.Item>
+                <Form.Item label="类别名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写类别名称" }]}>
+                    <Input />
+                </Form.Item>
+                <Form.Item label="折旧方法" name="method">
+                    <AntSelect options={CATEGORY_METHOD_OPTIONS} />
+                </Form.Item>
+                <Form.Item label="资产属性" name="attr">
+                    <AntSelect options={CATEGORY_ATTR_OPTIONS} />
+                </Form.Item>
+                <Form.Item label="资产科目" name="subjectAccountId" rules={[{ required: true, message: "请选择资产科目" }]}>
+                    <AntSelect
                         options={[
                             { value: "", label: "（请选择）" },
                             ...accounts.map((acc) => ({ value: acc.id ?? "", label: `${acc.code ?? ""} ${acc.name ?? ""}` })),
                         ]}
                     />
-                </label>
-                <label className="flex items-center gap-3">
-                    <span className={`${FORM_LABEL_W} text-right`}>使用月数：</span>
-                    <TextInput className={`${FORM_CONTROL_W} text-right`} value={form.months} onChange={(v) => set({ months: v.replace(/[^\d]/g, "") })} />
-                </label>
-                <label className="flex items-center gap-3">
-                    <span className={`${FORM_LABEL_W} text-right`}>净残值率(%)：</span>
-                    <TextInput className={`${FORM_CONTROL_W} text-right`} value={form.residualRate} onChange={(v) => set({ residualRate: v.replace(/[^\d.]/g, "") })} />
-                </label>
-            </div>
+                </Form.Item>
+                <Form.Item label="使用月数" name="months">
+                    <InputNumber className="w-full" min={0} controls={false} />
+                </Form.Item>
+                <Form.Item label="净残值率(%)" name="residualRate">
+                    <InputNumber className="w-full" min={0} max={100} controls={false} />
+                </Form.Item>
+            </Form>
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
         </Dialog>
     );
