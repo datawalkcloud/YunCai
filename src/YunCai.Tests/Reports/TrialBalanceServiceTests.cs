@@ -1,3 +1,4 @@
+using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Ledgers.Application;
 using YunCai.Modules.Reports.Application;
@@ -360,5 +361,101 @@ public sealed class TrialBalanceServiceTests : IDisposable
         var row = Row(dto, "1403");
         Assert.False(row.IsQuantityAccounted);
         Assert.Equal(0m, row.EndingQty);
+    }
+
+    [Fact]
+    public async Task GetAsync_CurrencyView_SplitsForeignAndLocalAndHidesOtherCurrency()
+    {
+        // 美元（原币 * 汇率 = 本位币），银行存款外币核算，启用期初 100 美元 = 700 元
+        var usd = _h.AddCurrency("USD", "美元", 7m);
+        var bank = _h.AddAccount("1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit, opening: 700m);
+        _h.SetForeignOpening(bank, usd, 100m, 7m);
+
+        // 三月：物流费 50 美元（本位币 350）走银行存款、对方是人民币管理费用
+        _h.AddVoucher(new DateOnly(2026, 3, 10), VoucherStatus.Posted,
+            _h.ForeignEntry("物流费", bank.Id, 350m, 0m, usd, 50m, 7m),
+            _h.Entry("物流费", _expense.Id, 0m, 350m));
+        // 三月：再付 30 美元（本位币 210）
+        _h.AddVoucher(new DateOnly(2026, 3, 20), VoucherStatus.Posted,
+            _h.ForeignEntry("平台佣金", bank.Id, 210m, 0m, usd, 30m, 7m),
+            _h.Entry("平台佣金", _expense.Id, 0m, 210m));
+
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = new DateOnly(2026, 3, 1),
+            EndDate = new DateOnly(2026, 3, 31),
+            CurrencyId = usd.Id,
+        });
+
+        // 美元口径只列该币别有发生 / 余额的科目：银行存款在表，人民币费用科目不在表
+        var bankRow = Row(dto, "1002");
+        Assert.DoesNotContain(_expense.Code, dto.Rows.Select(r => r.Code));
+
+        // 期初：原币借 100、本位币借 700
+        Assert.Equal(100m, bankRow.OpeningDebitForeign);
+        Assert.Equal(700m, bankRow.OpeningDebit);
+        // 本期：原币借 80、本位币借 560
+        Assert.Equal(80m, bankRow.PeriodDebitForeign);
+        Assert.Equal(560m, bankRow.PeriodDebit);
+        // 期末：原币借 180、本位币借 1260
+        Assert.Equal(180m, bankRow.EndingDebitForeign);
+        Assert.Equal(1260m, bankRow.EndingDebit);
+        // 起始期即一月之外、本年更早无美元分录 ⇒ 本年累计 = 本期
+        Assert.Equal(80m, bankRow.YearDebitForeign);
+        Assert.Equal(560m, bankRow.YearDebit);
+    }
+
+    [Fact]
+    public async Task GetAsync_CurrencyView_YearToDateAccumulatesEarlierMonth()
+    {
+        var usd = _h.AddCurrency("USD", "美元", 7m);
+        var bank = _h.AddAccount("1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit, opening: 140m);
+        _h.SetForeignOpening(bank, usd, 20m, 7m);
+
+        // 一月：20 美元（本位币 140）
+        _h.AddVoucher(new DateOnly(2026, 1, 10), VoucherStatus.Posted,
+            _h.ForeignEntry("一月", bank.Id, 140m, 0m, usd, 20m, 7m),
+            _h.Entry("一月", _expense.Id, 0m, 140m));
+        // 三月：50 美元（本位币 350）
+        _h.AddVoucher(new DateOnly(2026, 3, 10), VoucherStatus.Posted,
+            _h.ForeignEntry("三月", bank.Id, 350m, 0m, usd, 50m, 7m),
+            _h.Entry("三月", _expense.Id, 0m, 350m));
+
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = new DateOnly(2026, 3, 1),
+            EndDate = new DateOnly(2026, 3, 31),
+            CurrencyId = usd.Id,
+        });
+
+        var bankRow = Row(dto, "1002");
+        // 本期只有三月：原币 50 / 本位币 350
+        Assert.Equal(50m, bankRow.PeriodDebitForeign);
+        Assert.Equal(350m, bankRow.PeriodDebit);
+        // 本年累计 = 一月 + 三月：原币 70 / 本位币 490
+        Assert.Equal(70m, bankRow.YearDebitForeign);
+        Assert.Equal(490m, bankRow.YearDebit);
+    }
+
+    [Fact]
+    public async Task GetAsync_BaseView_PopulatesYearToDateInLocalCurrency()
+    {
+        _h.AddVoucher(new DateOnly(2026, 1, 10), VoucherStatus.Posted,
+            _h.Entry("一月收现", _cash.Id, 100m, 0m), _h.Entry("一月收现", _revenue.Id, 0m, 100m));
+        _h.AddVoucher(new DateOnly(2026, 3, 10), VoucherStatus.Posted,
+            _h.Entry("三月收现", _cash.Id, 200m, 0m), _h.Entry("三月收现", _revenue.Id, 0m, 200m));
+
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31));
+        var cash = Row(dto, "1001");
+        var revenue = Row(dto, "6001");
+
+        // 综合本位币：本期只三月 200，本年累计含一月 = 300
+        Assert.Equal(200m, cash.PeriodDebit);
+        Assert.Equal(300m, cash.YearDebit);
+        // 现金本年无贷方发生；收入的贷方才累计到 300
+        Assert.Equal(0m, cash.YearCredit);
+        Assert.Equal(300m, revenue.YearCredit);
+        // 综合本位币不输出原币列
+        Assert.Equal(0m, cash.PeriodDebitForeign);
     }
 }

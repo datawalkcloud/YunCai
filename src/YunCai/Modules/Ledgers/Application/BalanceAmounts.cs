@@ -15,6 +15,31 @@ namespace YunCai.Modules.Ledgers.Application
     /// </summary>
     public readonly record struct AssistPairKey(Guid AccountId, Guid PrimaryItemId, Guid SecondaryItemId);
 
+    /// <summary>按币种口径聚合的主键：科目 × 币别。科目余额表选具体外币时用。</summary>
+    public readonly record struct CurrencyBalanceKey(Guid AccountId, Guid CurrencyId);
+
+    /// <summary>某「科目 × 币别」的原币净额与本位币净额（均为借 - 贷视角）。</summary>
+    public readonly record struct ForeignNet(decimal Foreign, decimal Local);
+
+    /// <summary>
+    /// 某科目在指定币别口径下的余额：期初（原币净额 / 本位币净额）与本期发生（原币借/贷、本位币借/贷）。
+    /// 期末净额 = 期初 + 本期借 - 本期贷；只在输出层按正负拆回借/贷两栏。
+    /// </summary>
+    public readonly record struct CurrencyBalance(
+        decimal OpeningForeignNet,
+        decimal OpeningLocalNet,
+        decimal PeriodForeignDebit,
+        decimal PeriodForeignCredit,
+        decimal PeriodLocalDebit,
+        decimal PeriodLocalCredit)
+    {
+        /// <summary>期末原币净额（借 - 贷）。</summary>
+        public decimal EndingForeignNet => OpeningForeignNet + PeriodForeignDebit - PeriodForeignCredit;
+
+        /// <summary>期末本位币净额（借 - 贷）。</summary>
+        public decimal EndingLocalNet => OpeningLocalNet + PeriodLocalDebit - PeriodLocalCredit;
+    }
+
     /// <summary>
     /// 一个聚合键在选定期间内的余额三要素。内部一律使用「净额 = 借 - 贷」口径，
     /// 只在输出层（DTO）按正负拆回借/贷两栏。

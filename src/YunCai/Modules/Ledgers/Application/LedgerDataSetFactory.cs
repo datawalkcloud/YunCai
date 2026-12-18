@@ -15,7 +15,7 @@ namespace YunCai.Modules.Ledgers.Application
         private readonly IAccountRepository _accountRepository;
         private readonly IAssistItemRepository _assistItemRepository;
         private readonly ILedgerSource _source;
-        private readonly Dictionary<(Guid AccountSetId, DateOnly Start, DateOnly End, LedgerSortBy SortBy), LedgerDataSet> _cache = [];
+        private readonly Dictionary<(Guid AccountSetId, DateOnly Start, DateOnly End, LedgerSortBy SortBy, Guid? CurrencyId), LedgerDataSet> _cache = [];
 
         public LedgerDataSetFactory(
             IAccountSetRepository accountSetRepository,
@@ -42,7 +42,7 @@ namespace YunCai.Modules.Ledgers.Application
                              ?? throw new LedgerException("指定的账套不存在。");
 
             var (start, end) = await ResolveRangeAsync(accountSet, options, cancellationToken);
-            var key = (accountSetId, start, end, options.SortBy);
+            var key = (accountSetId, start, end, options.SortBy, options.CurrencyId);
             if (_cache.TryGetValue(key, out var cached))
             {
                 // 数据只取决于（账套、区间、排序），但缓存里存的 Options 会被 SelectAccounts 等
@@ -78,6 +78,7 @@ namespace YunCai.Modules.Ledgers.Application
             OpeningQtyByAccount = source.OpeningQtyByAccount,
             OpeningByAccountAssist = source.OpeningByAccountAssist,
             OpeningQtyByAccountAssist = source.OpeningQtyByAccountAssist,
+            OpeningForeignByAccountCurrency = source.OpeningForeignByAccountCurrency,
             UnpostedVoucherCount = source.UnpostedVoucherCount,
         };
 
@@ -101,6 +102,15 @@ namespace YunCai.Modules.Ledgers.Application
             var opening = MergeAccountOpening(accounts, openingFromVouchers);
             var openingQty = MergeAccountOpeningQty(accounts, openingQtyFromVouchers);
 
+            // 按币种查看时才额外装载该币别的期初（启用期初 + 起始日前分录）；综合本位币口径不需要。
+            IReadOnlyDictionary<CurrencyBalanceKey, ForeignNet> openingForeign = new Dictionary<CurrencyBalanceKey, ForeignNet>();
+            if (options.CurrencyId is { } currencyId)
+            {
+                var enabled = await _source.GetEnabledForeignOpeningAsync(accountSetId, cancellationToken);
+                var fromVouchers = await _source.GetOpeningNetByAccountCurrencyAsync(accountSetId, start, cancellationToken);
+                openingForeign = MergeAccountCurrencyOpening(currencyId, enabled, fromVouchers);
+            }
+
             return new LedgerDataSet
             {
                 AccountSet = accountSet,
@@ -115,6 +125,7 @@ namespace YunCai.Modules.Ledgers.Application
                 OpeningQtyByAccount = openingQty,
                 OpeningByAccountAssist = openingFromAssist,
                 OpeningQtyByAccountAssist = openingQtyFromAssist,
+                OpeningForeignByAccountCurrency = openingForeign,
                 UnpostedVoucherCount = unposted,
             };
         }
@@ -170,6 +181,38 @@ namespace YunCai.Modules.Ledgers.Application
 
                 var netQty = account.Direction == BalanceDirection.Debit ? account.OpeningQuantity : -account.OpeningQuantity;
                 opening[account.Id] = opening.GetValueOrDefault(account.Id) + netQty;
+            }
+
+            return opening;
+        }
+
+        /// <summary>
+        /// 指定币别的科目期初（借 - 贷视角）= 该币别启用期初 + 起始日前该币别已过账分录累计净额。
+        /// 两份聚合均以「科目 × 币别」为键，先取启用期初再叠加起始日前分录。
+        /// </summary>
+        private static Dictionary<CurrencyBalanceKey, ForeignNet> MergeAccountCurrencyOpening(
+            Guid currencyId,
+            IReadOnlyDictionary<CurrencyBalanceKey, ForeignNet> enabledOpening,
+            IReadOnlyDictionary<CurrencyBalanceKey, ForeignNet> openingFromVouchers)
+        {
+            var opening = new Dictionary<CurrencyBalanceKey, ForeignNet>();
+            foreach (var pair in enabledOpening)
+            {
+                if (pair.Key.CurrencyId == currencyId)
+                {
+                    opening[pair.Key] = pair.Value;
+                }
+            }
+
+            foreach (var pair in openingFromVouchers)
+            {
+                if (pair.Key.CurrencyId != currencyId)
+                {
+                    continue;
+                }
+
+                var cur = opening.GetValueOrDefault(pair.Key);
+                opening[pair.Key] = new ForeignNet(cur.Foreign + pair.Value.Foreign, cur.Local + pair.Value.Local);
             }
 
             return opening;

@@ -1,4 +1,6 @@
 using YunCai.Modules.Ledgers.Application;
+using YunCai.Modules.Accounting.Domain;
+using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Assist.Domain;
 using YunCai.Modules.Vouchers.Domain;
 using YunCai.SharedKernel.Infrastructure.Data;
@@ -39,6 +41,8 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                     x.Credit,
                     x.Quantity,
                     x.UnitPrice,
+                    x.CurrencyId,
+                    x.ForeignAmount,
                     x.Preparer,
                     x.Reviewer,
                     x.AttachmentCount,
@@ -67,6 +71,8 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                     Credit = row.Credit,
                     Quantity = row.Quantity,
                     UnitPrice = row.UnitPrice,
+                    CurrencyId = row.CurrencyId,
+                    ForeignAmount = row.ForeignAmount ?? 0m,
                     Preparer = row.Preparer,
                     Reviewer = row.Reviewer,
                     AttachmentCount = row.AttachmentCount,
@@ -119,6 +125,78 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                 .ToListAsync(cancellationToken);
 
             return rows.ToDictionary(r => r.AccountId, r => r.NetQty);
+        }
+
+        public async Task<IReadOnlyDictionary<CurrencyBalanceKey, ForeignNet>> GetOpeningNetByAccountCurrencyAsync(
+            Guid accountSetId, DateOnly beforeDate, CancellationToken cancellationToken = default)
+        {
+            // 仅外币核算分录（币别非空）参与；原币净额按借贷侧取正负，本位币净额 = 借 - 贷。
+            var rows = await (
+                from entry in _context.VoucherEntries.AsNoTracking()
+                join voucher in _context.Vouchers.AsNoTracking() on entry.VoucherId equals voucher.Id
+                where voucher.AccountSetId == accountSetId
+                      && voucher.Status == VoucherStatus.Posted
+                      && voucher.Date < beforeDate
+                      && entry.CurrencyId != null
+                group entry by new { entry.AccountId, entry.CurrencyId } into grouped
+                select new
+                {
+                    grouped.Key.AccountId,
+                    grouped.Key.CurrencyId,
+                    Foreign = grouped.Sum(e => e.Debit != 0m ? e.ForeignAmount ?? 0m : -(e.ForeignAmount ?? 0m)),
+                    Local = grouped.Sum(e => e.Debit) - grouped.Sum(e => e.Credit),
+                })
+                .ToListAsync(cancellationToken);
+
+            return rows
+                .Where(r => r.CurrencyId is not null)
+                .ToDictionary(
+                    r => new CurrencyBalanceKey(r.AccountId, r.CurrencyId!.Value),
+                    r => new ForeignNet(r.Foreign, r.Local));
+        }
+
+        public async Task<IReadOnlyDictionary<CurrencyBalanceKey, ForeignNet>> GetEnabledForeignOpeningAsync(
+            Guid accountSetId, CancellationToken cancellationToken = default)
+        {
+            // 启用期初外币：join 科目取余额方向，原币按方向换算（借正贷负），本位币按登记汇率与折算方式折算。
+            var rows = await (
+                from account in _context.Accounts.AsNoTracking()
+                where account.AccountSetId == accountSetId
+                from currency in account.Currencies
+                where currency.ForeignAmount != 0m
+                select new
+                {
+                    account.Id,
+                    currency.CurrencyId,
+                    account.Direction,
+                    currency.ForeignAmount,
+                    currency.ExchangeRate,
+                    currency.ConvertType,
+                })
+                .ToListAsync(cancellationToken);
+
+            var result = new Dictionary<CurrencyBalanceKey, ForeignNet>(rows.Count);
+            foreach (var row in rows)
+            {
+                var sign = row.Direction == BalanceDirection.Debit ? 1m : -1m;
+                var foreignNet = sign * row.ForeignAmount;
+                var localNet = sign * ConvertForeignToLocal(row.ForeignAmount, row.ExchangeRate, row.ConvertType);
+                result[new CurrencyBalanceKey(row.Id, row.CurrencyId)] = new ForeignNet(foreignNet, localNet);
+            }
+
+            return result;
+        }
+
+        /// <summary>原币按折算方式换成本位币（2 = 除汇率、其余乘汇率），逐笔四舍五入到分。</summary>
+        private static decimal ConvertForeignToLocal(decimal foreignAmount, decimal rate, int convertType)
+        {
+            if (rate <= 0m)
+            {
+                return 0m;
+            }
+
+            var local = convertType == (int)CurrencyConvertType.Divide ? foreignAmount / rate : foreignAmount * rate;
+            return decimal.Round(local, 2, MidpointRounding.AwayFromZero);
         }
 
         public async Task<IReadOnlyDictionary<BalanceKey, decimal>> GetOpeningNetByAssistAsync(
@@ -285,6 +363,8 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                        entry.Credit,
                        entry.Quantity,
                        entry.UnitPrice,
+                       entry.CurrencyId,
+                       entry.ForeignAmount,
                        voucher.Preparer,
                        voucher.Reviewer,
                        voucher.AttachmentCount,
@@ -321,6 +401,8 @@ namespace YunCai.Modules.Ledgers.Infrastructure
             decimal Credit,
             decimal Quantity,
             decimal UnitPrice,
+            Guid? CurrencyId,
+            decimal? ForeignAmount,
             string Preparer,
             string? Reviewer,
             int AttachmentCount,

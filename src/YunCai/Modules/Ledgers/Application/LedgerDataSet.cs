@@ -18,6 +18,7 @@ namespace YunCai.Modules.Ledgers.Application
         private Dictionary<Guid, List<LedgerFact>>? _factsByVoucher;
         private ILookup<Guid, LedgerFact>? _factsByAccount;
         private LedgerBalances? _balances;
+        private Dictionary<CurrencyBalanceKey, CurrencyBalance>? _balancesByCurrency;
 
         /// <summary>所属账套。</summary>
         public required AccountSet AccountSet { get; init; }
@@ -54,6 +55,12 @@ namespace YunCai.Modules.Ledgers.Application
 
         /// <summary>期初净数量（借 - 贷）：起始日之前已过账分录按「科目 × 档案」累计的数量，仅数量核算分录有键。</summary>
         public IReadOnlyDictionary<BalanceKey, decimal> OpeningQtyByAccountAssist { get; init; } = new Dictionary<BalanceKey, decimal>();
+
+        /// <summary>
+        /// 指定币别的期初净额（原币 / 本位币，借 - 贷）：该币别启用期初 + 起始日前该币别已过账分录累计。
+        /// 仅「按币种查看」（<see cref="LedgerQueryOptions.CurrencyId"/> 非空）时装载，综合本位币口径为空表。
+        /// </summary>
+        public IReadOnlyDictionary<CurrencyBalanceKey, ForeignNet> OpeningForeignByAccountCurrency { get; init; } = new Dictionary<CurrencyBalanceKey, ForeignNet>();
 
         /// <summary>区间内未过账凭证张数，供页头提示「有 N 张凭证未过账，未纳入账簿」。</summary>
         public required int UnpostedVoucherCount { get; init; }
@@ -138,6 +145,81 @@ namespace YunCai.Modules.Ledgers.Application
             }
 
             return new BalanceAmounts(opening, debit, credit);
+        }
+
+        /// <summary>
+        /// 取科目在指定币别口径下的余额：明细科目直接取聚合值；上级为整棵子树合计，与 <see cref="GetAccountBalance"/> 同口径。
+        /// 只累计该币别的分录（原币取 <see cref="LedgerFact.ForeignAmount"/>、本位币取该币别分录折算额），
+        /// 期初取 <see cref="OpeningForeignByAccountCurrency"/>。
+        /// </summary>
+        public CurrencyBalance GetAccountBalanceInCurrency(Account account, Guid currencyId)
+        {
+            var byCurrency = BalancesByCurrency;
+            decimal openingForeign = 0m, openingLocal = 0m;
+            decimal periodForeignDebit = 0m, periodForeignCredit = 0m;
+            decimal periodLocalDebit = 0m, periodLocalCredit = 0m;
+            foreach (var id in SubtreeAccountIds(account))
+            {
+                var leaf = byCurrency.GetValueOrDefault(new CurrencyBalanceKey(id, currencyId));
+                openingForeign += leaf.OpeningForeignNet;
+                openingLocal += leaf.OpeningLocalNet;
+                periodForeignDebit += leaf.PeriodForeignDebit;
+                periodForeignCredit += leaf.PeriodForeignCredit;
+                periodLocalDebit += leaf.PeriodLocalDebit;
+                periodLocalCredit += leaf.PeriodLocalCredit;
+            }
+
+            return new CurrencyBalance(openingForeign, openingLocal, periodForeignDebit, periodForeignCredit, periodLocalDebit, periodLocalCredit);
+        }
+
+        /// <summary>按「科目 × 币别」聚合的本期发生与期初（惰性构建）。仅外币核算分录有键。</summary>
+        private Dictionary<CurrencyBalanceKey, CurrencyBalance> BalancesByCurrency => _balancesByCurrency ??= BuildBalancesByCurrency();
+
+        private Dictionary<CurrencyBalanceKey, CurrencyBalance> BuildBalancesByCurrency()
+        {
+            var result = new Dictionary<CurrencyBalanceKey, CurrencyBalance>();
+
+            void Add(Guid accountId, Guid currencyId, CurrencyBalance delta)
+            {
+                var key = new CurrencyBalanceKey(accountId, currencyId);
+                var cur = result.GetValueOrDefault(key);
+                result[key] = cur with
+                {
+                    OpeningForeignNet = cur.OpeningForeignNet + delta.OpeningForeignNet,
+                    OpeningLocalNet = cur.OpeningLocalNet + delta.OpeningLocalNet,
+                    PeriodForeignDebit = cur.PeriodForeignDebit + delta.PeriodForeignDebit,
+                    PeriodForeignCredit = cur.PeriodForeignCredit + delta.PeriodForeignCredit,
+                    PeriodLocalDebit = cur.PeriodLocalDebit + delta.PeriodLocalDebit,
+                    PeriodLocalCredit = cur.PeriodLocalCredit + delta.PeriodLocalCredit,
+                };
+            }
+
+            // 期初：来自装载好的该币别启用期初 + 起始日前分录净额。
+            foreach (var pair in OpeningForeignByAccountCurrency)
+            {
+                Add(pair.Key.AccountId, pair.Key.CurrencyId, new CurrencyBalance(
+                    pair.Value.Foreign, pair.Value.Local, 0m, 0m, 0m, 0m));
+            }
+
+            // 本期：按外币核算分录累计原币与本位币的借 / 贷发生额（红字保留在对应侧）。
+            foreach (var fact in Facts)
+            {
+                if (fact.CurrencyId is not { } currencyId || fact.ForeignAmount == 0m)
+                {
+                    continue;
+                }
+
+                if (fact.Debit != 0m)
+                {
+                    Add(fact.AccountId, currencyId, new CurrencyBalance(0m, 0m, fact.ForeignAmount, 0m, fact.Debit, 0m));
+                }
+                else
+                {
+                    Add(fact.AccountId, currencyId, new CurrencyBalance(0m, 0m, 0m, fact.ForeignAmount, 0m, fact.Credit));
+                }
+            }
+
+            return result;
         }
 
         /// <summary>两级聚合结果（惰性计算并缓存）。</summary>

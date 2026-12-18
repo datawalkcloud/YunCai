@@ -60,21 +60,37 @@ namespace YunCai.Modules.Reports.Application
 
         /* ---------- 科目余额表 ---------- */
 
-        /// <summary>科目余额表：编码/名称 + 期初余额、本期发生额、期末余额三组借贷列，末行合计只累加一级科目。</summary>
+        /// <summary>
+        /// 科目余额表：编码/名称 + 期初余额、本期发生额、本年累计发生额、期末余额四组列，末行合计只累加一级科目。
+        /// 综合本位币口径每组借/贷两列；按具体币种查看时每组展开「借方(原币)/借方(本位币)/贷方(原币)/贷方(本位币)」四列。
+        /// </summary>
         private static PrintSheet TrialBalance(TrialBalanceDto dto, PrintContext context, LedgerQueryOptions? options)
         {
             var showQty = options?.ShowQtyAmount ?? false;
+            var isCurrency = dto.CurrencyId is not null;
+            var groups = new[] { "期初余额", "本期发生额", "本年累计发生额", "期末余额" };
+
             var columns = new List<PrintColumn>
             {
-                new("科目编码", Width: "13%", Align: PdfAlign.Center),
-                new("科目名称", Width: "21%"),
-                new("借方", "期初余额", "11%", PdfAlign.Right),
-                new("贷方", "期初余额", "11%", PdfAlign.Right),
-                new("借方", "本期发生额", "11%", PdfAlign.Right),
-                new("贷方", "本期发生额", "11%", PdfAlign.Right),
-                new("借方", "期末余额", "11%", PdfAlign.Right),
-                new("贷方", "期末余额", "11%", PdfAlign.Right),
+                new("科目编码", Width: isCurrency ? "9%" : "13%", Align: PdfAlign.Center),
+                new("科目名称", Width: isCurrency ? "15%" : "21%"),
             };
+            var groupWidth = isCurrency ? "4.6%" : "11%";
+            foreach (var group in groups)
+            {
+                if (isCurrency)
+                {
+                    columns.Add(new PrintColumn("借方(原币)", group, groupWidth, PdfAlign.Right));
+                    columns.Add(new PrintColumn("借方(本位币)", group, groupWidth, PdfAlign.Right));
+                    columns.Add(new PrintColumn("贷方(原币)", group, groupWidth, PdfAlign.Right));
+                    columns.Add(new PrintColumn("贷方(本位币)", group, groupWidth, PdfAlign.Right));
+                }
+                else
+                {
+                    columns.Add(new PrintColumn("借方", group, groupWidth, PdfAlign.Right));
+                    columns.Add(new PrintColumn("贷方", group, groupWidth, PdfAlign.Right));
+                }
+            }
             if (showQty)
             {
                 var qw = "7%";
@@ -84,37 +100,51 @@ namespace YunCai.Modules.Reports.Application
                 columns.Add(new PrintColumn("结存数量", "数量", qw, PdfAlign.Right));
             }
 
+            // 每组累计：借本位 / 贷本位 / 借原币 / 贷原币（综合本位币只用前两列）。
+            var totals = new decimal[groups.Length, 4];
             var rows = new List<PrintRow>();
-            decimal openingDebit = 0m;
-            decimal openingCredit = 0m;
-            decimal periodDebit = 0m;
-            decimal periodCredit = 0m;
-            decimal endingDebit = 0m;
-            decimal endingCredit = 0m;
             foreach (var row in dto.Rows ?? [])
             {
+                var groupValues = new (decimal Debit, decimal Credit, decimal DebitF, decimal CreditF)[]
+                {
+                    (row.OpeningDebit, row.OpeningCredit, row.OpeningDebitForeign, row.OpeningCreditForeign),
+                    (row.PeriodDebit, row.PeriodCredit, row.PeriodDebitForeign, row.PeriodCreditForeign),
+                    (row.YearDebit, row.YearCredit, row.YearDebitForeign, row.YearCreditForeign),
+                    (row.EndingDebit, row.EndingCredit, row.EndingDebitForeign, row.EndingCreditForeign),
+                };
+
                 // 上级行已含下级合计，合计只累加一级科目，否则会重复计入（与页面表尾同口径）。
                 if (row.ParentCode is null)
                 {
-                    openingDebit += row.OpeningDebit;
-                    openingCredit += row.OpeningCredit;
-                    periodDebit += row.PeriodDebit;
-                    periodCredit += row.PeriodCredit;
-                    endingDebit += row.EndingDebit;
-                    endingCredit += row.EndingCredit;
+                    for (var g = 0; g < groups.Length; g++)
+                    {
+                        totals[g, 0] += groupValues[g].Debit;
+                        totals[g, 1] += groupValues[g].Credit;
+                        totals[g, 2] += groupValues[g].DebitF;
+                        totals[g, 3] += groupValues[g].CreditF;
+                    }
                 }
 
                 var cells = new List<PrintCell>
                 {
                     new(row.Code, Align: PdfAlign.Center),
                     new(row.Name, Css: IndentOfLevel(row.Level)),
-                    new(row.OpeningDebit),
-                    new(row.OpeningCredit),
-                    new(row.PeriodDebit),
-                    new(row.PeriodCredit),
-                    new(row.EndingDebit),
-                    new(row.EndingCredit),
                 };
+                foreach (var (debit, credit, debitF, creditF) in groupValues)
+                {
+                    if (isCurrency)
+                    {
+                        cells.Add(new PrintCell(debitF));
+                        cells.Add(new PrintCell(debit));
+                        cells.Add(new PrintCell(creditF));
+                        cells.Add(new PrintCell(credit));
+                    }
+                    else
+                    {
+                        cells.Add(new PrintCell(debit));
+                        cells.Add(new PrintCell(credit));
+                    }
+                }
                 if (showQty)
                 {
                     cells.Add(QtyCell(row.OpeningQty));
@@ -126,16 +156,22 @@ namespace YunCai.Modules.Reports.Application
                 rows.Add(new PrintRow(cells));
             }
 
-            var totalCells = new List<PrintCell>
+            var totalCells = new List<PrintCell> { new("合计", ColSpan: 2, Css: PdfCss.Strong) };
+            for (var g = 0; g < groups.Length; g++)
             {
-                new("合计", ColSpan: 2, Css: PdfCss.Strong),
-                new(PdfText.AmountAlways(openingDebit)),
-                new(PdfText.AmountAlways(openingCredit)),
-                new(PdfText.AmountAlways(periodDebit)),
-                new(PdfText.AmountAlways(periodCredit)),
-                new(PdfText.AmountAlways(endingDebit)),
-                new(PdfText.AmountAlways(endingCredit)),
-            };
+                if (isCurrency)
+                {
+                    totalCells.Add(new PrintCell(PdfText.AmountAlways(totals[g, 2])));
+                    totalCells.Add(new PrintCell(PdfText.AmountAlways(totals[g, 0])));
+                    totalCells.Add(new PrintCell(PdfText.AmountAlways(totals[g, 3])));
+                    totalCells.Add(new PrintCell(PdfText.AmountAlways(totals[g, 1])));
+                }
+                else
+                {
+                    totalCells.Add(new PrintCell(PdfText.AmountAlways(totals[g, 0])));
+                    totalCells.Add(new PrintCell(PdfText.AmountAlways(totals[g, 1])));
+                }
+            }
             // 数量跨科目、跨单位相加无意义，合计行数量列留白。
             if (showQty)
             {
@@ -147,21 +183,31 @@ namespace YunCai.Modules.Reports.Application
 
             rows.Add(new PrintRow(totalCells, PdfCss.Strong));
 
-            var balanced = SameMoney(openingDebit, openingCredit)
-                           && SameMoney(periodDebit, periodCredit)
-                           && SameMoney(endingDebit, endingCredit);
+            // 试算平衡只看本位币：每组借方合计 = 贷方合计（原币借贷本就不一定相等，不参与判定）。
+            var balanced = true;
+            for (var g = 0; g < groups.Length; g++)
+            {
+                if (g == 2)
+                {
+                    continue; // 本年累计发生额借贷不一定相等，不参与试算平衡判定。
+                }
 
+                balanced &= SameMoney(totals[g, 0], totals[g, 1]);
+            }
+
+            var currencyNote = isCurrency ? $"币种：{dto.CurrencyName ?? dto.CurrencyCode}。" : string.Empty;
             return Sheet(
                 "科目余额表",
                 context,
                 dto.PeriodText,
                 columns,
                 rows,
+                landscape: isCurrency,
                 subject: SubjectOf(options),
                 notes:
                 [
                     balanced ? "试算平衡：借方合计 = 贷方合计。" : "试算不平衡，请核对数据。",
-                    "仅统计正常凭证。",
+                    currencyNote + "仅统计正常凭证。",
                 ]);
         }
 

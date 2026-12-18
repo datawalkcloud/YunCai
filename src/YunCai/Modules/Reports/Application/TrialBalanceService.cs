@@ -1,3 +1,4 @@
+using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Ledgers.Application;
 using YunCai.Modules.Reports.Domain;
@@ -22,10 +23,12 @@ namespace YunCai.Modules.Reports.Application
     public sealed class TrialBalanceService
     {
         private readonly LedgerDataSetFactory _ledgerDataSetFactory;
+        private readonly ICurrencyRepository? _currencies;
 
-        public TrialBalanceService(LedgerDataSetFactory ledgerDataSetFactory)
+        public TrialBalanceService(LedgerDataSetFactory ledgerDataSetFactory, ICurrencyRepository? currencies = null)
         {
             _ledgerDataSetFactory = ledgerDataSetFactory;
+            _currencies = currencies;
         }
 
         /// <summary>
@@ -45,11 +48,23 @@ namespace YunCai.Modules.Reports.Application
         /// </summary>
         public async Task<TrialBalanceDto> GetAsync(Guid accountSetId, LedgerQueryOptions options, CancellationToken cancellationToken = default)
         {
-            // 装载只传日期：保全全部科目与完整子树合计，级次/编码过滤放到行级别处理。
+            // 装载只传日期 + 币种：保全全部科目与完整子树合计，级次/编码过滤放到行级别处理。
             var dataSet = await _ledgerDataSetFactory.LoadAsync(
                 accountSetId,
-                new LedgerQueryOptions { StartDate = options.StartDate, EndDate = options.EndDate },
+                new LedgerQueryOptions { StartDate = options.StartDate, EndDate = options.EndDate, CurrencyId = options.CurrencyId },
                 cancellationToken);
+            var currencyId = options.CurrencyId;
+
+            // 本年累计窗口 [年初, 起始日前一天]：既用于「本年早些月份用过、本期没动」的科目进表，
+            // 也用于本年累计发生额（= 该窗口发生额 + 本期发生额）。起始期即一月时无更早窗口。
+            var yearStart = new DateOnly(dataSet.StartDate.Year, 1, 1);
+            var dayBeforeStart = dataSet.StartDate.AddDays(-1);
+            LedgerDataSet? priorSet = dayBeforeStart >= yearStart
+                ? await _ledgerDataSetFactory.LoadAsync(
+                    accountSetId,
+                    dataSet.Options with { StartDate = yearStart, EndDate = dayBeforeStart },
+                    cancellationToken)
+                : null;
 
             // 先找出自身有余额或发生额的科目，再沿上级链补齐祖先——上级行要有下级合计才成树，
             // 否则明细科目在表上会凭空出现、看不出挂在哪个一级科目下。
@@ -67,15 +82,29 @@ namespace YunCai.Modules.Reports.Application
                 }
             }
 
-            foreach (var pair in dataSet.Balances.ByAccount)
+            if (currencyId is null)
             {
-                if (!pair.Value.IsEmpty)
+                foreach (var pair in dataSet.Balances.ByAccount)
                 {
-                    MarkVisible(pair.Key);
+                    if (!pair.Value.IsEmpty)
+                    {
+                        MarkVisible(pair.Key);
+                    }
+                }
+            }
+            else
+            {
+                // 按币种查看：只有在该币别上有期初或本期发生的科目才进表（上级随子树合计一并保留）。
+                foreach (var account in dataSet.Accounts)
+                {
+                    if (!CurrencyIsEmpty(dataSet.GetAccountBalanceInCurrency(account, currencyId.Value)))
+                    {
+                        MarkVisible(account.Id);
+                    }
                 }
             }
 
-            foreach (var accountId in await YearToDateActiveAccountIdsAsync(accountSetId, dataSet, cancellationToken))
+            foreach (var accountId in YearToDateActiveAccountIds(dataSet, priorSet, currencyId))
             {
                 MarkVisible(accountId);
             }
@@ -84,11 +113,6 @@ namespace YunCai.Modules.Reports.Application
             foreach (var accountId in visible)
             {
                 var account = dataSet.AccountsById[accountId];
-                // 上级科目取整棵子树合计，与总账 GetAccountBalance 同一口径：上级行恒等于下级之和。
-                var balance = dataSet.GetAccountBalance(account);
-                var (openingDebit, openingCredit) = BalanceAmounts.SplitBySign(balance.OpeningNet);
-                var (endingDebit, endingCredit) = BalanceAmounts.SplitBySign(balance.EndingNet);
-
                 var parent = account.ParentId is { } parentId ? dataSet.AccountsById[parentId] : null;
 
                 // 数量金额式：仅在开启时算子树数量、单位与是否数量核算；否则留默认（0 / null / 假）。
@@ -101,25 +125,10 @@ namespace YunCai.Modules.Reports.Application
                     (openingQty, inQty, outQty, endingQty) = dataSet.GetAccountBalanceQty(account);
                 }
 
-                allRows.Add(new TrialBalanceRowDto
-                {
-                    Code = account.Code,
-                    Name = NameInTree(account.Name, parent?.Name),
-                    Level = account.Level,
-                    ParentCode = parent?.Code,
-                    OpeningDebit = openingDebit,
-                    OpeningCredit = openingCredit,
-                    PeriodDebit = balance.PeriodDebit,
-                    PeriodCredit = balance.PeriodCredit,
-                    EndingDebit = endingDebit,
-                    EndingCredit = endingCredit,
-                    IsQuantityAccounted = isQty,
-                    Unit = unit,
-                    OpeningQty = openingQty,
-                    PeriodInQty = inQty,
-                    PeriodOutQty = outQty,
-                    EndingQty = endingQty,
-                });
+                var row = currencyId is null
+                    ? BuildBaseRow(account, parent, dataSet, priorSet, isQty, unit, openingQty, inQty, outQty, endingQty)
+                    : BuildCurrencyRow(account, parent, dataSet, priorSet, currencyId.Value, isQty, unit, openingQty, inQty, outQty, endingQty);
+                allRows.Add(row);
             }
 
             // 按显示条件裁剪行：科目级次、起止科目编码、余额为零 / 无发生额。
@@ -138,13 +147,143 @@ namespace YunCai.Modules.Reports.Application
 
             var rows = allRows.Where(r => keep.Contains(r.Code ?? "")).OrderBy(r => r.Code, StringComparer.Ordinal).ToList();
 
+            var (currencyCode, currencyName) = await ResolveCurrencyAsync(accountSetId, currencyId, cancellationToken);
             return new TrialBalanceDto
             {
                 StartDate = dataSet.StartDate.ToString("yyyy-MM-dd"),
                 EndDate = dataSet.EndDate.ToString("yyyy-MM-dd"),
                 PeriodText = dataSet.PeriodText,
+                CurrencyId = currencyId,
+                CurrencyCode = currencyCode,
+                CurrencyName = currencyName,
                 Rows = rows,
             };
+        }
+
+        /// <summary>综合本位币口径行：本位币借/贷三组 + 本年累计（本位币），原币列留空。</summary>
+        private static TrialBalanceRowDto BuildBaseRow(
+            Account account, Account? parent, LedgerDataSet dataSet, LedgerDataSet? priorSet,
+            bool isQty, string? unit, decimal openingQty, decimal inQty, decimal outQty, decimal endingQty)
+        {
+            var balance = dataSet.GetAccountBalance(account);
+            var (openingDebit, openingCredit) = BalanceAmounts.SplitBySign(balance.OpeningNet);
+            var (endingDebit, endingCredit) = BalanceAmounts.SplitBySign(balance.EndingNet);
+            var prior = priorSet?.GetAccountBalance(account) ?? default;
+
+            return new TrialBalanceRowDto
+            {
+                Code = account.Code,
+                Name = NameInTree(account.Name, parent?.Name),
+                Level = account.Level,
+                ParentCode = parent?.Code,
+                OpeningDebit = openingDebit,
+                OpeningCredit = openingCredit,
+                PeriodDebit = balance.PeriodDebit,
+                PeriodCredit = balance.PeriodCredit,
+                EndingDebit = endingDebit,
+                EndingCredit = endingCredit,
+                YearDebit = prior.PeriodDebit + balance.PeriodDebit,
+                YearCredit = prior.PeriodCredit + balance.PeriodCredit,
+                IsQuantityAccounted = isQty,
+                Unit = unit,
+                OpeningQty = openingQty,
+                PeriodInQty = inQty,
+                PeriodOutQty = outQty,
+                EndingQty = endingQty,
+            };
+        }
+
+        /// <summary>
+        /// 按币种查看行：本位币列取该币别分录折算额、原币列取该币别原币发生额；
+        /// 期初 = 该币别启用期初 + 起始日前该币别分录，期末 = 期初 + 本期。本年累计 = 更早窗口 + 本期。
+        /// </summary>
+        private static TrialBalanceRowDto BuildCurrencyRow(
+            Account account, Account? parent, LedgerDataSet dataSet, LedgerDataSet? priorSet, Guid currencyId,
+            bool isQty, string? unit, decimal openingQty, decimal inQty, decimal outQty, decimal endingQty)
+        {
+            var cur = dataSet.GetAccountBalanceInCurrency(account, currencyId);
+            var priorCur = priorSet?.GetAccountBalanceInCurrency(account, currencyId) ?? default;
+            var (openingDebit, openingCredit) = BalanceAmounts.SplitBySign(cur.OpeningLocalNet);
+            var (endingDebit, endingCredit) = BalanceAmounts.SplitBySign(cur.EndingLocalNet);
+            var (openingDebitF, openingCreditF) = BalanceAmounts.SplitBySign(cur.OpeningForeignNet);
+            var (endingDebitF, endingCreditF) = BalanceAmounts.SplitBySign(cur.EndingForeignNet);
+
+            return new TrialBalanceRowDto
+            {
+                Code = account.Code,
+                Name = NameInTree(account.Name, parent?.Name),
+                Level = account.Level,
+                ParentCode = parent?.Code,
+                OpeningDebit = openingDebit,
+                OpeningCredit = openingCredit,
+                PeriodDebit = cur.PeriodLocalDebit,
+                PeriodCredit = cur.PeriodLocalCredit,
+                EndingDebit = endingDebit,
+                EndingCredit = endingCredit,
+                YearDebit = priorCur.PeriodLocalDebit + cur.PeriodLocalDebit,
+                YearCredit = priorCur.PeriodLocalCredit + cur.PeriodLocalCredit,
+                OpeningDebitForeign = openingDebitF,
+                OpeningCreditForeign = openingCreditF,
+                PeriodDebitForeign = cur.PeriodForeignDebit,
+                PeriodCreditForeign = cur.PeriodForeignCredit,
+                YearDebitForeign = priorCur.PeriodForeignDebit + cur.PeriodForeignDebit,
+                YearCreditForeign = priorCur.PeriodForeignCredit + cur.PeriodForeignCredit,
+                EndingDebitForeign = endingDebitF,
+                EndingCreditForeign = endingCreditF,
+                IsQuantityAccounted = isQty,
+                Unit = unit,
+                OpeningQty = openingQty,
+                PeriodInQty = inQty,
+                PeriodOutQty = outQty,
+                EndingQty = endingQty,
+            };
+        }
+
+        /// <summary>币种口径下余额是否全空（期初 / 本期原币与本位币皆零）。</summary>
+        private static bool CurrencyIsEmpty(CurrencyBalance b)
+            => b.OpeningForeignNet == 0m && b.OpeningLocalNet == 0m
+               && b.PeriodForeignDebit == 0m && b.PeriodForeignCredit == 0m
+               && b.PeriodLocalDebit == 0m && b.PeriodLocalCredit == 0m;
+
+        /// <summary>
+        /// 起始期之前、本年之内登记过已过账分录的科目。综合本位币口径取全部；按币种口径只取该币别有发生额的科目。
+        /// </summary>
+        private static IEnumerable<Guid> YearToDateActiveAccountIds(LedgerDataSet dataSet, LedgerDataSet? priorSet, Guid? currencyId)
+        {
+            if (priorSet is null)
+            {
+                return [];
+            }
+
+            if (currencyId is null)
+            {
+                return priorSet.Facts.Select(fact => fact.AccountId).Distinct().ToList();
+            }
+
+            var ids = new List<Guid>();
+            foreach (var account in priorSet.Accounts)
+            {
+                var priorCur = priorSet.GetAccountBalanceInCurrency(account, currencyId.Value);
+                if (priorCur.PeriodForeignDebit != 0m || priorCur.PeriodForeignCredit != 0m
+                    || priorCur.PeriodLocalDebit != 0m || priorCur.PeriodLocalCredit != 0m)
+                {
+                    ids.Add(account.Id);
+                }
+            }
+
+            return ids;
+        }
+
+        /// <summary>取查看币种的代码与名称；综合本位币或未注入币别仓储时返回空。</summary>
+        private async Task<(string? Code, string? Name)> ResolveCurrencyAsync(Guid accountSetId, Guid? currencyId, CancellationToken cancellationToken)
+        {
+            if (currencyId is null || _currencies is null)
+            {
+                return (null, null);
+            }
+
+            var currency = await _currencies.GetByIdAsync(accountSetId, currencyId.Value, cancellationToken);
+            return (currency?.Code, currency?.Name);
         }
 
         /// <summary>科目子树的数量核算范围：是否含数量核算的明细科目；单位在子树内唯一时给出，跨单位返回 null。</summary>
@@ -180,27 +319,6 @@ namespace YunCai.Modules.Reports.Application
 
             var childName = name[(parentName.Length + 1)..].Trim();
             return childName.Length > 0 ? childName : name;
-        }
-
-        /// <summary>
-        /// 起始期之前、本年之内登记过已过账分录的科目。查整年时起始期即年初，无需另装窗口。
-        /// </summary>
-        private async Task<IReadOnlyCollection<Guid>> YearToDateActiveAccountIdsAsync(
-            Guid accountSetId, LedgerDataSet dataSet, CancellationToken cancellationToken)
-        {
-            var yearStart = new DateOnly(dataSet.StartDate.Year, 1, 1);
-            var dayBeforeStart = dataSet.StartDate.AddDays(-1);
-            if (dayBeforeStart < yearStart)
-            {
-                return [];
-            }
-
-            var priorSet = await _ledgerDataSetFactory.LoadAsync(
-                accountSetId,
-                dataSet.Options with { StartDate = yearStart, EndDate = dayBeforeStart },
-                cancellationToken);
-
-            return priorSet.Facts.Select(fact => fact.AccountId).Distinct().ToList();
         }
 
         /// <summary>科目余额表的行级显示裁剪：级次区间、编码区间、余额为 0、无发生额且余额为 0。</summary>

@@ -122,8 +122,33 @@ internal sealed class LedgerHarness : IDisposable
         return item;
     }
 
+    /// <summary>建币别档案（账套内）。默认非本位币、折算方式「原币 * 汇率 = 本位币」。</summary>
+    public Currency AddCurrency(string code, string name, decimal rate, bool isBase = false, CurrencyConvertType convertType = CurrencyConvertType.Multiply)
+    {
+        var currency = Currency.Create(AccountSet.Id, code, name, rate, convertType, isBase);
+        Context.Currencies.Add(currency);
+        Context.SaveChanges();
+        DetachAll();
+        return currency;
+    }
+
+    /// <summary>
+    /// 把已建科目设为外币核算并登记某币别的启用期初（按余额方向为正）。
+    /// 本位币期初由 <c>opening</c> 传入者覆盖，外币期初折算额需与之相符才符合试算平衡。
+    /// </summary>
+    public void SetForeignOpening(Account account, Currency currency, decimal foreignAmount, decimal rate)
+    {
+        var tracked = Context.Accounts.Find(account.Id)
+            ?? throw new InvalidOperationException($"科目「{account.Code}」尚未入库。");
+        tracked.SetForeignCurrencyAccounting(true, new[] { currency.Id });
+        tracked.Currencies.First(c => c.CurrencyId == currency.Id)
+            .SetOpening(foreignAmount, rate, (int)currency.ConvertType);
+        Context.SaveChanges();
+        DetachAll();
+    }
+
     /// <summary>分录种子：摘要 + 科目 + 借/贷 + 可选辅助核算取值 + 可选数量/单价。</summary>
-    internal sealed record SeedEntry(string Summary, Guid AccountId, decimal Debit, decimal Credit, IReadOnlyList<AssistRef> Assists, decimal Quantity = 0m, decimal UnitPrice = 0m);
+    internal sealed record SeedEntry(string Summary, Guid AccountId, decimal Debit, decimal Credit, IReadOnlyList<AssistRef> Assists, decimal Quantity = 0m, decimal UnitPrice = 0m, ForeignMoney? Foreign = null);
 
     public SeedEntry Entry(string summary, Guid accountId, decimal debit, decimal credit, params AssistRef[] assists)
         => new(summary, accountId, debit, credit, assists);
@@ -131,6 +156,10 @@ internal sealed class LedgerHarness : IDisposable
     /// <summary>数量核算分录种子：借或贷一侧带数量与单价（金额需 = 数量 × 单价），可再挂辅助核算档案。</summary>
     public SeedEntry QtyEntry(string summary, Guid accountId, decimal debit, decimal credit, decimal quantity, decimal unitPrice, params AssistRef[] assists)
         => new(summary, accountId, debit, credit, assists, quantity, unitPrice);
+
+    /// <summary>外币核算分录种子：本位币借/贷 + 原币（币别 / 原币金额 / 汇率 / 折算方式）。</summary>
+    public SeedEntry ForeignEntry(string summary, Guid accountId, decimal debit, decimal credit, Currency currency, decimal foreignAmount, decimal rate)
+        => new(summary, accountId, debit, credit, Array.Empty<AssistRef>(), 0m, 0m, new ForeignMoney(currency.Id, foreignAmount, rate, (int)currency.ConvertType));
 
     public AssistRef Ref(AssistType type, AssistItem item) => new(type, item.Id);
 
@@ -146,7 +175,7 @@ internal sealed class LedgerHarness : IDisposable
         var voucher = Voucher.Create(AccountSet.Id, word, _nextNumber++, date, "测试制单人");
         foreach (var entry in entries)
         {
-            voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, entry.Assists, entry.Quantity, entry.UnitPrice);
+            voucher.AddEntry(entry.Summary, entry.AccountId, entry.Debit, entry.Credit, entry.Assists, entry.Quantity, entry.UnitPrice, entry.Foreign);
         }
 
         if (status == VoucherStatus.Posted)

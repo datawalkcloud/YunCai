@@ -17,6 +17,18 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>起始日之前的已过账分录按科目累计净额（借 - 贷），由数据库端聚合。</summary>
         Task<IReadOnlyDictionary<Guid, decimal>> GetOpeningNetByAccountAsync(Guid accountSetId, DateOnly beforeDate, CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// 起始日之前的已过账分录按「科目 × 币别」累计净额，供科目余额表按币种口径的期初。
+        /// 值含两笔：原币净额（借方分录为正、贷方分录为负）与本位币净额（借 - 贷），仅外币核算分录（币别非空）有键。
+        /// </summary>
+        Task<IReadOnlyDictionary<CurrencyBalanceKey, ForeignNet>> GetOpeningNetByAccountCurrencyAsync(Guid accountSetId, DateOnly beforeDate, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// 科目启用期初的外币金额（<c>account_currencies</c>），按科目余额方向换算为「借 - 贷」净额，
+        /// 本位币按登记汇率与折算方式折算。键为「明细科目 × 币别」，仅外币期初非零的科目有值。
+        /// </summary>
+        Task<IReadOnlyDictionary<CurrencyBalanceKey, ForeignNet>> GetEnabledForeignOpeningAsync(Guid accountSetId, CancellationToken cancellationToken = default);
+
         /// <summary>起始日之前的已过账分录按科目累计净数量（借方分录为正、贷方分录为负），供数量金额式账页期初数量。</summary>
         Task<IReadOnlyDictionary<Guid, decimal>> GetOpeningNetQtyByAccountAsync(Guid accountSetId, DateOnly beforeDate, CancellationToken cancellationToken = default);
 

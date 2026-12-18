@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-import { AccountsApi, type AccountDto, type AssistCategoryDto, type AssistItemDto } from "@/apis-gen"
+import { AccountsApi, CurrenciesApi, type AccountDto, type AssistCategoryDto, type AssistItemDto, type CurrencyDto } from "@/apis-gen"
 import { apiConfig } from "@/lib/api-client"
 import {
     useAssistCategories as useCachedAssistCategories,
@@ -32,6 +32,33 @@ export function useAccounts(accountSetId: string, token?: string | null): Accoun
     }, [accountSetId, token])
 
     return accounts
+}
+
+/** 拉取当前账套的币别列表（科目余额表币种下拉用）。 */
+export function useCurrencies(accountSetId: string, token?: string | null): CurrencyDto[] {
+    const [currencies, setCurrencies] = useState<CurrencyDto[]>([])
+
+    useEffect(() => {
+        if (!accountSetId) {
+            setCurrencies([])
+            return
+        }
+        let cancelled = false
+        new CurrenciesApi(apiConfig(token))
+            .accountsetsAccountSetIdCurrenciesGet({ accountSetId })
+            .then((res) => {
+                if (!cancelled) setCurrencies(res ?? [])
+            })
+            .catch(() => {
+                // 下拉数据取不到不影响账页主体，保持为空即可。
+                if (!cancelled) setCurrencies([])
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [accountSetId, token])
+
+    return currencies
 }
 
 /** 拉取账套的辅助核算类别统计，用于只展示已启用的类别。 */

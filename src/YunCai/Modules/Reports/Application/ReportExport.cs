@@ -98,6 +98,7 @@ namespace YunCai.Modules.Reports.Application
             int? month,
             int? quarter,
             bool showQty = false,
+            Guid? currencyId = null,
             CancellationToken cancellationToken = default)
         {
             var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
@@ -106,7 +107,7 @@ namespace YunCai.Modules.Reports.Application
 
             FlatWorkbook book = kind switch
             {
-                ReportExportKind.TrialBalance => await TrialBalanceAsync(accountSetId, setName, year, month, showQty, cancellationToken),
+                ReportExportKind.TrialBalance => await TrialBalanceAsync(accountSetId, setName, year, month, showQty, currencyId, cancellationToken),
                 // 资产负债表按账套准则导出两栏 .xls，由 BalanceSheetXlsExportService 处理。
                 ReportExportKind.BalanceSheet => throw new ReportException("资产负债表导出使用专用 .xls 版式。"),
                 ReportExportKind.IncomeStatement => await IncomeAsync(accountSetId, setName, false, year, month, quarter, accountSet.Standard, cancellationToken),
@@ -145,7 +146,7 @@ namespace YunCai.Modules.Reports.Application
                 $"{Sanitize(reportName)}_{Sanitize(setName)}_{Sanitize(periodText)}.xlsx");
         }
 
-        private async Task<FlatWorkbook> TrialBalanceAsync(Guid accountSetId, string setName, int? year, int? month, bool showQty, CancellationToken ct)
+        private async Task<FlatWorkbook> TrialBalanceAsync(Guid accountSetId, string setName, int? year, int? month, bool showQty, Guid? currencyId, CancellationToken ct)
         {
             // 试算平衡表按日期区间取数，导出侧把年/月换算成当月首尾日。
             var start = year is { } y && month is { } m ? new DateOnly(y, m, 1) : (DateOnly?)null;
@@ -154,17 +155,70 @@ namespace YunCai.Modules.Reports.Application
                 StartDate = start,
                 EndDate = start?.AddMonths(1).AddDays(-1),
                 ShowQtyAmount = showQty,
+                CurrencyId = currencyId,
             }, ct);
-            var columns = new List<string> { "科目编码", "科目名称", "期初借方", "期初贷方", "本期借方发生", "本期贷方发生", "期末借方", "期末贷方" };
+
+            var isCurrency = dto.CurrencyId is not null;
+            var columns = new List<string> { "科目编码", "科目名称" };
+            foreach (var group in new[] { "期初余额", "本期发生额", "本年累计发生额", "期末余额" })
+            {
+                if (isCurrency)
+                {
+                    columns.Add($"{group}借方(原币)");
+                    columns.Add($"{group}借方(本位币)");
+                    columns.Add($"{group}贷方(原币)");
+                    columns.Add($"{group}贷方(本位币)");
+                }
+                else
+                {
+                    columns.Add($"{group}借方");
+                    columns.Add($"{group}贷方");
+                }
+            }
             if (showQty)
             {
                 columns.AddRange(new[] { "期初数量", "收入数量", "发出数量", "结存数量" });
             }
+
+            // 每组累计：借本位 / 贷本位 / 借原币 / 贷原币。
+            var totals = new decimal[4, 4];
             var rows = new List<IReadOnlyList<object?>>();
-            decimal[] totals = new decimal[6];
             foreach (var r in dto.Rows ?? [])
             {
-                var cells = new List<object?> { r.Code, r.Name, r.OpeningDebit, r.OpeningCredit, r.PeriodDebit, r.PeriodCredit, r.EndingDebit, r.EndingCredit };
+                var groupValues = new (decimal Debit, decimal Credit, decimal DebitF, decimal CreditF)[]
+                {
+                    (r.OpeningDebit, r.OpeningCredit, r.OpeningDebitForeign, r.OpeningCreditForeign),
+                    (r.PeriodDebit, r.PeriodCredit, r.PeriodDebitForeign, r.PeriodCreditForeign),
+                    (r.YearDebit, r.YearCredit, r.YearDebitForeign, r.YearCreditForeign),
+                    (r.EndingDebit, r.EndingCredit, r.EndingDebitForeign, r.EndingCreditForeign),
+                };
+                if (r.ParentCode is null)
+                {
+                    for (var g = 0; g < 4; g++)
+                    {
+                        totals[g, 0] += groupValues[g].Debit;
+                        totals[g, 1] += groupValues[g].Credit;
+                        totals[g, 2] += groupValues[g].DebitF;
+                        totals[g, 3] += groupValues[g].CreditF;
+                    }
+                }
+
+                var cells = new List<object?> { r.Code, r.Name };
+                foreach (var (debit, credit, debitF, creditF) in groupValues)
+                {
+                    if (isCurrency)
+                    {
+                        cells.Add(debitF);
+                        cells.Add(debit);
+                        cells.Add(creditF);
+                        cells.Add(credit);
+                    }
+                    else
+                    {
+                        cells.Add(debit);
+                        cells.Add(credit);
+                    }
+                }
                 if (showQty)
                 {
                     cells.Add(ZeroToNull(r.OpeningQty));
@@ -173,18 +227,24 @@ namespace YunCai.Modules.Reports.Application
                     cells.Add(ZeroToNull(r.EndingQty));
                 }
                 rows.Add(cells);
-                // 上级行已含下级合计，合计只累加一级科目，否则会重复计入。
-                if (r.ParentCode is not null)
-                {
-                    continue;
-                }
-
-                totals[0] += r.OpeningDebit; totals[1] += r.OpeningCredit;
-                totals[2] += r.PeriodDebit; totals[3] += r.PeriodCredit;
-                totals[4] += r.EndingDebit; totals[5] += r.EndingCredit;
             }
 
-            var totalCells = new List<object?> { "", "合计", totals[0], totals[1], totals[2], totals[3], totals[4], totals[5] };
+            var totalCells = new List<object?> { "", "合计" };
+            for (var g = 0; g < 4; g++)
+            {
+                if (isCurrency)
+                {
+                    totalCells.Add(totals[g, 2]);
+                    totalCells.Add(totals[g, 0]);
+                    totalCells.Add(totals[g, 3]);
+                    totalCells.Add(totals[g, 1]);
+                }
+                else
+                {
+                    totalCells.Add(totals[g, 0]);
+                    totalCells.Add(totals[g, 1]);
+                }
+            }
             // 数量跨科目、跨单位相加无意义，合计行数量列留白。
             if (showQty)
             {
@@ -194,7 +254,9 @@ namespace YunCai.Modules.Reports.Application
                 }
             }
             rows.Add(totalCells);
-            return Wrap("科目余额表", dto.PeriodText ?? "", setName, columns, rows, $"{dto.StartDate} 至 {dto.EndDate}，仅统计正常凭证");
+
+            var currencyNote = isCurrency ? $"币种：{dto.CurrencyName ?? dto.CurrencyCode}，" : string.Empty;
+            return Wrap("科目余额表", dto.PeriodText ?? "", setName, columns, rows, $"{currencyNote}{dto.StartDate} 至 {dto.EndDate}，仅统计正常凭证");
         }
 
         private static object? ZeroToNull(decimal value) => value == 0m ? null : value;

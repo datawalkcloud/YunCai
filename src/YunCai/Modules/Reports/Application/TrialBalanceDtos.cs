@@ -33,6 +33,36 @@ namespace YunCai.Modules.Reports.Application
         /// <summary>期末余额（贷方）。</summary>
         public decimal EndingCredit { get; init; }
 
+        /// <summary>本年累计发生额（借方，本位币）。</summary>
+        public decimal YearDebit { get; init; }
+
+        /// <summary>本年累计发生额（贷方，本位币）。</summary>
+        public decimal YearCredit { get; init; }
+
+        /// <summary>期初余额（借方，原币）。仅按具体币种查看时有值。</summary>
+        public decimal OpeningDebitForeign { get; init; }
+
+        /// <summary>期初余额（贷方，原币）。仅按具体币种查看时有值。</summary>
+        public decimal OpeningCreditForeign { get; init; }
+
+        /// <summary>本期发生额（借方，原币）。仅按具体币种查看时有值。</summary>
+        public decimal PeriodDebitForeign { get; init; }
+
+        /// <summary>本期发生额（贷方，原币）。仅按具体币种查看时有值。</summary>
+        public decimal PeriodCreditForeign { get; init; }
+
+        /// <summary>本年累计发生额（借方，原币）。仅按具体币种查看时有值。</summary>
+        public decimal YearDebitForeign { get; init; }
+
+        /// <summary>本年累计发生额（贷方，原币）。仅按具体币种查看时有值。</summary>
+        public decimal YearCreditForeign { get; init; }
+
+        /// <summary>期末余额（借方，原币）。仅按具体币种查看时有值。</summary>
+        public decimal EndingDebitForeign { get; init; }
+
+        /// <summary>期末余额（贷方，原币）。仅按具体币种查看时有值。</summary>
+        public decimal EndingCreditForeign { get; init; }
+
         /// <summary>该科目是否数量核算（上级只要子树含数量科目即为真）。</summary>
         public bool IsQuantityAccounted { get; init; }
 
@@ -63,6 +93,15 @@ namespace YunCai.Modules.Reports.Application
 
         /// <summary>期间显示文本，形如 2026-07-01 至 2026-07-31。</summary>
         public string PeriodText { get; init; } = null!;
+
+        /// <summary>查看币种标识；为空表示综合本位币口径（全部币种折算合计，无原币列）。</summary>
+        public Guid? CurrencyId { get; init; }
+
+        /// <summary>查看币种代码（如 USD）；综合本位币时为空。</summary>
+        public string? CurrencyCode { get; init; }
+
+        /// <summary>查看币种名称（如 美元）；综合本位币时为空。</summary>
+        public string? CurrencyName { get; init; }
 
         /// <summary>
         /// 各科目余额行（按科目编码排序）。含余额或本期发生额的科目及其全部上级科目，

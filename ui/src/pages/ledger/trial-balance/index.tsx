@@ -15,7 +15,7 @@ import { AMOUNT_COL } from "@/components/page/styles"
 import { LedgerTable } from "@/components/ledger/LedgerTable"
 import { SectionCard } from "@/components/page/section"
 import { TrialBalanceFilter } from "@/components/ledger/TrialBalanceFilter"
-import { useAccounts } from "@/components/ledger/useLedgerOptions"
+import { useAccounts, useCurrencies } from "@/components/ledger/useLedgerOptions"
 import type { LedgerConditions } from "@/components/ledger/types"
 import { setPath } from "@/accountSets/url-id"
 
@@ -33,19 +33,42 @@ function defaultConditions(base?: { startDate?: string; endDate?: string }): Led
         // 本期发生额合计就会少计，与账簿对不上。
         hideZeroBalance: false,
         hideNoActivity: false,
+        currencyId: undefined,
     }
 }
 
-const AMOUNT_KEYS = [
+/** 金额列数据键：本位币四组（期初/本期/本年累计/期末各借/贷）+ 外币口径下的原币四组。 */
+const LOCAL_KEYS = [
     "openingDebit",
     "openingCredit",
     "periodDebit",
     "periodCredit",
+    "yearDebit",
+    "yearCredit",
     "endingDebit",
     "endingCredit",
 ] as const
 
-type AmountKey = (typeof AMOUNT_KEYS)[number]
+const FOREIGN_KEYS = [
+    "openingDebitForeign",
+    "openingCreditForeign",
+    "periodDebitForeign",
+    "periodCreditForeign",
+    "yearDebitForeign",
+    "yearCreditForeign",
+    "endingDebitForeign",
+    "endingCreditForeign",
+] as const
+
+type AmountKey = (typeof LOCAL_KEYS)[number] | (typeof FOREIGN_KEYS)[number]
+
+/** 四组金额的组名与中文标题（顺序即表头分组顺序）。 */
+const AMOUNT_GROUPS = [
+    { prefix: "opening", title: "期初余额" },
+    { prefix: "period", title: "本期发生额" },
+    { prefix: "year", title: "本年累计发生额" },
+    { prefix: "ending", title: "期末余额" },
+] as const
 
 /** 树形行：后端给出 level / parentCode，这里按 parentCode 把平表挂成 children。 */
 type TreeRow = TrialBalanceRowDto & { children?: TreeRow[] }
@@ -69,26 +92,49 @@ const qtyCol = (dataIndex: QtyKey, title: string): TableColumnType<TreeRow> => (
     ...AMOUNT_COL,
 })
 
-/** 多级表头：编码、名称为单层列，三组余额各带借方/贷方两个子列；开启数量金额式再追加「数量」分组四列。 */
-function buildColumns(showQty: boolean): TableColumnsType<TreeRow> {
+/**
+ * 一个金额组按币种口径展开的子列：综合本位币为「借方 / 贷方」两列；
+ * 选具体币种为「借方(原币) / 借方(本位币) / 贷方(原币) / 贷方(本位币)」四列。
+ */
+function groupChildren(prefix: string, isCurrency: boolean): TableColumnType<TreeRow>[] {
+    if (isCurrency) {
+        return [
+            amount(`${prefix}DebitForeign` as AmountKey, "借方(原币)"),
+            amount(`${prefix}Debit` as AmountKey, "借方(本位币)"),
+            amount(`${prefix}CreditForeign` as AmountKey, "贷方(原币)"),
+            amount(`${prefix}Credit` as AmountKey, "贷方(本位币)"),
+        ]
+    }
+    return [
+        amount(`${prefix}Debit` as AmountKey, "借方"),
+        amount(`${prefix}Credit` as AmountKey, "贷方"),
+    ]
+}
+
+/** 表体金额列的数据键顺序（与表头子列一一对应，供合计行复用）。 */
+function amountKeysInOrder(isCurrency: boolean): AmountKey[] {
+    return AMOUNT_GROUPS.flatMap((g) =>
+        isCurrency
+            ? [
+                  `${g.prefix}DebitForeign`,
+                  `${g.prefix}Debit`,
+                  `${g.prefix}CreditForeign`,
+                  `${g.prefix}Credit`,
+              ]
+            : [`${g.prefix}Debit`, `${g.prefix}Credit`],
+    ) as AmountKey[]
+}
+
+/** 多级表头：编码、名称为单层列，四组金额各按币种口径带子列；开启数量金额式再追加「数量」分组四列。 */
+function buildColumns(showQty: boolean, isCurrency: boolean): TableColumnsType<TreeRow> {
     const base: TableColumnsType<TreeRow> = [
         { title: "科目编码", dataIndex: "code" },
         { title: "科目名称", dataIndex: "name" },
-        {
-            key: "opening",
-            title: "期初余额",
-            children: [amount("openingDebit", "借方"), amount("openingCredit", "贷方")],
-        },
-        {
-            key: "period",
-            title: "本期发生额",
-            children: [amount("periodDebit", "借方"), amount("periodCredit", "贷方")],
-        },
-        {
-            key: "ending",
-            title: "期末余额",
-            children: [amount("endingDebit", "借方"), amount("endingCredit", "贷方")],
-        },
+        ...AMOUNT_GROUPS.map((g) => ({
+            key: g.prefix,
+            title: g.title,
+            children: groupChildren(g.prefix, isCurrency),
+        })),
     ]
     if (showQty) {
         base.push({
@@ -112,6 +158,7 @@ export default function TrialBalancePage() {
     const navigate = useNavigate()
 
     const allAccounts = useAccounts(accountSetId, token)
+    const currencies = useCurrencies(accountSetId, token)
 
     // 默认期间取账套当前会计期间；账套信息异步加载，就绪前先兜底自然当月，就绪后跟随修正。
     const basePeriod = useDefaultAccountingPeriod()
@@ -135,7 +182,9 @@ export default function TrialBalancePage() {
     const [printError, setPrintError] = useState<string | null>(null)
 
     const showQty = committed.showQtyAmount ?? false
-    const columns = useMemo(() => buildColumns(showQty), [showQty])
+    const isCurrency = Boolean(committed.currencyId)
+    const columns = useMemo(() => buildColumns(showQty, isCurrency), [showQty, isCurrency])
+    const amountKeys = useMemo(() => amountKeysInOrder(isCurrency), [isCurrency])
 
     // 账套当前会计期间就绪或切换账套后：期间仍是代填的默认值时跟随更新并重查；
     // 用户手动改过期间则不再覆盖。
@@ -171,6 +220,7 @@ export default function TrialBalancePage() {
                 hideZeroBalance: committed.hideZeroBalance,
                 hideNoActivity: committed.hideNoActivity,
                 showQtyAmount: committed.showQtyAmount,
+                currencyId: committed.currencyId || undefined,
             })
             .then((res) => {
                 if (cancelled) return
@@ -245,21 +295,15 @@ export default function TrialBalancePage() {
     }
 
     const { totals, balanced } = useMemo(() => {
-        const t = {
-            openingDebit: 0,
-            openingCredit: 0,
-            periodDebit: 0,
-            periodCredit: 0,
-            endingDebit: 0,
-            endingCredit: 0,
-        }
+        const t = Object.fromEntries(amountKeys.map((k) => [k, 0])) as Record<AmountKey, number>
         for (const row of rows) {
             // 上级行已含下级合计，只累加一级科目，避免重复计入。
             if (row.parentCode) continue
-            for (const key of AMOUNT_KEYS) t[key] += row[key] ?? 0
+            for (const key of amountKeys) t[key] += (row[key] as number | undefined) ?? 0
         }
         // 金额以分为单位比较，规避浮点误差。
         const eq = (a: number, b: number) => Math.round(a * 100) === Math.round(b * 100)
+        // 试算平衡只看本位币的期初 / 本期 / 期末（本年累计借贷不一定相等，原币亦然）。
         return {
             totals: t,
             balanced:
@@ -267,7 +311,7 @@ export default function TrialBalancePage() {
                 eq(t.periodDebit, t.periodCredit) &&
                 eq(t.endingDebit, t.endingCredit),
         }
-    }, [rows])
+    }, [rows, amountKeys])
 
     // 点行下钻到该科目明细账，沿用同一日期区间。
     function goSubsidiary(code: string | undefined) {
@@ -297,6 +341,7 @@ export default function TrialBalancePage() {
             if (committed.hideZeroBalance != null) params.set("hideZeroBalance", String(committed.hideZeroBalance))
             if (committed.hideNoActivity != null) params.set("hideNoActivity", String(committed.hideNoActivity))
             if (committed.showQtyAmount != null) params.set("showQtyAmount", String(committed.showQtyAmount))
+            text("currencyId", committed.currencyId)
             await printPdf(`/api/accountsets/${accountSetId}/Reports/pdf?${params.toString()}`, token)
         } catch (err) {
             setPrintError(err instanceof Error ? err.message : "生成打印稿失败，请重试。")
@@ -318,6 +363,7 @@ export default function TrialBalancePage() {
                 params.set("month", String(Number(m[2])))
             }
             if (committed.showQtyAmount) params.set("showQtyAmount", "true")
+            if (committed.currencyId) params.set("currencyId", committed.currencyId)
             const res = await fetch(`/api/accountsets/${accountSetId}/Reports/export?${params.toString()}`, {
                 headers: token ? { Authorization: `Bearer ${token}` } : undefined,
             })
@@ -361,6 +407,7 @@ export default function TrialBalancePage() {
                         setCommitted(seed)
                     }}
                     accounts={allAccounts}
+                    currencies={currencies}
                     periodText={periodText}
                     expandAll={expandAll}
                     onExpandAllChange={(checked) => {
@@ -408,7 +455,7 @@ export default function TrialBalancePage() {
                             <Table.Summary.Cell index={0} colSpan={2}>
                                 合计
                             </Table.Summary.Cell>
-                            {AMOUNT_KEYS.map((key, i) => (
+                            {amountKeys.map((key, i) => (
                                 <Table.Summary.Cell key={key} index={2 + i} {...AMOUNT_COL}>
                                     {fmtAmount(totals[key], true)}
                                 </Table.Summary.Cell>
@@ -416,7 +463,7 @@ export default function TrialBalancePage() {
                             {/* 数量跨科目、跨单位相加无意义，合计行数量列留白。 */}
                             {showQty &&
                                 QTY_KEYS.map((key, i) => (
-                                    <Table.Summary.Cell key={key} index={8 + i} />
+                                    <Table.Summary.Cell key={key} index={2 + amountKeys.length + i} />
                                 ))}
                         </Table.Summary.Row>
                     }

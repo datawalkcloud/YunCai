@@ -38,6 +38,8 @@ export interface LedgerConditions {
     includeIdleAccounts?: boolean
     /** 数量金额式：明细账在借/贷/结存各带数量、单价、金额三栏（仅数量核算科目有值）。 */
     showQtyAmount?: boolean
+    /** 币种筛选：指定币别 id 时科目余额表按该币种查看（原币 + 本位币四列）；留空即综合本位币。 */
+    currencyId?: string
     /** 辅助核算类别，取值见 ASSIST_TYPES。 */
     assistType?: number
     /** 组合表的次类别。 */

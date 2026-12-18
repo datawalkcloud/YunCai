@@ -54,6 +54,12 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>单价（数量核算分录才有值）。</summary>
         public decimal UnitPrice { get; init; }
 
+        /// <summary>该分录登记的币别（外币核算分录才有值，本位币分录为 null）。</summary>
+        public Guid? CurrencyId { get; init; }
+
+        /// <summary>原币金额（外币核算分录才有值，本位币分录为 0）。符号与登记原币一致（红字为负），发生方向按借/贷侧判定。</summary>
+        public decimal ForeignAmount { get; init; }
+
         /// <summary>净额（借 - 贷），账簿内部一律以此口径累计。</summary>
         public decimal NetDebit => Debit - Credit;
 

@@ -55,6 +55,13 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>币别口径。</summary>
         public LedgerCurrencyScope Currency { get; init; } = LedgerCurrencyScope.Base;
 
+        /// <summary>
+        /// 指定币种标识（科目余额表「按币种查看」）：非空时账簿只统计该币别的分录，
+        /// 期初取该币别启用期初 + 起始日前该币别已过账分录，本位币列为该币别折算额。
+        /// 为空即综合本位币口径（全部币种折算合计，无原币列）。
+        /// </summary>
+        public Guid? CurrencyId { get; init; }
+
         /// <summary>摘要关键字（包含匹配）。</summary>
         public string? SummaryKeyword { get; init; }
 

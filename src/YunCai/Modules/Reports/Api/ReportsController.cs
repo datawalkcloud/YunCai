@@ -94,6 +94,7 @@ namespace YunCai.Modules.Reports.Api
             [FromQuery] int? quarter,
             [FromQuery] string? method,
             [FromQuery] bool? showQtyAmount,
+            [FromQuery] Guid? currencyId,
             CancellationToken cancellationToken)
         {
             if (!ReportExportKindText.TryParse(kind ?? string.Empty, out var exportKind))
@@ -123,7 +124,7 @@ namespace YunCai.Modules.Reports.Api
                     return File(xls, CashFlowXlsBuilder.ContentType, xlsName);
                 }
 
-                var book = await _reportExportService.ExportAsync(accountSetId, exportKind, year, month, quarter, showQtyAmount ?? false, cancellationToken);
+                var book = await _reportExportService.ExportAsync(accountSetId, exportKind, year, month, quarter, showQtyAmount ?? false, currencyId, cancellationToken);
                 return File(FlatWorkbookBuilder.Build(book), FlatWorkbook.XlsxContentType, book.FileName);
             }
             catch (ReportException ex)
@@ -157,6 +158,7 @@ namespace YunCai.Modules.Reports.Api
             [FromQuery] bool? showQtyAmount,
             [FromQuery] string? method,
             [FromQuery] bool showLastYear = false,
+            [FromQuery] Guid? currencyId = null,
             CancellationToken cancellationToken = default)
         {
             if (!ReportExportKindText.TryParse(kind ?? string.Empty, out var printKind))
@@ -187,6 +189,7 @@ namespace YunCai.Modules.Reports.Api
                     HideZeroBalance = hideZeroBalance ?? false,
                     HideNoActivity = hideNoActivity ?? false,
                     ShowQtyAmount = showQtyAmount ?? false,
+                    CurrencyId = currencyId,
                 };
 
                 object page = printKind switch
@@ -282,6 +285,7 @@ namespace YunCai.Modules.Reports.Api
             [FromQuery] bool? hideZeroBalance,
             [FromQuery] bool? hideNoActivity,
             [FromQuery] bool? showQtyAmount,
+            [FromQuery] Guid? currencyId,
             CancellationToken cancellationToken)
         {
             try
@@ -297,6 +301,7 @@ namespace YunCai.Modules.Reports.Api
                     HideZeroBalance = hideZeroBalance ?? false,
                     HideNoActivity = hideNoActivity ?? false,
                     ShowQtyAmount = showQtyAmount ?? false,
+                    CurrencyId = currencyId,
                 }, cancellationToken);
                 return Ok(result);
             }
