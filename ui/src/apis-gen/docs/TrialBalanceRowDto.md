@@ -16,6 +16,16 @@ Name | Type
 `periodCredit` | number
 `endingDebit` | number
 `endingCredit` | number
+`yearDebit` | number
+`yearCredit` | number
+`openingDebitForeign` | number
+`openingCreditForeign` | number
+`periodDebitForeign` | number
+`periodCreditForeign` | number
+`yearDebitForeign` | number
+`yearCreditForeign` | number
+`endingDebitForeign` | number
+`endingCreditForeign` | number
 `isQuantityAccounted` | boolean
 `unit` | string
 `openingQty` | number
@@ -40,6 +50,16 @@ const example = {
   "periodCredit": null,
   "endingDebit": null,
   "endingCredit": null,
+  "yearDebit": null,
+  "yearCredit": null,
+  "openingDebitForeign": null,
+  "openingCreditForeign": null,
+  "periodDebitForeign": null,
+  "periodCreditForeign": null,
+  "yearDebitForeign": null,
+  "yearCreditForeign": null,
+  "endingDebitForeign": null,
+  "endingCreditForeign": null,
   "isQuantityAccounted": null,
   "unit": null,
   "openingQty": null,

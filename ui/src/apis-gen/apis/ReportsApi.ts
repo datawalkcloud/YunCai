@@ -180,6 +180,7 @@ export interface AccountsetsAccountSetIdReportsExportGetRequest {
     quarter?: number;
     method?: string;
     showQtyAmount?: boolean;
+    currencyId?: string;
 }
 
 export interface AccountsetsAccountSetIdReportsFinancialSummaryGetRequest {
@@ -224,6 +225,7 @@ export interface AccountsetsAccountSetIdReportsPdfGetRequest {
     showQtyAmount?: boolean;
     method?: string;
     showLastYear?: boolean;
+    currencyId?: string;
 }
 
 export interface AccountsetsAccountSetIdReportsPeriodGetRequest {
@@ -253,6 +255,7 @@ export interface AccountsetsAccountSetIdReportsTrialBalanceGetRequest {
     hideZeroBalance?: boolean;
     hideNoActivity?: boolean;
     showQtyAmount?: boolean;
+    currencyId?: string;
 }
 
 /**
@@ -665,6 +668,7 @@ export interface ReportsApiInterface {
      * @param {number} [quarter] 
      * @param {string} [method] 
      * @param {boolean} [showQtyAmount] 
+     * @param {string} [currencyId] 
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
      */
@@ -679,6 +683,7 @@ export interface ReportsApiInterface {
      * @param {number} [quarter] 
      * @param {string} [method] 
      * @param {boolean} [showQtyAmount] 
+     * @param {string} [currencyId] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
@@ -809,6 +814,7 @@ export interface ReportsApiInterface {
      * @param {boolean} [showQtyAmount] 
      * @param {string} [method] 
      * @param {boolean} [showLastYear] 
+     * @param {string} [currencyId] 
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
      */
@@ -832,6 +838,7 @@ export interface ReportsApiInterface {
      * @param {boolean} [showQtyAmount] 
      * @param {string} [method] 
      * @param {boolean} [showLastYear] 
+     * @param {string} [currencyId] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
@@ -925,6 +932,7 @@ export interface ReportsApiInterface {
      * @param {boolean} [hideZeroBalance] 
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [showQtyAmount] 
+     * @param {string} [currencyId] 
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
      */
@@ -942,6 +950,7 @@ export interface ReportsApiInterface {
      * @param {boolean} [hideZeroBalance] 
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [showQtyAmount] 
+     * @param {string} [currencyId] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
@@ -1805,6 +1814,10 @@ export class ReportsApi extends runtime.BaseAPI implements ReportsApiInterface {
             queryParameters['showQtyAmount'] = requestParameters['showQtyAmount'];
         }
 
+        if (requestParameters['currencyId'] != null) {
+            queryParameters['currencyId'] = requestParameters['currencyId'];
+        }
+
         const headerParameters: runtime.HTTPHeaders = {};
 
 
@@ -2115,6 +2128,10 @@ export class ReportsApi extends runtime.BaseAPI implements ReportsApiInterface {
             queryParameters['showLastYear'] = requestParameters['showLastYear'];
         }
 
+        if (requestParameters['currencyId'] != null) {
+            queryParameters['currencyId'] = requestParameters['currencyId'];
+        }
+
         const headerParameters: runtime.HTTPHeaders = {};
 
 
@@ -2336,6 +2353,10 @@ export class ReportsApi extends runtime.BaseAPI implements ReportsApiInterface {
 
         if (requestParameters['showQtyAmount'] != null) {
             queryParameters['showQtyAmount'] = requestParameters['showQtyAmount'];
+        }
+
+        if (requestParameters['currencyId'] != null) {
+            queryParameters['currencyId'] = requestParameters['currencyId'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};

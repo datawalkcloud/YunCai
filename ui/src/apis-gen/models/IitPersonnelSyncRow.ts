@@ -85,6 +85,30 @@ export interface IitPersonnelSyncRow {
      * @memberof IitPersonnelSyncRow
      */
     leaveDate?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof IitPersonnelSyncRow
+     */
+    birthDate?: string | null;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof IitPersonnelSyncRow
+     */
+    isDisabled?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof IitPersonnelSyncRow
+     */
+    isMartyrFamily?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof IitPersonnelSyncRow
+     */
+    isSoloElder?: boolean;
 }
 
 /**
@@ -115,6 +139,10 @@ export function IitPersonnelSyncRowFromJSONTyped(json: any, ignoreDiscriminator:
         'statusText': json['statusText'] == null ? undefined : json['statusText'],
         'hireDate': json['hireDate'] == null ? undefined : json['hireDate'],
         'leaveDate': json['leaveDate'] == null ? undefined : json['leaveDate'],
+        'birthDate': json['birthDate'] == null ? undefined : json['birthDate'],
+        'isDisabled': json['isDisabled'] == null ? undefined : json['isDisabled'],
+        'isMartyrFamily': json['isMartyrFamily'] == null ? undefined : json['isMartyrFamily'],
+        'isSoloElder': json['isSoloElder'] == null ? undefined : json['isSoloElder'],
     };
 }
 
@@ -140,6 +168,10 @@ export function IitPersonnelSyncRowToJSONTyped(value?: IitPersonnelSyncRow | nul
         'statusText': value['statusText'],
         'hireDate': value['hireDate'],
         'leaveDate': value['leaveDate'],
+        'birthDate': value['birthDate'],
+        'isDisabled': value['isDisabled'],
+        'isMartyrFamily': value['isMartyrFamily'],
+        'isSoloElder': value['isSoloElder'],
     };
 }
 

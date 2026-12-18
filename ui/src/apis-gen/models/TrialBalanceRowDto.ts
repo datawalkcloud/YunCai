@@ -81,6 +81,66 @@ export interface TrialBalanceRowDto {
     endingCredit?: number;
     /**
      * 
+     * @type {number}
+     * @memberof TrialBalanceRowDto
+     */
+    yearDebit?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof TrialBalanceRowDto
+     */
+    yearCredit?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof TrialBalanceRowDto
+     */
+    openingDebitForeign?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof TrialBalanceRowDto
+     */
+    openingCreditForeign?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof TrialBalanceRowDto
+     */
+    periodDebitForeign?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof TrialBalanceRowDto
+     */
+    periodCreditForeign?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof TrialBalanceRowDto
+     */
+    yearDebitForeign?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof TrialBalanceRowDto
+     */
+    yearCreditForeign?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof TrialBalanceRowDto
+     */
+    endingDebitForeign?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof TrialBalanceRowDto
+     */
+    endingCreditForeign?: number;
+    /**
+     * 
      * @type {boolean}
      * @memberof TrialBalanceRowDto
      */
@@ -144,6 +204,16 @@ export function TrialBalanceRowDtoFromJSONTyped(json: any, ignoreDiscriminator: 
         'periodCredit': json['periodCredit'] == null ? undefined : json['periodCredit'],
         'endingDebit': json['endingDebit'] == null ? undefined : json['endingDebit'],
         'endingCredit': json['endingCredit'] == null ? undefined : json['endingCredit'],
+        'yearDebit': json['yearDebit'] == null ? undefined : json['yearDebit'],
+        'yearCredit': json['yearCredit'] == null ? undefined : json['yearCredit'],
+        'openingDebitForeign': json['openingDebitForeign'] == null ? undefined : json['openingDebitForeign'],
+        'openingCreditForeign': json['openingCreditForeign'] == null ? undefined : json['openingCreditForeign'],
+        'periodDebitForeign': json['periodDebitForeign'] == null ? undefined : json['periodDebitForeign'],
+        'periodCreditForeign': json['periodCreditForeign'] == null ? undefined : json['periodCreditForeign'],
+        'yearDebitForeign': json['yearDebitForeign'] == null ? undefined : json['yearDebitForeign'],
+        'yearCreditForeign': json['yearCreditForeign'] == null ? undefined : json['yearCreditForeign'],
+        'endingDebitForeign': json['endingDebitForeign'] == null ? undefined : json['endingDebitForeign'],
+        'endingCreditForeign': json['endingCreditForeign'] == null ? undefined : json['endingCreditForeign'],
         'isQuantityAccounted': json['isQuantityAccounted'] == null ? undefined : json['isQuantityAccounted'],
         'unit': json['unit'] == null ? undefined : json['unit'],
         'openingQty': json['openingQty'] == null ? undefined : json['openingQty'],
@@ -174,6 +244,16 @@ export function TrialBalanceRowDtoToJSONTyped(value?: TrialBalanceRowDto | null,
         'periodCredit': value['periodCredit'],
         'endingDebit': value['endingDebit'],
         'endingCredit': value['endingCredit'],
+        'yearDebit': value['yearDebit'],
+        'yearCredit': value['yearCredit'],
+        'openingDebitForeign': value['openingDebitForeign'],
+        'openingCreditForeign': value['openingCreditForeign'],
+        'periodDebitForeign': value['periodDebitForeign'],
+        'periodCreditForeign': value['periodCreditForeign'],
+        'yearDebitForeign': value['yearDebitForeign'],
+        'yearCreditForeign': value['yearCreditForeign'],
+        'endingDebitForeign': value['endingDebitForeign'],
+        'endingCreditForeign': value['endingCreditForeign'],
         'isQuantityAccounted': value['isQuantityAccounted'],
         'unit': value['unit'],
         'openingQty': value['openingQty'],

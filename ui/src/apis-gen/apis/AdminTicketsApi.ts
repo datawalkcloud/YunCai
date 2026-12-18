@@ -36,8 +36,34 @@ export interface AdminTicketsIdReplyPutRequest {
     id: string;
 }
 
+export interface AdminTicketsIdRequesterGetRequest {
+    id: string;
+}
+
+export interface AdminTicketsIdRequesterHistoryGetRequest {
+    id: string;
+    limit?: number;
+}
+
+export interface AdminTicketsIdRequesterPhoneGetRequest {
+    id: string;
+}
+
 export interface AdminTicketsIdStartPutRequest {
     id: string;
+}
+
+export interface AdminTicketsPageGetRequest {
+    status?: number;
+    category?: number;
+    keyword?: string;
+    page?: number;
+    pageSize?: number;
+}
+
+export interface AdminTicketsSummaryGetRequest {
+    category?: number;
+    keyword?: string;
 }
 
 /**
@@ -155,6 +181,71 @@ export interface AdminTicketsApiInterface {
     adminTicketsIdReplyPut(requestParameters: AdminTicketsIdReplyPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
     /**
+     * Creates request options for adminTicketsIdRequesterGet without sending the request
+     * @param {string} id 
+     * @throws {RequiredError}
+     * @memberof AdminTicketsApiInterface
+     */
+    adminTicketsIdRequesterGetRequestOpts(requestParameters: AdminTicketsIdRequesterGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} id 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AdminTicketsApiInterface
+     */
+    adminTicketsIdRequesterGetRaw(requestParameters: AdminTicketsIdRequesterGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    adminTicketsIdRequesterGet(requestParameters: AdminTicketsIdRequesterGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for adminTicketsIdRequesterHistoryGet without sending the request
+     * @param {string} id 
+     * @param {number} [limit] 
+     * @throws {RequiredError}
+     * @memberof AdminTicketsApiInterface
+     */
+    adminTicketsIdRequesterHistoryGetRequestOpts(requestParameters: AdminTicketsIdRequesterHistoryGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} id 
+     * @param {number} [limit] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AdminTicketsApiInterface
+     */
+    adminTicketsIdRequesterHistoryGetRaw(requestParameters: AdminTicketsIdRequesterHistoryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    adminTicketsIdRequesterHistoryGet(requestParameters: AdminTicketsIdRequesterHistoryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for adminTicketsIdRequesterPhoneGet without sending the request
+     * @param {string} id 
+     * @throws {RequiredError}
+     * @memberof AdminTicketsApiInterface
+     */
+    adminTicketsIdRequesterPhoneGetRequestOpts(requestParameters: AdminTicketsIdRequesterPhoneGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} id 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AdminTicketsApiInterface
+     */
+    adminTicketsIdRequesterPhoneGetRaw(requestParameters: AdminTicketsIdRequesterPhoneGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    adminTicketsIdRequesterPhoneGet(requestParameters: AdminTicketsIdRequesterPhoneGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
      * Creates request options for adminTicketsIdStartPut without sending the request
      * @param {string} id 
      * @throws {RequiredError}
@@ -174,6 +265,58 @@ export interface AdminTicketsApiInterface {
     /**
      */
     adminTicketsIdStartPut(requestParameters: AdminTicketsIdStartPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for adminTicketsPageGet without sending the request
+     * @param {number} [status] 
+     * @param {number} [category] 
+     * @param {string} [keyword] 
+     * @param {number} [page] 
+     * @param {number} [pageSize] 
+     * @throws {RequiredError}
+     * @memberof AdminTicketsApiInterface
+     */
+    adminTicketsPageGetRequestOpts(requestParameters: AdminTicketsPageGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {number} [status] 
+     * @param {number} [category] 
+     * @param {string} [keyword] 
+     * @param {number} [page] 
+     * @param {number} [pageSize] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AdminTicketsApiInterface
+     */
+    adminTicketsPageGetRaw(requestParameters: AdminTicketsPageGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    adminTicketsPageGet(requestParameters: AdminTicketsPageGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for adminTicketsSummaryGet without sending the request
+     * @param {number} [category] 
+     * @param {string} [keyword] 
+     * @throws {RequiredError}
+     * @memberof AdminTicketsApiInterface
+     */
+    adminTicketsSummaryGetRequestOpts(requestParameters: AdminTicketsSummaryGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {number} [category] 
+     * @param {string} [keyword] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AdminTicketsApiInterface
+     */
+    adminTicketsSummaryGetRaw(requestParameters: AdminTicketsSummaryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    adminTicketsSummaryGet(requestParameters: AdminTicketsSummaryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
 }
 
@@ -397,6 +540,136 @@ export class AdminTicketsApi extends runtime.BaseAPI implements AdminTicketsApiI
     }
 
     /**
+     * Creates request options for adminTicketsIdRequesterGet without sending the request
+     */
+    async adminTicketsIdRequesterGetRequestOpts(requestParameters: AdminTicketsIdRequesterGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling adminTicketsIdRequesterGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/admin/tickets/{id}/requester`;
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async adminTicketsIdRequesterGetRaw(requestParameters: AdminTicketsIdRequesterGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.adminTicketsIdRequesterGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async adminTicketsIdRequesterGet(requestParameters: AdminTicketsIdRequesterGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.adminTicketsIdRequesterGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for adminTicketsIdRequesterHistoryGet without sending the request
+     */
+    async adminTicketsIdRequesterHistoryGetRequestOpts(requestParameters: AdminTicketsIdRequesterHistoryGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling adminTicketsIdRequesterHistoryGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['limit'] != null) {
+            queryParameters['limit'] = requestParameters['limit'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/admin/tickets/{id}/requester/history`;
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async adminTicketsIdRequesterHistoryGetRaw(requestParameters: AdminTicketsIdRequesterHistoryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.adminTicketsIdRequesterHistoryGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async adminTicketsIdRequesterHistoryGet(requestParameters: AdminTicketsIdRequesterHistoryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.adminTicketsIdRequesterHistoryGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for adminTicketsIdRequesterPhoneGet without sending the request
+     */
+    async adminTicketsIdRequesterPhoneGetRequestOpts(requestParameters: AdminTicketsIdRequesterPhoneGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling adminTicketsIdRequesterPhoneGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/admin/tickets/{id}/requester/phone`;
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async adminTicketsIdRequesterPhoneGetRaw(requestParameters: AdminTicketsIdRequesterPhoneGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.adminTicketsIdRequesterPhoneGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async adminTicketsIdRequesterPhoneGet(requestParameters: AdminTicketsIdRequesterPhoneGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.adminTicketsIdRequesterPhoneGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
      * Creates request options for adminTicketsIdStartPut without sending the request
      */
     async adminTicketsIdStartPutRequestOpts(requestParameters: AdminTicketsIdStartPutRequest): Promise<runtime.RequestOpts> {
@@ -436,6 +709,102 @@ export class AdminTicketsApi extends runtime.BaseAPI implements AdminTicketsApiI
      */
     async adminTicketsIdStartPut(requestParameters: AdminTicketsIdStartPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.adminTicketsIdStartPutRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for adminTicketsPageGet without sending the request
+     */
+    async adminTicketsPageGetRequestOpts(requestParameters: AdminTicketsPageGetRequest): Promise<runtime.RequestOpts> {
+        const queryParameters: any = {};
+
+        if (requestParameters['status'] != null) {
+            queryParameters['status'] = requestParameters['status'];
+        }
+
+        if (requestParameters['category'] != null) {
+            queryParameters['category'] = requestParameters['category'];
+        }
+
+        if (requestParameters['keyword'] != null) {
+            queryParameters['keyword'] = requestParameters['keyword'];
+        }
+
+        if (requestParameters['page'] != null) {
+            queryParameters['page'] = requestParameters['page'];
+        }
+
+        if (requestParameters['pageSize'] != null) {
+            queryParameters['pageSize'] = requestParameters['pageSize'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/admin/tickets/page`;
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async adminTicketsPageGetRaw(requestParameters: AdminTicketsPageGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.adminTicketsPageGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async adminTicketsPageGet(requestParameters: AdminTicketsPageGetRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.adminTicketsPageGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for adminTicketsSummaryGet without sending the request
+     */
+    async adminTicketsSummaryGetRequestOpts(requestParameters: AdminTicketsSummaryGetRequest): Promise<runtime.RequestOpts> {
+        const queryParameters: any = {};
+
+        if (requestParameters['category'] != null) {
+            queryParameters['category'] = requestParameters['category'];
+        }
+
+        if (requestParameters['keyword'] != null) {
+            queryParameters['keyword'] = requestParameters['keyword'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/admin/tickets/summary`;
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async adminTicketsSummaryGetRaw(requestParameters: AdminTicketsSummaryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.adminTicketsSummaryGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async adminTicketsSummaryGet(requestParameters: AdminTicketsSummaryGetRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.adminTicketsSummaryGetRaw(requestParameters, initOverrides);
     }
 
 }

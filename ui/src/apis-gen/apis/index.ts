@@ -2,7 +2,10 @@
 /* eslint-disable */
 export * from './AccountSetsApi';
 export * from './AccountsApi';
+export * from './AdminAnnouncementsApi';
+export * from './AdminInsightsApi';
 export * from './AdminTicketsApi';
+export * from './AnnouncementsApi';
 export * from './ArchivesApi';
 export * from './AssistCategoriesApi';
 export * from './AssistItemsApi';

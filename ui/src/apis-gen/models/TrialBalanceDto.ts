@@ -47,6 +47,24 @@ export interface TrialBalanceDto {
     periodText?: string;
     /**
      * 
+     * @type {string}
+     * @memberof TrialBalanceDto
+     */
+    currencyId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof TrialBalanceDto
+     */
+    currencyCode?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof TrialBalanceDto
+     */
+    currencyName?: string | null;
+    /**
+     * 
      * @type {Array<TrialBalanceRowDto>}
      * @memberof TrialBalanceDto
      */
@@ -73,6 +91,9 @@ export function TrialBalanceDtoFromJSONTyped(json: any, ignoreDiscriminator: boo
         'startDate': json['startDate'] == null ? undefined : json['startDate'],
         'endDate': json['endDate'] == null ? undefined : json['endDate'],
         'periodText': json['periodText'] == null ? undefined : json['periodText'],
+        'currencyId': json['currencyId'] == null ? undefined : json['currencyId'],
+        'currencyCode': json['currencyCode'] == null ? undefined : json['currencyCode'],
+        'currencyName': json['currencyName'] == null ? undefined : json['currencyName'],
         'rows': json['rows'] == null ? undefined : ((json['rows'] as Array<any>).map(TrialBalanceRowDtoFromJSON)),
     };
 }
@@ -91,6 +112,9 @@ export function TrialBalanceDtoToJSONTyped(value?: TrialBalanceDto | null, ignor
         'startDate': value['startDate'],
         'endDate': value['endDate'],
         'periodText': value['periodText'],
+        'currencyId': value['currencyId'],
+        'currencyCode': value['currencyCode'],
+        'currencyName': value['currencyName'],
         'rows': value['rows'] == null ? undefined : ((value['rows'] as Array<any>).map(TrialBalanceRowDtoToJSON)),
     };
 }

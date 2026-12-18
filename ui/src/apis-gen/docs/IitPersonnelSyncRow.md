@@ -17,6 +17,10 @@ Name | Type
 `statusText` | string
 `hireDate` | string
 `leaveDate` | string
+`birthDate` | string
+`isDisabled` | boolean
+`isMartyrFamily` | boolean
+`isSoloElder` | boolean
 
 ## Example
 
@@ -36,6 +40,10 @@ const example = {
   "statusText": null,
   "hireDate": null,
   "leaveDate": null,
+  "birthDate": null,
+  "isDisabled": null,
+  "isMartyrFamily": null,
+  "isSoloElder": null,
 } satisfies IitPersonnelSyncRow
 
 console.log(example)

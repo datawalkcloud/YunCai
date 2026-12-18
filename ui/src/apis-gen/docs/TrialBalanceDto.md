@@ -9,6 +9,9 @@ Name | Type
 `startDate` | string
 `endDate` | string
 `periodText` | string
+`currencyId` | string
+`currencyCode` | string
+`currencyName` | string
 `rows` | [Array&lt;TrialBalanceRowDto&gt;](TrialBalanceRowDto.md)
 
 ## Example
@@ -21,6 +24,9 @@ const example = {
   "startDate": null,
   "endDate": null,
   "periodText": null,
+  "currencyId": null,
+  "currencyCode": null,
+  "currencyName": null,
   "rows": null,
 } satisfies TrialBalanceDto
 
