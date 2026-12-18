@@ -68,6 +68,7 @@ namespace YunCai.Modules.Invoices.Application
         {
             InvoiceStatus.Pending => "未入账",
             InvoiceStatus.Posted => "已入账",
+            InvoiceStatus.Offset => "已补票",
             _ => "暂不入账",
         };
     }
@@ -270,6 +271,50 @@ namespace YunCai.Modules.Invoices.Application
 
         /// <summary>跳过的张数（不存在 / 方向不符等）。</summary>
         public int Skipped { get; init; }
+    }
+
+    /// <summary>补票冲销建议：一张真实发票可冲销的若干「未开具发票」收入。</summary>
+    public sealed class InvoiceOffsetSuggestionDto
+    {
+        /// <summary>承接收入的真实发票标识。</summary>
+        public Guid RealInvoiceId { get; init; }
+
+        /// <summary>真实发票号码。</summary>
+        public string RealInvoiceNo { get; init; } = null!;
+
+        public string PartnerName { get; init; } = null!;
+
+        public DateOnly IssueDate { get; init; }
+
+        /// <summary>真实发票价税合计（匹配依据）。</summary>
+        public decimal TotalWithTax { get; init; }
+
+        /// <summary>与之同客户 + 同属期 + 同金额、且尚未被冲销的未开票收入候选。</summary>
+        public IReadOnlyList<UninvoicedMatchDto> Candidates { get; init; } = [];
+    }
+
+    /// <summary>补票冲销候选的一条未开票收入。</summary>
+    public sealed class UninvoicedMatchDto
+    {
+        public Guid InvoiceId { get; init; }
+
+        /// <summary>占位票号（WK…）。</summary>
+        public string InvoiceNo { get; init; } = null!;
+
+        public decimal TotalWithTax { get; init; }
+
+        /// <summary>当前入账状态文案（未入账 / 已入账）。</summary>
+        public string StatusText { get; init; } = null!;
+    }
+
+    /// <summary>提交补票冲销：把若干未开票收入标记为已被某张真实发票承接。</summary>
+    public sealed class OffsetInvoiceRequest
+    {
+        /// <summary>承接收入的真实发票。</summary>
+        public Guid RealInvoiceId { get; init; }
+
+        /// <summary>待冲销的未开票收入标识集合。</summary>
+        public IReadOnlyList<Guid> UninvoicedIds { get; init; } = [];
     }
 
     /// <summary>发票资金一览表行 DTO。</summary>

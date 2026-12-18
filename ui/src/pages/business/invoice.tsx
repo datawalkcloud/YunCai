@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Button, Dropdown, Modal } from "antd";
+import { Button, DatePicker, Dropdown, Form, Input, Modal, InputNumber, Select as AntSelect } from "antd";
 import dayjs from "dayjs";
 
 import { HelpTip } from "@/components/page/help-tip";
@@ -277,10 +277,22 @@ export function InvoiceFetch() {
 
 /* ---------- 销项/进项发票列表 ---------- */
 
+/** 补票冲销建议：一张真实发票可冲销的若干未开票收入（后端 offset-suggestions 契约）。 */
+type UninvoicedMatch = { invoiceId: string; invoiceNo: string; totalWithTax: number; statusText: string };
+type OffsetSuggestion = {
+    realInvoiceId: string;
+    realInvoiceNo: string;
+    partnerName: string;
+    issueDate: string;
+    totalWithTax: number;
+    candidates: UninvoicedMatch[];
+};
+
 /** 发票状态文案 → 状态胶囊色调（纯视觉口径：完成类绿、暂不入账类橙、其余蓝，空值灰）。 */
 function invoiceStatusTone(text?: string | null): PillTone {
     if (!text) return "gray";
     if (text.includes("暂不")) return "amber";
+    if (text.includes("补票")) return "gray";
     if (text.startsWith("已")) return "green";
     return "blue";
 }
@@ -296,7 +308,9 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     const { token } = useAuth();
     const accountSetId = useCurrentAccountSetId() ?? "";
     const [showAdd, setShowAdd] = useState(false);
-    const [addForm, setAddForm] = useState({ invoiceType: "增值税专用发票", issueDate: "", invoiceNo: "", partnerName: "", goodsName: "", amount: "", taxRate: "13" });
+    const [addForm] = Form.useForm();
+    /** 发票种类联动：「未开具发票」时发票号码由系统生成、免填。 */
+    const addInvoiceType = Form.useWatch("invoiceType", addForm);
     const [addToast, setAddToast] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -311,6 +325,10 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     const [importResult, setImportResult] = useState<InvoiceImportResult | null>(null);
     /** 一键取票弹窗：取票完成后刷新本页列表。 */
     const [showFetch, setShowFetch] = useState(false);
+    /** 补票冲销：真实发票与未开票收入的匹配建议（仅销项）。 */
+    const [offsetSuggestions, setOffsetSuggestions] = useState<OffsetSuggestion[]>([]);
+    const [showOffset, setShowOffset] = useState(false);
+    const [offsetBusy, setOffsetBusy] = useState(false);
     const importInputRef = useRef<HTMLInputElement>(null);
 
     const toggleSel = (id: string) =>
@@ -331,26 +349,29 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
         if (!token || !accountSetId || busy) {
             return;
         }
-        if (!addForm.invoiceNo.trim() || !addForm.partnerName.trim() || !addForm.issueDate) {
-            setAddToast("开票日期、发票号码、购销方名称必填");
+        // 必填校验交给 antd Form，错误直接显示在对应字段下方，不再用全局提示条。
+        const values = await addForm.validateFields().catch(() => null);
+        if (!values) {
             return;
         }
+        // 销项「未开具发票」：顾客不要票 / 跨境不对个人开票的收入，无需真实发票号码，票号由后端生成占位号。
+        const isUninvoiced = kind === "sales" && values.invoiceType === "未开具发票";
         setBusy(true);
         try {
-            const amount = Number(addForm.amount) || 0;
-            const rate = Number(addForm.taxRate) || 0;
+            const amount = Number(values.amount) || 0;
+            const rate = Number(values.taxRate) || 0;
             await new InvoicesApi(apiConfig(token!)).accountsetsAccountSetIdInvoicesPost({
                 accountSetId,
                 direction: kind === "sales" ? 1 : 2,
                 saveInvoiceRequest: {
-                    invoiceType: addForm.invoiceType,
+                    invoiceType: values.invoiceType,
                     inputDate: new Date(),
-                    issueDate: new Date(addForm.issueDate),
-                    invoiceNo: addForm.invoiceNo.trim(),
-                    partnerName: addForm.partnerName.trim(),
+                    issueDate: new Date(values.issueDate.format("YYYY-MM-DD")),
+                    invoiceNo: isUninvoiced ? "" : String(values.invoiceNo).trim(),
+                    partnerName: String(values.partnerName).trim(),
                     lines: [
                         {
-                            goodsName: addForm.goodsName.trim() || addForm.invoiceType,
+                            goodsName: String(values.goodsName ?? "").trim() || values.invoiceType,
                             amount,
                             taxRate: rate,
                             taxAmount: Math.round(amount * rate) / 100,
@@ -361,18 +382,68 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
             setShowAdd(false);
             // 开票日期若落在当前期间之外（例如账套工作期间是去年，登记本月发票），
             // 自动把期间切到开票月份，避免「提示已登记却在列表看不见」。
-            const issued = addForm.issueDate;
+            const issued = values.issueDate.format("YYYY-MM-DD");
             if (issued && (issued < period.startDate || issued > period.endDate)) {
                 const [y, m] = issued.split("-").map(Number);
                 if (y && m) setUserPeriod(makePeriod(y, m));
             }
-            setAddForm({ invoiceType: "增值税专用发票", issueDate: "", invoiceNo: "", partnerName: "", goodsName: "", amount: "", taxRate: "13" });
+            addForm.resetFields();
             setAddToast("发票已登记");
             await data.reload();
         } catch (e) {
             setAddToast(await apiErrorMessage(e, "登记失败"));
         } finally {
             setBusy(false);
+        }
+    };
+
+    /** 拉取补票冲销建议（仅销项）：真实发票与未开票收入按同客户+同属期+同金额配对。 */
+    const loadOffsetSuggestions = useCallback(async () => {
+        if (kind !== "sales" || !token || !accountSetId) {
+            setOffsetSuggestions([]);
+            return;
+        }
+        try {
+            const res = await fetch(`/api/accountsets/${accountSetId}/invoices/offset-suggestions`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            setOffsetSuggestions(res.ok ? ((await res.json()) as OffsetSuggestion[]) : []);
+        } catch {
+            // 建议非关键路径，失败静默，不打断列表。
+        }
+    }, [kind, token, accountSetId]);
+
+    // 列表数据变化（首次加载 / 新增 / 取票 / 批量后 reload）时刷新冲销建议。
+    useEffect(() => {
+        void loadOffsetSuggestions();
+    }, [loadOffsetSuggestions, data.invoices]);
+
+    /** 执行补票冲销：把某张真实发票匹配到的未开票收入标记为已承接。 */
+    const applyOffset = async (s: OffsetSuggestion) => {
+        if (!token || !accountSetId || offsetBusy) {
+            return;
+        }
+        setOffsetBusy(true);
+        try {
+            const res = await fetch(`/api/accountsets/${accountSetId}/invoices/offset`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+                body: JSON.stringify({ realInvoiceId: s.realInvoiceId, uninvoicedIds: s.candidates.map((c) => c.invoiceId) }),
+            });
+            if (!res.ok) {
+                setAddToast(await apiErrorMessage(await res.json().catch(() => null), "冲销失败"));
+                return;
+            }
+            const r = (await res.json()) as { affected: number; skipped: number };
+            setAddToast(
+                `已冲销 ${r.affected ?? 0} 条未开票收入` +
+                    (r.skipped ? `，跳过 ${r.skipped} 条（已结账期间无法反过账等）` : ""),
+            );
+            await data.reload();
+        } catch (e) {
+            setAddToast(e instanceof Error ? e.message : "冲销失败");
+        } finally {
+            setOffsetBusy(false);
         }
     };
 
@@ -657,7 +728,7 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                         <CheckBox label="显示所有信息" checked={showAll} onChange={setShowAll} />
                         {kind === "sales" && <WipBtn title="开具发票建设中，后端未提供端点">开具发票</WipBtn>}
                         <Btn title="从电子税务局取回开票日期落在本期间的发票" onClick={() => setShowFetch(true)}>一键取票</Btn>
-                        <Btn variant="primary" dropdown onClick={() => setShowAdd(true)}>新增发票</Btn>
+                        <Btn variant="primary" dropdown onClick={() => { addForm.resetFields(); setShowAdd(true); }}>新增发票</Btn>
                         <ExportBtn disabled={busy} title="导出当前期间的发票为 .xlsx" onClick={() => void exportInvoices()}>导出</ExportBtn>
                         <Btn dropdown title="从 .xlsx 导入发票" onClick={() => setShowImport(true)}>导入</Btn>
                         <PrintBtn disabled={busy} onClick={() => void printInvoices()} title="打印当前期间的发票清单（后端生成 PDF）">打印列表</PrintBtn>
@@ -702,6 +773,14 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                         {selected.size > 0 && (
                             <span className="ml-auto text-[12.5px] text-(--brand)">已选 {selected.size} 张</span>
                         )}
+                    </div>
+                )}
+                {kind === "sales" && offsetSuggestions.length > 0 && (
+                    <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-(--brand) bg-(--brand-soft) px-4 py-2.5 text-[13px]">
+                        <span>
+                            检测到 <b className="tabular-nums">{offsetSuggestions.length}</b> 张发票与未开票收入金额匹配，建议冲销以避免重复确认收入。
+                        </span>
+                        <Btn className="ml-auto" onClick={() => setShowOffset(true)}>查看并冲销</Btn>
                     </div>
                 )}
                 <Table
@@ -755,20 +834,81 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                         </div>
                     }
                 >
+                    <Form
+                        form={addForm}
+                        layout="horizontal"
+                        labelAlign="right"
+                        labelCol={{ style: { width: 110 } }}
+                        wrapperCol={{ style: { width: 240 } }}
+                        initialValues={{ invoiceType: "增值税专用发票", taxRate: 13 }}
+                        className="px-1 text-[13px] text-(--foreground)"
+                    >
+                        <Form.Item label="发票种类" name="invoiceType">
+                            <AntSelect
+                                options={(kind === "sales"
+                                    ? ["增值税专用发票", "增值税普通发票", "电子发票", "未开具发票"]
+                                    : ["增值税专用发票", "增值税普通发票", "电子发票"]
+                                ).map((v) => ({ value: v, label: v }))}
+                            />
+                        </Form.Item>
+                        <Form.Item label="开票日期" name="issueDate" rules={[{ required: true, message: "请选择开票日期" }]}>
+                            <DatePicker className="w-full" placeholder="请选择" />
+                        </Form.Item>
+                        <Form.Item
+                            label="发票号码"
+                            name="invoiceNo"
+                            rules={[{ required: addInvoiceType !== "未开具发票", message: "请填写发票号码" }]}
+                        >
+                            <Input
+                                disabled={addInvoiceType === "未开具发票"}
+                                placeholder={addInvoiceType === "未开具发票" ? "系统自动生成" : undefined}
+                            />
+                        </Form.Item>
+                        <Form.Item label={kind === "sales" ? "客户名称" : "供应商名称"} name="partnerName" rules={[{ required: true, message: "请填写名称" }]}>
+                            <Input />
+                        </Form.Item>
+                        <Form.Item label="商品名称" name="goodsName">
+                            <Input />
+                        </Form.Item>
+                        <Form.Item label="不含税金额" name="amount">
+                            <InputNumber className="w-full" min={0} controls={false} />
+                        </Form.Item>
+                        <Form.Item label="税率(%)" name="taxRate">
+                            <InputNumber className="w-full" min={0} max={100} controls={false} />
+                        </Form.Item>
+                    </Form>
+                </Dialog>
+            )}
+            {/* 补票冲销弹窗 */}
+            {showOffset && (
+                <Dialog
+                    title="补票冲销"
+                    width={640}
+                    onClose={() => setShowOffset(false)}
+                    footer={
+                        <div className="flex justify-end">
+                            <Btn onClick={() => setShowOffset(false)}>关闭</Btn>
+                        </div>
+                    }
+                >
                     <div className="flex flex-col gap-3 px-1 text-[13px] text-(--foreground)">
-                        {([
-                            ["发票种类：", <Select key="t" className={FORM_CONTROL_W} value={addForm.invoiceType} onChange={(v) => setAddForm({ ...addForm, invoiceType: v })} options={["增值税专用发票", "增值税普通发票", "电子发票"]} />],
-                            ["开票日期：", <DateInput key="d" className={FORM_CONTROL_W} value={addForm.issueDate} onChange={(v) => setAddForm({ ...addForm, issueDate: v })} />],
-                            ["发票号码：", <TextInput key="n" className={FORM_CONTROL_W} value={addForm.invoiceNo} onChange={(v) => setAddForm({ ...addForm, invoiceNo: v })} />],
-                            [kind === "sales" ? "客户名称：" : "供应商名称：", <TextInput key="p" className={FORM_CONTROL_W} value={addForm.partnerName} onChange={(v) => setAddForm({ ...addForm, partnerName: v })} />],
-                            ["商品名称：", <TextInput key="g" className={FORM_CONTROL_W} value={addForm.goodsName} onChange={(v) => setAddForm({ ...addForm, goodsName: v })} />],
-                            ["不含税金额：", <TextInput key="a" className={`${FORM_CONTROL_W} text-right tabular-nums`} value={addForm.amount} onChange={(v) => setAddForm({ ...addForm, amount: v.replace(/[^\d.]/g, "") })} />],
-                            ["税率(%)：", <TextInput key="r" className={`${FORM_CONTROL_W} text-right tabular-nums`} value={addForm.taxRate} onChange={(v) => setAddForm({ ...addForm, taxRate: v.replace(/[^\d.]/g, "") })} />],
-                        ] as Array<[string, ReactNode]>).map(([label, control]) => (
-                            <label key={label} className="flex items-center gap-3">
-                                <span className={`${FORM_LABEL_W} text-right`}>{label}</span>
-                                {control}
-                            </label>
+                        <HintBox>
+                            把「未开具发票」的未开票收入标记为已被这张真实发票承接：标记后该未开票收入不再单独生成凭证；若它已出过凭证，会自动反过账回收，改由真实发票确认收入，避免重复计收入。
+                        </HintBox>
+                        {offsetSuggestions.length === 0 && <EmptyTip text="暂无可冲销的匹配项" />}
+                        {offsetSuggestions.map((s) => (
+                            <div key={s.realInvoiceId} className="rounded-lg border border-(--border) p-3">
+                                <div className="mb-1 font-medium">
+                                    {s.realInvoiceNo} · {s.partnerName} · ¥{fmtAmount(s.totalWithTax, true)}
+                                </div>
+                                <div className="mb-2 text-[12px] text-(--muted-foreground)">
+                                    匹配未开票收入：
+                                    {s.candidates.map((c) => `${c.invoiceNo}（${c.statusText}）`).join("、")}
+                                </div>
+                                <Btn variant="primary" disabled={offsetBusy} onClick={() => void applyOffset(s)}>
+                                    冲销这 {s.candidates.length} 条
+                                </Btn>
+                            </div>
                         ))}
                     </div>
                 </Dialog>
@@ -1026,7 +1166,11 @@ export function ExpenseBill() {
     const [toast, setToast] = useState<string | null>(null);
 
     const [accounts, setAccounts] = useState<AccountDto[]>([]);
-    const [form, setForm] = useState<ExpenseFormState | null>(null);
+    const [showExpense, setShowExpense] = useState(false);
+    const [expForm] = Form.useForm();
+    const expAmount = Number(Form.useWatch("amount", expForm) || 0);
+    const expTax = Number(Form.useWatch("deductibleTax", expForm) || 0);
+    const expBillNo = Form.useWatch("billNo", expForm);
     const [editId, setEditId] = useState<string | null>(null);
     const [voucherIds, setVoucherIds] = useState<string[]>([]);
     const [showVoucher, setShowVoucher] = useState(false);
@@ -1090,52 +1234,42 @@ export function ExpenseBill() {
     /** 打开新增 / 编辑弹窗；编辑时回填单据要素。 */
     const openEdit = (bill?: ExpenseBillDto) => {
         setEditId(bill?.id ?? null);
-        setForm(
+        expForm.setFieldsValue(
             bill
                 ? {
                       billNo: bill.billNo ?? "",
-                      billDate: fmtDate(bill.billDate),
+                      billDate: bill.billDate ? dayjs(fmtDate(bill.billDate)) : null,
                       reason: bill.reason ?? "",
                       expenseType: bill.expenseType ?? "",
                       payee: bill.payee ?? "",
                       settleMethod: bill.settleMethod ?? "",
-                      amount: String(bill.amount ?? ""),
-                      deductibleTax: String(bill.deductibleTax ?? ""),
+                      amount: bill.amount ?? "",
+                      deductibleTax: bill.deductibleTax ?? "",
                   }
-                : emptyExpenseForm(period.startDate),
+                : { ...emptyExpenseForm(period.startDate), billDate: dayjs(period.startDate) },
         );
+        setShowExpense(true);
     };
 
     const submitForm = async () => {
-        if (!token || !accountSetId || !form || busy) {
+        if (!token || !accountSetId || busy) {
             return;
         }
-        const amount = Number(form.amount || 0);
-        const tax = Number(form.deductibleTax || 0);
-        if (!form.reason.trim()) {
-            setToast("请填写费用事由");
+        // 必填与金额校验交给 antd Form，错误显示在字段下方。
+        const values = await expForm.validateFields().catch(() => null);
+        if (!values) {
             return;
         }
-        if (!form.expenseType.trim()) {
-            setToast("请填写费用类型");
-            return;
-        }
-        if (!(amount > 0)) {
-            setToast("单据金额需大于 0");
-            return;
-        }
-        if (!(tax >= 0) || tax >= amount) {
-            setToast("可抵扣税额需大于等于 0 且小于单据金额");
-            return;
-        }
+        const amount = Number(values.amount || 0);
+        const tax = Number(values.deductibleTax || 0);
         setBusy(true);
         const body = {
-            billNo: form.billNo.trim() || undefined,
-            billDate: new Date(form.billDate),
-            reason: form.reason.trim(),
-            expenseType: form.expenseType.trim(),
-            payee: form.payee.trim() || undefined,
-            settleMethod: form.settleMethod || undefined,
+            billNo: String(values.billNo ?? "").trim() || undefined,
+            billDate: new Date(values.billDate.format("YYYY-MM-DD")),
+            reason: String(values.reason).trim(),
+            expenseType: String(values.expenseType).trim(),
+            payee: String(values.payee ?? "").trim() || undefined,
+            settleMethod: values.settleMethod || undefined,
             amount,
             deductibleTax: tax,
         };
@@ -1147,7 +1281,7 @@ export function ExpenseBill() {
                 await api.accountsetsAccountSetIdExpensebillsPost({ accountSetId, saveExpenseBillRequest: body });
             }
             setToast(editId ? "已保存修改" : "已新增费用单据");
-            setForm(null);
+            setShowExpense(false);
             setEditId(null);
             await reload();
         } catch (err) {
@@ -1436,12 +1570,12 @@ export function ExpenseBill() {
             </div>
             <Pager total={visible.length} />
             {/* 新增 / 编辑单据 */}
-            {form && (
+            {showExpense && (
                 <Dialog
-                    title={editId ? `编辑费用单据 ${form.billNo}` : "新增费用单据"}
+                    title={editId ? `编辑费用单据 ${expBillNo ?? ""}` : "新增费用单据"}
                     width={520}
                     onClose={() => {
-                        setForm(null);
+                        setShowExpense(false);
                         setEditId(null);
                     }}
                     footer={
@@ -1451,7 +1585,7 @@ export function ExpenseBill() {
                             </Btn>
                             <Btn
                                 onClick={() => {
-                                    setForm(null);
+                                    setShowExpense(false);
                                     setEditId(null);
                                 }}
                             >
@@ -1460,29 +1594,67 @@ export function ExpenseBill() {
                         </div>
                     }
                 >
-                    <div className="flex flex-col gap-3 px-1 text-[13px] text-(--foreground)">
-                        <HintBox>
-                            单据编号留空时自动生成（FY-0001）。单据金额为含税总额，可抵扣税额需小于单据金额。
-                        </HintBox>
-                        {([
-                            ["单据编号：", <TextInput key="no" className={FORM_CONTROL_W} value={form.billNo} placeholder="留空自动生成" onChange={(v) => setForm({ ...form, billNo: v })} />],
-                            ["单据日期：", <DateInput key="d" className={FORM_CONTROL_W} value={form.billDate} onChange={(v) => setForm({ ...form, billDate: v })} />],
-                            ["费用事由：", <TextInput key="r" className={FORM_CONTROL_W} value={form.reason} onChange={(v) => setForm({ ...form, reason: v })} />],
-                            ["费用类型：", <Select key="t" className={FORM_CONTROL_W} value={form.expenseType} onChange={(v) => setForm({ ...form, expenseType: v })} options={["办公费", "差旅费", "业务招待费", "水电费", "房租", "通讯费", "运输费", "其他"]} />],
-                            ["收款人：", <TextInput key="p" className={FORM_CONTROL_W} value={form.payee} onChange={(v) => setForm({ ...form, payee: v })} />],
-                            ["结算方式：", <Select key="s" className={FORM_CONTROL_W} value={form.settleMethod} onChange={(v) => setForm({ ...form, settleMethod: v })} options={SETTLE_METHODS} />],
-                            ["单据金额：", <TextInput key="a" className={`${FORM_CONTROL_W} text-right tabular-nums`} value={form.amount} placeholder="含税总额" onChange={(v) => setForm({ ...form, amount: v.replace(/[^\d.]/g, "") })} />],
-                            ["可抵扣税额：", <TextInput key="x" className={`${FORM_CONTROL_W} text-right tabular-nums`} value={form.deductibleTax} placeholder="无进项税额填 0" onChange={(v) => setForm({ ...form, deductibleTax: v.replace(/[^\d.]/g, "") })} />],
-                        ] as Array<[string, ReactNode]>).map(([label, control]) => (
-                            <label key={label} className="flex items-center gap-3">
-                                <span className={`${FORM_LABEL_W} text-right`}>{label}</span>
-                                {control}
-                            </label>
-                        ))}
-                        <div className="pl-[122px] text-[12px] text-(--muted-foreground)">
-                            不含税金额 {(Number(form.amount || 0) - Number(form.deductibleTax || 0)).toFixed(2)} 元
-                        </div>
-                    </div>
+                    <Form
+                        form={expForm}
+                        layout="horizontal"
+                        labelAlign="right"
+                        labelCol={{ style: { width: 110 } }}
+                        wrapperCol={{ style: { width: 260 } }}
+                        className="px-1 text-[13px] text-(--foreground)"
+                    >
+                        <Form.Item wrapperCol={{ style: { maxWidth: 460 } }}>
+                            <HintBox>
+                                单据编号留空时自动生成（FY-0001）。单据金额为含税总额，可抵扣税额需小于单据金额。
+                            </HintBox>
+                        </Form.Item>
+                        <Form.Item label="单据编号" name="billNo">
+                            <Input placeholder="留空自动生成" />
+                        </Form.Item>
+                        <Form.Item label="单据日期" name="billDate" rules={[{ required: true, message: "请选择单据日期" }]}>
+                            <DatePicker className="w-full" placeholder="请选择" />
+                        </Form.Item>
+                        <Form.Item label="费用事由" name="reason" rules={[{ required: true, whitespace: true, message: "请填写费用事由" }]}>
+                            <Input />
+                        </Form.Item>
+                        <Form.Item label="费用类型" name="expenseType" rules={[{ required: true, message: "请选择费用类型" }]}>
+                            <AntSelect options={["办公费", "差旅费", "业务招待费", "水电费", "房租", "通讯费", "运输费", "其他"].map((v) => ({ value: v, label: v }))} />
+                        </Form.Item>
+                        <Form.Item label="收款人" name="payee">
+                            <Input />
+                        </Form.Item>
+                        <Form.Item label="结算方式" name="settleMethod">
+                            <AntSelect options={SETTLE_METHODS.map((v) => ({ value: v, label: v }))} />
+                        </Form.Item>
+                        <Form.Item
+                            label="单据金额"
+                            name="amount"
+                            rules={[
+                                { required: true, message: "请填写单据金额" },
+                                { validator: (_, v) => (Number(v) > 0 ? Promise.resolve() : Promise.reject(new Error("单据金额需大于 0"))) },
+                            ]}
+                        >
+                            <InputNumber className="w-full" min={0} controls={false} placeholder="含税总额" />
+                        </Form.Item>
+                        <Form.Item
+                            label="可抵扣税额"
+                            name="deductibleTax"
+                            dependencies={["amount"]}
+                            rules={[
+                                { validator: (_, v) => {
+                                    const tax = Number(v || 0);
+                                    const amt = Number(expForm.getFieldValue("amount") || 0);
+                                    if (tax < 0) return Promise.reject(new Error("可抵扣税额需大于等于 0"));
+                                    if (tax >= amt) return Promise.reject(new Error("可抵扣税额需小于单据金额"));
+                                    return Promise.resolve();
+                                } },
+                            ]}
+                        >
+                            <InputNumber className="w-full" min={0} controls={false} placeholder="无进项税额填 0" />
+                        </Form.Item>
+                        <Form.Item label=" " colon={false}>
+                            <span className="text-[12px] text-(--muted-foreground)">不含税金额 {(expAmount - expTax).toFixed(2)} 元</span>
+                        </Form.Item>
+                    </Form>
                 </Dialog>
             )}
             {/* 生成凭证 */}

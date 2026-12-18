@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Radio, Spin } from "antd";
+import { DatePicker, Form, Input, Radio, Select as AntSelect, Spin } from "antd";
 import { CheckCircleFilledIcon } from "tdesign-icons-react";
 import dayjs from "dayjs";
 import { useNavigate } from "react-router";
@@ -30,12 +30,12 @@ import {
     type TaxInvoiceSyncSummary,
     type TaxPortalLoginResponse,
 } from "@/lib/tax-portal";
-import { TAX_REGIONS, toOptions } from "@/lib/tax-regions";
+import { TAX_REGIONS } from "@/lib/tax-regions";
 import { TAXPAYERS } from "@/pages/settings/account-sets/account-set-form-data";
 
-import { Btn, DateInput, Dialog, HintBox, Select, Table, TextInput, Toast } from "./components/ui";
+import { Btn, Dialog, HintBox, Table, Toast } from "./components/ui";
 import type { Col } from "./components/ui";
-import { AgreementRow, FieldRow, StepBar, TaxLoginStepFields } from "./components/TaxLoginStep";
+import { AgreementRow, StepBar, TaxLoginStepFields } from "./components/TaxLoginStep";
 import { setPath } from "@/accountSets/url-id";
 import {
     DEFAULT_TAX_LOGIN_VALUES,
@@ -86,11 +86,9 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
 
     const [step, setStep] = useState<1 | 2 | 3>(1);
     const [agreed, setAgreed] = useState(false);
-    const [companyName, setCompanyName] = useState("");
-    const [taxpayerNumber, setTaxpayerNumber] = useState("");
-    const [taxpayerType, setTaxpayerType] = useState<number>(TAXPAYERS[1].value);
-    const [region, setRegion] = useState("");
-    const [range, setRange] = useState(defaultRange);
+    const [fetchForm] = Form.useForm();
+    const taxpayerNumberWatch = Form.useWatch("taxpayerNumber", fetchForm);
+    const rangeWatch = Form.useWatch("range", fetchForm) as [dayjs.Dayjs, dayjs.Dayjs] | undefined;
     const [login, setLogin] = useState<TaxLoginValues>(DEFAULT_TAX_LOGIN_VALUES);
     const [toast, setToast] = useState<string | null>(null);
     const [helpOpen, setHelpOpen] = useState(false);
@@ -107,10 +105,14 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
     useEffect(() => {
         if (prefilledRef.current || !accountSet) return;
         prefilledRef.current = true;
-        setCompanyName(accountSet.companyName ?? "");
-        setTaxpayerNumber(accountSet.taxpayerNumber ?? "");
-        setTaxpayerType(accountSet.taxpayerType ?? TAXPAYERS[1].value);
-        setRegion(accountSet.taxRegion ?? "");
+        const r = defaultRange();
+        fetchForm.setFieldsValue({
+            companyName: accountSet.companyName ?? "",
+            taxpayerNumber: accountSet.taxpayerNumber ?? "",
+            taxpayerType: accountSet.taxpayerType ?? TAXPAYERS[1].value,
+            region: accountSet.taxRegion ?? "",
+            range: [dayjs(r.start), dayjs(r.end)],
+        });
         setLogin({
             loginType: accountSet.taxLoginType ?? DEFAULT_TAX_LOGIN_VALUES.loginType,
             identityType: accountSet.taxIdentityType ?? DEFAULT_TAX_LOGIN_VALUES.identityType,
@@ -118,7 +120,7 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
             password: "",
             passwordSaved: accountSet.taxLoginPasswordSet ?? false,
         });
-    }, [accountSet]);
+    }, [accountSet, fetchForm]);
 
     /**
      * 把第一步与第二步的税局资料写回账套。后端更新接口里可空字段「不传即保持原值」，
@@ -126,6 +128,10 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
      */
     const saveTaxInfo = useCallback(async () => {
         if (!accountSetId) return;
+        const companyName = String(fetchForm.getFieldValue("companyName") ?? "");
+        const taxpayerNumber = String(fetchForm.getFieldValue("taxpayerNumber") ?? "");
+        const taxpayerType = Number(fetchForm.getFieldValue("taxpayerType"));
+        const region = String(fetchForm.getFieldValue("region") ?? "");
         const api = new AccountSetsApi(apiConfig(token));
         const full = await api.accountSetsIdGet({ id: accountSetId });
         await api.accountSetsIdPut({
@@ -145,7 +151,7 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
                 taxLoginPassword: login.password.trim() || undefined,
             },
         });
-    }, [accountSetId, companyName, login.account, login.identityType, login.loginType, login.password, region, taxpayerNumber, taxpayerType, token]);
+    }, [accountSetId, fetchForm, login.account, login.identityType, login.loginType, login.password, token]);
 
     /** 登录成功即自动进入第三步取票，其余状态交给第二步自己展示。 */
     const onLoginEvent = useCallback((response: TaxPortalLoginResponse, changed: boolean) => {
@@ -163,11 +169,13 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
 
     const validateLogin = useCallback((): string | null => {
         if (!accountSetId) return "未识别当前账套，请从侧边栏重新选择账套后再试";
+        const taxpayerNumber = String(fetchForm.getFieldValue("taxpayerNumber") ?? "");
+        const region = String(fetchForm.getFieldValue("region") ?? "");
         if (!taxpayerNumber.trim() || !region) return "请先补全统一社会信用代码与报税地区";
         if (!login.account.trim()) return "请填写税局实名账号";
         if (!login.password.trim() && !login.passwordSaved) return "请填写税局实名密码";
         return null;
-    }, [accountSetId, login.account, login.password, login.passwordSaved, region, taxpayerNumber]);
+    }, [accountSetId, fetchForm, login.account, login.password, login.passwordSaved]);
 
     const flow = useTaxPortalLogin({
         accountSetId,
@@ -192,8 +200,9 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
         setSyncState("running");
         setSyncError(null);
         setResult(null);
+        const [rangeStart, rangeEnd] = (fetchForm.getFieldValue("range") ?? []) as [dayjs.Dayjs, dayjs.Dayjs];
         try {
-            const job = await syncTaxInvoices(accountSetId, token, range.start, range.end);
+            const job = await syncTaxInvoices(accountSetId, token, rangeStart.format(DAY), rangeEnd.format(DAY));
             if (syncRunRef.current !== run) return;
             if (job.needLogin) {
                 // 登录态在取票途中失效：退回第二步重新登录，登录后会自动再来一次。
@@ -218,7 +227,7 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
             setSyncState("failed");
             setSyncError(err instanceof Error && err.message ? err.message : "一键取票失败，请稍后重试。");
         }
-    }, [accountSetId, onFetched, range.end, range.start, token]);
+    }, [accountSetId, fetchForm, onFetched, token]);
 
     // 进入第三步自动开始取票；失败后由「重试」按钮再走同一条路径。
     useEffect(() => {
@@ -237,30 +246,9 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
             setToast("请先阅读并同意《税局登录业务隐私政策》");
             return;
         }
-        if (!companyName.trim()) {
-            setToast("请填写公司名称");
-            return;
-        }
-        if (!taxpayerNumber.trim()) {
-            setToast("请填写统一社会信用代码，服务器需要它才能确定要取哪家企业的发票");
-            return;
-        }
-        if (!region) {
-            setToast("请选择报税地区，服务器需要它才能打开对应省份的电子税务局");
-            return;
-        }
-        if (!range.start || !range.end) {
-            setToast("请选择开票时间区间");
-            return;
-        }
-        if (dayjs(range.end).isBefore(dayjs(range.start))) {
-            setToast("开票时间的截止日期不能早于起始日期");
-            return;
-        }
-        if (dayjs(range.start).add(MAX_RANGE_MONTHS, "month").isBefore(dayjs(range.end))) {
-            setToast(`一键取票的开票日期最长不能超过${MAX_RANGE_MONTHS}个月，请缩短区间`);
-            return;
-        }
+        // 公司名称 / 统一社会信用代码 / 报税地区 / 开票时间的必填交给 antd Form，错误显示在字段下方。
+        const ok = await fetchForm.validateFields().then(() => true).catch(() => false);
+        if (!ok) return;
         try {
             await saveTaxInfo();
             refresh();
@@ -269,7 +257,7 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
             return;
         }
         setStep(3);
-    }, [agreed, companyName, range.end, range.start, refresh, region, saveTaxInfo, taxpayerNumber]);
+    }, [agreed, fetchForm, refresh, saveTaxInfo]);
 
     const close = useCallback(() => {
         syncRunRef.current++;
@@ -396,39 +384,59 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
                 <StepBar steps={STEPS} current={step} />
 
                 {step === 1 ? (
-                    <div className="mt-5 flex flex-col gap-4">
-                        {!taxpayerNumber.trim() && (
+                    <Form form={fetchForm} layout="vertical" className="mt-5">
+                        {!String(taxpayerNumberWatch ?? "").trim() && (
                             <HintBox>当前未填写统一社会信用代码，服务器无法确定要取哪家企业的发票，请补全后继续。</HintBox>
                         )}
-                        <FieldRow label="公司名称" required hint="默认取自当前账套，保存时一并写回账套">
-                            <TextInput className={FORM_CONTROL_W} value={companyName} onChange={setCompanyName} placeholder="营业执照上的公司全称" />
-                        </FieldRow>
-                        <FieldRow label="统一社会信用代码" required>
-                            <TextInput className={FORM_CONTROL_W} value={taxpayerNumber} onChange={setTaxpayerNumber} placeholder="请输入统一社会信用代码" />
-                        </FieldRow>
-                        <FieldRow label="增值税种类" required hint="决定取票后按哪套申报口径统计，与账套的纳税人性质同步">
-                            <Radio.Group
-                                options={TAXPAYERS.map((t) => ({ value: t.value, label: t.label }))}
-                                value={taxpayerType}
-                                onChange={(e) => setTaxpayerType(e.target.value as number)}
-                            />
-                        </FieldRow>
-                        <FieldRow label="报税地区" required hint="决定服务器打开哪个省的电子税务局">
-                            <Select className={FORM_CONTROL_W} value={region} options={toOptions(TAX_REGIONS)} onChange={setRegion} />
-                        </FieldRow>
-                        <FieldRow label="开票时间" required>
-                            <span className="flex items-center gap-2">
-                                <DateInput className={FORM_CONTROL_W} value={range.start} onChange={(start) => setRange((prev) => ({ ...prev, start }))} />
-                                <span className="shrink-0 text-[13px] text-(--foreground)">至</span>
-                                <DateInput className={FORM_CONTROL_W} value={range.end} onChange={(end) => setRange((prev) => ({ ...prev, end }))} />
-                            </span>
-                        </FieldRow>
+                        <Form.Item
+                            label="公司名称"
+                            name="companyName"
+                            extra="默认取自当前账套，保存时一并写回账套"
+                            rules={[{ required: true, whitespace: true, message: "请填写公司名称" }]}
+                        >
+                            <Input className={FORM_CONTROL_W} placeholder="营业执照上的公司全称" />
+                        </Form.Item>
+                        <Form.Item
+                            label="统一社会信用代码"
+                            name="taxpayerNumber"
+                            rules={[{ required: true, whitespace: true, message: "请填写统一社会信用代码，服务器需要它才能确定要取哪家企业的发票" }]}
+                        >
+                            <Input className={FORM_CONTROL_W} placeholder="请输入统一社会信用代码" />
+                        </Form.Item>
+                        <Form.Item label="增值税种类" name="taxpayerType" extra="决定取票后按哪套申报口径统计，与账套的纳税人性质同步">
+                            <Radio.Group options={TAXPAYERS.map((t) => ({ value: t.value, label: t.label }))} />
+                        </Form.Item>
+                        <Form.Item
+                            label="报税地区"
+                            name="region"
+                            extra="决定服务器打开哪个省的电子税务局"
+                            rules={[{ required: true, message: "请选择报税地区，服务器需要它才能打开对应省份的电子税务局" }]}
+                        >
+                            <AntSelect className={FORM_CONTROL_W} placeholder="请选择" options={TAX_REGIONS.map((v) => ({ value: v, label: v }))} />
+                        </Form.Item>
+                        <Form.Item
+                            label="开票时间"
+                            name="range"
+                            rules={[
+                                { required: true, message: "请选择开票时间区间" },
+                                {
+                                    validator: (_, v: [dayjs.Dayjs, dayjs.Dayjs] | undefined) => {
+                                        if (!v || !v[0] || !v[1]) return Promise.resolve();
+                                        if (v[1].isBefore(v[0])) return Promise.reject(new Error("开票时间的截止日期不能早于起始日期"));
+                                        if (v[0].add(MAX_RANGE_MONTHS, "month").isBefore(v[1])) return Promise.reject(new Error(`一键取票的开票日期最长不能超过${MAX_RANGE_MONTHS}个月，请缩短区间`));
+                                        return Promise.resolve();
+                                    },
+                                },
+                            ]}
+                        >
+                            <DatePicker.RangePicker allowClear={false} />
+                        </Form.Item>
                         <AgreementRow
                             checked={agreed}
                             onChange={setAgreed}
                             label={<>我已阅读并同意 <span className="text-(--brand)">《税局登录业务隐私政策》</span></>}
                         />
-                    </div>
+                    </Form>
                 ) : step === 2 ? (
                     <TaxLoginStepFields
                         flow={flow}
@@ -446,7 +454,7 @@ export function InvoiceFetchDialog({ onClose, onFetched }: { onClose: () => void
                 ) : (
                     <div className="mt-5 flex flex-col gap-4">
                         <div className="text-[13px] text-(--foreground)">
-                            开票时间：{range.start} 至 {range.end}（按税局「全量发票查询」的开票日期取数）
+                            开票时间：{rangeWatch?.[0]?.format(DAY)} 至 {rangeWatch?.[1]?.format(DAY)}（按税局「全量发票查询」的开票日期取数）
                         </div>
                         {syncState === "running" ? (
                             <div className="flex flex-col items-center gap-4 py-10 text-center">

@@ -217,6 +217,38 @@ namespace YunCai.Modules.Invoices.Api
             }
         }
 
+        /// <summary>补票冲销建议：真实发票与未开票收入按同客户 + 同属期 + 同金额配对，供前端提示确认。</summary>
+        [HttpGet("offset-suggestions")]
+        public async Task<ActionResult<IReadOnlyList<InvoiceOffsetSuggestionDto>>> OffsetSuggestions(
+            Guid accountSetId,
+            [FromQuery] DateOnly? startDate,
+            [FromQuery] DateOnly? endDate,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _invoiceService.GetOffsetSuggestionsAsync(accountSetId, startDate, endDate, cancellationToken));
+            }
+            catch (InvoiceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>执行补票冲销：把选中的未开票收入标记为已被某张真实发票承接，不再单独出凭证。</summary>
+        [HttpPost("offset")]
+        public async Task<ActionResult<BulkInvoiceResultDto>> Offset(Guid accountSetId, [FromBody] OffsetInvoiceRequest request, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _invoiceService.OffsetAsync(accountSetId, request, cancellationToken));
+            }
+            catch (InvoiceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
         /// <summary>删除发票。</summary>
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Delete(Guid accountSetId, Guid id, CancellationToken cancellationToken)

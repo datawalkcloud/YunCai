@@ -21,6 +21,9 @@ namespace YunCai.Modules.Invoices.Domain
 
         /// <summary>暂不入账。</summary>
         Suspended = 3,
+
+        /// <summary>已补票：未开具发票（未开票收入）被后续真实发票冲销，不再单独生成凭证。</summary>
+        Offset = 4,
     }
 
     /// <summary>
@@ -35,6 +38,19 @@ namespace YunCai.Modules.Invoices.Domain
 
         /// <summary>购 / 销方名称最大长度。</summary>
         public const int MaxPartnerLength = 200;
+
+        /// <summary>
+        /// 销项「未开具发票」种类：电商顾客不要票、跨境不对个人开票的未开票收入，
+        /// 直接在销项发票池按所属期确认销售额，无需真实发票号码（号码由系统生成占位号）。
+        /// </summary>
+        public const string UninvoicedType = "未开具发票";
+
+        /// <summary>占位发票号前缀，形如 <c>WK202608-1</c>（WK + 开票年月 + 当月序号）。</summary>
+        public const string UninvoicedNoPrefix = "WK";
+
+        /// <summary>是否为「未开具发票」种类（免真实发票号码）。</summary>
+        public static bool IsUninvoiced(string? invoiceType)
+            => string.Equals(invoiceType?.Trim(), UninvoicedType, System.StringComparison.Ordinal);
 
         private readonly List<InvoiceLine> _lines = new();
 
@@ -113,6 +129,15 @@ namespace YunCai.Modules.Invoices.Domain
 
         /// <summary>生成凭证标识（入账生成凭证后回填）。</summary>
         public Guid? VoucherId { get; private set; }
+
+        /// <summary>
+        /// 冲销本条「未开具发票」的真实发票标识（仅未开票收入被补票时有值）。
+        /// 有值即表示该未开票收入已由这张真票承接，不再单独确认销售额。
+        /// </summary>
+        public Guid? OffsetByInvoiceId { get; private set; }
+
+        /// <summary>是否为「未开具发票」记录（未开票收入）。</summary>
+        public bool IsUninvoicedRecord => IsUninvoiced(InvoiceType);
 
         /// <summary>商品明细行集合。</summary>
         public IReadOnlyList<InvoiceLine> Lines => _lines;
@@ -253,6 +278,36 @@ namespace YunCai.Modules.Invoices.Domain
         public void AttachVoucher(Guid voucherId)
         {
             VoucherId = voucherId == Guid.Empty ? null : voucherId;
+        }
+
+        /// <summary>
+        /// 标记本条「未开具发票」已被某张真实发票补票冲销：置为已补票、记录来源发票，
+        /// 从此不参与生成凭证（收入改由该真实发票确认）。仅未开票收入可被冲销。
+        /// </summary>
+        public void MarkOffset(Guid byInvoiceId)
+        {
+            if (!IsUninvoicedRecord)
+            {
+                throw new InvalidOperationException("仅「未开具发票」记录可被补票冲销。");
+            }
+
+            if (byInvoiceId == Guid.Empty)
+            {
+                throw new ArgumentException("必须指定冲销来源发票。");
+            }
+
+            OffsetByInvoiceId = byInvoiceId;
+            Status = InvoiceStatus.Offset;
+        }
+
+        /// <summary>撤销补票冲销：恢复为未入账，重新回到入账流程（清来源发票引用）。</summary>
+        public void ClearOffset()
+        {
+            OffsetByInvoiceId = null;
+            if (Status == InvoiceStatus.Offset)
+            {
+                Status = InvoiceStatus.Pending;
+            }
         }
 
         /// <summary>

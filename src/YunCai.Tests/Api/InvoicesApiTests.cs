@@ -85,4 +85,58 @@ public sealed class InvoicesApiTests : IDisposable
         new(System.Text.Json.JsonSerializerDefaults.Web);
 
     private sealed record InvoiceStub(Guid Id);
+
+    // —— 补票冲销：HTTP 端到端（路由 + 序列化 + 落库状态）——
+
+    private static object UninvoicedBody(string partner, decimal amount, decimal tax) => new
+    {
+        invoiceType = "未开具发票",
+        inputDate = "2026-01-10",
+        issueDate = "2026-01-10",
+        invoiceNo = "",
+        partnerName = partner,
+        lines = new[] { new { goodsName = "虚拟产品服务", amount, taxRate = 13m, taxAmount = tax } },
+    };
+
+    private static object RealBody(string invoiceNo, string partner, decimal amount, decimal tax) => new
+    {
+        invoiceType = "增值税专用发票",
+        inputDate = "2026-01-10",
+        issueDate = "2026-01-10",
+        invoiceNo,
+        partnerName = partner,
+        lines = new[] { new { goodsName = "商品", amount, taxRate = 13m, taxAmount = tax } },
+    };
+
+    [Fact]
+    public async Task OffsetSuggestion_And_Offset_EndToEnd()
+    {
+        var accountSetId = await _h.CreateAccountSetAsync("补票冲销");
+        var invoices = ApiHarness.ResourcePath(accountSetId, "invoices");
+
+        // 同客户 + 同月 + 同价税合计的未开票收入与真实发票。
+        var wkResp = await _client.PostAsJsonAsync($"{invoices}?direction=1", UninvoicedBody("顾客", 1000m, 130m));
+        wkResp.EnsureSuccessStatusCode();
+        var realResp = await _client.PostAsJsonAsync($"{invoices}?direction=1", RealBody("REAL-API-01", "顾客", 1000m, 130m));
+        realResp.EnsureSuccessStatusCode();
+
+        // 建议端点应把两者配对。
+        var suggestions = await _client.GetStringAsync($"{invoices}/offset-suggestions");
+        Assert.Contains("REAL-API-01", suggestions);
+        Assert.Contains("WK202601-1", suggestions);
+
+        var wkId = System.Text.Json.JsonSerializer.Deserialize<InvoiceStub>(
+            await wkResp.Content.ReadAsStringAsync(), JsonWeb)!.Id;
+        var realId = System.Text.Json.JsonSerializer.Deserialize<InvoiceStub>(
+            await realResp.Content.ReadAsStringAsync(), JsonWeb)!.Id;
+
+        // 执行冲销。
+        var offset = await _client.PostAsJsonAsync($"{invoices}/offset",
+            new { realInvoiceId = realId, uninvoicedIds = new[] { wkId } });
+        offset.EnsureSuccessStatusCode();
+
+        // 未开票行状态变为「已补票」。
+        var list = await _client.GetStringAsync($"{invoices}?direction=1");
+        Assert.Contains("已补票", list);
+    }
 }

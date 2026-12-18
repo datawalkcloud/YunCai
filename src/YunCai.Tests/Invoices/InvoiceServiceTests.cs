@@ -225,6 +225,223 @@ public sealed class InvoiceServiceTests : IDisposable
         Assert.Contains("账套不存在", ex.Message);
     }
 
+    // —— 销项未开具发票（未开票收入）——
+
+    private static SaveInvoiceRequest NewUninvoicedRequest(
+        string partner = "顾客",
+        DateOnly? issueDate = null) => new()
+    {
+        InvoiceType = Invoice.UninvoicedType,
+        InputDate = new DateOnly(2026, 3, 1),
+        IssueDate = issueDate ?? new DateOnly(2026, 3, 1),
+        InvoiceNo = "",
+        PartnerName = partner,
+        Lines =
+        [
+            new SaveInvoiceLineRequest { GoodsName = "虚拟产品服务", Amount = 1000m, TaxRate = 13m, TaxAmount = 130m },
+        ],
+    };
+
+    [Fact]
+    public async Task Create_Uninvoiced_BlankInvoiceNo_GeneratesPlaceholder()
+    {
+        // 未开具发票不要求真实票号，系统按「WK + 开票年月 + 当月序号」生成占位号。
+        var dto = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest());
+
+        Assert.Equal(Invoice.UninvoicedType, dto.InvoiceType);
+        Assert.Equal("WK202603-1", dto.InvoiceNo);
+        Assert.Equal(1000m, dto.TotalAmount);
+        Assert.Equal("未入账", dto.StatusText);
+    }
+
+    [Fact]
+    public async Task Create_Uninvoiced_MultipleRows_GetDistinctSequence()
+    {
+        // 同月多张未开票收入：占位号逐张递增，互不冲突（无需手填即可区分）。
+        var first = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest("顾客甲"));
+        var second = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest("顾客乙"));
+
+        Assert.Equal("WK202603-1", first.InvoiceNo);
+        Assert.Equal("WK202603-2", second.InvoiceNo);
+    }
+
+    [Fact]
+    public async Task Create_Uninvoiced_PeriodFromIssueDate()
+    {
+        // 占位号年月锚定开票日期所属期，跨月各自成段。
+        var dto = await _service.CreateAsync(
+            _accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest(issueDate: new DateOnly(2026, 8, 5)));
+
+        Assert.Equal("WK202608-1", dto.InvoiceNo);
+    }
+
+    [Fact]
+    public async Task Update_Uninvoiced_KeepsPlaceholderAndSkipsDupCheck()
+    {
+        // 编辑未开具发票：占位号只读沿用，改客户名不重新编号、不误判重号。
+        var created = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest("顾客甲"));
+
+        var dto = await _service.UpdateAsync(_accountSet.Id, created.Id, new SaveInvoiceRequest
+        {
+            InvoiceType = Invoice.UninvoicedType,
+            InputDate = new DateOnly(2026, 3, 1),
+            IssueDate = new DateOnly(2026, 3, 1),
+            InvoiceNo = "",
+            PartnerName = "顾客乙",
+            Lines = [new SaveInvoiceLineRequest { GoodsName = "虚拟产品服务", Amount = 1000m, TaxRate = 13m, TaxAmount = 130m }],
+        });
+
+        Assert.NotNull(dto);
+        Assert.Equal("WK202603-1", dto!.InvoiceNo);
+        Assert.Equal("顾客乙", dto.PartnerName);
+    }
+
+    [Fact]
+    public async Task GenerateVoucher_UninvoicedSales_BooksRevenueLikeNormalInvoice()
+    {
+        // 未开票收入照常确认销售额：借 应收账款 价税合计 / 贷 收入、贷 销项税额。
+        var counter = _db.AddAccount(_accountSet, "1122", "应收账款");
+        var income = _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        var tax = _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var invoice = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest());
+
+        var result = await _service.GenerateVoucherAsync(
+            _accountSet.Id, invoice.Id, "制单人", NewVoucherRequest(counter.Id, income.Id, tax.Id));
+
+        var voucher = await LoadVoucherAsync(result.VoucherId);
+        Assert.Contains(voucher.Entries, e => e.AccountId == counter.Id && e.Debit == 1130m && e.Credit == 0m);
+        Assert.Contains(voucher.Entries, e => e.AccountId == income.Id && e.Credit == 1000m);
+        Assert.Contains(voucher.Entries, e => e.AccountId == tax.Id && e.Credit == 130m);
+
+        var reloaded = await _invoices.GetByIdAsync(_accountSet.Id, invoice.Id);
+        Assert.Equal(InvoiceStatus.Posted, reloaded!.Status);
+    }
+
+    // —— 补票冲销 ——
+
+    private static SaveInvoiceRequest NewRealRequest(
+        string invoiceNo = "REAL-01",
+        string partner = "顾客",
+        DateOnly? issueDate = null,
+        decimal amount = 1000m,
+        decimal tax = 130m) => new()
+    {
+        InvoiceType = "增值税专用发票",
+        InputDate = issueDate ?? new DateOnly(2026, 3, 5),
+        IssueDate = issueDate ?? new DateOnly(2026, 3, 5),
+        InvoiceNo = invoiceNo,
+        PartnerName = partner,
+        Lines = [new SaveInvoiceLineRequest { GoodsName = "商品", Amount = amount, TaxRate = 13m, TaxAmount = tax }],
+    };
+
+    [Fact]
+    public async Task OffsetSuggestions_MatchesSamePartnerPeriodAmount()
+    {
+        // 同客户 + 同属期 + 同价税合计：真实发票应建议冲销那条未开票收入。
+        await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest("顾客"));
+        await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewRealRequest());
+
+        var suggestions = await _service.GetOffsetSuggestionsAsync(_accountSet.Id);
+
+        var match = Assert.Single(suggestions);
+        Assert.Equal("REAL-01", match.RealInvoiceNo);
+        var candidate = Assert.Single(match.Candidates);
+        Assert.Equal("WK202603-1", candidate.InvoiceNo);
+        Assert.Equal(1130m, candidate.TotalWithTax);
+    }
+
+    [Fact]
+    public async Task OffsetSuggestions_DifferentAmountOrPartner_NoMatch()
+    {
+        await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest("顾客"));
+        // 金额不同 → 不匹配。
+        await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewRealRequest(invoiceNo: "R-AMT", amount: 999m, tax: 130m));
+        // 客户不同 → 不匹配。
+        await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewRealRequest(invoiceNo: "R-PTR", partner: "别家"));
+
+        var suggestions = await _service.GetOffsetSuggestionsAsync(_accountSet.Id);
+
+        Assert.Empty(suggestions);
+    }
+
+    [Fact]
+    public async Task Offset_MarksUninvoicedAndBlocksSeparateVoucher()
+    {
+        // 冲销后未开票行置为已补票，且不能再单独生成凭证。
+        _db.AddAccount(_accountSet, "1122", "应收账款");
+        _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var wk = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest("顾客"));
+        var real = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewRealRequest());
+
+        var result = await _service.OffsetAsync(_accountSet.Id, new OffsetInvoiceRequest
+        {
+            RealInvoiceId = real.Id,
+            UninvoicedIds = [wk.Id],
+        });
+
+        Assert.Equal(1, result.Affected);
+        var reloaded = await _invoices.GetByIdAsync(_accountSet.Id, wk.Id);
+        Assert.Equal(InvoiceStatus.Offset, reloaded!.Status);
+        Assert.Equal(real.Id, reloaded.OffsetByInvoiceId);
+
+        // 已补票的未开票行再单独出凭证应被拒。
+        var ex = await Assert.ThrowsAsync<InvoiceException>(
+            () => _service.GenerateVoucherAsync(_accountSet.Id, wk.Id, "制单人", NewVoucherRequest()));
+        Assert.Contains("补票冲销", ex.Message);
+    }
+
+    [Fact]
+    public async Task Offset_PostedUninvoiced_ReversesItsVoucher()
+    {
+        // 未开票收入已生成凭证：冲销时先反过账回收，避免与真实发票重复确认收入。
+        var counter = _db.AddAccount(_accountSet, "1122", "应收账款");
+        var income = _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        var tax = _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var wk = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest("顾客"));
+        var wkVoucher = await _service.GenerateVoucherAsync(_accountSet.Id, wk.Id, "制单人", NewVoucherRequest(counter.Id, income.Id, tax.Id));
+        var real = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewRealRequest());
+
+        var result = await _service.OffsetAsync(_accountSet.Id, new OffsetInvoiceRequest
+        {
+            RealInvoiceId = real.Id,
+            UninvoicedIds = [wk.Id],
+        });
+
+        Assert.Equal(1, result.Affected);
+        var voucher = await LoadVoucherAsync(wkVoucher.VoucherId);
+        Assert.NotNull(voucher.DeletedAt); // 原凭证已进回收站
+        var reloaded = await _invoices.GetByIdAsync(_accountSet.Id, wk.Id);
+        Assert.Equal(InvoiceStatus.Offset, reloaded!.Status);
+        Assert.Null(reloaded.VoucherId);
+    }
+
+    [Fact]
+    public async Task Offset_Twice_IsIdempotent()
+    {
+        // 重复冲销同一条未开票收入：第二次计入跳过，不报错、不重复反过账。
+        var wk = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest("顾客"));
+        var real = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewRealRequest());
+        await _service.OffsetAsync(_accountSet.Id, new OffsetInvoiceRequest { RealInvoiceId = real.Id, UninvoicedIds = [wk.Id] });
+
+        var second = await _service.OffsetAsync(_accountSet.Id, new OffsetInvoiceRequest { RealInvoiceId = real.Id, UninvoicedIds = [wk.Id] });
+
+        Assert.Equal(0, second.Affected);
+        Assert.Equal(1, second.Skipped);
+    }
+
+    [Fact]
+    public async Task Offset_RealCannotBeUninvoicedRecord()
+    {
+        // 承接方必须是真实发票，不能拿另一条未开票收入当承接方。
+        var wk = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest("顾客"));
+        var wk2 = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, NewUninvoicedRequest("顾客"));
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(
+            () => _service.OffsetAsync(_accountSet.Id, new OffsetInvoiceRequest { RealInvoiceId = wk2.Id, UninvoicedIds = [wk.Id] }));
+        Assert.Contains("未开具发票", ex.Message);
+    }
+
     // —— 修改发票 ——
 
     [Fact]

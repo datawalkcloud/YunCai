@@ -82,8 +82,14 @@ namespace YunCai.Modules.Invoices.Application
         public async Task<InvoiceDto> CreateAsync(Guid accountSetId, InvoiceDirection direction, SaveInvoiceRequest request, CancellationToken cancellationToken = default)
         {
             await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
-            var invoiceNo = request.InvoiceNo?.Trim() ?? string.Empty;
-            if (await _invoiceRepository.ExistsByInvoiceNoAsync(accountSetId, direction, invoiceNo, cancellationToken: cancellationToken))
+
+            // 销项「未开具发票」：顾客不要票 / 跨境不对个人开票的收入，手填票号一律忽略，
+            // 由系统按「WK + 开票年月 + 当月序号」生成账套内唯一占位号，保证列表与凭证可追溯。
+            var uninvoiced = Invoice.IsUninvoiced(request.InvoiceType);
+            var invoiceNo = uninvoiced
+                ? await NextUninvoicedNoAsync(accountSetId, direction, request.IssueDate, cancellationToken)
+                : request.InvoiceNo?.Trim() ?? string.Empty;
+            if (!uninvoiced && await _invoiceRepository.ExistsByInvoiceNoAsync(accountSetId, direction, invoiceNo, cancellationToken: cancellationToken))
             {
                 throw new InvoiceException($"发票号码「{invoiceNo}」已存在。");
             }
@@ -123,8 +129,10 @@ namespace YunCai.Modules.Invoices.Application
                 return null;
             }
 
-            var invoiceNo = request.InvoiceNo?.Trim() ?? string.Empty;
-            if (await _invoiceRepository.ExistsByInvoiceNoAsync(accountSetId, invoice.Direction, invoiceNo, invoice.Id, cancellationToken))
+            // 未开具发票的占位号只读：编辑时沿用原号，不重新编号、不参与票号判重。
+            var uninvoiced = Invoice.IsUninvoiced(request.InvoiceType);
+            var invoiceNo = uninvoiced ? invoice.InvoiceNo : request.InvoiceNo?.Trim() ?? string.Empty;
+            if (!uninvoiced && await _invoiceRepository.ExistsByInvoiceNoAsync(accountSetId, invoice.Direction, invoiceNo, invoice.Id, cancellationToken))
             {
                 throw new InvoiceException($"发票号码「{invoiceNo}」已存在。");
             }
@@ -481,6 +489,11 @@ namespace YunCai.Modules.Invoices.Application
                 throw new InvoiceException("该发票已标记暂不入账，如需入账请先恢复为未入账。");
             }
 
+            if (invoice.Status == InvoiceStatus.Offset)
+            {
+                throw new InvoiceException("该未开票收入已由真实发票补票冲销，收入改由该发票确认，无需再单独生成凭证。");
+            }
+
             var amount = invoice.TotalAmount;
             var tax = invoice.TotalTax;
             if (amount == 0m && tax == 0m)
@@ -605,6 +618,119 @@ namespace YunCai.Modules.Invoices.Application
         }
 
         /// <summary>
+        /// 补票冲销建议：找出「真实发票」与「未开具发票」中同客户 + 同属期（开票年月）+ 同价税合计、
+        /// 且未开票行尚未被承接的配对，供前端提示确认，避免补开发票后收入被重复确认。
+        /// </summary>
+        public async Task<IReadOnlyList<InvoiceOffsetSuggestionDto>> GetOffsetSuggestionsAsync(
+            Guid accountSetId,
+            DateOnly? startDate = null,
+            DateOnly? endDate = null,
+            CancellationToken cancellationToken = default)
+        {
+            await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
+            var sales = await _invoiceRepository.GetRangeAsync(accountSetId, InvoiceDirection.Sales, startDate, endDate, null, cancellationToken);
+
+            // 可被承接的未开票收入：未被冲销，且处于未入账 / 已入账（已入账的冲销时先反过账）。
+            var uninvoiced = sales
+                .Where(i => i.IsUninvoicedRecord && i.OffsetByInvoiceId is null
+                    && i.Status is InvoiceStatus.Pending or InvoiceStatus.Posted)
+                .ToList();
+
+            var suggestions = new List<InvoiceOffsetSuggestionDto>();
+            foreach (var real in sales.Where(i => !i.IsUninvoicedRecord && i.Status is InvoiceStatus.Pending or InvoiceStatus.Posted))
+            {
+                var candidates = uninvoiced
+                    .Where(u => string.Equals(u.PartnerName, real.PartnerName, StringComparison.Ordinal)
+                        && u.IssueDate.Year == real.IssueDate.Year && u.IssueDate.Month == real.IssueDate.Month
+                        && u.TotalWithTax == real.TotalWithTax)
+                    .Select(u => new UninvoicedMatchDto
+                    {
+                        InvoiceId = u.Id,
+                        InvoiceNo = u.InvoiceNo,
+                        TotalWithTax = u.TotalWithTax,
+                        StatusText = InvoiceDto.StatusTextOf(u.Status),
+                    })
+                    .ToList();
+
+                if (candidates.Count > 0)
+                {
+                    suggestions.Add(new InvoiceOffsetSuggestionDto
+                    {
+                        RealInvoiceId = real.Id,
+                        RealInvoiceNo = real.InvoiceNo,
+                        PartnerName = real.PartnerName,
+                        IssueDate = real.IssueDate,
+                        TotalWithTax = real.TotalWithTax,
+                        Candidates = candidates,
+                    });
+                }
+            }
+
+            return suggestions;
+        }
+
+        /// <summary>
+        /// 执行补票冲销：把选中的未开票收入标记为已被某张真实发票承接（置为已补票、记录来源发票），
+        /// 不再单独出凭证。未开票行若已生成凭证，先反过账回收，避免与真实发票重复确认收入；
+        /// 已结账期间无法反过账的计入跳过，不动其余、也不破坏已关账的账面。
+        /// </summary>
+        public async Task<BulkInvoiceResultDto> OffsetAsync(
+            Guid accountSetId,
+            OffsetInvoiceRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
+            var real = await _invoiceRepository.GetByIdAsync(accountSetId, request.RealInvoiceId, cancellationToken)
+                       ?? throw new InvoiceException("承接收入的发票不存在。");
+
+            if (real.IsUninvoicedRecord)
+            {
+                throw new InvoiceException("承接收入的发票不能是「未开具发票」记录。");
+            }
+
+            var affected = 0;
+            var skipped = 0;
+            foreach (var id in request.UninvoicedIds.Distinct())
+            {
+                var target = await _invoiceRepository.GetByIdAsync(accountSetId, id, cancellationToken);
+
+                // 必须是一条尚未被承接的未开票收入；否则跳过（重复冲销幂等，不报错）。
+                if (target is null || !target.IsUninvoicedRecord || target.OffsetByInvoiceId is not null)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                // 已入账：先反过账并回收其凭证、清引用，收入改由真实发票确认。已结账期间抛错→跳过该条。
+                if (target.Status == InvoiceStatus.Posted)
+                {
+                    try
+                    {
+                        await DetachLinkedVoucherAsync(accountSetId, target, cancellationToken);
+                    }
+                    catch (InvoiceException)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    target.AttachVoucher(Guid.Empty);
+                }
+
+                target.MarkOffset(real.Id);
+                _invoiceRepository.Update(target);
+                affected++;
+            }
+
+            if (affected > 0)
+            {
+                await _invoiceRepository.SaveChangesAsync(cancellationToken);
+            }
+
+            return new BulkInvoiceResultDto { Affected = affected, Skipped = skipped };
+        }
+
+        /// <summary>
         /// 解析科目：显式指定时按 Id 取（须为末级且未停用）；
         /// 未指定时按科目编码取默认科目，取不到则给出可操作的提示。
         /// 规则本身由 <see cref="BookingAccountResolver"/> 承载，与无票业务入账共用一套默认编码与提示口径。
@@ -624,6 +750,29 @@ namespace YunCai.Modules.Invoices.Application
             {
                 throw new InvoiceException(ex.Message);
             }
+        }
+
+        /// <summary>
+        /// 为「未开具发票」生成账套 + 方向内唯一的占位票号：<c>WK</c> + 开票年月 + 当月最小空闲序号。
+        /// 真实票号是纯数字，不会与 <c>WK…</c> 前缀相撞；这里按已占用的占位号找第一个空位。
+        /// </summary>
+        private async Task<string> NextUninvoicedNoAsync(
+            Guid accountSetId,
+            InvoiceDirection direction,
+            DateOnly issueDate,
+            CancellationToken cancellationToken)
+        {
+            var prefix = $"{Invoice.UninvoicedNoPrefix}{issueDate:yyyyMM}-";
+            var used = (await _invoiceRepository.GetRangeAsync(accountSetId, direction, null, null, null, cancellationToken))
+                .Select(i => i.InvoiceNo)
+                .ToHashSet(System.StringComparer.Ordinal);
+            var seq = 1;
+            while (used.Contains($"{prefix}{seq}"))
+            {
+                seq++;
+            }
+
+            return $"{prefix}{seq}";
         }
 
         /// <summary>进项发票认证（登记认证日期与税款所属期）。</summary>
