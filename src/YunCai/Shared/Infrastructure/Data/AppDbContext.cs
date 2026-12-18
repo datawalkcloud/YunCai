@@ -33,6 +33,9 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
         public DbSet<User> Users { get; set; } = null!;
 
+        /// <summary>登录审计事件（平台级，不挂账套）：运营报表活跃 / 留存的严格登录口径数据源。</summary>
+        public DbSet<LoginLog> LoginLogs { get; set; } = null!;
+
         public DbSet<Ticket> Tickets { get; set; } = null!;
 
         public DbSet<Announcement> Announcements { get; set; } = null!;
@@ -175,6 +178,20 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.HasIndex(e => e.Phone).IsUnique();
             });
 
+            modelBuilder.Entity<LoginLog>(entity =>
+            {
+                entity.ToTable("login_logs");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired().HasMaxLength(100);
+                entity.Property(e => e.Time).HasColumnName("time").IsRequired();
+
+                // 报表两条主查询路径：按时间窗分桶、按用户算留存。
+                entity.HasIndex(e => e.Time);
+                entity.HasIndex(e => new { e.UserId, e.Time });
+            });
+
             modelBuilder.Entity<AccountSet>(entity =>
             {
                 entity.ToTable("account_sets");
@@ -224,8 +241,16 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.ClosedPeriod).HasColumnName("closed_period").IsRequired().HasDefaultValue(0);
                 entity.Property(e => e.CarriedPeriod).HasColumnName("carried_period").IsRequired().HasDefaultValue(0);
                 entity.Property(e => e.EnabledAssistTypes).HasColumnName("enabled_assist_types").IsRequired().HasMaxLength(50).HasDefaultValue(string.Empty);
+                // 建账时间：新行由领域构造函数写入。库默认值 now() 只有 PostgreSQL 认，
+                // 且仅供本迁移给存量行补列时使用；SQLite（单测 EnsureCreated）不建该默认，避免建表失败。
+                var createdAt = entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+                if (isNpgsql)
+                {
+                    createdAt.HasDefaultValueSql("now()");
+                }
 
-                entity.HasIndex(e => e.Name).IsUnique();
+                // 账套名不再全局唯一：多租户下不同用户可有同名账套，重名只在应用层按「用户参与的账套」范围校验。
+                entity.HasIndex(e => e.Name);
                 entity.HasIndex(e => e.IsCurrent);
             });
 
@@ -1096,6 +1121,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.AuthDate).HasColumnName("auth_date");
                 entity.Property(e => e.TaxPeriod).HasColumnName("tax_period");
                 entity.Property(e => e.VoucherId).HasColumnName("voucher_id");
+                entity.Property(e => e.OffsetByInvoiceId).HasColumnName("offset_by_invoice_id");
 
                 entity.HasIndex(e => new { e.AccountSetId, e.Direction, e.InvoiceNo }).IsUnique();
                 entity.HasIndex(e => new { e.AccountSetId, e.Direction, e.IssueDate });

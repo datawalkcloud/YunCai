@@ -78,6 +78,12 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("company_name");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
                     b.Property<decimal>("EducationSurchargeRate")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("numeric(5,2)")
@@ -222,8 +228,7 @@ namespace YunCai.Migrations
 
                     b.HasIndex("IsCurrent");
 
-                    b.HasIndex("Name")
-                        .IsUnique();
+                    b.HasIndex("Name");
 
                     b.ToTable("account_sets", (string)null);
                 });
@@ -6991,7 +6996,7 @@ namespace YunCai.Migrations
                             Category = 2,
                             Code = "2314",
                             Direction = 2,
-                            Name = "受托代湮商品款",
+                            Name = "受托代销商品款",
                             OrderNo = 136,
                             Standard = 4
                         },
@@ -8467,6 +8472,26 @@ namespace YunCai.Migrations
                         },
                         new
                         {
+                            Id = 1134,
+                            Category = 1,
+                            Code = "1421",
+                            Direction = 1,
+                            Name = "消耗性生物资产",
+                            OrderNo = 274,
+                            Standard = 4
+                        },
+                        new
+                        {
+                            Id = 1135,
+                            Category = 1,
+                            Code = "1623",
+                            Direction = 1,
+                            Name = "公益性生物资产",
+                            OrderNo = 275,
+                            Standard = 4
+                        },
+                        new
+                        {
                             Id = 741,
                             Category = 1,
                             Code = "1001",
@@ -9340,6 +9365,4261 @@ namespace YunCai.Migrations
                             Name = "其他费用",
                             OrderNo = 84,
                             Standard = 3
+                        },
+                        new
+                        {
+                            Id = 825,
+                            Category = 1,
+                            Code = "1001",
+                            Direction = 1,
+                            Name = "库存现金",
+                            OrderNo = 1,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 826,
+                            Category = 1,
+                            Code = "1002",
+                            Direction = 1,
+                            Name = "银行存款",
+                            OrderNo = 2,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 827,
+                            Category = 1,
+                            Code = "1012",
+                            Direction = 1,
+                            Name = "其他货币资金",
+                            OrderNo = 3,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 828,
+                            Category = 1,
+                            Code = "101201",
+                            Direction = 1,
+                            Name = "外埠存款",
+                            OrderNo = 4,
+                            ParentCode = "1012",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 829,
+                            Category = 1,
+                            Code = "101202",
+                            Direction = 1,
+                            Name = "银行本票存款",
+                            OrderNo = 5,
+                            ParentCode = "1012",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 830,
+                            Category = 1,
+                            Code = "101203",
+                            Direction = 1,
+                            Name = "银行汇票存款",
+                            OrderNo = 6,
+                            ParentCode = "1012",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 831,
+                            Category = 1,
+                            Code = "101204",
+                            Direction = 1,
+                            Name = "信用卡存款",
+                            OrderNo = 7,
+                            ParentCode = "1012",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 832,
+                            Category = 1,
+                            Code = "101205",
+                            Direction = 1,
+                            Name = "信用证保证金存款",
+                            OrderNo = 8,
+                            ParentCode = "1012",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 833,
+                            Category = 1,
+                            Code = "101206",
+                            Direction = 1,
+                            Name = "存出投资款",
+                            OrderNo = 9,
+                            ParentCode = "1012",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 834,
+                            Category = 1,
+                            Code = "1101",
+                            Direction = 1,
+                            Name = "交易性金融资产",
+                            OrderNo = 10,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 835,
+                            Category = 1,
+                            Code = "110101",
+                            Direction = 1,
+                            Name = "本金",
+                            OrderNo = 11,
+                            ParentCode = "1101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 836,
+                            Category = 1,
+                            Code = "11010101",
+                            Direction = 1,
+                            Name = "股票",
+                            OrderNo = 12,
+                            ParentCode = "110101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 837,
+                            Category = 1,
+                            Code = "11010102",
+                            Direction = 1,
+                            Name = "债券",
+                            OrderNo = 13,
+                            ParentCode = "110101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 838,
+                            Category = 1,
+                            Code = "11010103",
+                            Direction = 1,
+                            Name = "基金",
+                            OrderNo = 14,
+                            ParentCode = "110101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 839,
+                            Category = 1,
+                            Code = "11010104",
+                            Direction = 1,
+                            Name = "权证",
+                            OrderNo = 15,
+                            ParentCode = "110101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 840,
+                            Category = 1,
+                            Code = "11010199",
+                            Direction = 1,
+                            Name = "其他",
+                            OrderNo = 16,
+                            ParentCode = "110101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 841,
+                            Category = 1,
+                            Code = "110102",
+                            Direction = 1,
+                            Name = "公允价值变动",
+                            OrderNo = 17,
+                            ParentCode = "1101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 842,
+                            Category = 1,
+                            Code = "11010201",
+                            Direction = 1,
+                            Name = "股票",
+                            OrderNo = 18,
+                            ParentCode = "110102",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 843,
+                            Category = 1,
+                            Code = "11010202",
+                            Direction = 1,
+                            Name = "债券",
+                            OrderNo = 19,
+                            ParentCode = "110102",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 844,
+                            Category = 1,
+                            Code = "11010203",
+                            Direction = 1,
+                            Name = "基金",
+                            OrderNo = 20,
+                            ParentCode = "110102",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 845,
+                            Category = 1,
+                            Code = "11010204",
+                            Direction = 1,
+                            Name = "权证",
+                            OrderNo = 21,
+                            ParentCode = "110102",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 846,
+                            Category = 1,
+                            Code = "11010299",
+                            Direction = 1,
+                            Name = "其他",
+                            OrderNo = 22,
+                            ParentCode = "110102",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 847,
+                            Category = 1,
+                            Code = "1102",
+                            Direction = 1,
+                            Name = "衍生金融资产",
+                            OrderNo = 23,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 848,
+                            Category = 1,
+                            Code = "1121",
+                            Direction = 1,
+                            Name = "应收票据",
+                            OrderNo = 24,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 849,
+                            Category = 1,
+                            Code = "1122",
+                            Direction = 1,
+                            Name = "应收账款",
+                            OrderNo = 25,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 850,
+                            Category = 1,
+                            Code = "1123",
+                            Direction = 1,
+                            Name = "预付账款",
+                            OrderNo = 26,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 851,
+                            Category = 1,
+                            Code = "1124",
+                            Direction = 1,
+                            Name = "应收款项融资",
+                            OrderNo = 27,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 852,
+                            Category = 1,
+                            Code = "1125",
+                            Direction = 1,
+                            Name = "合同资产",
+                            OrderNo = 28,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 853,
+                            Category = 1,
+                            Code = "1126",
+                            Direction = 2,
+                            Name = "合同资产减值准备",
+                            OrderNo = 29,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 854,
+                            Category = 1,
+                            Code = "1131",
+                            Direction = 1,
+                            Name = "应收股利",
+                            OrderNo = 30,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 855,
+                            Category = 1,
+                            Code = "1132",
+                            Direction = 1,
+                            Name = "应收利息",
+                            OrderNo = 31,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 856,
+                            Category = 1,
+                            Code = "1221",
+                            Direction = 1,
+                            Name = "其他应收款",
+                            OrderNo = 32,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 857,
+                            Category = 1,
+                            Code = "1231",
+                            Direction = 2,
+                            Name = "坏账准备",
+                            OrderNo = 33,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 858,
+                            Category = 1,
+                            Code = "123101",
+                            Direction = 2,
+                            Name = "应收账款坏账准备",
+                            OrderNo = 34,
+                            ParentCode = "1231",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 859,
+                            Category = 1,
+                            Code = "123102",
+                            Direction = 2,
+                            Name = "其他应收款坏账准备",
+                            OrderNo = 35,
+                            ParentCode = "1231",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 860,
+                            Category = 1,
+                            Code = "1321",
+                            Direction = 1,
+                            Name = "受托代销商品",
+                            OrderNo = 36,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 861,
+                            Category = 1,
+                            Code = "1401",
+                            Direction = 1,
+                            Name = "材料采购",
+                            OrderNo = 37,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 862,
+                            Category = 1,
+                            Code = "1402",
+                            Direction = 1,
+                            Name = "在途物资",
+                            OrderNo = 38,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 863,
+                            Category = 1,
+                            Code = "1403",
+                            Direction = 1,
+                            Name = "原材料",
+                            OrderNo = 39,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 864,
+                            Category = 1,
+                            Code = "1404",
+                            Direction = 1,
+                            Name = "材料成本差异",
+                            OrderNo = 40,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 865,
+                            Category = 1,
+                            Code = "1405",
+                            Direction = 1,
+                            Name = "库存商品",
+                            OrderNo = 41,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 866,
+                            Category = 1,
+                            Code = "1406",
+                            Direction = 1,
+                            Name = "发出商品",
+                            OrderNo = 42,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 867,
+                            Category = 1,
+                            Code = "1407",
+                            Direction = 2,
+                            Name = "商品进销差价",
+                            OrderNo = 43,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 868,
+                            Category = 1,
+                            Code = "1408",
+                            Direction = 1,
+                            Name = "委托加工物资",
+                            OrderNo = 44,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 869,
+                            Category = 1,
+                            Code = "1411",
+                            Direction = 1,
+                            Name = "周转材料",
+                            OrderNo = 45,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 870,
+                            Category = 1,
+                            Code = "1471",
+                            Direction = 2,
+                            Name = "存货跌价准备",
+                            OrderNo = 46,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 871,
+                            Category = 1,
+                            Code = "1472",
+                            Direction = 1,
+                            Name = "合同履约成本",
+                            OrderNo = 47,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 872,
+                            Category = 1,
+                            Code = "1473",
+                            Direction = 2,
+                            Name = "合同履约成本减值准备",
+                            OrderNo = 48,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 873,
+                            Category = 1,
+                            Code = "1474",
+                            Direction = 1,
+                            Name = "合同取得成本",
+                            OrderNo = 49,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 874,
+                            Category = 1,
+                            Code = "1475",
+                            Direction = 2,
+                            Name = "合同取得成本减值准备",
+                            OrderNo = 50,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 875,
+                            Category = 1,
+                            Code = "1476",
+                            Direction = 1,
+                            Name = "应收退货成本",
+                            OrderNo = 51,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 876,
+                            Category = 1,
+                            Code = "1481",
+                            Direction = 1,
+                            Name = "持有待售资产",
+                            OrderNo = 52,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 877,
+                            Category = 1,
+                            Code = "1482",
+                            Direction = 2,
+                            Name = "持有待售资产减值准备",
+                            OrderNo = 53,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 878,
+                            Category = 1,
+                            Code = "1501",
+                            Direction = 1,
+                            Name = "债权投资",
+                            OrderNo = 54,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 879,
+                            Category = 1,
+                            Code = "150101",
+                            Direction = 1,
+                            Name = "投资成本",
+                            OrderNo = 55,
+                            ParentCode = "1501",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 880,
+                            Category = 1,
+                            Code = "150102",
+                            Direction = 1,
+                            Name = "利息调整",
+                            OrderNo = 56,
+                            ParentCode = "1501",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 881,
+                            Category = 1,
+                            Code = "150103",
+                            Direction = 1,
+                            Name = "应计利息",
+                            OrderNo = 57,
+                            ParentCode = "1501",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 882,
+                            Category = 1,
+                            Code = "1502",
+                            Direction = 2,
+                            Name = "债权投资减值准备",
+                            OrderNo = 58,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 883,
+                            Category = 1,
+                            Code = "1503",
+                            Direction = 1,
+                            Name = "其他债权投资",
+                            OrderNo = 59,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 884,
+                            Category = 1,
+                            Code = "150301",
+                            Direction = 1,
+                            Name = "投资成本",
+                            OrderNo = 60,
+                            ParentCode = "1503",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 885,
+                            Category = 1,
+                            Code = "150302",
+                            Direction = 1,
+                            Name = "利息调整",
+                            OrderNo = 61,
+                            ParentCode = "1503",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 886,
+                            Category = 1,
+                            Code = "150303",
+                            Direction = 1,
+                            Name = "应计利息",
+                            OrderNo = 62,
+                            ParentCode = "1503",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 887,
+                            Category = 1,
+                            Code = "150304",
+                            Direction = 1,
+                            Name = "公允价值变动",
+                            OrderNo = 63,
+                            ParentCode = "1503",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 888,
+                            Category = 1,
+                            Code = "1504",
+                            Direction = 1,
+                            Name = "其他权益工具投资",
+                            OrderNo = 64,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 889,
+                            Category = 1,
+                            Code = "1505",
+                            Direction = 1,
+                            Name = "其他非流动金融资产",
+                            OrderNo = 65,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 890,
+                            Category = 1,
+                            Code = "1511",
+                            Direction = 1,
+                            Name = "长期股权投资",
+                            OrderNo = 66,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 891,
+                            Category = 1,
+                            Code = "151101",
+                            Direction = 1,
+                            Name = "投资成本",
+                            OrderNo = 67,
+                            ParentCode = "1511",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 892,
+                            Category = 1,
+                            Code = "151102",
+                            Direction = 1,
+                            Name = "损益调整",
+                            OrderNo = 68,
+                            ParentCode = "1511",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 893,
+                            Category = 1,
+                            Code = "151103",
+                            Direction = 1,
+                            Name = "所有者权益其他变动",
+                            OrderNo = 69,
+                            ParentCode = "1511",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 894,
+                            Category = 1,
+                            Code = "1512",
+                            Direction = 2,
+                            Name = "长期股权投资减值准备",
+                            OrderNo = 70,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 895,
+                            Category = 1,
+                            Code = "1521",
+                            Direction = 1,
+                            Name = "投资性房地产",
+                            OrderNo = 71,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 896,
+                            Category = 1,
+                            Code = "152101",
+                            Direction = 1,
+                            Name = "成本",
+                            OrderNo = 72,
+                            ParentCode = "1521",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 897,
+                            Category = 1,
+                            Code = "152102",
+                            Direction = 1,
+                            Name = "公允价值变动",
+                            OrderNo = 73,
+                            ParentCode = "1521",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 898,
+                            Category = 1,
+                            Code = "1531",
+                            Direction = 1,
+                            Name = "长期应收款",
+                            OrderNo = 74,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 899,
+                            Category = 1,
+                            Code = "1532",
+                            Direction = 1,
+                            Name = "未实现融资收益",
+                            OrderNo = 75,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 900,
+                            Category = 1,
+                            Code = "1601",
+                            Direction = 1,
+                            Name = "固定资产",
+                            OrderNo = 76,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 901,
+                            Category = 1,
+                            Code = "1602",
+                            Direction = 2,
+                            Name = "累计折旧",
+                            OrderNo = 77,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 902,
+                            Category = 1,
+                            Code = "1603",
+                            Direction = 2,
+                            Name = "固定资产减值准备",
+                            OrderNo = 78,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 903,
+                            Category = 1,
+                            Code = "1604",
+                            Direction = 1,
+                            Name = "在建工程",
+                            OrderNo = 79,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 904,
+                            Category = 1,
+                            Code = "160401",
+                            Direction = 1,
+                            Name = "建筑工程",
+                            OrderNo = 80,
+                            ParentCode = "1604",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 905,
+                            Category = 1,
+                            Code = "160402",
+                            Direction = 1,
+                            Name = "安装工程",
+                            OrderNo = 81,
+                            ParentCode = "1604",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 906,
+                            Category = 1,
+                            Code = "160403",
+                            Direction = 1,
+                            Name = "在安装设备",
+                            OrderNo = 82,
+                            ParentCode = "1604",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 907,
+                            Category = 1,
+                            Code = "160404",
+                            Direction = 1,
+                            Name = "待摊支出",
+                            OrderNo = 83,
+                            ParentCode = "1604",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 908,
+                            Category = 1,
+                            Code = "1605",
+                            Direction = 1,
+                            Name = "工程物资",
+                            OrderNo = 84,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 909,
+                            Category = 1,
+                            Code = "160501",
+                            Direction = 1,
+                            Name = "专用材料",
+                            OrderNo = 85,
+                            ParentCode = "1605",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 910,
+                            Category = 1,
+                            Code = "160502",
+                            Direction = 1,
+                            Name = "专用设备",
+                            OrderNo = 86,
+                            ParentCode = "1605",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 911,
+                            Category = 1,
+                            Code = "160503",
+                            Direction = 1,
+                            Name = "预付大型设备款",
+                            OrderNo = 87,
+                            ParentCode = "1605",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 912,
+                            Category = 1,
+                            Code = "160504",
+                            Direction = 1,
+                            Name = "为生产准备的工具及器具",
+                            OrderNo = 88,
+                            ParentCode = "1605",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 913,
+                            Category = 1,
+                            Code = "1606",
+                            Direction = 1,
+                            Name = "固定资产清理",
+                            OrderNo = 89,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 914,
+                            Category = 1,
+                            Code = "1607",
+                            Direction = 1,
+                            Name = "使用权资产",
+                            OrderNo = 90,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 915,
+                            Category = 1,
+                            Code = "1608",
+                            Direction = 2,
+                            Name = "使用权资产累计折旧",
+                            OrderNo = 91,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 916,
+                            Category = 1,
+                            Code = "1609",
+                            Direction = 2,
+                            Name = "使用权资产减值准备",
+                            OrderNo = 92,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 917,
+                            Category = 1,
+                            Code = "1621",
+                            Direction = 1,
+                            Name = "生产性生物资产",
+                            OrderNo = 93,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 918,
+                            Category = 1,
+                            Code = "1622",
+                            Direction = 2,
+                            Name = "生产性生物资产累计折旧",
+                            OrderNo = 94,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 919,
+                            Category = 1,
+                            Code = "1701",
+                            Direction = 1,
+                            Name = "无形资产",
+                            OrderNo = 95,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 920,
+                            Category = 1,
+                            Code = "1702",
+                            Direction = 2,
+                            Name = "累计摊销",
+                            OrderNo = 96,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 921,
+                            Category = 1,
+                            Code = "1703",
+                            Direction = 2,
+                            Name = "无形资产减值准备",
+                            OrderNo = 97,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 922,
+                            Category = 1,
+                            Code = "1711",
+                            Direction = 1,
+                            Name = "商誉",
+                            OrderNo = 98,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 923,
+                            Category = 1,
+                            Code = "1801",
+                            Direction = 1,
+                            Name = "长期待摊费用",
+                            OrderNo = 99,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 924,
+                            Category = 1,
+                            Code = "1811",
+                            Direction = 1,
+                            Name = "递延所得税资产",
+                            OrderNo = 100,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 925,
+                            Category = 1,
+                            Code = "1901",
+                            Direction = 1,
+                            Name = "待处理财产损溢",
+                            OrderNo = 101,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 926,
+                            Category = 2,
+                            Code = "2001",
+                            Direction = 2,
+                            Name = "短期借款",
+                            OrderNo = 102,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 927,
+                            Category = 2,
+                            Code = "2101",
+                            Direction = 2,
+                            Name = "交易性金融负债",
+                            OrderNo = 103,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 928,
+                            Category = 2,
+                            Code = "2102",
+                            Direction = 2,
+                            Name = "衍生金融负债",
+                            OrderNo = 104,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 929,
+                            Category = 2,
+                            Code = "210101",
+                            Direction = 2,
+                            Name = "本金",
+                            OrderNo = 105,
+                            ParentCode = "2101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 930,
+                            Category = 2,
+                            Code = "210102",
+                            Direction = 2,
+                            Name = "公允价值变动",
+                            OrderNo = 106,
+                            ParentCode = "2101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 931,
+                            Category = 2,
+                            Code = "2201",
+                            Direction = 2,
+                            Name = "应付票据",
+                            OrderNo = 107,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 932,
+                            Category = 2,
+                            Code = "2202",
+                            Direction = 2,
+                            Name = "应付账款",
+                            OrderNo = 108,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 933,
+                            Category = 2,
+                            Code = "2203",
+                            Direction = 2,
+                            Name = "预收账款",
+                            OrderNo = 109,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 934,
+                            Category = 2,
+                            Code = "2204",
+                            Direction = 2,
+                            Name = "合同负债",
+                            OrderNo = 110,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 935,
+                            Category = 2,
+                            Code = "2211",
+                            Direction = 2,
+                            Name = "应付职工薪酬",
+                            OrderNo = 111,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 936,
+                            Category = 2,
+                            Code = "221101",
+                            Direction = 2,
+                            Name = "工资",
+                            OrderNo = 112,
+                            ParentCode = "2211",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 937,
+                            Category = 2,
+                            Code = "221102",
+                            Direction = 2,
+                            Name = "职工福利",
+                            OrderNo = 113,
+                            ParentCode = "2211",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 938,
+                            Category = 2,
+                            Code = "221103",
+                            Direction = 2,
+                            Name = "社会保险费",
+                            OrderNo = 114,
+                            ParentCode = "2211",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 939,
+                            Category = 2,
+                            Code = "221104",
+                            Direction = 2,
+                            Name = "住房公积金",
+                            OrderNo = 115,
+                            ParentCode = "2211",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 940,
+                            Category = 2,
+                            Code = "221105",
+                            Direction = 2,
+                            Name = "工会经费",
+                            OrderNo = 116,
+                            ParentCode = "2211",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 941,
+                            Category = 2,
+                            Code = "221106",
+                            Direction = 2,
+                            Name = "职工教育经费",
+                            OrderNo = 117,
+                            ParentCode = "2211",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 942,
+                            Category = 2,
+                            Code = "221107",
+                            Direction = 2,
+                            Name = "解除职工劳动关系补偿",
+                            OrderNo = 118,
+                            ParentCode = "2211",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 943,
+                            Category = 2,
+                            Code = "221108",
+                            Direction = 2,
+                            Name = "奖金",
+                            OrderNo = 119,
+                            ParentCode = "2211",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 944,
+                            Category = 2,
+                            Code = "2221",
+                            Direction = 2,
+                            Name = "应交税费",
+                            OrderNo = 120,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 945,
+                            Category = 2,
+                            Code = "222101",
+                            Direction = 2,
+                            Name = "应交增值税",
+                            OrderNo = 121,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 946,
+                            Category = 2,
+                            Code = "22210101",
+                            Direction = 1,
+                            Name = "进项税额",
+                            OrderNo = 122,
+                            ParentCode = "222101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 947,
+                            Category = 2,
+                            Code = "22210102",
+                            Direction = 1,
+                            Name = "销项税额抵减",
+                            OrderNo = 123,
+                            ParentCode = "222101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 948,
+                            Category = 2,
+                            Code = "22210103",
+                            Direction = 1,
+                            Name = "已交税金",
+                            OrderNo = 124,
+                            ParentCode = "222101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 949,
+                            Category = 2,
+                            Code = "22210104",
+                            Direction = 1,
+                            Name = "转出未交增值税",
+                            OrderNo = 125,
+                            ParentCode = "222101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 950,
+                            Category = 2,
+                            Code = "22210105",
+                            Direction = 1,
+                            Name = "减免税款",
+                            OrderNo = 126,
+                            ParentCode = "222101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 951,
+                            Category = 2,
+                            Code = "22210106",
+                            Direction = 1,
+                            Name = "出口抵减内销产品应纳税额",
+                            OrderNo = 127,
+                            ParentCode = "222101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 952,
+                            Category = 2,
+                            Code = "22210107",
+                            Direction = 2,
+                            Name = "销项税额",
+                            OrderNo = 128,
+                            ParentCode = "222101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 953,
+                            Category = 2,
+                            Code = "22210108",
+                            Direction = 2,
+                            Name = "出口退税",
+                            OrderNo = 129,
+                            ParentCode = "222101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 954,
+                            Category = 2,
+                            Code = "22210109",
+                            Direction = 2,
+                            Name = "进项税额转出",
+                            OrderNo = 130,
+                            ParentCode = "222101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 955,
+                            Category = 2,
+                            Code = "22210110",
+                            Direction = 2,
+                            Name = "转出多交增值税",
+                            OrderNo = 131,
+                            ParentCode = "222101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 956,
+                            Category = 2,
+                            Code = "222102",
+                            Direction = 2,
+                            Name = "未交增值税",
+                            OrderNo = 132,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 957,
+                            Category = 2,
+                            Code = "222103",
+                            Direction = 1,
+                            Name = "预交增值税",
+                            OrderNo = 133,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 958,
+                            Category = 2,
+                            Code = "222104",
+                            Direction = 1,
+                            Name = "待抵扣进项税额",
+                            OrderNo = 134,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 959,
+                            Category = 2,
+                            Code = "222105",
+                            Direction = 1,
+                            Name = "待认证进项税额",
+                            OrderNo = 135,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 960,
+                            Category = 2,
+                            Code = "222106",
+                            Direction = 2,
+                            Name = "待转销项税额",
+                            OrderNo = 136,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 961,
+                            Category = 2,
+                            Code = "222107",
+                            Direction = 1,
+                            Name = "增值税留抵税额",
+                            OrderNo = 137,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 962,
+                            Category = 2,
+                            Code = "222108",
+                            Direction = 2,
+                            Name = "简易计税",
+                            OrderNo = 138,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 963,
+                            Category = 2,
+                            Code = "222109",
+                            Direction = 2,
+                            Name = "转让金融商品应交增值税",
+                            OrderNo = 139,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 964,
+                            Category = 2,
+                            Code = "222110",
+                            Direction = 2,
+                            Name = "代扣代交增值税",
+                            OrderNo = 140,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 965,
+                            Category = 2,
+                            Code = "222111",
+                            Direction = 2,
+                            Name = "应交所得税",
+                            OrderNo = 141,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 966,
+                            Category = 2,
+                            Code = "222112",
+                            Direction = 2,
+                            Name = "应交个人所得税",
+                            OrderNo = 142,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 967,
+                            Category = 2,
+                            Code = "222113",
+                            Direction = 2,
+                            Name = "应交教育费附加",
+                            OrderNo = 143,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 968,
+                            Category = 2,
+                            Code = "222114",
+                            Direction = 2,
+                            Name = "应交城市维护建设税",
+                            OrderNo = 144,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 969,
+                            Category = 2,
+                            Code = "222115",
+                            Direction = 2,
+                            Name = "应交地方教育费附加",
+                            OrderNo = 145,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 970,
+                            Category = 2,
+                            Code = "222116",
+                            Direction = 2,
+                            Name = "应交土地增值税",
+                            OrderNo = 146,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 971,
+                            Category = 2,
+                            Code = "222117",
+                            Direction = 2,
+                            Name = "应交资源税",
+                            OrderNo = 147,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 972,
+                            Category = 2,
+                            Code = "222118",
+                            Direction = 2,
+                            Name = "应交房产税",
+                            OrderNo = 148,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 973,
+                            Category = 2,
+                            Code = "222119",
+                            Direction = 2,
+                            Name = "应交土地使用税",
+                            OrderNo = 149,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 974,
+                            Category = 2,
+                            Code = "222120",
+                            Direction = 2,
+                            Name = "应交车船使用税",
+                            OrderNo = 150,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 975,
+                            Category = 2,
+                            Code = "222121",
+                            Direction = 2,
+                            Name = "应交消费税",
+                            OrderNo = 151,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 976,
+                            Category = 2,
+                            Code = "222122",
+                            Direction = 2,
+                            Name = "应交矿产资源补偿费",
+                            OrderNo = 152,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 977,
+                            Category = 2,
+                            Code = "222123",
+                            Direction = 2,
+                            Name = "应交印花税",
+                            OrderNo = 153,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 978,
+                            Category = 2,
+                            Code = "222124",
+                            Direction = 2,
+                            Name = "应交关税",
+                            OrderNo = 154,
+                            ParentCode = "2221",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 979,
+                            Category = 2,
+                            Code = "2231",
+                            Direction = 2,
+                            Name = "应付股利",
+                            OrderNo = 155,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 980,
+                            Category = 2,
+                            Code = "2232",
+                            Direction = 2,
+                            Name = "应付利息",
+                            OrderNo = 156,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 981,
+                            Category = 2,
+                            Code = "2241",
+                            Direction = 2,
+                            Name = "其他应付款",
+                            OrderNo = 157,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 982,
+                            Category = 2,
+                            Code = "2245",
+                            Direction = 2,
+                            Name = "持有待售负债",
+                            OrderNo = 158,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 983,
+                            Category = 2,
+                            Code = "2314",
+                            Direction = 2,
+                            Name = "受托代销商品款",
+                            OrderNo = 159,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 984,
+                            Category = 2,
+                            Code = "2401",
+                            Direction = 2,
+                            Name = "递延收益",
+                            OrderNo = 160,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 985,
+                            Category = 2,
+                            Code = "2501",
+                            Direction = 2,
+                            Name = "长期借款",
+                            OrderNo = 161,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 986,
+                            Category = 2,
+                            Code = "250101",
+                            Direction = 2,
+                            Name = "本金",
+                            OrderNo = 162,
+                            ParentCode = "2501",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 987,
+                            Category = 2,
+                            Code = "250102",
+                            Direction = 2,
+                            Name = "利息调整",
+                            OrderNo = 163,
+                            ParentCode = "2501",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 988,
+                            Category = 2,
+                            Code = "2502",
+                            Direction = 2,
+                            Name = "应付债券",
+                            OrderNo = 164,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 989,
+                            Category = 2,
+                            Code = "250201",
+                            Direction = 2,
+                            Name = "债券面值",
+                            OrderNo = 165,
+                            ParentCode = "2502",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 990,
+                            Category = 2,
+                            Code = "250202",
+                            Direction = 2,
+                            Name = "利息调整",
+                            OrderNo = 166,
+                            ParentCode = "2502",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 991,
+                            Category = 2,
+                            Code = "250203",
+                            Direction = 2,
+                            Name = "应计利息",
+                            OrderNo = 167,
+                            ParentCode = "2502",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 992,
+                            Category = 2,
+                            Code = "2701",
+                            Direction = 2,
+                            Name = "长期应付款",
+                            OrderNo = 168,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 993,
+                            Category = 2,
+                            Code = "2702",
+                            Direction = 2,
+                            Name = "未确认融资费用",
+                            OrderNo = 169,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 994,
+                            Category = 2,
+                            Code = "2703",
+                            Direction = 2,
+                            Name = "租赁负债",
+                            OrderNo = 170,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 995,
+                            Category = 2,
+                            Code = "2711",
+                            Direction = 2,
+                            Name = "专项应付款",
+                            OrderNo = 171,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 996,
+                            Category = 2,
+                            Code = "2801",
+                            Direction = 2,
+                            Name = "预计负债",
+                            OrderNo = 172,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 997,
+                            Category = 2,
+                            Code = "2901",
+                            Direction = 2,
+                            Name = "递延所得税负债",
+                            OrderNo = 173,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 998,
+                            Category = 1,
+                            Code = "3101",
+                            Direction = 1,
+                            Name = "衍生工具",
+                            OrderNo = 174,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 999,
+                            Category = 1,
+                            Code = "3201",
+                            Direction = 1,
+                            Name = "套期工具",
+                            OrderNo = 175,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1000,
+                            Category = 1,
+                            Code = "3202",
+                            Direction = 1,
+                            Name = "被套期项目",
+                            OrderNo = 176,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1001,
+                            Category = 3,
+                            Code = "4001",
+                            Direction = 2,
+                            Name = "实收资本",
+                            OrderNo = 177,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1002,
+                            Category = 3,
+                            Code = "4002",
+                            Direction = 2,
+                            Name = "资本公积",
+                            OrderNo = 178,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1003,
+                            Category = 3,
+                            Code = "400201",
+                            Direction = 2,
+                            Name = "资本溢价",
+                            OrderNo = 179,
+                            ParentCode = "4002",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1004,
+                            Category = 3,
+                            Code = "400202",
+                            Direction = 2,
+                            Name = "股本溢价",
+                            OrderNo = 180,
+                            ParentCode = "4002",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1005,
+                            Category = 3,
+                            Code = "400203",
+                            Direction = 2,
+                            Name = "其他资本公积",
+                            OrderNo = 181,
+                            ParentCode = "4002",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1006,
+                            Category = 3,
+                            Code = "4003",
+                            Direction = 2,
+                            Name = "其他综合收益",
+                            OrderNo = 182,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1007,
+                            Category = 3,
+                            Code = "4004",
+                            Direction = 2,
+                            Name = "其他权益工具",
+                            OrderNo = 183,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1008,
+                            Category = 3,
+                            Code = "4005",
+                            Direction = 2,
+                            Name = "专项储备",
+                            OrderNo = 184,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1009,
+                            Category = 3,
+                            Code = "4101",
+                            Direction = 2,
+                            Name = "盈余公积",
+                            OrderNo = 185,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1010,
+                            Category = 3,
+                            Code = "410101",
+                            Direction = 2,
+                            Name = "法定盈余公积",
+                            OrderNo = 186,
+                            ParentCode = "4101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1011,
+                            Category = 3,
+                            Code = "410102",
+                            Direction = 2,
+                            Name = "任意盈余公积",
+                            OrderNo = 187,
+                            ParentCode = "4101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1012,
+                            Category = 3,
+                            Code = "410103",
+                            Direction = 2,
+                            Name = "法定公益金",
+                            OrderNo = 188,
+                            ParentCode = "4101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1013,
+                            Category = 3,
+                            Code = "410104",
+                            Direction = 2,
+                            Name = "储备基金",
+                            OrderNo = 189,
+                            ParentCode = "4101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1014,
+                            Category = 3,
+                            Code = "410105",
+                            Direction = 2,
+                            Name = "企业发展基金",
+                            OrderNo = 190,
+                            ParentCode = "4101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1015,
+                            Category = 3,
+                            Code = "410106",
+                            Direction = 2,
+                            Name = "利润归还投资",
+                            OrderNo = 191,
+                            ParentCode = "4101",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1016,
+                            Category = 3,
+                            Code = "4103",
+                            Direction = 2,
+                            Name = "本年利润",
+                            OrderNo = 192,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1017,
+                            Category = 3,
+                            Code = "4104",
+                            Direction = 2,
+                            Name = "利润分配",
+                            OrderNo = 193,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1018,
+                            Category = 3,
+                            Code = "410401",
+                            Direction = 1,
+                            Name = "提取法定盈余公积",
+                            OrderNo = 194,
+                            ParentCode = "4104",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1019,
+                            Category = 3,
+                            Code = "410402",
+                            Direction = 1,
+                            Name = "提取任意盈余公积",
+                            OrderNo = 195,
+                            ParentCode = "4104",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1020,
+                            Category = 3,
+                            Code = "410403",
+                            Direction = 1,
+                            Name = "提取法定公益金",
+                            OrderNo = 196,
+                            ParentCode = "4104",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1021,
+                            Category = 3,
+                            Code = "410404",
+                            Direction = 1,
+                            Name = "应付现金股利或利润",
+                            OrderNo = 197,
+                            ParentCode = "4104",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1022,
+                            Category = 3,
+                            Code = "410405",
+                            Direction = 1,
+                            Name = "转作股本的利润",
+                            OrderNo = 198,
+                            ParentCode = "4104",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1023,
+                            Category = 3,
+                            Code = "410406",
+                            Direction = 1,
+                            Name = "盈余公积补亏",
+                            OrderNo = 199,
+                            ParentCode = "4104",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1024,
+                            Category = 3,
+                            Code = "410407",
+                            Direction = 1,
+                            Name = "提取储备基金",
+                            OrderNo = 200,
+                            ParentCode = "4104",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1025,
+                            Category = 3,
+                            Code = "410408",
+                            Direction = 1,
+                            Name = "提取企业发展基金",
+                            OrderNo = 201,
+                            ParentCode = "4104",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1026,
+                            Category = 3,
+                            Code = "410409",
+                            Direction = 1,
+                            Name = "提取职工奖励及福利基金",
+                            OrderNo = 202,
+                            ParentCode = "4104",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1027,
+                            Category = 3,
+                            Code = "410410",
+                            Direction = 1,
+                            Name = "利润归还投资",
+                            OrderNo = 203,
+                            ParentCode = "4104",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1028,
+                            Category = 3,
+                            Code = "410411",
+                            Direction = 2,
+                            Name = "未分配利润",
+                            OrderNo = 204,
+                            ParentCode = "4104",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1029,
+                            Category = 3,
+                            Code = "4201",
+                            Direction = 1,
+                            Name = "库存股",
+                            OrderNo = 205,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1030,
+                            Category = 4,
+                            Code = "5001",
+                            Direction = 1,
+                            Name = "生产成本",
+                            OrderNo = 206,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1031,
+                            Category = 4,
+                            Code = "500101",
+                            Direction = 1,
+                            Name = "基本生产成本",
+                            OrderNo = 207,
+                            ParentCode = "5001",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1032,
+                            Category = 4,
+                            Code = "500102",
+                            Direction = 1,
+                            Name = "辅助生产成本",
+                            OrderNo = 208,
+                            ParentCode = "5001",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1033,
+                            Category = 4,
+                            Code = "5101",
+                            Direction = 1,
+                            Name = "制造费用",
+                            OrderNo = 209,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1034,
+                            Category = 4,
+                            Code = "5201",
+                            Direction = 1,
+                            Name = "劳务成本",
+                            OrderNo = 210,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1035,
+                            Category = 4,
+                            Code = "5301",
+                            Direction = 1,
+                            Name = "研发支出",
+                            OrderNo = 211,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1036,
+                            Category = 4,
+                            Code = "530101",
+                            Direction = 1,
+                            Name = "费用化支出",
+                            OrderNo = 212,
+                            ParentCode = "5301",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1037,
+                            Category = 4,
+                            Code = "530102",
+                            Direction = 1,
+                            Name = "资本化支出",
+                            OrderNo = 213,
+                            ParentCode = "5301",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1038,
+                            Category = 5,
+                            Code = "6001",
+                            Direction = 2,
+                            Name = "主营业务收入",
+                            OrderNo = 214,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1039,
+                            Category = 5,
+                            Code = "6051",
+                            Direction = 2,
+                            Name = "其他业务收入",
+                            OrderNo = 215,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1040,
+                            Category = 5,
+                            Code = "6101",
+                            Direction = 2,
+                            Name = "公允价值变动损益",
+                            OrderNo = 216,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1041,
+                            Category = 5,
+                            Code = "6111",
+                            Direction = 2,
+                            Name = "投资收益",
+                            OrderNo = 217,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1042,
+                            Category = 5,
+                            Code = "6115",
+                            Direction = 2,
+                            Name = "资产处置损益",
+                            OrderNo = 218,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1043,
+                            Category = 5,
+                            Code = "6116",
+                            Direction = 2,
+                            Name = "净敞口套期损益",
+                            OrderNo = 219,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1044,
+                            Category = 5,
+                            Code = "6117",
+                            Direction = 2,
+                            Name = "其他收益",
+                            OrderNo = 220,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1045,
+                            Category = 5,
+                            Code = "6301",
+                            Direction = 2,
+                            Name = "营业外收入",
+                            OrderNo = 221,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1046,
+                            Category = 5,
+                            Code = "6401",
+                            Direction = 1,
+                            Name = "主营业务成本",
+                            OrderNo = 222,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1047,
+                            Category = 5,
+                            Code = "6402",
+                            Direction = 1,
+                            Name = "其他业务成本",
+                            OrderNo = 223,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1048,
+                            Category = 5,
+                            Code = "6403",
+                            Direction = 1,
+                            Name = "税金及附加",
+                            OrderNo = 224,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1049,
+                            Category = 5,
+                            Code = "6601",
+                            Direction = 1,
+                            Name = "销售费用",
+                            OrderNo = 225,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1050,
+                            Category = 5,
+                            Code = "660101",
+                            Direction = 1,
+                            Name = "办公费",
+                            OrderNo = 226,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1051,
+                            Category = 5,
+                            Code = "660102",
+                            Direction = 1,
+                            Name = "房租",
+                            OrderNo = 227,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1052,
+                            Category = 5,
+                            Code = "660103",
+                            Direction = 1,
+                            Name = "物业管理费",
+                            OrderNo = 228,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1053,
+                            Category = 5,
+                            Code = "660104",
+                            Direction = 1,
+                            Name = "水电费",
+                            OrderNo = 229,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1054,
+                            Category = 5,
+                            Code = "660105",
+                            Direction = 1,
+                            Name = "交际应酬费",
+                            OrderNo = 230,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1055,
+                            Category = 5,
+                            Code = "660106",
+                            Direction = 1,
+                            Name = "市内交通费",
+                            OrderNo = 231,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1056,
+                            Category = 5,
+                            Code = "660107",
+                            Direction = 1,
+                            Name = "差旅费",
+                            OrderNo = 232,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1057,
+                            Category = 5,
+                            Code = "660108",
+                            Direction = 1,
+                            Name = "补助",
+                            OrderNo = 233,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1058,
+                            Category = 5,
+                            Code = "660109",
+                            Direction = 1,
+                            Name = "通讯费",
+                            OrderNo = 234,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1059,
+                            Category = 5,
+                            Code = "660110",
+                            Direction = 1,
+                            Name = "工资",
+                            OrderNo = 235,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1060,
+                            Category = 5,
+                            Code = "660111",
+                            Direction = 1,
+                            Name = "佣金",
+                            OrderNo = 236,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1061,
+                            Category = 5,
+                            Code = "660112",
+                            Direction = 1,
+                            Name = "保险金",
+                            OrderNo = 237,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1062,
+                            Category = 5,
+                            Code = "660113",
+                            Direction = 1,
+                            Name = "福利费",
+                            OrderNo = 238,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1063,
+                            Category = 5,
+                            Code = "660114",
+                            Direction = 1,
+                            Name = "包装费",
+                            OrderNo = 239,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1064,
+                            Category = 5,
+                            Code = "660115",
+                            Direction = 1,
+                            Name = "广告和业务宣传费",
+                            OrderNo = 240,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1065,
+                            Category = 5,
+                            Code = "660116",
+                            Direction = 1,
+                            Name = "商品维修费",
+                            OrderNo = 241,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1066,
+                            Category = 5,
+                            Code = "660117",
+                            Direction = 1,
+                            Name = "预计产品质量保证损失",
+                            OrderNo = 242,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1067,
+                            Category = 5,
+                            Code = "660118",
+                            Direction = 1,
+                            Name = "运输费",
+                            OrderNo = 243,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1068,
+                            Category = 5,
+                            Code = "660119",
+                            Direction = 1,
+                            Name = "装卸费",
+                            OrderNo = 244,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1069,
+                            Category = 5,
+                            Code = "660120",
+                            Direction = 1,
+                            Name = "折旧费",
+                            OrderNo = 245,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1070,
+                            Category = 5,
+                            Code = "660121",
+                            Direction = 1,
+                            Name = "计提福利",
+                            OrderNo = 246,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1071,
+                            Category = 5,
+                            Code = "660122",
+                            Direction = 1,
+                            Name = "职工教育经费",
+                            OrderNo = 247,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1072,
+                            Category = 5,
+                            Code = "660123",
+                            Direction = 1,
+                            Name = "业务招待费",
+                            OrderNo = 248,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1073,
+                            Category = 5,
+                            Code = "660124",
+                            Direction = 1,
+                            Name = "劳务费",
+                            OrderNo = 249,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1074,
+                            Category = 5,
+                            Code = "660199",
+                            Direction = 1,
+                            Name = "其他",
+                            OrderNo = 250,
+                            ParentCode = "6601",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1075,
+                            Category = 5,
+                            Code = "6602",
+                            Direction = 1,
+                            Name = "管理费用",
+                            OrderNo = 251,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1076,
+                            Category = 5,
+                            Code = "660201",
+                            Direction = 1,
+                            Name = "办公费",
+                            OrderNo = 252,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1077,
+                            Category = 5,
+                            Code = "660202",
+                            Direction = 1,
+                            Name = "房租",
+                            OrderNo = 253,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1078,
+                            Category = 5,
+                            Code = "660203",
+                            Direction = 1,
+                            Name = "物业管理费",
+                            OrderNo = 254,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1079,
+                            Category = 5,
+                            Code = "660204",
+                            Direction = 1,
+                            Name = "水电费",
+                            OrderNo = 255,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1080,
+                            Category = 5,
+                            Code = "660205",
+                            Direction = 1,
+                            Name = "交际应酬费",
+                            OrderNo = 256,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1081,
+                            Category = 5,
+                            Code = "660206",
+                            Direction = 1,
+                            Name = "市内交通费",
+                            OrderNo = 257,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1082,
+                            Category = 5,
+                            Code = "660207",
+                            Direction = 1,
+                            Name = "差旅费",
+                            OrderNo = 258,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1083,
+                            Category = 5,
+                            Code = "660208",
+                            Direction = 1,
+                            Name = "通讯费",
+                            OrderNo = 259,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1084,
+                            Category = 5,
+                            Code = "660209",
+                            Direction = 1,
+                            Name = "工资",
+                            OrderNo = 260,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1085,
+                            Category = 5,
+                            Code = "660210",
+                            Direction = 1,
+                            Name = "保险金",
+                            OrderNo = 261,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1086,
+                            Category = 5,
+                            Code = "660211",
+                            Direction = 1,
+                            Name = "福利费",
+                            OrderNo = 262,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1087,
+                            Category = 5,
+                            Code = "660212",
+                            Direction = 1,
+                            Name = "工会经费",
+                            OrderNo = 263,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1088,
+                            Category = 5,
+                            Code = "660213",
+                            Direction = 1,
+                            Name = "董事会费",
+                            OrderNo = 264,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1089,
+                            Category = 5,
+                            Code = "660214",
+                            Direction = 1,
+                            Name = "聘请中介机构费",
+                            OrderNo = 265,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1090,
+                            Category = 5,
+                            Code = "660215",
+                            Direction = 1,
+                            Name = "咨询费",
+                            OrderNo = 266,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1091,
+                            Category = 5,
+                            Code = "660216",
+                            Direction = 1,
+                            Name = "诉讼费",
+                            OrderNo = 267,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1092,
+                            Category = 5,
+                            Code = "660217",
+                            Direction = 1,
+                            Name = "房产税",
+                            OrderNo = 268,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1093,
+                            Category = 5,
+                            Code = "660218",
+                            Direction = 1,
+                            Name = "车船使用税",
+                            OrderNo = 269,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1094,
+                            Category = 5,
+                            Code = "660219",
+                            Direction = 1,
+                            Name = "土地使用税",
+                            OrderNo = 270,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1095,
+                            Category = 5,
+                            Code = "660220",
+                            Direction = 1,
+                            Name = "印花税",
+                            OrderNo = 271,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1096,
+                            Category = 5,
+                            Code = "660221",
+                            Direction = 1,
+                            Name = "技术转让费",
+                            OrderNo = 272,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1097,
+                            Category = 5,
+                            Code = "660222",
+                            Direction = 1,
+                            Name = "矿产资源补偿费",
+                            OrderNo = 273,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1098,
+                            Category = 5,
+                            Code = "660223",
+                            Direction = 1,
+                            Name = "研究费用",
+                            OrderNo = 274,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1099,
+                            Category = 5,
+                            Code = "660224",
+                            Direction = 1,
+                            Name = "排污费",
+                            OrderNo = 275,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1100,
+                            Category = 5,
+                            Code = "660225",
+                            Direction = 1,
+                            Name = "折旧费",
+                            OrderNo = 276,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1101,
+                            Category = 5,
+                            Code = "660226",
+                            Direction = 1,
+                            Name = "计提福利",
+                            OrderNo = 277,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1102,
+                            Category = 5,
+                            Code = "660227",
+                            Direction = 1,
+                            Name = "职工教育经费",
+                            OrderNo = 278,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1103,
+                            Category = 5,
+                            Code = "660228",
+                            Direction = 1,
+                            Name = "存货盘亏或盘盈",
+                            OrderNo = 279,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1104,
+                            Category = 5,
+                            Code = "660229",
+                            Direction = 1,
+                            Name = "交通费",
+                            OrderNo = 280,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1105,
+                            Category = 5,
+                            Code = "660230",
+                            Direction = 1,
+                            Name = "运杂费",
+                            OrderNo = 281,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1106,
+                            Category = 5,
+                            Code = "660231",
+                            Direction = 1,
+                            Name = "修理费",
+                            OrderNo = 282,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1107,
+                            Category = 5,
+                            Code = "660232",
+                            Direction = 1,
+                            Name = "公积金",
+                            OrderNo = 283,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1108,
+                            Category = 5,
+                            Code = "660233",
+                            Direction = 1,
+                            Name = "社保",
+                            OrderNo = 284,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1109,
+                            Category = 5,
+                            Code = "660234",
+                            Direction = 1,
+                            Name = "汽车费用",
+                            OrderNo = 285,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1110,
+                            Category = 5,
+                            Code = "660235",
+                            Direction = 1,
+                            Name = "服务费",
+                            OrderNo = 286,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1111,
+                            Category = 5,
+                            Code = "660236",
+                            Direction = 1,
+                            Name = "无形资产摊销",
+                            OrderNo = 287,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1112,
+                            Category = 5,
+                            Code = "660237",
+                            Direction = 1,
+                            Name = "招聘费",
+                            OrderNo = 288,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1113,
+                            Category = 5,
+                            Code = "660238",
+                            Direction = 1,
+                            Name = "业务招待费",
+                            OrderNo = 289,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1114,
+                            Category = 5,
+                            Code = "660299",
+                            Direction = 1,
+                            Name = "其他",
+                            OrderNo = 290,
+                            ParentCode = "6602",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1115,
+                            Category = 5,
+                            Code = "6603",
+                            Direction = 1,
+                            Name = "财务费用",
+                            OrderNo = 291,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1116,
+                            Category = 5,
+                            Code = "660301",
+                            Direction = 1,
+                            Name = "汇兑损益",
+                            OrderNo = 292,
+                            ParentCode = "6603",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1117,
+                            Category = 5,
+                            Code = "660302",
+                            Direction = 1,
+                            Name = "利息",
+                            OrderNo = 293,
+                            ParentCode = "6603",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1118,
+                            Category = 5,
+                            Code = "660303",
+                            Direction = 1,
+                            Name = "手续费",
+                            OrderNo = 294,
+                            ParentCode = "6603",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1119,
+                            Category = 5,
+                            Code = "660304",
+                            Direction = 1,
+                            Name = "账户管理费",
+                            OrderNo = 295,
+                            ParentCode = "6603",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1120,
+                            Category = 5,
+                            Code = "660399",
+                            Direction = 1,
+                            Name = "其他",
+                            OrderNo = 296,
+                            ParentCode = "6603",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1121,
+                            Category = 5,
+                            Code = "6604",
+                            Direction = 1,
+                            Name = "研发费用",
+                            OrderNo = 297,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1122,
+                            Category = 5,
+                            Code = "660401",
+                            Direction = 1,
+                            Name = "人员人工费用",
+                            OrderNo = 298,
+                            ParentCode = "6604",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1123,
+                            Category = 5,
+                            Code = "660402",
+                            Direction = 1,
+                            Name = "直接投入费用",
+                            OrderNo = 299,
+                            ParentCode = "6604",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1124,
+                            Category = 5,
+                            Code = "660403",
+                            Direction = 1,
+                            Name = "折旧费用",
+                            OrderNo = 300,
+                            ParentCode = "6604",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1125,
+                            Category = 5,
+                            Code = "660404",
+                            Direction = 1,
+                            Name = "无形资产摊销",
+                            OrderNo = 301,
+                            ParentCode = "6604",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1126,
+                            Category = 5,
+                            Code = "660405",
+                            Direction = 1,
+                            Name = "其他相关费用",
+                            OrderNo = 302,
+                            ParentCode = "6604",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1127,
+                            Category = 5,
+                            Code = "6701",
+                            Direction = 1,
+                            Name = "资产减值损失",
+                            OrderNo = 303,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1128,
+                            Category = 5,
+                            Code = "6702",
+                            Direction = 1,
+                            Name = "信用减值损失",
+                            OrderNo = 304,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1129,
+                            Category = 5,
+                            Code = "6711",
+                            Direction = 1,
+                            Name = "营业外支出",
+                            OrderNo = 305,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1130,
+                            Category = 5,
+                            Code = "6801",
+                            Direction = 1,
+                            Name = "所得税费用",
+                            OrderNo = 306,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1131,
+                            Category = 5,
+                            Code = "680101",
+                            Direction = 1,
+                            Name = "当期所得税费用",
+                            OrderNo = 307,
+                            ParentCode = "6801",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1132,
+                            Category = 5,
+                            Code = "680102",
+                            Direction = 1,
+                            Name = "递延所得税费用",
+                            OrderNo = 308,
+                            ParentCode = "6801",
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1133,
+                            Category = 5,
+                            Code = "6901",
+                            Direction = 1,
+                            Name = "以前年度损益调整",
+                            OrderNo = 309,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1136,
+                            Category = 1,
+                            Code = "1421",
+                            Direction = 1,
+                            Name = "消耗性生物资产",
+                            OrderNo = 310,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1137,
+                            Category = 1,
+                            Code = "1623",
+                            Direction = 1,
+                            Name = "公益性生物资产",
+                            OrderNo = 311,
+                            Standard = 5
+                        },
+                        new
+                        {
+                            Id = 1138,
+                            Category = 1,
+                            Code = "1001",
+                            Direction = 1,
+                            Name = "现金",
+                            OrderNo = 1,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1139,
+                            Category = 1,
+                            Code = "1002",
+                            Direction = 1,
+                            Name = "银行存款",
+                            OrderNo = 2,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1140,
+                            Category = 1,
+                            Code = "1009",
+                            Direction = 1,
+                            Name = "其他货币资金",
+                            OrderNo = 3,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1141,
+                            Category = 1,
+                            Code = "1101",
+                            Direction = 1,
+                            Name = "短期投资",
+                            OrderNo = 4,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1142,
+                            Category = 1,
+                            Code = "1102",
+                            Direction = 2,
+                            Name = "短期投资跌价准备",
+                            OrderNo = 5,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1143,
+                            Category = 1,
+                            Code = "1111",
+                            Direction = 1,
+                            Name = "应收票据",
+                            OrderNo = 6,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1144,
+                            Category = 1,
+                            Code = "1121",
+                            Direction = 1,
+                            Name = "应收账款",
+                            OrderNo = 7,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1145,
+                            Category = 1,
+                            Code = "1122",
+                            Direction = 1,
+                            Name = "其他应收款",
+                            OrderNo = 8,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1146,
+                            Category = 1,
+                            Code = "1131",
+                            Direction = 2,
+                            Name = "坏账准备",
+                            OrderNo = 9,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1147,
+                            Category = 1,
+                            Code = "1141",
+                            Direction = 1,
+                            Name = "预付账款",
+                            OrderNo = 10,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1148,
+                            Category = 1,
+                            Code = "1201",
+                            Direction = 1,
+                            Name = "存货",
+                            OrderNo = 11,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1149,
+                            Category = 1,
+                            Code = "1202",
+                            Direction = 2,
+                            Name = "存货跌价准备",
+                            OrderNo = 12,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1150,
+                            Category = 1,
+                            Code = "1301",
+                            Direction = 1,
+                            Name = "待摊费用",
+                            OrderNo = 13,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1151,
+                            Category = 1,
+                            Code = "1401",
+                            Direction = 1,
+                            Name = "长期股权投资",
+                            OrderNo = 14,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1152,
+                            Category = 1,
+                            Code = "1402",
+                            Direction = 1,
+                            Name = "长期债权投资",
+                            OrderNo = 15,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1153,
+                            Category = 1,
+                            Code = "1403",
+                            Direction = 1,
+                            Name = "其他长期投资",
+                            OrderNo = 16,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1154,
+                            Category = 1,
+                            Code = "1421",
+                            Direction = 2,
+                            Name = "长期投资减值准备",
+                            OrderNo = 17,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1155,
+                            Category = 1,
+                            Code = "1501",
+                            Direction = 1,
+                            Name = "固定资产",
+                            OrderNo = 18,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1156,
+                            Category = 1,
+                            Code = "1502",
+                            Direction = 2,
+                            Name = "累计折旧",
+                            OrderNo = 19,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1157,
+                            Category = 1,
+                            Code = "1505",
+                            Direction = 1,
+                            Name = "在建工程",
+                            OrderNo = 20,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1158,
+                            Category = 1,
+                            Code = "1506",
+                            Direction = 1,
+                            Name = "文物资源",
+                            OrderNo = 21,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1159,
+                            Category = 1,
+                            Code = "1509",
+                            Direction = 1,
+                            Name = "固定资产清理",
+                            OrderNo = 22,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1160,
+                            Category = 1,
+                            Code = "1601",
+                            Direction = 1,
+                            Name = "无形资产",
+                            OrderNo = 23,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1161,
+                            Category = 1,
+                            Code = "1602",
+                            Direction = 2,
+                            Name = "累计摊销",
+                            OrderNo = 24,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1162,
+                            Category = 1,
+                            Code = "1701",
+                            Direction = 1,
+                            Name = "长期待摊费用",
+                            OrderNo = 25,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1163,
+                            Category = 1,
+                            Code = "1801",
+                            Direction = 1,
+                            Name = "受托代理资产",
+                            OrderNo = 26,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1164,
+                            Category = 2,
+                            Code = "2101",
+                            Direction = 2,
+                            Name = "短期借款",
+                            OrderNo = 27,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1165,
+                            Category = 2,
+                            Code = "2201",
+                            Direction = 2,
+                            Name = "应付票据",
+                            OrderNo = 28,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1166,
+                            Category = 2,
+                            Code = "2202",
+                            Direction = 2,
+                            Name = "应付账款",
+                            OrderNo = 29,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1167,
+                            Category = 2,
+                            Code = "2203",
+                            Direction = 2,
+                            Name = "预收账款",
+                            OrderNo = 30,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1168,
+                            Category = 2,
+                            Code = "2204",
+                            Direction = 2,
+                            Name = "应付职工薪酬",
+                            OrderNo = 31,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1169,
+                            Category = 2,
+                            Code = "2206",
+                            Direction = 2,
+                            Name = "应交税费",
+                            OrderNo = 32,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1170,
+                            Category = 2,
+                            Code = "2209",
+                            Direction = 2,
+                            Name = "其他应付款",
+                            OrderNo = 33,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1171,
+                            Category = 2,
+                            Code = "2301",
+                            Direction = 2,
+                            Name = "预提费用",
+                            OrderNo = 34,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1172,
+                            Category = 2,
+                            Code = "2501",
+                            Direction = 2,
+                            Name = "长期借款",
+                            OrderNo = 35,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1173,
+                            Category = 2,
+                            Code = "2502",
+                            Direction = 2,
+                            Name = "长期应付款",
+                            OrderNo = 36,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1174,
+                            Category = 2,
+                            Code = "2503",
+                            Direction = 2,
+                            Name = "预计负债",
+                            OrderNo = 37,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1175,
+                            Category = 2,
+                            Code = "2601",
+                            Direction = 2,
+                            Name = "受托代理负债",
+                            OrderNo = 38,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1176,
+                            Category = 3,
+                            Code = "3101",
+                            Direction = 2,
+                            Name = "非限定性净资产",
+                            OrderNo = 39,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1177,
+                            Category = 3,
+                            Code = "3102",
+                            Direction = 2,
+                            Name = "限定性净资产",
+                            OrderNo = 40,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1178,
+                            Category = 3,
+                            Code = "3201",
+                            Direction = 2,
+                            Name = "以前年度净资产调整",
+                            OrderNo = 41,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1179,
+                            Category = 5,
+                            Code = "4101",
+                            Direction = 2,
+                            Name = "捐赠收入",
+                            OrderNo = 42,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1180,
+                            Category = 5,
+                            Code = "4201",
+                            Direction = 2,
+                            Name = "会费收入",
+                            OrderNo = 43,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1181,
+                            Category = 5,
+                            Code = "4301",
+                            Direction = 2,
+                            Name = "提供服务收入",
+                            OrderNo = 44,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1182,
+                            Category = 5,
+                            Code = "4401",
+                            Direction = 2,
+                            Name = "政府补助收入",
+                            OrderNo = 45,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1183,
+                            Category = 5,
+                            Code = "4501",
+                            Direction = 2,
+                            Name = "商品销售收入",
+                            OrderNo = 46,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1184,
+                            Category = 5,
+                            Code = "4601",
+                            Direction = 2,
+                            Name = "投资收益",
+                            OrderNo = 47,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1185,
+                            Category = 5,
+                            Code = "4701",
+                            Direction = 2,
+                            Name = "总部拨款收入",
+                            OrderNo = 48,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1186,
+                            Category = 5,
+                            Code = "4901",
+                            Direction = 2,
+                            Name = "其他收入",
+                            OrderNo = 49,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1187,
+                            Category = 5,
+                            Code = "5101",
+                            Direction = 1,
+                            Name = "业务活动成本",
+                            OrderNo = 50,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1188,
+                            Category = 5,
+                            Code = "5201",
+                            Direction = 1,
+                            Name = "税金及附加",
+                            OrderNo = 51,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1189,
+                            Category = 5,
+                            Code = "5301",
+                            Direction = 1,
+                            Name = "管理费用",
+                            OrderNo = 52,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1190,
+                            Category = 5,
+                            Code = "5401",
+                            Direction = 1,
+                            Name = "筹资费用",
+                            OrderNo = 53,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1191,
+                            Category = 5,
+                            Code = "5501",
+                            Direction = 1,
+                            Name = "资产减值损失",
+                            OrderNo = 54,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1192,
+                            Category = 5,
+                            Code = "5601",
+                            Direction = 1,
+                            Name = "所得税费用",
+                            OrderNo = 55,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1193,
+                            Category = 5,
+                            Code = "5901",
+                            Direction = 1,
+                            Name = "其他费用",
+                            OrderNo = 56,
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1194,
+                            Category = 2,
+                            Code = "220601",
+                            Direction = 2,
+                            Name = "增值税",
+                            OrderNo = 57,
+                            ParentCode = "2206",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1195,
+                            Category = 2,
+                            Code = "220602",
+                            Direction = 2,
+                            Name = "企业所得税",
+                            OrderNo = 58,
+                            ParentCode = "2206",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1196,
+                            Category = 2,
+                            Code = "220603",
+                            Direction = 2,
+                            Name = "房产税",
+                            OrderNo = 59,
+                            ParentCode = "2206",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1197,
+                            Category = 2,
+                            Code = "220604",
+                            Direction = 2,
+                            Name = "个人所得税",
+                            OrderNo = 60,
+                            ParentCode = "2206",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1198,
+                            Category = 2,
+                            Code = "220605",
+                            Direction = 2,
+                            Name = "城市维护建设税",
+                            OrderNo = 61,
+                            ParentCode = "2206",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1199,
+                            Category = 2,
+                            Code = "220606",
+                            Direction = 2,
+                            Name = "教育费附加",
+                            OrderNo = 62,
+                            ParentCode = "2206",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1200,
+                            Category = 5,
+                            Code = "420101",
+                            Direction = 2,
+                            Name = "团体会费",
+                            OrderNo = 63,
+                            ParentCode = "4201",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1201,
+                            Category = 5,
+                            Code = "420102",
+                            Direction = 2,
+                            Name = "个人会费",
+                            OrderNo = 64,
+                            ParentCode = "4201",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1202,
+                            Category = 5,
+                            Code = "430101",
+                            Direction = 2,
+                            Name = "学杂费收入",
+                            OrderNo = 65,
+                            ParentCode = "4301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1203,
+                            Category = 5,
+                            Code = "430102",
+                            Direction = 2,
+                            Name = "医疗收入",
+                            OrderNo = 66,
+                            ParentCode = "4301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1204,
+                            Category = 5,
+                            Code = "430103",
+                            Direction = 2,
+                            Name = "培训收入",
+                            OrderNo = 67,
+                            ParentCode = "4301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1205,
+                            Category = 5,
+                            Code = "530101",
+                            Direction = 1,
+                            Name = "工资奖金",
+                            OrderNo = 68,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1206,
+                            Category = 5,
+                            Code = "530102",
+                            Direction = 1,
+                            Name = "福利费",
+                            OrderNo = 69,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1207,
+                            Category = 5,
+                            Code = "530103",
+                            Direction = 1,
+                            Name = "社会保障费",
+                            OrderNo = 70,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1208,
+                            Category = 5,
+                            Code = "530104",
+                            Direction = 1,
+                            Name = "办公费",
+                            OrderNo = 71,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1209,
+                            Category = 5,
+                            Code = "530105",
+                            Direction = 1,
+                            Name = "水电费",
+                            OrderNo = 72,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1210,
+                            Category = 5,
+                            Code = "530106",
+                            Direction = 1,
+                            Name = "差旅费",
+                            OrderNo = 73,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1211,
+                            Category = 5,
+                            Code = "530107",
+                            Direction = 1,
+                            Name = "折旧费",
+                            OrderNo = 74,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1212,
+                            Category = 5,
+                            Code = "530108",
+                            Direction = 1,
+                            Name = "离退休人员工资补助",
+                            OrderNo = 75,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1213,
+                            Category = 5,
+                            Code = "530109",
+                            Direction = 1,
+                            Name = "中介费",
+                            OrderNo = 76,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1214,
+                            Category = 5,
+                            Code = "530110",
+                            Direction = 1,
+                            Name = "业务招待费",
+                            OrderNo = 77,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1215,
+                            Category = 5,
+                            Code = "530111",
+                            Direction = 1,
+                            Name = "广告费和业务宣传费",
+                            OrderNo = 78,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1216,
+                            Category = 5,
+                            Code = "530112",
+                            Direction = 1,
+                            Name = "通讯费",
+                            OrderNo = 79,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1217,
+                            Category = 5,
+                            Code = "530113",
+                            Direction = 1,
+                            Name = "修理费",
+                            OrderNo = 80,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1218,
+                            Category = 5,
+                            Code = "530114",
+                            Direction = 1,
+                            Name = "租赁费",
+                            OrderNo = 81,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1219,
+                            Category = 5,
+                            Code = "530115",
+                            Direction = 1,
+                            Name = "公积金",
+                            OrderNo = 82,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1220,
+                            Category = 5,
+                            Code = "530116",
+                            Direction = 1,
+                            Name = "汽车费用",
+                            OrderNo = 83,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1221,
+                            Category = 5,
+                            Code = "530117",
+                            Direction = 1,
+                            Name = "待摊费用摊销",
+                            OrderNo = 84,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1222,
+                            Category = 5,
+                            Code = "530118",
+                            Direction = 1,
+                            Name = "工会经费",
+                            OrderNo = 85,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1223,
+                            Category = 5,
+                            Code = "530119",
+                            Direction = 1,
+                            Name = "研究费用",
+                            OrderNo = 86,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1224,
+                            Category = 5,
+                            Code = "530199",
+                            Direction = 1,
+                            Name = "其他",
+                            OrderNo = 87,
+                            ParentCode = "5301",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1225,
+                            Category = 5,
+                            Code = "540101",
+                            Direction = 1,
+                            Name = "借款费用",
+                            OrderNo = 88,
+                            ParentCode = "5401",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1226,
+                            Category = 5,
+                            Code = "540102",
+                            Direction = 1,
+                            Name = "汇兑损失",
+                            OrderNo = 89,
+                            ParentCode = "5401",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1227,
+                            Category = 5,
+                            Code = "540103",
+                            Direction = 1,
+                            Name = "活动费",
+                            OrderNo = 90,
+                            ParentCode = "5401",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1228,
+                            Category = 5,
+                            Code = "540104",
+                            Direction = 1,
+                            Name = "宣传资料费",
+                            OrderNo = 91,
+                            ParentCode = "5401",
+                            Standard = 6
+                        },
+                        new
+                        {
+                            Id = 1229,
+                            Category = 5,
+                            Code = "540105",
+                            Direction = 1,
+                            Name = "其他",
+                            OrderNo = 92,
+                            ParentCode = "5401",
+                            Standard = 6
                         });
                 });
 
@@ -10727,6 +15007,31 @@ namespace YunCai.Migrations
                     b.ToTable("transfers", (string)null);
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Identity.Domain.LoginLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("Time")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("time");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Time");
+
+                    b.HasIndex("UserId", "Time");
+
+                    b.ToTable("login_logs", (string)null);
+                });
+
             modelBuilder.Entity("YunCai.Modules.Identity.Domain.User", b =>
                 {
                     b.Property<string>("Id")
@@ -10831,6 +15136,10 @@ namespace YunCai.Migrations
                     b.Property<DateOnly>("IssueDate")
                         .HasColumnType("date")
                         .HasColumnName("issue_date");
+
+                    b.Property<Guid?>("OffsetByInvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("offset_by_invoice_id");
 
                     b.Property<string>("PartnerName")
                         .IsRequired()

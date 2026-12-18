@@ -92,6 +92,7 @@ builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Progr
 // 认证相关服务
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection("Jwt"));
 builder.Services.AddScoped<YunCai.Modules.Identity.Domain.IUserRepository, YunCai.Modules.Identity.Infrastructure.UserRepository>();
+builder.Services.AddScoped<YunCai.Modules.Identity.Application.ILoginAuditRecorder, YunCai.Modules.Identity.Infrastructure.LoginAuditRecorder>();
 builder.Services.AddScoped<YunCai.Modules.Identity.Application.UserAdminService>();
 
 // 手机验证码登录：验证码存进程内存缓存；本地开发走模拟通道（验证码写日志并在响应里回显），
@@ -112,6 +113,10 @@ builder.Services.AddScoped<YunCai.Modules.Tickets.Application.TicketService>();
 builder.Services.AddScoped<YunCai.Modules.Announcements.Domain.IAnnouncementRepository, YunCai.Modules.Announcements.Infrastructure.AnnouncementRepository>();
 builder.Services.AddScoped<YunCai.Modules.Announcements.Application.AnnouncementService>();
 
+// 平台运营报表（管理后台看板）
+builder.Services.AddScoped<YunCai.Modules.Inights.Domain.IInsightsRepository, YunCai.Modules.Inights.Infrastructure.InsightsRepository>();
+builder.Services.AddScoped<YunCai.Modules.Inights.Application.InsightsService>();
+
 // 高危操作二次确认令牌用 Data Protection 签名，短时有效、无需落库。
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<YunCai.Modules.Identity.Application.StepUpService>();
@@ -120,8 +125,14 @@ builder.Services.AddScoped<YunCai.SharedKernel.Infrastructure.Security.IStepUpVa
 builder.Services.Configure<YunCai.Modules.Identity.Application.SmsOptions>(
     builder.Configuration.GetSection("YunCai:Sms"));
 builder.Services.AddSingleton<YunCai.Modules.Identity.Application.SmsCodeService>();
-if (builder.Environment.IsDevelopment()
-    && string.Equals(builder.Configuration["YunCai:Sms:Provider"], "Mock", StringComparison.OrdinalIgnoreCase))
+string smsProvider = builder.Configuration["YunCai:Sms:Provider"] ?? string.Empty;
+if (string.Equals(smsProvider, "Aliyun", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<YunCai.Modules.Identity.Application.ISmsSender,
+        YunCai.Modules.Identity.Infrastructure.Sms.AliyunSmsSender>();
+}
+else if (builder.Environment.IsDevelopment()
+    && string.Equals(smsProvider, "Mock", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddSingleton<YunCai.Modules.Identity.Application.ISmsSender,
         YunCai.Modules.Identity.Infrastructure.Sms.MockSmsSender>();

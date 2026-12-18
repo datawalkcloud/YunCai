@@ -98,6 +98,17 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
                     sp.GetRequiredService<YunCai.Modules.Auditing.Infrastructure.AuditSaveChangesInterceptor>()));
 
             services.AddHostedService<FixtureStartup>();
+
+            // 生产环境不会自动挂 Mock 短信通道（仅 Development+Provider=Mock 才挂），但测试要能端到端跑
+            // 「忘记密码 / 验证码登录」：直接覆盖 ISmsSender 为 MockSmsSender，发码回显 DebugCode。
+            foreach (var descriptor in services.Where(d =>
+                         d.ServiceType == typeof(YunCai.Modules.Identity.Application.ISmsSender)).ToList())
+            {
+                services.Remove(descriptor);
+            }
+
+            services.AddSingleton<YunCai.Modules.Identity.Application.ISmsSender,
+                YunCai.Modules.Identity.Infrastructure.Sms.MockSmsSender>();
         });
     }
 

@@ -132,7 +132,7 @@ public sealed class HttpPipelineTests : IDisposable
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
-        Assert.Contains("同名账套已存在", await duplicate.Content.ReadAsStringAsync());
+        Assert.Contains("同名", await duplicate.Content.ReadAsStringAsync());
     }
 
     private sealed record AccountSetSummary(
