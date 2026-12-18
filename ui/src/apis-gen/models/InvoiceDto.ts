@@ -56,6 +56,12 @@ export interface InvoiceDto {
      * @type {string}
      * @memberof InvoiceDto
      */
+    invoiceCode?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceDto
+     */
     invoiceNo?: string;
     /**
      * 
@@ -63,6 +69,36 @@ export interface InvoiceDto {
      * @memberof InvoiceDto
      */
     partnerName?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceDto
+     */
+    partnerTaxNo?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceDto
+     */
+    projectId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceDto
+     */
+    departmentId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceDto
+     */
+    employeeId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceDto
+     */
+    voucherTemplateId?: string | null;
     /**
      * 
      * @type {string}
@@ -104,6 +140,12 @@ export interface InvoiceDto {
      * @type {string}
      * @memberof InvoiceDto
      */
+    voucherId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceDto
+     */
     voucherText?: string | null;
     /**
      * 
@@ -111,6 +153,12 @@ export interface InvoiceDto {
      * @memberof InvoiceDto
      */
     source?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceDto
+     */
+    remark?: string | null;
     /**
      * 
      * @type {string}
@@ -146,16 +194,24 @@ export function InvoiceDtoFromJSONTyped(json: any, ignoreDiscriminator: boolean)
         'invoiceType': json['invoiceType'] == null ? undefined : json['invoiceType'],
         'inputDate': json['inputDate'] == null ? undefined : (new Date(json['inputDate'])),
         'issueDate': json['issueDate'] == null ? undefined : (new Date(json['issueDate'])),
+        'invoiceCode': json['invoiceCode'] == null ? undefined : json['invoiceCode'],
         'invoiceNo': json['invoiceNo'] == null ? undefined : json['invoiceNo'],
         'partnerName': json['partnerName'] == null ? undefined : json['partnerName'],
+        'partnerTaxNo': json['partnerTaxNo'] == null ? undefined : json['partnerTaxNo'],
+        'projectId': json['projectId'] == null ? undefined : json['projectId'],
+        'departmentId': json['departmentId'] == null ? undefined : json['departmentId'],
+        'employeeId': json['employeeId'] == null ? undefined : json['employeeId'],
+        'voucherTemplateId': json['voucherTemplateId'] == null ? undefined : json['voucherTemplateId'],
         'bizType': json['bizType'] == null ? undefined : json['bizType'],
         'authDate': json['authDate'] == null ? undefined : (new Date(json['authDate'])),
         'taxPeriod': json['taxPeriod'] == null ? undefined : json['taxPeriod'],
         'totalAmount': json['totalAmount'] == null ? undefined : json['totalAmount'],
         'totalTax': json['totalTax'] == null ? undefined : json['totalTax'],
         'totalWithTax': json['totalWithTax'] == null ? undefined : json['totalWithTax'],
+        'voucherId': json['voucherId'] == null ? undefined : json['voucherId'],
         'voucherText': json['voucherText'] == null ? undefined : json['voucherText'],
         'source': json['source'] == null ? undefined : json['source'],
+        'remark': json['remark'] == null ? undefined : json['remark'],
         'statusText': json['statusText'] == null ? undefined : json['statusText'],
         'lines': json['lines'] == null ? undefined : ((json['lines'] as Array<any>).map(InvoiceLineDtoFromJSON)),
     };
@@ -176,16 +232,24 @@ export function InvoiceDtoToJSONTyped(value?: InvoiceDto | null, ignoreDiscrimin
         'invoiceType': value['invoiceType'],
         'inputDate': value['inputDate'] == null ? value['inputDate'] : value['inputDate'].toISOString().substring(0,10),
         'issueDate': value['issueDate'] == null ? value['issueDate'] : value['issueDate'].toISOString().substring(0,10),
+        'invoiceCode': value['invoiceCode'],
         'invoiceNo': value['invoiceNo'],
         'partnerName': value['partnerName'],
+        'partnerTaxNo': value['partnerTaxNo'],
+        'projectId': value['projectId'],
+        'departmentId': value['departmentId'],
+        'employeeId': value['employeeId'],
+        'voucherTemplateId': value['voucherTemplateId'],
         'bizType': value['bizType'],
         'authDate': value['authDate'] == null ? value['authDate'] : value['authDate'].toISOString().substring(0,10),
         'taxPeriod': value['taxPeriod'],
         'totalAmount': value['totalAmount'],
         'totalTax': value['totalTax'],
         'totalWithTax': value['totalWithTax'],
+        'voucherId': value['voucherId'],
         'voucherText': value['voucherText'],
         'source': value['source'],
+        'remark': value['remark'],
         'statusText': value['statusText'],
         'lines': value['lines'] == null ? undefined : ((value['lines'] as Array<any>).map(InvoiceLineDtoToJSON)),
     };

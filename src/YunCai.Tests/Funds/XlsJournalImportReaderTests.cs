@@ -31,6 +31,23 @@ public sealed class XlsJournalImportReaderTests
         Assert.Equal(3.83m, rows[1].Expense);
     }
 
+    /// <summary>流水号列可被识别并带入 ImportedJournalRow；支付宝/电商导出的多种列名（交易号、商户订单号）都归一到流水号。</summary>
+    [Fact]
+    public void Read_TransactionNoColumn_ParsedAndAliased()
+    {
+        using var workbook = new HSSFWorkbook();
+        var sheet = workbook.CreateSheet("日记账");
+        WriteRow(sheet, 0, "日期", "摘要", "收入", "支出", "商户订单号");
+        WriteRow(sheet, 1, "2025-11-04", "收到货款", "100", "0", "2025110422001234567890");
+        WriteRow(sheet, 2, "2025-11-05", "支付费用", "0", "3.83", "");
+
+        var rows = Read(workbook);
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal("2025110422001234567890", rows[0].TransactionNo);
+        Assert.Null(rows[1].TransactionNo);
+    }
+
     [Fact]
     public void Read_ExportedAccountSheetHeader_ParsesRowsAndSkipsTotals()
     {

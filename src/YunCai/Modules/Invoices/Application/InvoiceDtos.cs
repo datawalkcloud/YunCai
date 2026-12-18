@@ -17,6 +17,27 @@ namespace YunCai.Modules.Invoices.Application
 
         public decimal TaxAmount { get; init; }
 
+        /// <summary>征税项目。</summary>
+        public string? TaxItem { get; init; }
+
+        /// <summary>计税方法：0 一般 / 1 简易。</summary>
+        public int? TaxMethod { get; init; }
+
+        /// <summary>印花税税目。</summary>
+        public string? StampTaxItem { get; init; }
+
+        /// <summary>印花税子目。</summary>
+        public string? StampTaxSubitem { get; init; }
+
+        /// <summary>规格型号。</summary>
+        public string? Spec { get; init; }
+
+        /// <summary>单位。</summary>
+        public string? Unit { get; init; }
+
+        /// <summary>数量。</summary>
+        public decimal? Quantity { get; init; }
+
         /// <summary>价税合计。</summary>
         public decimal TotalWithTax => Amount + TaxAmount;
     }
@@ -32,9 +53,27 @@ namespace YunCai.Modules.Invoices.Application
 
         public DateOnly IssueDate { get; init; }
 
+        /// <summary>发票代码。</summary>
+        public string? InvoiceCode { get; init; }
+
         public string InvoiceNo { get; init; } = null!;
 
         public string PartnerName { get; init; } = null!;
+
+        /// <summary>客户 / 供应商统一社会信用代码。</summary>
+        public string? PartnerTaxNo { get; init; }
+
+        /// <summary>表头辅助核算：项目。</summary>
+        public Guid? ProjectId { get; init; }
+
+        /// <summary>表头辅助核算：部门。</summary>
+        public Guid? DepartmentId { get; init; }
+
+        /// <summary>表头辅助核算：职员。</summary>
+        public Guid? EmployeeId { get; init; }
+
+        /// <summary>选用的发票凭证模板。</summary>
+        public Guid? VoucherTemplateId { get; init; }
 
         /// <summary>业务类型。</summary>
         public string? BizType { get; init; }
@@ -54,11 +93,17 @@ namespace YunCai.Modules.Invoices.Application
         /// <summary>价税合计。</summary>
         public decimal TotalWithTax { get; init; }
 
+        /// <summary>关联凭证标识（用于前端点击查看凭证详情）。</summary>
+        public Guid? VoucherId { get; init; }
+
         /// <summary>关联凭证文本。</summary>
         public string? VoucherText { get; init; }
 
         /// <summary>发票来源。</summary>
         public string? Source { get; init; }
+
+        /// <summary>备注。</summary>
+        public string? Remark { get; init; }
 
         public string StatusText { get; init; } = null!;
 
@@ -94,9 +139,27 @@ namespace YunCai.Modules.Invoices.Application
 
         public DateOnly IssueDate { get; init; }
 
+        /// <summary>发票代码，可空。</summary>
+        public string? InvoiceCode { get; init; }
+
         public string InvoiceNo { get; init; } = null!;
 
         public string PartnerName { get; init; } = null!;
+
+        /// <summary>客户 / 供应商统一社会信用代码，可空。</summary>
+        public string? PartnerTaxNo { get; init; }
+
+        /// <summary>表头辅助核算：项目，可空。</summary>
+        public Guid? ProjectId { get; init; }
+
+        /// <summary>表头辅助核算：部门，可空。</summary>
+        public Guid? DepartmentId { get; init; }
+
+        /// <summary>表头辅助核算：职员，可空。</summary>
+        public Guid? EmployeeId { get; init; }
+
+        /// <summary>选用的发票凭证模板，可空（空则按编码取默认科目）。</summary>
+        public Guid? VoucherTemplateId { get; init; }
 
         public string? BizType { get; init; }
 
@@ -115,6 +178,27 @@ namespace YunCai.Modules.Invoices.Application
         public decimal TaxRate { get; init; }
 
         public decimal TaxAmount { get; init; }
+
+        /// <summary>征税项目（货物 / 劳务 / 服务…），可空。</summary>
+        public string? TaxItem { get; init; }
+
+        /// <summary>计税方法：0 一般计税 / 1 简易计税，可空。</summary>
+        public int? TaxMethod { get; init; }
+
+        /// <summary>印花税税目，可空。</summary>
+        public string? StampTaxItem { get; init; }
+
+        /// <summary>印花税子目，可空。</summary>
+        public string? StampTaxSubitem { get; init; }
+
+        /// <summary>规格型号，可空。</summary>
+        public string? Spec { get; init; }
+
+        /// <summary>单位，可空。</summary>
+        public string? Unit { get; init; }
+
+        /// <summary>数量，可空。</summary>
+        public decimal? Quantity { get; init; }
     }
 
     /// <summary>发票认证请求（仅进项）。</summary>
@@ -210,13 +294,24 @@ namespace YunCai.Modules.Invoices.Application
         public string? InvoiceType { get; init; }
         public DateOnly? InputDate { get; init; }
         public DateOnly? IssueDate { get; init; }
+        public string? InvoiceCode { get; init; }
         public string? InvoiceNo { get; init; }
         public string? PartnerName { get; init; }
+        public string? PartnerTaxNo { get; init; }
         public string? BizType { get; init; }
+        public string? Remark { get; init; }
         public string? GoodsName { get; init; }
         public decimal Amount { get; init; }
         public decimal TaxRate { get; init; }
         public decimal? TaxAmount { get; init; }
+        public string? TaxItem { get; init; }
+        /// <summary>计税方法文本（导入时解析为 0/1）。</summary>
+        public string? TaxMethodText { get; init; }
+        public string? StampTaxItem { get; init; }
+        public string? StampTaxSubitem { get; init; }
+        public string? Spec { get; init; }
+        public string? Unit { get; init; }
+        public decimal? Quantity { get; init; }
         public DateOnly? AuthDate { get; init; }
         public int? TaxPeriod { get; init; }
     }

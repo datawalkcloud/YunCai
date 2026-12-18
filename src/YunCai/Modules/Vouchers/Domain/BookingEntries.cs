@@ -1,5 +1,7 @@
 namespace YunCai.Modules.Vouchers.Domain
 {
+    using YunCai.Modules.Assist.Domain;
+
     /// <summary>
     /// 购销类业务的记账方向。与具体单据类型无关：
     /// 凡「一边挂往来、一边记收入或成本，中间可能有一段税额」的业务都按此登记分录。
@@ -25,6 +27,7 @@ namespace YunCai.Modules.Vouchers.Domain
         /// 按方向登记分录。税额科目为空或税额为零时不登记税额行；
         /// 往来与本科目两行始终登记，金额为零时由 <see cref="Voucher.AddEntry"/> 按单边规则拒绝，
         /// 与既有发票入账的行为保持一致。
+        /// <paramref name="subjectAssists"/> 仅挂到收入 / 成本（本科目）行，往来行与税额行不带辅助核算。
         /// </summary>
         public static void Compose(
             Voucher voucher,
@@ -34,7 +37,8 @@ namespace YunCai.Modules.Vouchers.Domain
             Guid subjectAccountId,
             Guid? taxAccountId,
             decimal amount,
-            decimal tax)
+            decimal tax,
+            IReadOnlyCollection<AssistRef>? subjectAssists = null)
         {
             ArgumentNullException.ThrowIfNull(voucher);
             var withTax = amount + tax;
@@ -42,12 +46,12 @@ namespace YunCai.Modules.Vouchers.Domain
             if (direction == BookingDirection.Sales)
             {
                 voucher.AddEntry(summary, counterAccountId, withTax, 0m);
-                voucher.AddEntry(summary, subjectAccountId, 0m, amount);
+                voucher.AddEntry(summary, subjectAccountId, 0m, amount, subjectAssists);
                 if (tax != 0m && taxAccountId is { } salesTax) voucher.AddEntry(summary, salesTax, 0m, tax);
             }
             else
             {
-                voucher.AddEntry(summary, subjectAccountId, amount, 0m);
+                voucher.AddEntry(summary, subjectAccountId, amount, 0m, subjectAssists);
                 if (tax != 0m && taxAccountId is { } purchaseTax) voucher.AddEntry(summary, purchaseTax, tax, 0m);
                 voucher.AddEntry(summary, counterAccountId, 0m, withTax);
             }

@@ -57,6 +57,48 @@ export interface InvoiceLineDto {
     taxAmount?: number;
     /**
      * 
+     * @type {string}
+     * @memberof InvoiceLineDto
+     */
+    taxItem?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof InvoiceLineDto
+     */
+    taxMethod?: number | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceLineDto
+     */
+    stampTaxItem?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceLineDto
+     */
+    stampTaxSubitem?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceLineDto
+     */
+    spec?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceLineDto
+     */
+    unit?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof InvoiceLineDto
+     */
+    quantity?: number | null;
+    /**
+     * 
      * @type {number}
      * @memberof InvoiceLineDto
      */
@@ -86,6 +128,13 @@ export function InvoiceLineDtoFromJSONTyped(json: any, ignoreDiscriminator: bool
         'amount': json['amount'] == null ? undefined : json['amount'],
         'taxRate': json['taxRate'] == null ? undefined : json['taxRate'],
         'taxAmount': json['taxAmount'] == null ? undefined : json['taxAmount'],
+        'taxItem': json['taxItem'] == null ? undefined : json['taxItem'],
+        'taxMethod': json['taxMethod'] == null ? undefined : json['taxMethod'],
+        'stampTaxItem': json['stampTaxItem'] == null ? undefined : json['stampTaxItem'],
+        'stampTaxSubitem': json['stampTaxSubitem'] == null ? undefined : json['stampTaxSubitem'],
+        'spec': json['spec'] == null ? undefined : json['spec'],
+        'unit': json['unit'] == null ? undefined : json['unit'],
+        'quantity': json['quantity'] == null ? undefined : json['quantity'],
         'totalWithTax': json['totalWithTax'] == null ? undefined : json['totalWithTax'],
     };
 }
@@ -107,6 +156,13 @@ export function InvoiceLineDtoToJSONTyped(value?: InvoiceLineDto | null, ignoreD
         'amount': value['amount'],
         'taxRate': value['taxRate'],
         'taxAmount': value['taxAmount'],
+        'taxItem': value['taxItem'],
+        'taxMethod': value['taxMethod'],
+        'stampTaxItem': value['stampTaxItem'],
+        'stampTaxSubitem': value['stampTaxSubitem'],
+        'spec': value['spec'],
+        'unit': value['unit'],
+        'quantity': value['quantity'],
         'totalWithTax': value['totalWithTax'],
     };
 }

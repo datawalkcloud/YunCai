@@ -9,7 +9,7 @@ namespace YunCai.Modules.Reports.Application
     /// 财务概要信息应用服务：从科目余额与损益发生额归集核心指标——
     /// 资产总额、负债总额、所有者权益（存量，取时点余额）、营业收入、营业成本、
     /// 期间费用、利润总额、净利润（流量，取发生额）与资产负债率。
-    /// 应收款/应付款/应交税费/资金收入/资金支付取区间发生额，与财务概要同口径。
+    /// 应收款/应付款/应交税费取区间发生额；资金收入/支付按现金科目区间净额分方向计入，与首页趋势同口径。
     /// 流量指标剔除结转损益凭证，与利润表口径一致。
     /// </summary>
     public sealed class FinancialSummaryService
@@ -196,7 +196,9 @@ namespace YunCai.Modules.Reports.Application
             rows.Add(Row("应付款", Payable(ytd.start, ytd.end), Payable(ytdPrior.start, ytdPrior.end),
                 Payable(currentMonth.start, currentMonth.end), Payable(monthPriorYear.start, monthPriorYear.end), Payable(priorMonth.start, priorMonth.end)));
 
-            // —— 资金状况：现金及现金等价物科目的借/贷方毛发生额（红字按原始符号计入）——
+            // —— 资金状况：按每个现金科目在区间内的借-贷净额分方向计入 ——
+            // 内部调拨（银行↔现金）会在两个科目上一借一贷相互抵销，不会被同时算作流入和流出，
+            // 与首页资金趋势图的口径一致。红字按原始借贷符号进入净额。
             var cashAccountIds = accounts
                 .Where(a => a.Category == AccountCategory.Asset && IncomeLineMapper.Prefix(a.Code) is "1001" or "1002" or "1012")
                 .Select(a => a.Id)
@@ -204,22 +206,19 @@ namespace YunCai.Modules.Reports.Application
 
             (decimal In, decimal Out) CashFlow(DateOnly start, DateOnly end)
             {
+                var net = AccountNetCalculator.PeriodNetByAccount(vouchers, start, end);
                 decimal inflow = 0m;
                 decimal outflow = 0m;
-                foreach (var voucher in vouchers)
+                foreach (var accountId in cashAccountIds)
                 {
-                    if (voucher.Date < start || voucher.Date > end)
+                    var delta = net.GetValueOrDefault(accountId);
+                    if (delta > 0m)
                     {
-                        continue;
+                        inflow += delta;
                     }
-
-                    foreach (var entry in voucher.Entries)
+                    else if (delta < 0m)
                     {
-                        if (cashAccountIds.Contains(entry.AccountId))
-                        {
-                            inflow += entry.Debit;
-                            outflow += entry.Credit;
-                        }
+                        outflow -= delta;
                     }
                 }
 

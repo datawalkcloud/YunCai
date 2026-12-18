@@ -51,17 +51,23 @@ public sealed class BillServiceTests : IDisposable
         DateOnly? issueDate = null,
         string? category = "票据收款",
         bool transferable = true,
-        int? status = null) => new()
+        int? status = null,
+        DateOnly? dueDate = null,
+        DateOnly? discountDate = null,
+        decimal? discountRate = null) => new()
     {
         BillNo = billNo,
         Category = category,
         IssueDate = issueDate ?? new DateOnly(2026, 2, 10),
         Amount = amount,
         Kind = (int)BillKind.BankAcceptance,
+        DueDate = dueDate,
         Drawer = "甲公司",
         Acceptor = "乙银行",
         Transferable = transferable,
         Status = status,
+        DiscountDate = discountDate,
+        DiscountRate = discountRate,
         Remark = "银行承兑汇票一张",
     };
 
@@ -491,6 +497,37 @@ public sealed class BillServiceTests : IDisposable
 
         var voucher = await ReloadVoucherAsync((await ReloadBillAsync(bill.Id)).VoucherId!.Value);
         Assert.All(voucher.Entries, e => Assert.Equal("票据贴现-P-0001", e.Summary));
+    }
+
+    [Fact]
+    public async Task GenerateVouchers_DiscountWithRate_ThreeLineEntry()
+    {
+        // 票面 100000, 到期日 6/30, 贴现日 3/2, 年贴现率 12% → 贴现天数 120 → 贴现息 4000, 净额 96000
+        var financeExpense = _db.AddAccount(_accountSet, "6603", "财务费用");
+        var bill = await SeedBillAsync(Req(
+            amount: 100000m,
+            issueDate: new DateOnly(2026, 1, 1),
+            dueDate: new DateOnly(2026, 6, 30),
+            discountDate: new DateOnly(2026, 3, 2),
+            discountRate: 0.12m));
+
+        await _service.GenerateVouchersAsync(_accountSet.Id, [bill.Id], "discount", "张三", null);
+        _db.DetachAll();
+
+        var voucher = await ReloadVoucherAsync((await ReloadBillAsync(bill.Id)).VoucherId!.Value);
+        Assert.Equal(VoucherStatus.Posted, voucher.Status);
+
+        // 借 银行存款 96000
+        var bankDebit = voucher.Entries.Single(e => e.AccountId == _bankAccount.Id && e.Debit > 0);
+        Assert.Equal(96000m, bankDebit.Debit);
+        // 借 财务费用 4000
+        var expenseDebit = voucher.Entries.Single(e => e.AccountId == financeExpense.Id);
+        Assert.Equal(4000m, expenseDebit.Debit);
+        // 贷 应收票据 100000
+        var billCredit = voucher.Entries.Single(e => e.AccountId == _billAccount.Id);
+        Assert.Equal(100000m, billCredit.Credit);
+        // 凭证借贷平衡
+        Assert.Equal(voucher.TotalDebit, voucher.TotalCredit);
     }
 
     [Fact]

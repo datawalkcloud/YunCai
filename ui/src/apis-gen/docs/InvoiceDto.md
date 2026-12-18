@@ -10,16 +10,24 @@ Name | Type
 `invoiceType` | string
 `inputDate` | Date
 `issueDate` | Date
+`invoiceCode` | string
 `invoiceNo` | string
 `partnerName` | string
+`partnerTaxNo` | string
+`projectId` | string
+`departmentId` | string
+`employeeId` | string
+`voucherTemplateId` | string
 `bizType` | string
 `authDate` | Date
 `taxPeriod` | number
 `totalAmount` | number
 `totalTax` | number
 `totalWithTax` | number
+`voucherId` | string
 `voucherText` | string
 `source` | string
+`remark` | string
 `statusText` | string
 `lines` | [Array&lt;InvoiceLineDto&gt;](InvoiceLineDto.md)
 
@@ -34,16 +42,24 @@ const example = {
   "invoiceType": null,
   "inputDate": null,
   "issueDate": null,
+  "invoiceCode": null,
   "invoiceNo": null,
   "partnerName": null,
+  "partnerTaxNo": null,
+  "projectId": null,
+  "departmentId": null,
+  "employeeId": null,
+  "voucherTemplateId": null,
   "bizType": null,
   "authDate": null,
   "taxPeriod": null,
   "totalAmount": null,
   "totalTax": null,
   "totalWithTax": null,
+  "voucherId": null,
   "voucherText": null,
   "source": null,
+  "remark": null,
   "statusText": null,
   "lines": null,
 } satisfies InvoiceDto

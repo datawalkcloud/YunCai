@@ -27,6 +27,10 @@ Name | Type
 `statusText` | string
 `transferable` | boolean
 `remark` | string
+`discountDate` | Date
+`discountRate` | number
+`discountInterest` | number
+`netAmount` | number
 `voucherId` | string
 `voucherNo` | string
 `attachmentCount` | number
@@ -59,6 +63,10 @@ const example = {
   "statusText": null,
   "transferable": null,
   "remark": null,
+  "discountDate": null,
+  "discountRate": null,
+  "discountInterest": null,
+  "netAmount": null,
   "voucherId": null,
   "voucherNo": null,
   "attachmentCount": null,

@@ -7,7 +7,7 @@ using YunCai.SharedKernel.Infrastructure.Pdf;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NPOI.SS.UserModel;
-using NPOI.XSSF.UserModel;
+using YunCai.Shared.Infrastructure.Excel;
 
 namespace YunCai.Modules.Invoices.Api
 {
@@ -257,7 +257,7 @@ namespace YunCai.Modules.Invoices.Api
             return deleted ? NoContent() : NotFound();
         }
 
-        /// <summary>导入发票（.xlsx，模板与导出一致；按发票号码聚合明细行）。</summary>
+        /// <summary>导入发票（支持 .xlsx 与税局导出的 .xls，按发票号码聚合明细行）。</summary>
         [HttpPost("import")]
         [RequestSizeLimit(20 * 1024 * 1024)]
         public async Task<ActionResult<InvoiceImportResult>> Import(
@@ -407,6 +407,36 @@ namespace YunCai.Modules.Invoices.Api
         }
 
         /// <summary>
+        /// 生成凭证前的模板试算（只读）：逐张发票按内容匹配凭证模板，返回命中的模板名与三档科目，供弹窗预选。
+        /// </summary>
+        [HttpPost("voucher-preview")]
+        public async Task<ActionResult<IReadOnlyList<InvoiceVoucherPreviewDto>>> PreviewVouchers(
+            Guid accountSetId,
+            [FromBody] GenerateInvoiceVouchersRequest request,
+            CancellationToken cancellationToken)
+        {
+            return Ok(await _invoiceService.PreviewVouchersAsync(accountSetId, request.Ids, cancellationToken));
+        }
+
+        /// <summary>
+        /// 删除发票关联的凭证：凭证反过账后移入回收站，发票恢复为「未入账」，可重新生成凭证。
+        /// 凭证所属期间已结账时拒绝。
+        /// </summary>
+        [HttpDelete("{id:guid}/voucher")]
+        public async Task<ActionResult<InvoiceDto>> DeleteVoucher(Guid accountSetId, Guid id, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var invoice = await _invoiceService.DetachVoucherAsync(accountSetId, id, cancellationToken);
+                return invoice is null ? NotFound() : Ok(invoice);
+            }
+            catch (InvoiceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>
         /// 批量生成发票凭证：逐条出票，已入账 / 暂不入账的计入跳过，
         /// 单条失败不影响其余，返回成功张数与失败明细。
         /// </summary>
@@ -443,49 +473,185 @@ namespace YunCai.Modules.Invoices.Api
         }
 
         /// <summary>
-        /// 按表头定位各列后逐行读取（表头顺序不限，列与导出一致）。
+        /// 按表头定位各列后逐行读取。表头顺序不限，列名兼容本系统模板与税局/开票软件导出的两种写法
+        /// （如「不含税金额」与「金额/合计金额」、「税率(%)」与带「%」的文本「税率」）。
         /// 多行商品共用同一发票号码时，由服务层按号码聚合为一张发票。
         /// </summary>
         private static List<InvoiceImportRow> ReadImportRows(Stream stream)
         {
-            using var workbook = new XSSFWorkbook(stream);
-            var sheet = workbook.GetSheetAt(0) ?? throw new InvoiceException("文件中没有工作表。");
-            var headerRow = sheet.GetRow(0) ?? throw new InvoiceException("文件缺少表头行。");
-
-            var index = new Dictionary<string, int>(StringComparer.Ordinal);
-            for (var i = 0; i < headerRow.LastCellNum; i++)
+            // WorkbookFactory 依文件头自动识别旧版 .xls（BIFF，税局导出常见）与新版 .xlsx（OOXML）。
+            IWorkbook workbook;
+            try
             {
-                var text = headerRow.GetCell(i)?.ToString()?.Trim();
-                if (!string.IsNullOrEmpty(text))
+                workbook = WorkbookFactory.Create(stream);
+            }
+            catch (Exception ex)
+            {
+                throw new InvoiceException($"无法识别的表格文件，请上传由平台或税局导出的 .xls/.xlsx 发票文件。（{ex.Message}）");
+            }
+
+            using (workbook)
+            {
+                // 税局导出的第一个工作表即「发票明细」，含票头 + 商品明细两类列。
+                var sheet = workbook.NumberOfSheets > 0 ? workbook.GetSheetAt(0) : null;
+                if (sheet is null)
                 {
-                    index[text] = i;
+                    throw new InvoiceException("文件中没有工作表。");
                 }
-            }
 
-            if (!index.ContainsKey("发票号码"))
-            {
-                throw new InvoiceException("模板不正确：缺少「发票号码」列。");
-            }
-
-            string? Cell(IRow row, params string[] columns)
-            {
-                foreach (var column in columns)
+                // 表头锚点：含「发票号码」，并至少含开票日期 / 往来单位名称之一，避免把标题行当表头。
+                var headerRowIndex = XlsImportHeaderLocator.FindRow(sheet,
+                [
+                    ["发票号码"],
+                    ["开票日期", "录入日期", "供应商名称", "客户名称"],
+                ]);
+                if (headerRowIndex is null)
                 {
-                    if (!index.TryGetValue(column, out var i))
+                    throw new InvoiceException("模板不正确：未找到含「发票号码」的表头行，请确认使用平台或税局导出的发票格式。");
+                }
+
+                // 表头文本 → 该名称出现的所有列索引（同名多列时按候选优先级择一取值，兼容票头/明细重复列）。
+                var index = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+                var headerRow = sheet.GetRow(headerRowIndex.Value)!;
+                for (var i = headerRow.FirstCellNum; i < headerRow.LastCellNum; i++)
+                {
+                    var text = CellText(headerRow.GetCell(i));
+                    if (string.IsNullOrEmpty(text))
                     {
                         continue;
                     }
 
-                    var value = row.GetCell(i) switch
+                    if (!index.TryGetValue(text, out var list))
                     {
-                        null => null,
-                        var cell => cell.CellType switch
-                        {
-                            CellType.Numeric => cell.NumericCellValue.ToString("0.##", CultureInfo.InvariantCulture),
-                            _ => cell.ToString()?.Trim(),
-                        },
-                    };
+                        list = [];
+                        index[text] = list;
+                    }
 
+                    list.Add(i);
+                }
+
+                // 「合并表头」模板中「税率」出现两次（票头级 + 行级），优先取「商品名称」之后的列（行级）。
+                if (index.TryGetValue("商品名称", out var goodsPositions) && goodsPositions.Count > 0
+                    && index.TryGetValue("税率", out var ratePositions) && ratePositions.Count > 1)
+                {
+                    var goodsCol = goodsPositions[0];
+                    ratePositions.Sort((a, b) => (a > goodsCol ? 0 : 1).CompareTo(b > goodsCol ? 0 : 1));
+                }
+
+                var rows = new List<InvoiceImportRow>();
+                for (var r = headerRowIndex.Value + 1; r <= sheet.LastRowNum; r++)
+                {
+                    var row = sheet.GetRow(r);
+                    if (row is null)
+                    {
+                        continue;
+                    }
+
+                    var invoiceNo = Text(row, "发票号码");
+                    var goodsName = Text(row, "商品名称");
+
+                    // 整行为空、或列表尾部的「合计/小计」汇总行，都不是可导入的明细数据。
+                    if ((invoiceNo is null && goodsName is null) || IsSummaryRow(goodsName))
+                    {
+                        continue;
+                    }
+
+                    rows.Add(new InvoiceImportRow
+                    {
+                        InvoiceType = Text(row, "发票种类"),
+                        InputDate = ReadDate(row, "录入日期"),
+                        IssueDate = ReadDate(row, "开票日期"),
+                        InvoiceCode = Text(row, "发票代码"),
+                        InvoiceNo = invoiceNo,
+                        PartnerName = Text(row, "客户名称", "供应商名称"),
+                        PartnerTaxNo = Text(row, "纳税人识别号", "统一社会信用代码"),
+                        BizType = Text(row, "业务类型"),
+                        Remark = Text(row, "备注"),
+                        GoodsName = goodsName,
+                        Amount = ReadDecimal(row, "不含税金额", "金额", "合计金额") ?? 0m,
+                        TaxRate = ReadTaxRate(row, "税率(%)", "税率") ?? 0m,
+                        TaxAmount = ReadDecimal(row, "税额", "合计税额"),
+                        TaxItem = Text(row, "征税项目", "进项类型"),
+                        TaxMethodText = Text(row, "计税方法"),
+                        StampTaxItem = Text(row, "印花税税目"),
+                        StampTaxSubitem = Text(row, "印花税子目"),
+                        Spec = Text(row, "规格型号"),
+                        Unit = Text(row, "单位"),
+                        Quantity = ReadDecimal(row, "数量"),
+                        AuthDate = ReadDate(row, "认证日期"),
+                        TaxPeriod = (int?)ReadDecimal(row, "税款所属期"),
+                    });
+                }
+
+                if (rows.Count == 0)
+                {
+                    throw new InvoiceException("文件中没有可导入的数据行。");
+                }
+
+                // 按候选列名优先级取值：先命中的非空单元格即返回（一列多名取第一个非空）。
+                string? Text(IRow row, params string[] columns)
+            {
+                foreach (var column in columns)
+                {
+                    if (!index.TryGetValue(column, out var positions))
+                    {
+                        continue;
+                    }
+
+                    foreach (var position in positions)
+                    {
+                        var value = CellText(row.GetCell(position));
+                        if (!string.IsNullOrEmpty(value))
+                        {
+                            return value;
+                        }
+                    }
+                }
+
+                return null;
+            }
+
+            // 读日期列：既兼容文本日期，也兼容 Excel 日期型单元格的序列值。
+            DateOnly? ReadDate(IRow row, params string[] columns)
+            {
+                foreach (var position in Positions(columns))
+                {
+                    var cell = row.GetCell(position);
+                    if (cell is null)
+                    {
+                        continue;
+                    }
+
+                    if ((cell.CellType == CellType.Numeric
+                         || (cell.CellType == CellType.Formula && cell.CachedFormulaResultType == CellType.Numeric))
+                        && DateUtil.IsCellDateFormatted(cell)
+                        && cell.DateCellValue is { } dt)
+                    {
+                        return DateOnly.FromDateTime(dt);
+                    }
+
+                    if (ParseDate(CellText(cell)) is { } parsed)
+                    {
+                        return parsed;
+                    }
+                }
+
+                return null;
+            }
+
+            // 读数值列（去千分位），解析失败返回 null。
+            decimal? ReadDecimal(IRow row, params string[] columns)
+                => decimal.TryParse(FirstText(row, columns), NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : null;
+
+            // 读税率列：容错去掉「%」后缀（税局导出常把税率写成 9%），得到百分数数值。
+            decimal? ReadTaxRate(IRow row, params string[] columns)
+                => decimal.TryParse(FirstText(row, columns)?.TrimEnd('%', '％'), NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : null;
+
+            string? FirstText(IRow row, string[] columns)
+            {
+                foreach (var position in Positions(columns))
+                {
+                    var value = CellText(row.GetCell(position));
                     if (!string.IsNullOrEmpty(value))
                     {
                         return value;
@@ -495,44 +661,50 @@ namespace YunCai.Modules.Invoices.Api
                 return null;
             }
 
-            var rows = new List<InvoiceImportRow>();
-            for (var r = 1; r <= sheet.LastRowNum; r++)
+            // 候选列名对应的所有物理列，按候选优先级展开。
+            IEnumerable<int> Positions(string[] columns)
             {
-                var row = sheet.GetRow(r);
-                if (row is null)
+                foreach (var column in columns)
                 {
-                    continue;
+                    if (index.TryGetValue(column, out var positions))
+                    {
+                        foreach (var position in positions)
+                        {
+                            yield return position;
+                        }
+                    }
                 }
-
-                // 整行为空时跳过（模板占位行 / 用户留空行）。
-                if (Cell(row, "发票号码") is null && Cell(row, "商品名称") is null)
-                {
-                    continue;
-                }
-
-                rows.Add(new InvoiceImportRow
-                {
-                    InvoiceType = Cell(row, "发票种类"),
-                    InputDate = ParseDate(Cell(row, "录入日期")),
-                    IssueDate = ParseDate(Cell(row, "开票日期")),
-                    InvoiceNo = Cell(row, "发票号码"),
-                    PartnerName = Cell(row, "客户名称", "供应商名称"),
-                    BizType = Cell(row, "业务类型"),
-                    GoodsName = Cell(row, "商品名称"),
-                    Amount = ParseDecimal(Cell(row, "不含税金额")) ?? 0m,
-                    TaxRate = ParseDecimal(Cell(row, "税率(%)", "税率")) ?? 0m,
-                    TaxAmount = ParseDecimal(Cell(row, "税额")),
-                    AuthDate = ParseDate(Cell(row, "认证日期")),
-                    TaxPeriod = (int?)ParseDecimal(Cell(row, "税款所属期")),
-                });
             }
 
-            if (rows.Count == 0)
+                return rows;
+            }
+        }
+
+        /// <summary>列表尾部的汇总行（合计/小计/总计），不是明细数据。</summary>
+        private static bool IsSummaryRow(string? goodsName)
+            => goodsName is "合计" or "小计" or "总计" or "本页合计" or "本日合计";
+
+        /// <summary>
+        /// 统一读取单元格文本：日期型格式化为 yyyy-MM-dd，数值型去尾零，其余去空白。
+        /// 兼顾公式缓存值，避免把日期序列号（如 42274）当成数字文本。
+        /// </summary>
+        private static string? CellText(ICell? cell)
+        {
+            if (cell is null)
             {
-                throw new InvoiceException("文件中没有可导入的数据行。");
+                return null;
             }
 
-            return rows;
+            var type = cell.CellType == CellType.Formula ? cell.CachedFormulaResultType : cell.CellType;
+            return type switch
+            {
+                CellType.String => cell.StringCellValue?.Trim(),
+                CellType.Boolean => cell.BooleanCellValue ? "true" : "false",
+                CellType.Numeric => DateUtil.IsCellDateFormatted(cell)
+                    ? cell.DateCellValue?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                    : cell.NumericCellValue.ToString("0.##", CultureInfo.InvariantCulture),
+                _ => null,
+            };
         }
 
         private static DateOnly? ParseDate(string? text)
@@ -549,9 +721,6 @@ namespace YunCai.Modules.Invoices.Api
                 ? d
                 : null;
         }
-
-        private static decimal? ParseDecimal(string? text)
-            => decimal.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : null;
 
         /// <summary>
         /// ?direction= 缺失或写错时裸转枚举会得到 0，落库后既不是销项也不是进项，

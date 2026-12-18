@@ -1,5 +1,6 @@
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Accounting.Domain;
+using YunCai.Modules.Assist.Domain;
 using YunCai.Modules.Invoices.Domain;
 using YunCai.Modules.Invoices.Infrastructure;
 using YunCai.Modules.Funds.Domain;
@@ -26,19 +27,24 @@ namespace YunCai.Modules.Invoices.Application
         private readonly IJournalRepository _journalRepository;
         private readonly IVoucherRepository _voucherRepository;
         private readonly BookingAccountResolver _accountResolver;
+        private readonly IAccountRepository _accountRepository;
+        private readonly InvoiceVoucherTemplateService? _templateService;
 
         public InvoiceService(
             IAccountSetRepository accountSetRepository,
             IInvoiceRepository invoiceRepository,
             IJournalRepository journalRepository,
             IAccountRepository accountRepository,
-            IVoucherRepository voucherRepository)
+            IVoucherRepository voucherRepository,
+            InvoiceVoucherTemplateService? templateService = null)
         {
             _accountSetRepository = accountSetRepository;
             _invoiceRepository = invoiceRepository;
             _journalRepository = journalRepository;
             _voucherRepository = voucherRepository;
             _accountResolver = new BookingAccountResolver(accountRepository);
+            _accountRepository = accountRepository;
+            _templateService = templateService;
         }
 
         /// <summary>按方向与日期区间查询发票列表（含明细行）。</summary>
@@ -108,7 +114,9 @@ namespace YunCai.Modules.Invoices.Application
                     request.BizType,
                     "手工新增",
                     request.Remark);
-                invoice.ReplaceLines(request.Lines.Select(l => (l.GoodsName, l.Amount, l.TaxRate, l.TaxAmount)).ToList());
+                invoice.ReplaceLines(request.Lines.Select(ToDraft).ToList());
+                invoice.SetBookingContext(request.PartnerTaxNo, request.ProjectId, request.DepartmentId, request.EmployeeId, request.VoucherTemplateId);
+                invoice.SetInvoiceCode(request.InvoiceCode);
             }
             catch (ArgumentException ex)
             {
@@ -147,7 +155,9 @@ namespace YunCai.Modules.Invoices.Application
                     request.PartnerName,
                     request.BizType,
                     request.Remark);
-                invoice.ReplaceLines(request.Lines.Select(l => (l.GoodsName, l.Amount, l.TaxRate, l.TaxAmount)).ToList());
+                invoice.ReplaceLines(request.Lines.Select(ToDraft).ToList());
+                invoice.SetBookingContext(request.PartnerTaxNo, request.ProjectId, request.DepartmentId, request.EmployeeId, request.VoucherTemplateId);
+                invoice.SetInvoiceCode(request.InvoiceCode);
             }
             catch (ArgumentException ex)
             {
@@ -156,6 +166,19 @@ namespace YunCai.Modules.Invoices.Application
 
             await _invoiceRepository.SaveChangesAsync(cancellationToken);
             return ToDto(invoice, await VoucherTextAsync(invoice, cancellationToken));
+        }
+
+        /// <summary>明细行请求 → 域录入草稿（带上税务归类 + 规格/单位/数量）。</summary>
+        private static Invoice.LineDraft ToDraft(SaveInvoiceLineRequest l) => new(
+            l.GoodsName, l.Amount, l.TaxRate, l.TaxAmount,
+            l.TaxItem, l.TaxMethod, l.StampTaxItem, l.StampTaxSubitem,
+            l.Spec, l.Unit, l.Quantity);
+
+        /// <summary>解析计税方法文本：含「简易」→ 1，否则 → 0（一般）。</summary>
+        private static int? ParseTaxMethod(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            return text.Contains("简易") ? 1 : 0;
         }
 
         /// <summary>
@@ -213,6 +236,30 @@ namespace YunCai.Modules.Invoices.Application
 
             voucher.SoftDelete(DateTimeOffset.UtcNow);
             await _voucherRepository.SaveChangesAsync(cancellationToken);
+        }
+
+        /// <summary>
+        /// 删除发票关联的凭证（凭证反过账后进回收站，所属期间已结账时拒绝），
+        /// 发票解除关联并恢复为「未入账」，可重新生成凭证。发票不存在时返回 null。
+        /// </summary>
+        public async Task<InvoiceDto?> DetachVoucherAsync(
+            Guid accountSetId,
+            Guid id,
+            CancellationToken cancellationToken = default)
+        {
+            var invoice = await _invoiceRepository.GetByIdAsync(accountSetId, id, cancellationToken);
+            if (invoice is null)
+            {
+                return null;
+            }
+
+            await DetachLinkedVoucherAsync(accountSetId, invoice, cancellationToken);
+
+            invoice.AttachVoucher(Guid.Empty);
+            invoice.ChangeStatus(InvoiceStatus.Pending);
+            await _invoiceRepository.SaveChangesAsync(cancellationToken);
+
+            return ToDto(invoice, null);
         }
 
         /// <summary>批量删除发票；不存在的计入跳过。已结账期间等单条受阻也计入跳过，不整批失败。</summary>
@@ -393,7 +440,7 @@ namespace YunCai.Modules.Invoices.Application
                     continue;
                 }
 
-                var parsed = new List<(string goodsName, decimal amount, decimal taxRate, decimal taxAmount)>();
+                var parsed = new List<Invoice.LineDraft>();
                 var invalid = false;
                 foreach (var line in lines)
                 {
@@ -405,7 +452,11 @@ namespace YunCai.Modules.Invoices.Application
                     }
 
                     var taxAmount = line.TaxAmount ?? Math.Round(line.Amount * line.TaxRate / 100m, 2, MidpointRounding.AwayFromZero);
-                    parsed.Add((line.GoodsName?.Trim() ?? "商品", line.Amount, line.TaxRate, taxAmount));
+                    var taxMethod = ParseTaxMethod(line.TaxMethodText);
+                    parsed.Add(new Invoice.LineDraft(
+                        line.GoodsName?.Trim() ?? "商品", line.Amount, line.TaxRate, taxAmount,
+                        line.TaxItem, taxMethod, line.StampTaxItem, line.StampTaxSubitem,
+                        line.Spec, line.Unit, line.Quantity));
                 }
 
                 if (invalid)
@@ -426,8 +477,10 @@ namespace YunCai.Modules.Invoices.Application
                         partner,
                         head.BizType,
                         "导入",
-                        null);
+                        head.Remark);
                     invoice.ReplaceLines(parsed);
+                    invoice.SetBookingContext(head.PartnerTaxNo, null, null, null, null);
+                    invoice.SetInvoiceCode(head.InvoiceCode);
 
                     if (direction == InvoiceDirection.Purchase && head.AuthDate is { } authDate)
                     {
@@ -517,15 +570,20 @@ namespace YunCai.Modules.Invoices.Application
                 throw new InvoiceException(ex.Message);
             }
 
-            var counter = await ResolveAccountAsync(accountSetId, request.CounterAccountId,
+            // 未显式指定科目时，先按发票内容命中凭证模板；未命中则由科目解析器按业务角色解析（税额绝不只按编码猜）。
+            var template = _templateService is null
+                ? null
+                : await _templateService.MatchAsync(accountSetId, invoice, cancellationToken);
+
+            var counter = await ResolveAccountAsync(accountSetId, request.CounterAccountId ?? template?.CounterAccountId,
                 isSales ? "1122" : "2202", isSales ? "应收账款" : "应付账款", cancellationToken);
-            var subject = await ResolveAccountAsync(accountSetId, request.SubjectAccountId,
+            var subject = await ResolveAccountAsync(accountSetId, request.SubjectAccountId ?? template?.SubjectAccountId,
                 isSales ? "5001" : "1405", isSales ? "主营业务收入" : "库存商品", cancellationToken);
 
             Account? taxAccount = null;
             if (tax != 0m)
             {
-                taxAccount = await ResolveAccountAsync(accountSetId, request.TaxAccountId,
+                taxAccount = await ResolveAccountAsync(accountSetId, request.TaxAccountId ?? template?.TaxAccountId,
                     isSales ? "222100105" : "222100101", isSales ? "销项税额" : "进项税额", cancellationToken);
             }
 
@@ -534,11 +592,22 @@ namespace YunCai.Modules.Invoices.Application
             var voucher = Voucher.Create(accountSetId, word, number, date, preparer);
             var summary = $"{invoice.PartnerName}{(string.IsNullOrWhiteSpace(invoice.BizType) ? "" : $"-{invoice.BizType}")}";
 
+            // 表头辅助核算（项目 / 部门 / 职员）挂到收入 / 成本行，往来行与税额行不带。
+            List<AssistRef>? assists = null;
+            if (invoice.ProjectId is not null || invoice.DepartmentId is not null || invoice.EmployeeId is not null)
+            {
+                assists = [];
+                if (invoice.ProjectId is { } pid) assists.Add(new AssistRef(AssistType.Project, pid));
+                if (invoice.DepartmentId is { } did) assists.Add(new AssistRef(AssistType.Department, did));
+                if (invoice.EmployeeId is { } eid) assists.Add(new AssistRef(AssistType.Employee, eid));
+            }
+
             BookingEntries.Compose(voucher,
                 isSales ? BookingDirection.Sales : BookingDirection.Purchase,
                 summary,
                 counter.Id, subject.Id, taxAccount?.Id,
-                amount, tax);
+                amount, tax,
+                assists);
 
             // 制单即入账，与手工凭证、日记账批量出票同一口径。
             // 草稿凭证不参与账簿与报表（只统计 VoucherStatus.Posted），
@@ -553,11 +622,9 @@ namespace YunCai.Modules.Invoices.Application
             }
 
             await _voucherRepository.AddAsync(voucher, cancellationToken);
-            await _voucherRepository.SaveChangesAsync(cancellationToken);
-
             invoice.AttachVoucher(voucher.Id);
             invoice.ChangeStatus(InvoiceStatus.Posted);
-            await _invoiceRepository.SaveChangesAsync(cancellationToken);
+            await _voucherRepository.SaveChangesAsync(cancellationToken);
 
             return new InvoiceVoucherResultDto
             {
@@ -565,6 +632,73 @@ namespace YunCai.Modules.Invoices.Application
                 VoucherId = voucher.Id,
                 VoucherNo = $"{voucher.Word}-{voucher.Number}",
             };
+        }
+
+        /// <summary>
+        /// 生成凭证前的模板试算：逐张发票按内容匹配凭证模板，返回命中的模板名与三档科目标识，
+        /// 供前端弹窗预选。未配置模板服务或未命中时对应字段为空（前端保持「自动」）。只读，不写库。
+        /// </summary>
+        public async Task<IReadOnlyList<InvoiceVoucherPreviewDto>> PreviewVouchersAsync(
+            Guid accountSetId,
+            IReadOnlyList<Guid> ids,
+            CancellationToken cancellationToken = default)
+        {
+            var result = new List<InvoiceVoucherPreviewDto>(ids.Count);
+            foreach (var id in ids)
+            {
+                var invoice = await _invoiceRepository.GetByIdAsync(accountSetId, id, cancellationToken);
+                if (invoice is null)
+                {
+                    continue;
+                }
+
+                var template = _templateService is null
+                    ? null
+                    : await _templateService.MatchAsync(accountSetId, invoice, cancellationToken);
+                var isSales = invoice.Direction == InvoiceDirection.Sales;
+                result.Add(new InvoiceVoucherPreviewDto
+                {
+                    InvoiceId = invoice.Id,
+                    TemplateName = template?.Name,
+                    CounterAccountId = template?.CounterAccountId,
+                    SubjectAccountId = template?.SubjectAccountId,
+                    TaxAccountId = template?.TaxAccountId,
+                    CounterAccountText = await PreviewAccountTextAsync(accountSetId, template?.CounterAccountId,
+                        isSales ? "1122" : "2202", isSales ? "应收账款" : "应付账款", cancellationToken),
+                    SubjectAccountText = await PreviewAccountTextAsync(accountSetId, template?.SubjectAccountId,
+                        isSales ? "5001" : "1405", isSales ? "主营业务收入" : "库存商品", cancellationToken),
+                    TaxAccountText = await PreviewAccountTextAsync(accountSetId, template?.TaxAccountId,
+                        isSales ? "222100105" : "222100101", isSales ? "销项税额" : "进项税额", cancellationToken),
+                });
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// 试算时的科目展示文本。与真正出票走同一套解析规则（显式 ID 优先，否则按业务角色再按编码回落），
+        /// 让用户在确认前看到真实「编码 名称」。解析失败只留空，不阻断试算。
+        /// </summary>
+        private async Task<string?> PreviewAccountTextAsync(
+            Guid accountSetId,
+            Guid? explicitId,
+            string defaultCode,
+            string roleName,
+            CancellationToken cancellationToken)
+        {
+            Account? account;
+            try
+            {
+                account = explicitId is { } id
+                    ? await _accountRepository.GetByIdAsync(accountSetId, id, cancellationToken)
+                    : await _accountResolver.ResolveAsync(accountSetId, null, defaultCode, roleName, cancellationToken);
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+
+            return account is null ? null : $"{account.Code} {account.Name}";
         }
 
         /// <summary>
@@ -937,8 +1071,14 @@ namespace YunCai.Modules.Invoices.Application
             InvoiceType = invoice.InvoiceType,
             InputDate = invoice.InputDate,
             IssueDate = invoice.IssueDate,
+            InvoiceCode = invoice.InvoiceCode,
             InvoiceNo = invoice.InvoiceNo,
             PartnerName = invoice.PartnerName,
+            PartnerTaxNo = invoice.PartnerTaxNo,
+            ProjectId = invoice.ProjectId,
+            DepartmentId = invoice.DepartmentId,
+            EmployeeId = invoice.EmployeeId,
+            VoucherTemplateId = invoice.VoucherTemplateId,
             BizType = invoice.BizType,
             AuthDate = invoice.AuthDate,
             TaxPeriod = invoice.TaxPeriod,
@@ -946,6 +1086,8 @@ namespace YunCai.Modules.Invoices.Application
             TotalTax = invoice.TotalTax,
             TotalWithTax = invoice.TotalWithTax,
             Source = invoice.Source,
+            Remark = invoice.Remark,
+            VoucherId = invoice.VoucherId,
             VoucherText = voucherText,
             StatusText = InvoiceDto.StatusTextOf(invoice.Status),
             Lines = invoice.Lines
@@ -957,6 +1099,13 @@ namespace YunCai.Modules.Invoices.Application
                     Amount = l.Amount,
                     TaxRate = l.TaxRate,
                     TaxAmount = l.TaxAmount,
+                    TaxItem = l.TaxItem,
+                    TaxMethod = l.TaxMethod,
+                    StampTaxItem = l.StampTaxItem,
+                    StampTaxSubitem = l.StampTaxSubitem,
+                    Spec = l.Spec,
+                    Unit = l.Unit,
+                    Quantity = l.Quantity,
                 })
                 .ToList(),
         };

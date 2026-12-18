@@ -114,6 +114,9 @@ namespace YunCai.Modules.Closing.Domain
         /// <summary>摘要最大长度。</summary>
         public const int MaxSummaryLength = 100;
 
+        /// <summary>计提比例上限（百分比）。</summary>
+        public const decimal MaxPercent = 1000m;
+
         // EF Core 物化实体所需的无参构造函数。
         private ClosingTemplateLine()
         {
@@ -126,7 +129,8 @@ namespace YunCai.Modules.Closing.Domain
             BalanceDirection direction,
             ClosingTemplateSourceType sourceType,
             Guid? sourceAccountId,
-            decimal amount)
+            decimal amount,
+            decimal percent)
         {
             Id = id;
             Summary = summary;
@@ -135,6 +139,7 @@ namespace YunCai.Modules.Closing.Domain
             SourceType = sourceType;
             SourceAccountId = sourceAccountId;
             Amount = amount;
+            Percent = percent;
         }
 
         /// <summary>行标识。</summary>
@@ -164,6 +169,13 @@ namespace YunCai.Modules.Closing.Domain
         /// <summary>固定金额（仅 SourceType = Fixed 时使用）。</summary>
         public decimal Amount { get; private set; }
 
+        /// <summary>
+        /// 计提比例（百分比，100 表示全额）。仅对非固定金额取数生效：
+        /// 实际金额 = 来源取数 × Percent ÷ 100，四舍五入到分。用于按发生额/余额的一定比例计提，
+        /// 如按工资贷方发生额 14% 计提福利费。固定金额行此值恒为 100。
+        /// </summary>
+        public decimal Percent { get; private set; } = 100m;
+
         /// <summary>创建模板行并校验取数配置。</summary>
         public static ClosingTemplateLine Create(
             string summary,
@@ -171,7 +183,8 @@ namespace YunCai.Modules.Closing.Domain
             BalanceDirection direction,
             ClosingTemplateSourceType sourceType,
             Guid? sourceAccountId,
-            decimal amount)
+            decimal amount,
+            decimal percent = 100m)
         {
             if (string.IsNullOrWhiteSpace(summary))
             {
@@ -202,6 +215,7 @@ namespace YunCai.Modules.Closing.Domain
                         throw new ArgumentException("固定金额必须大于 0。");
                     }
 
+                    percent = 100m;
                     break;
 
                 case ClosingTemplateSourceType.PeriodDebit:
@@ -212,6 +226,11 @@ namespace YunCai.Modules.Closing.Domain
                         throw new ArgumentException("取数方式需要选择来源科目。");
                     }
 
+                    if (percent <= 0m || percent > MaxPercent)
+                    {
+                        throw new ArgumentException($"计提比例需大于 0 且不超过 {MaxPercent}。");
+                    }
+
                     source = sourceAccountId;
                     amount = 0m;
                     break;
@@ -220,7 +239,7 @@ namespace YunCai.Modules.Closing.Domain
                     throw new ArgumentException("取数方式不合法。");
             }
 
-            return new ClosingTemplateLine(Guid.NewGuid(), summary.Trim(), accountId, direction, sourceType, source, amount);
+            return new ClosingTemplateLine(Guid.NewGuid(), summary.Trim(), accountId, direction, sourceType, source, amount, percent);
         }
 
         /// <summary>挂到模板并写入行号（由 <see cref="ClosingTemplate.ReplaceLines"/> 调用）。</summary>

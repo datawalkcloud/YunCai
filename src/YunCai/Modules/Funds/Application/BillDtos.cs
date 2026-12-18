@@ -49,6 +49,18 @@ namespace YunCai.Modules.Funds.Application
 
         public string? Remark { get; init; }
 
+        /// <summary>贴现日期。</summary>
+        public DateOnly? DiscountDate { get; init; }
+
+        /// <summary>年贴现率（如 0.05 = 5%）。</summary>
+        public decimal? DiscountRate { get; init; }
+
+        /// <summary>贴现息（自动计算）。</summary>
+        public decimal DiscountInterest { get; init; }
+
+        /// <summary>贴现净额（票面 − 贴现息，自动计算）。</summary>
+        public decimal NetAmount { get; init; }
+
         /// <summary>已生成凭证标识。</summary>
         public Guid? VoucherId { get; init; }
 
@@ -100,6 +112,10 @@ namespace YunCai.Modules.Funds.Application
             StatusText = StatusTextOf(bill.Status),
             Transferable = bill.Transferable,
             Remark = bill.Remark,
+            DiscountDate = bill.DiscountDate,
+            DiscountRate = bill.DiscountRate,
+            DiscountInterest = bill.ComputeDiscountInterest(),
+            NetAmount = bill.ComputeNetAmount(),
             VoucherId = bill.VoucherId,
             VoucherNo = voucherNo,
             AttachmentCount = attachmentCount,
@@ -146,7 +162,20 @@ namespace YunCai.Modules.Funds.Application
         /// <summary>票据状态（新建可指定，为空按「提示收票已签收」）。</summary>
         public int? Status { get; init; }
 
+        /// <summary>贴现日期（仅贴现状态使用）。</summary>
+        public DateOnly? DiscountDate { get; init; }
+
+        /// <summary>年贴现率，如 0.05 表示 5%（仅贴现状态使用）。</summary>
+        public decimal? DiscountRate { get; init; }
+
         public string? Remark { get; init; }
+    }
+
+    /// <summary>设置贴现信息请求。</summary>
+    public sealed class SetDiscountInfoRequest
+    {
+        public DateOnly DiscountDate { get; init; }
+        public decimal DiscountRate { get; init; }
     }
 
     /// <summary>票据状态变更请求。</summary>

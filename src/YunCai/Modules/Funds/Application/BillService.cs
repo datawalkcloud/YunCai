@@ -25,6 +25,9 @@ namespace YunCai.Modules.Funds.Application
         /// <summary>银行存款默认科目编码。</summary>
         public const string BankDepositCode = "1002";
 
+        /// <summary>财务费用默认科目编码。</summary>
+        public const string FinanceExpenseCode = "6603";
+
         private readonly IAccountSetRepository _accountSetRepository;
         private readonly IBillRepository _billRepository;
         private readonly IAccountRepository _accountRepository;
@@ -98,6 +101,11 @@ namespace YunCai.Modules.Funds.Application
                 {
                     bill.ChangeStatus((BillStatus)status);
                 }
+
+                if (request.DiscountDate is { } dd && request.DiscountRate is { } dr)
+                {
+                    bill.SetDiscountInfo(dd, dr);
+                }
             }
             catch (ArgumentException ex)
             {
@@ -149,6 +157,11 @@ namespace YunCai.Modules.Funds.Application
                 if (request.Status is { } status && status != (int)bill.Status)
                 {
                     bill.ChangeStatus((BillStatus)status);
+                }
+
+                if (request.DiscountDate is { } dd && request.DiscountRate is { } dr)
+                {
+                    bill.SetDiscountInfo(dd, dr);
                 }
             }
             catch (ArgumentException ex)
@@ -328,7 +341,8 @@ namespace YunCai.Modules.Funds.Application
                 throw new BillException("请选择票据后生成凭证。");
             }
 
-            await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
+            var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
+                             ?? throw new BillException("指定的账套不存在。");
             var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
             var moneyAccount = PickLeaf(accounts, BankDepositCode)
                                ?? PickLeaf(accounts, "1001")
@@ -339,6 +353,7 @@ namespace YunCai.Modules.Funds.Application
             var finalWord = string.IsNullOrWhiteSpace(word) ? "记" : word.Trim();
             var isDiscount = string.Equals(voucherKind, "discount", StringComparison.OrdinalIgnoreCase);
             var summaryPrefix = isDiscount ? "票据贴现" : "票据收款";
+            var financeExpenseAccount = isDiscount ? PickLeaf(accounts, FinanceExpenseCode) : null;
 
             var created = 0;
             var skipped = 0;
@@ -357,16 +372,47 @@ namespace YunCai.Modules.Funds.Application
                     continue;
                 }
 
+                var voucherDate = isDiscount && bill.DiscountDate is { } dd ? dd : bill.IssueDate;
                 var summary = $"{summaryPrefix}-{bill.BillNo}";
+
+                try
+                {
+                    accountSet.GuardVoucherBookable(finalWord, voucherDate);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    throw new BillException(ex.Message);
+                }
+
                 var number = await _voucherRepository.GetMaxNumberAsync(accountSetId, finalWord, cancellationToken) + 1;
 
                 Voucher voucher;
                 try
                 {
-                    voucher = Voucher.Create(accountSetId, finalWord, number, bill.IssueDate, preparer);
-                    // 借 银行存款 / 贷 应收票据。
-                    voucher.AddEntry(summary, moneyAccount.Id, bill.Amount, 0m);
-                    voucher.AddEntry(summary, billAccount.Id, 0m, bill.Amount);
+                    voucher = Voucher.Create(accountSetId, finalWord, number, voucherDate, preparer);
+
+                    if (isDiscount && bill.DiscountDate is not null && bill.DiscountRate is not null && bill.DueDate is not null)
+                    {
+                        // 贴现分录：借 银行存款（净额） / 借 财务费用（贴现息） / 贷 应收票据（票面）。
+                        var expenseAcct = financeExpenseAccount
+                            ?? throw new BillException($"未找到财务费用科目（{FinanceExpenseCode}），请先在会计科目中维护。");
+                        var interest = bill.ComputeDiscountInterest();
+                        var netAmount = bill.ComputeNetAmount();
+                        voucher.AddEntry(summary, moneyAccount.Id, netAmount, 0m);
+                        if (interest > 0m)
+                        {
+                            voucher.AddEntry($"{summary}-贴现息", expenseAcct.Id, interest, 0m);
+                        }
+                        voucher.AddEntry(summary, billAccount.Id, 0m, bill.Amount);
+                    }
+                    else
+                    {
+                        // 收款分录：借 银行存款 / 贷 应收票据。
+                        voucher.AddEntry(summary, moneyAccount.Id, bill.Amount, 0m);
+                        voucher.AddEntry(summary, billAccount.Id, 0m, bill.Amount);
+                    }
+
+                    voucher.Post();
                 }
                 catch (ArgumentException ex)
                 {
@@ -374,10 +420,8 @@ namespace YunCai.Modules.Funds.Application
                 }
 
                 await _voucherRepository.AddAsync(voucher, cancellationToken);
-                await _voucherRepository.SaveChangesAsync(cancellationToken);
-
                 bill.AttachVoucher(voucher.Id);
-                await _billRepository.SaveChangesAsync(cancellationToken);
+                await _voucherRepository.SaveChangesAsync(cancellationToken);
                 created++;
             }
 

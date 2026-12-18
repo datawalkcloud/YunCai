@@ -51,7 +51,8 @@ public sealed class JournalServiceTests : IDisposable
             _journals,
             _vouchers,
             _categories,
-            new CurrencyRepository(_db.Context));
+            new CurrencyRepository(_db.Context),
+            new CurrencyRateRepository(_db.Context));
     }
 
     public void Dispose() => _db.Dispose();
@@ -719,7 +720,7 @@ public sealed class JournalServiceTests : IDisposable
         var vouchers = await _db.Context.Vouchers.OrderBy(v => v.Date).Include(v => v.Entries).ToListAsync();
         Assert.Equal(2, result.Vouchers.Count);
         Assert.Equal(2, vouchers.Count);
-        Assert.All(vouchers, v => Assert.Equal(VoucherStatus.Draft, v.Status));
+        Assert.All(vouchers, v => Assert.Equal(VoucherStatus.Posted, v.Status));
         Assert.Contains(vouchers[0].Entries, e => e.AccountId == child.Id && e.Debit == 10m);
         Assert.Contains(vouchers[1].Entries, e => e.AccountId == child.Id && e.Debit == 20m);
         Assert.Equal(vouchers.Select(v => (Guid?)v.Id), journal.Entries.Take(2).Select(e => e.VoucherId));
@@ -763,6 +764,45 @@ public sealed class JournalServiceTests : IDisposable
         var counterLine = voucher.Entries.Single(e => e.AccountId == _incomeAccount.Id);
         Assert.Equal(700m, counterLine.Credit);
         Assert.Null(counterLine.CurrencyId);
+    }
+
+    /// <summary>
+    /// 回归：外币日记账生成凭证按「凭证日期所属期间」取汇率表值，取不到回落币别档案默认。
+    /// 档案 USD=7，但 202603 期间汇率表设 6.5 → 3 月流水折 650；4 月无表记录 → 回落 7 折 700。
+    /// </summary>
+    [Fact]
+    public async Task GenerateVoucher_Foreign_UsesPeriodRateTable_FallsBackToArchive()
+    {
+        var usd = Currency.Create(_accountSet.Id, "USD", "美元", 7m, CurrencyConvertType.Multiply, isBase: false);
+        _db.Context.Currencies.Add(usd);
+        _bankAccount.SetForeignCurrencyAccounting(true, new[] { usd.Id });
+        // 仅 202603 维护了期间汇率 6.5；202604 留空以验证回落。
+        _db.Context.CurrencyRates.Add(CurrencyRate.Create(_accountSet.Id, usd.Id, 202603, 6.5m, CurrencyConvertType.Multiply));
+        _db.Context.SaveChanges();
+
+        var journal = Journal.Create(_accountSet.Id, JournalType.BankDeposit, "速卖通美元", _bankAccount.Id, 0m, null, "美元");
+        journal.AddEntry(Mar(2), "三月收款", 100m, 0m);
+        journal.AddEntry(new DateOnly(2026, 4, 1), "四月收款", 100m, 0m);
+        _db.Context.Journals.Add(journal);
+        _db.Context.SaveChanges();
+
+        var ids = journal.Entries.Select(e => e.Id).ToList();
+        var preview = await _service.PreviewVouchersAsync(_accountSet.Id, journal.Id, ids);
+
+        await _service.GenerateVouchersBatchAsync(_accountSet.Id, journal.Id, "出纳张三", new()
+        {
+            EntryIds = ids, PreviewToken = preview.Token, MergeBy = 5,
+            CounterAccountOverrides = [new(ids[0], _incomeAccount.Id), new(ids[1], _incomeAccount.Id)],
+        });
+
+        var vouchers = await _db.Context.Vouchers.Include(v => v.Entries).OrderBy(v => v.Date).ToListAsync();
+        Assert.Equal(2, vouchers.Count);
+        var marchMoney = vouchers[0].Entries.Single(e => e.AccountId == _bankAccount.Id);
+        var aprilMoney = vouchers[1].Entries.Single(e => e.AccountId == _bankAccount.Id);
+        Assert.Equal(650m, marchMoney.Debit); // 期间汇率 6.5 × 100
+        Assert.Equal(6.5m, marchMoney.ExchangeRate);
+        Assert.Equal(700m, aprilMoney.Debit); // 回落档案 7 × 100
+        Assert.Equal(7m, aprilMoney.ExchangeRate);
     }
 
     [Fact]

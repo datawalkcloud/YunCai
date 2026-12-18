@@ -132,6 +132,12 @@ export interface JournalEntryDto {
      * @type {string}
      * @memberof JournalEntryDto
      */
+    transactionNo?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof JournalEntryDto
+     */
     remark?: string | null;
     /**
      * 
@@ -176,6 +182,7 @@ export function JournalEntryDtoFromJSONTyped(json: any, ignoreDiscriminator: boo
         'voucherNumber': json['voucherNumber'] == null ? undefined : json['voucherNumber'],
         'settlementMethod': json['settlementMethod'] == null ? undefined : json['settlementMethod'],
         'billNo': json['billNo'] == null ? undefined : json['billNo'],
+        'transactionNo': json['transactionNo'] == null ? undefined : json['transactionNo'],
         'remark': json['remark'] == null ? undefined : json['remark'],
         'source': json['source'] == null ? undefined : json['source'],
     };
@@ -210,6 +217,7 @@ export function JournalEntryDtoToJSONTyped(value?: JournalEntryDto | null, ignor
         'voucherNumber': value['voucherNumber'],
         'settlementMethod': value['settlementMethod'],
         'billNo': value['billNo'],
+        'transactionNo': value['transactionNo'],
         'remark': value['remark'],
         'source': value['source'],
     };

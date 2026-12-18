@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>云财 · 顶部横幅样式方案对比</title>
+<style>
+  :root{
+    --brand:#0064ff;
+    --brand-fill:#0057de;
+    --brand-soft:#e8f0ff;
+    --brand-tint:#f2f7ff;
+    --brand-border:#c5dbff;
+    --pk-bg:#eef1f6;
+    --pk-surface:#fff;
+    --pk-text:#1d2129;
+    --pk-text-2:#4e5969;
+    --pk-muted:#86909c;
+    --pk-border:#e5e6eb;
+    --green:#00a870;
+    --orange:#ff8f1f;
+    --red:#f53f3f;
+  }
+  html[data-theme="dark"]{
+    --pk-bg:#000;
+    --pk-surface:#141414;
+    --pk-text:rgba(255,255,255,.9);
+    --pk-text-2:rgba(255,255,255,.65);
+    --pk-muted:rgba(255,255,255,.45);
+    --pk-border:#2b2b2b;
+    --brand-soft:#0a1f47;
+    --brand-tint:#0c1730;
+    --brand-border:#1f3d78;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--pk-bg);
+    color:var(--pk-text);
+    padding-bottom:60px;
+  }
+  .page-head{
+    max-width:1080px;margin:0 auto;padding:28px 20px 8px;
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+  }
+  .page-head h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px;}
+  .page-head p{margin:4px 0 0;font-size:13px;color:var(--pk-text-2);}
+  .switch{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--pk-text-2);}
+  .switch button{
+    border:1px solid var(--pk-border);background:var(--pk-surface);color:var(--pk-text);
+    padding:6px 12px;border-radius:8px;cursor:pointer;font-size:13px;
+  }
+  .switch button.on{background:var(--brand);color:#fff;border-color:var(--brand);}
+
+  .wrap{max-width:1080px;margin:0 auto;padding:8px 20px;}
+  .variant{margin-top:22px;}
+  .tag-row{display:flex;align-items:center;gap:8px;margin:0 0 8px;}
+  .tag-row .letter{
+    font-size:12px;font-weight:700;color:#fff;background:var(--pk-text);
+    width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;
+  }
+  .tag-row .vname{font-size:13.5px;font-weight:600;}
+  .tag-row .vdesc{font-size:12.5px;color:var(--pk-muted);}
+
+  /* mock app chrome: banner sits above topbar */
+  .app{
+    border-radius:12px;overflow:hidden;background:var(--pk-bg);
+    border:1px solid var(--pk-border);
+    box-shadow:0 1px 2px rgba(0,0,0,.04);
+  }
+  .topbar{
+    height:52px;display:flex;align-items:center;gap:14px;padding:0 16px;
+    background:var(--pk-surface);color:var(--pk-text);
+  }
+  .logo{display:flex;align-items:center;gap:8px;font-weight:650;font-size:14px;}
+  .logo .mark{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,var(--brand),#4d94ff);}
+  .tabs{display:flex;gap:18px;font-size:13px;color:var(--pk-text-2);}
+  .tabs span.active{color:var(--brand);font-weight:600;}
+  .spacer{flex:1;}
+  .avatar{width:26px;height:26px;border-radius:50%;background:var(--brand-soft);color:var(--brand);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;}
+
+  .icon{width:16px;height:16px;flex:0 0 auto;}
+
+  /* ---- shared banner base ---- */
+  .banner{display:flex;align-items:center;gap:12px;font-size:13px;position:relative;}
+  .banner .txt{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .banner .txt b{font-weight:600;}
+  .banner .dot-sep{opacity:.6;margin:0 6px;}
+  .banner .body-txt{opacity:.95;}
+  .close{
+    width:24px;height:24px;border:none;border-radius:6px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;background:transparent;color:inherit;opacity:.8;
+  }
+  .close:hover{background:rgba(0,0,0,.12);opacity:1;}
+
+  /* A 现状：实心品牌条 */
+  .A{height:36px;background:var(--brand-fill);color:#fff;padding:0 16px;}
+
+  /* B 柔和浅色条：品牌浅底 + 品牌色文字 + 左侧强调 */
+  .B{height:40px;background:var(--brand-soft);color:var(--brand);padding:0 16px;border-bottom:1px solid var(--brand-border);}
+  .B .chip{display:inline-flex;align-items:center;gap:6px;background:var(--brand);color:#fff;font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;flex:0 0 auto;}
+  .B .body-txt{color:var(--pk-text);}
+  .B .txt b{color:var(--brand);}
+  .B .close{color:var(--brand);}
+  .B .close:hover{background:rgba(0,100,255,.12);}
+
+  /* C 胶囊卡片条：浅底外壳内嵌白色胶囊 */
+  .C-shell{height:46px;background:var(--pk-surface);display:flex;align-items:center;padding:0 12px;border-bottom:1px solid var(--pk-border);}
+  .C{height:34px;width:100%;background:var(--brand-tint);border:1px solid var(--brand-border);border-radius:999px;padding:0 6px 0 14px;color:var(--pk-text);}
+  .C .icon{color:var(--brand);}
+  .C .txt b{color:var(--brand);}
+  .C .link{flex:0 0 auto;color:var(--brand);font-weight:600;font-size:12.5px;text-decoration:none;margin-left:8px;}
+  .C .link:hover{text-decoration:underline;}
+  .C .close{color:var(--pk-text-2);}
+  .C .close:hover{background:rgba(0,0,0,.06);color:var(--brand);}
+
+  /* D 渐变强调条：品牌渐变 + 优先级点 + 略高 */
+  .D{height:44px;color:#fff;padding:0 16px;background:linear-gradient(90deg,var(--brand) 0%,#3a82ff 55%,#6aa8ff 100%);}
+  .D .pdot{width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.28);flex:0 0 auto;}
+  .D .txt b{font-size:13.5px;}
+  .D .badge{flex:0 0 auto;font-size:11px;font-weight:600;background:rgba(255,255,255,.2);padding:2px 8px;border-radius:6px;}
+
+  /* E 重要通知强调：警示浅底 + 左色条 + 图标圆片 */
+  .E{height:44px;padding:0 16px 0 12px;background:#fff7e8;color:#8a5200;border-left:4px solid var(--orange);}
+  html[data-theme="dark"] .E{background:#2a1e08;color:#f0c67a;}
+  .E .ic-chip{width:26px;height:26px;border-radius:50%;background:rgba(255,143,31,.16);display:flex;align-items:center;justify-content:center;color:var(--orange);flex:0 0 auto;}
+  .E .txt b{color:#5c3b00;}
+  html[data-theme="dark"] .E .txt b{color:#f0c67a;}
+  .E .close{color:#8a5200;}
+  html[data-theme="dark"] .E .close{color:#f0c67a;}
+
+  /* F 跑马灯：长文案滚动 */
+  .F{height:36px;background:var(--brand);color:#fff;padding:0 16px;overflow:hidden;}
+  .F .icon{color:#fff;}
+  .F .mq{overflow:hidden;flex:1;}
+  .F .mq-track{display:inline-block;white-space:nowrap;padding-left:100%;animation:scroll 16s linear infinite;}
+  .F:hover .mq-track{animation-play-state:paused;}
+  @keyframes scroll{from{transform:translateX(0);}to{transform:translateX(-100%);}}
+  .F .close{color:#fff;}
+  .F .close:hover{background:rgba(255,255,255,.2);}
+
+  .foot{max-width:1080px;margin:26px auto 0;padding:0 20px;font-size:12.5px;color:var(--pk-muted);line-height:1.8;}
+  .foot b{color:var(--pk-text-2);}
+</style>
+</head>
+<body>
+  <div class="page-head">
+    <div>
+      <h1>顶部公告横幅 · 样式方案对比</h1>
+      <p>基于现有结构（标题 + 正文 + 优先级 + 关闭），给出 6 种风格，横幅都落在应用最顶端、顶栏之上。选好后我按对应方案改 React 组件。</p>
+    </div>
+    <div class="switch">
+      <span>预览主题</span>
+      <button id="btnLight" class="on" onclick="setTheme('light')">浅色</button>
+      <button id="btnDark" onclick="setTheme('dark')">深色</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+
+    <!-- A -->
+    <div class="variant">
+      <div class="tag-row"><span class="letter">A</span><span class="vname">现状：实心品牌条</span><span class="vdesc">— 对照基准，单行、品牌底白字</span></div>
+      <div class="app">
+        <div class="banner A">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>
+          <span class="txt"><b>系统将于本周日 02:00–04:00 停机维护</b><span class="dot-sep">·</span><span class="body-txt">期间无法登录与记账，请提前保存凭证。</span></span>
+          <button class="close" aria-label="关闭">✕</button>
+        </div>
+        <div class="topbar"><div class="logo"><span class="mark"></span>云财</div><div class="tabs"><span class="active">首页</span><span>凭证</span><span>账簿</span><span>报表</span></div><div class="spacer"></div><div class="avatar">张</div></div>
+      </div>
+    </div>
+
+    <!-- B -->
+    <div class="variant">
+      <div class="tag-row"><span class="letter">B</span><span class="vname">柔和浅色条</span><span class="vdesc">— 品牌浅底 + 品牌色文字，「公告」标签，最克制耐看（推荐）</span></div>
+      <div class="app">
+        <div class="banner B">
+          <span class="chip">
+            <svg class="icon" style="width:13px;height:13px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>
+            公告
+          </span>
+          <span class="txt"><b>系统将于本周日 02:00–04:00 停机维护</b><span class="dot-sep">·</span><span class="body-txt">期间无法登录与记账，请提前保存凭证。</span></span>
+          <button class="close" aria-label="关闭">✕</button>
+        </div>
+        <div class="topbar"><div class="logo"><span class="mark"></span>云财</div><div class="tabs"><span class="active">首页</span><span>凭证</span><span>账簿</span><span>报表</span></div><div class="spacer"></div><div class="avatar">张</div></div>
+      </div>
+    </div>
+
+    <!-- C -->
+    <div class="variant">
+      <div class="tag-row"><span class="letter">C</span><span class="vname">胶囊卡片条</span><span class="vdesc">— 浅底外壳内嵌圆角胶囊 + 「查看详情」</span></div>
+      <div class="app">
+        <div class="C-shell">
+          <div class="banner C">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>
+            <span class="txt"><b>新增「无票统一入账」</b><span class="dot-sep">·</span><span class="body-txt">未开具发票的收入与成本可生成记账凭证。</span></span>
+            <a class="link" href="#">查看详情 →</a>
+            <button class="close" aria-label="关闭">✕</button>
+          </div>
+        </div>
+        <div class="topbar"><div class="logo"><span class="mark"></span>云财</div><div class="tabs"><span class="active">首页</span><span>凭证</span><span>账簿</span><span>报表</span></div><div class="spacer"></div><div class="avatar">张</div></div>
+      </div>
+    </div>
+
+    <!-- D -->
+    <div class="variant">
+      <div class="tag-row"><span class="letter">D</span><span class="vname">渐变强调条</span><span class="vdesc">— 品牌渐变 + 优先级圆点，醒目、适合重点通知</span></div>
+      <div class="app">
+        <div class="banner D">
+          <span class="pdot"></span>
+          <span class="txt"><b>3 月增值税申报已开放</b><span class="dot-sep">·</span><span class="body-txt">请在 3 月 15 日前完成取数与申报。</span></span>
+          <span class="badge">重要</span>
+          <button class="close" aria-label="关闭">✕</button>
+        </div>
+        <div class="topbar"><div class="logo"><span class="mark"></span>云财</div><div class="tabs"><span class="active">首页</span><span>凭证</span><span>账簿</span><span>报表</span></div><div class="spacer"></div><div class="avatar">张</div></div>
+      </div>
+    </div>
+
+    <!-- E -->
+    <div class="variant">
+      <div class="tag-row"><span class="letter">E</span><span class="vname">重要通知强调</span><span class="vdesc">— 橙色警示浅底 + 左色条 + 图标圆片，用于强提醒</span></div>
+      <div class="app">
+        <div class="banner E">
+          <span class="ic-chip">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>
+          </span>
+          <span class="txt"><b>安全提醒</b><span class="dot-sep">·</span><span class="body-txt">检测到异地登录，如非本人请立即修改密码。</span></span>
+          <button class="close" aria-label="关闭">✕</button>
+        </div>
+        <div class="topbar"><div class="logo"><span class="mark"></span>云财</div><div class="tabs"><span class="active">首页</span><span>凭证</span><span>账簿</span><span>报表</span></div><div class="spacer"></div><div class="avatar">张</div></div>
+      </div>
+    </div>
+
+    <!-- F -->
+    <div class="variant">
+      <div class="tag-row"><span class="letter">F</span><span class="vname">跑马灯滚动</span><span class="vdesc">— 单行循环滚动，适合较长文案（悬停暂停）</span></div>
+      <div class="app">
+        <div class="banner F">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>
+          <div class="mq"><span class="mq-track">公告：系统将于本周日 02:00–04:00 停机维护，期间无法登录、记账与取票，请提前保存未提交的凭证；如需导出报表请在维护开始前完成，带来不便敬请谅解。</span></div>
+          <button class="close" aria-label="关闭">✕</button>
+        </div>
+        <div class="topbar"><div class="logo"><span class="mark"></span>云财</div><div class="tabs"><span class="active">首页</span><span>凭证</span><span>账簿</span><span>报表</span></div><div class="spacer"></div><div class="avatar">张</div></div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="foot">
+    <b>选型建议：</b>
+    B 最百搭耐看（浅色不刺眼、留白舒适）；需要强调重点用 D 或 E；内容长用 C（带「查看详情」）或 F（滚动）。
+    <br>也可组合，例如「B 的浅底 + C 的查看详情 + E 的优先级色条」。告诉我选哪个（或想怎么组合），我把它落到 <code>AnnouncementBanner.tsx</code>，并同步「重要/普通」是否用不同色。
+  </div>
+
+<script>
+  function setTheme(t){
+    document.documentElement.setAttribute('data-theme', t);
+    document.getElementById('btnLight').classList.toggle('on', t==='light');
+    document.getElementById('btnDark').classList.toggle('on', t==='dark');
+  }
+</script>
+</body>
+</html>

@@ -39,10 +39,11 @@ interface EditorLine {
     sourceType: number
     sourceAccountId: string
     amount?: number
+    percent?: number
 }
 
 function defaultLine() {
-    return { summary: "", accountId: "", direction: 1, sourceType: 1, sourceAccountId: "", amount: undefined as number | undefined }
+    return { summary: "", accountId: "", direction: 1, sourceType: 1, sourceAccountId: "", amount: undefined as number | undefined, percent: 100 }
 }
 
 /**
@@ -127,6 +128,7 @@ export function ClosingTemplatesSheet({
                 sourceType: l.sourceType ?? 1,
                 sourceAccountId: l.sourceAccountId ?? "",
                 amount: l.amount ? l.amount : undefined,
+                percent: l.percent ? l.percent : 100,
             })),
         })
         setEditorError(null)
@@ -146,6 +148,7 @@ export function ClosingTemplatesSheet({
             sourceType: l.sourceType,
             sourceAccountId: l.sourceType === 1 ? null : l.sourceAccountId,
             amount: l.sourceType === 1 ? (l.amount ?? 0) : 0,
+            percent: l.sourceType === 1 ? 100 : (l.percent ?? 100),
         }))
 
         const request: SaveClosingTemplateRequest = { name: trimmed, isEnabled: !!v.isEnabled, lines: payloadLines }
@@ -258,7 +261,7 @@ export function ClosingTemplatesSheet({
                                             <span className="shrink-0 text-(--muted-foreground)">
                                                 {l.sourceType === 1
                                                     ? `固定 ${l.amount ?? 0}`
-                                                    : `${l.sourceTypeText}：${l.sourceAccountCode ?? ""} ${l.sourceAccountName ?? ""}`}
+                                                    : `${l.sourceTypeText}：${l.sourceAccountCode ?? ""} ${l.sourceAccountName ?? ""}${l.percent && l.percent !== 100 ? ` × ${l.percent}%` : ""}`}
                                             </span>
                                         </div>
                                     ))}
@@ -340,12 +343,19 @@ export function ClosingTemplatesSheet({
                                                     <>
                                                         <Form.Item
                                                             name={[field.name, "sourceAccountId"]}
-                                                            className="col-span-8 !mb-0"
+                                                            className="col-span-5 !mb-0"
                                                             rules={[{ required: true, message: "取数方式需要选择来源科目" }]}
                                                         >
                                                             <Select<string> className="w-full" placeholder="来源科目" allowClear options={accountOptions} />
                                                         </Form.Item>
-                                                        <span className="col-span-4 flex items-center text-[12px] text-(--muted-foreground)">按结转期间计算金额</span>
+                                                        <Form.Item
+                                                            name={[field.name, "percent"]}
+                                                            className="col-span-4 !mb-0"
+                                                            rules={[{ validator: (_, v) => (Number(v) > 0 ? Promise.resolve() : Promise.reject(new Error("比例需大于 0"))) }]}
+                                                        >
+                                                            <NumberField className="w-full" min={0.01} max={1000} precision={2} placeholder="计提比例 %" />
+                                                        </Form.Item>
+                                                        <span className="col-span-3 flex items-center text-[12px] text-(--muted-foreground)">来源 × 比例</span>
                                                     </>
                                                 )}
                                             </div>

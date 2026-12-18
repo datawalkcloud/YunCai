@@ -123,6 +123,9 @@ namespace YunCai.Modules.Funds.Application
         /// <summary>票据号，可空。</summary>
         public string? BillNo { get; init; }
 
+        /// <summary>平台流水号（支付宝/电商交易流水号），选填，可回查对账；可空。</summary>
+        public string? TransactionNo { get; init; }
+
         /// <summary>备注，可空。</summary>
         public string? Remark { get; init; }
 
@@ -149,6 +152,7 @@ namespace YunCai.Modules.Funds.Application
             VoucherNumber = voucher?.Number,
             SettlementMethod = entry.SettlementMethod,
             BillNo = entry.BillNo,
+            TransactionNo = entry.TransactionNo,
             Remark = entry.Remark,
             Source = entry.Source,
         };
@@ -297,6 +301,9 @@ namespace YunCai.Modules.Funds.Application
 
         /// <summary>票据号，可空。</summary>
         public string? BillNo { get; init; }
+
+        /// <summary>平台流水号（支付宝/电商交易流水号），选填，可回查对账；可空。</summary>
+        public string? TransactionNo { get; init; }
 
         /// <summary>备注，可空。</summary>
         public string? Remark { get; init; }

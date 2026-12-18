@@ -20,6 +20,7 @@ Name | Type
 `sourceAccountCode` | string
 `sourceAccountName` | string
 `amount` | number
+`percent` | number
 
 ## Example
 
@@ -42,6 +43,7 @@ const example = {
   "sourceAccountCode": null,
   "sourceAccountName": null,
   "amount": null,
+  "percent": null,
 } satisfies ClosingTemplateLineDto
 
 console.log(example)

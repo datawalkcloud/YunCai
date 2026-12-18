@@ -7,6 +7,9 @@ namespace YunCai.Modules.Funds.Domain
     /// </summary>
     public class JournalEntry
     {
+        /// <summary>平台流水号最大长度（支付宝/电商交易流水号通常 20–40 位，留足余量）。</summary>
+        public const int MaxTransactionNoLength = 64;
+
         // EF Core 物化实体所需的无参构造函数。
         private JournalEntry()
         {
@@ -27,7 +30,8 @@ namespace YunCai.Modules.Funds.Domain
             string? settlementMethod = null,
             string? billNo = null,
             string? remark = null,
-            string? source = null)
+            string? source = null,
+            string? transactionNo = null)
         {
             Id = id;
             JournalId = journalId;
@@ -44,6 +48,7 @@ namespace YunCai.Modules.Funds.Domain
             BillNo = billNo;
             Remark = remark;
             Source = source;
+            TransactionNo = transactionNo;
         }
 
         /// <summary>分录标识。</summary>
@@ -90,6 +95,13 @@ namespace YunCai.Modules.Funds.Domain
 
         /// <summary>票据号，可空。</summary>
         public string? BillNo { get; private set; }
+
+        /// <summary>
+        /// 平台流水号（支付宝/电商平台交易流水号），选填。
+        /// 与内部自增的 <see cref="Sequence"/> 不同，这是外部系统真实存在、可回查对账的编号，
+        /// 导入电商流水时带入，便于按某一笔订单直接搜索定位。
+        /// </summary>
+        public string? TransactionNo { get; private set; }
 
         /// <summary>备注，可空。</summary>
         public string? Remark { get; private set; }
@@ -162,15 +174,16 @@ namespace YunCai.Modules.Funds.Domain
         }
 
         /// <summary>
-        /// 修改流水的附加信息（结算方式 / 票据号 / 备注 / 流水来源）。
+        /// 修改流水的附加信息（结算方式 / 票据号 / 备注 / 流水来源 / 平台流水号）。
         /// 与 <see cref="Update"/> 分开，避免影响凭证生成、内部转账等只改核心字段的既有调用点。
         /// </summary>
-        internal void SetExtras(string? settlementMethod, string? billNo, string? remark, string? source)
+        internal void SetExtras(string? settlementMethod, string? billNo, string? remark, string? source, string? transactionNo)
         {
             SettlementMethod = settlementMethod;
             BillNo = billNo;
             Remark = remark;
             Source = source;
+            TransactionNo = transactionNo;
         }
 
         /// <summary>由所属账簿更新分录内容（更新后需由账簿重算序号与余额）。</summary>

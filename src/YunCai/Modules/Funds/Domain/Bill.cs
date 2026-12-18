@@ -140,6 +140,12 @@ namespace YunCai.Modules.Funds.Domain
         /// <summary>票据状态。</summary>
         public BillStatus Status { get; private set; }
 
+        /// <summary>贴现日期（仅贴现凭证使用）。</summary>
+        public DateOnly? DiscountDate { get; private set; }
+
+        /// <summary>年贴现率，如 0.05 表示 5%（仅贴现凭证使用）。</summary>
+        public decimal? DiscountRate { get; private set; }
+
         /// <summary>备注。</summary>
         public string? Remark { get; private set; }
 
@@ -267,6 +273,46 @@ namespace YunCai.Modules.Funds.Domain
 
             Status = status;
         }
+
+        /// <summary>设置贴现信息（贴现日期和年贴现率）；生成贴现凭证前必须调用。</summary>
+        public void SetDiscountInfo(DateOnly discountDate, decimal discountRate)
+        {
+            if (discountRate <= 0m || discountRate > 1m)
+            {
+                throw new ArgumentException("年贴现率须在 0~100% 之间。");
+            }
+
+            if (DueDate is { } due && discountDate >= due)
+            {
+                throw new ArgumentException("贴现日期须早于到期日。");
+            }
+
+            DiscountDate = discountDate;
+            DiscountRate = discountRate;
+        }
+
+        /// <summary>
+        /// 计算贴现息（不带息票据）：Amount × DiscountRate ÷ 360 × 贴现天数。
+        /// 贴现天数 = 到期日 − 贴现日（算头不算尾）。
+        /// </summary>
+        public decimal ComputeDiscountInterest()
+        {
+            if (DiscountDate is null || DiscountRate is null || DueDate is null)
+            {
+                return 0m;
+            }
+
+            var days = DueDate.Value.DayNumber - DiscountDate.Value.DayNumber;
+            if (days <= 0)
+            {
+                return 0m;
+            }
+
+            return Math.Round(Amount * DiscountRate.Value / 360m * days, 2);
+        }
+
+        /// <summary>贴现净额 = 票面 − 贴现息。</summary>
+        public decimal ComputeNetAmount() => Amount - ComputeDiscountInterest();
 
         /// <summary>关联已生成的凭证；已关联时抛错，避免重复生成。</summary>
         public void AttachVoucher(Guid voucherId)

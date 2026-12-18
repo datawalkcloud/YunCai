@@ -17,12 +17,14 @@ namespace YunCai.Modules.Funds.Infrastructure
         private const string ColCounterparty = "往来";
         private const string ColIncome = "收入";
         private const string ColExpense = "支出";
+        private const string ColTransactionNo = "流水号";
 
         private static readonly string[] RequiredColumns = [ColDate, ColSummary];
 
         /// <summary>
         /// 导出文件里的列名可能比导入模板更具体（银行账户页导出的「收支类别/往来单位/收入(借方)/支出(贷方)」），
         /// 统一归一到导入模板的列名，避免自己导出的文件回传时被判缺列。
+        /// 支付宝/电商平台导出的交易流水号列名多样（交易号、商户订单号、交易订单号等），一并归一到「流水号」。
         /// </summary>
         private static readonly Dictionary<string, string> ColumnAliases = new(StringComparer.Ordinal)
         {
@@ -32,6 +34,13 @@ namespace YunCai.Modules.Funds.Infrastructure
             ["收入（借方）"] = ColIncome,
             ["支出(贷方)"] = ColExpense,
             ["支出（贷方）"] = ColExpense,
+            ["交易流水号"] = ColTransactionNo,
+            ["交易号"] = ColTransactionNo,
+            ["交易订单号"] = ColTransactionNo,
+            ["商户订单号"] = ColTransactionNo,
+            ["商家订单号"] = ColTransactionNo,
+            ["订单号"] = ColTransactionNo,
+            ["支付宝交易号"] = ColTransactionNo,
         };
 
         /// <summary>账页附带的汇总行，不是可导入的交易流水。</summary>
@@ -133,6 +142,7 @@ namespace YunCai.Modules.Funds.Infrastructure
                     Counterparty = NullIfEmpty(GetString(row, columnIndex, ColCounterparty)),
                     Income = income,
                     Expense = expense,
+                    TransactionNo = NullIfEmpty(GetString(row, columnIndex, ColTransactionNo)),
                 });
             }
 
@@ -169,7 +179,7 @@ namespace YunCai.Modules.Funds.Infrastructure
                         return cell.DateCellValue?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
                     }
 
-                    return cell.NumericCellValue.ToString(CultureInfo.InvariantCulture);
+                    return cell.NumericCellValue.ToString("0.###############", CultureInfo.InvariantCulture);
                 case CellType.Boolean:
                     return cell.BooleanCellValue ? "true" : "false";
                 case CellType.Formula:
@@ -191,7 +201,7 @@ namespace YunCai.Modules.Funds.Infrastructure
                         return cell.DateCellValue?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
                     }
 
-                    return cell.NumericCellValue.ToString(CultureInfo.InvariantCulture);
+                    return cell.NumericCellValue.ToString("0.###############", CultureInfo.InvariantCulture);
                 case CellType.Boolean:
                     return cell.BooleanCellValue ? "true" : "false";
                 default:

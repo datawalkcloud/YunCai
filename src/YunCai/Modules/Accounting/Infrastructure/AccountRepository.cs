@@ -87,5 +87,13 @@ namespace YunCai.Modules.Accounting.Infrastructure
         {
             return _context.SaveChangesAsync(cancellationToken);
         }
+
+        public async Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken = default)
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            var result = await action();
+            await transaction.CommitAsync(cancellationToken);
+            return result;
+        }
     }
 }

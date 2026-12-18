@@ -73,20 +73,27 @@ namespace YunCai.Modules.Closing.Application
             return (debitById, creditById);
         }
 
-        /// <summary>按行的取数方式计算金额（固定金额 / 来源科目发生额 / 来源科目期末余额绝对值）。</summary>
+        /// <summary>按行的取数方式计算金额（固定金额 / 来源科目发生额 / 来源科目期末余额绝对值），非固定金额再乘计提比例。</summary>
         public static decimal ComputeLineAmount(
             ClosingTemplateLine line,
             IReadOnlyDictionary<Guid, decimal> debitById,
             IReadOnlyDictionary<Guid, decimal> creditById,
             IReadOnlyDictionary<Guid, decimal> balanceById)
         {
-            return line.SourceType switch
+            var baseAmount = line.SourceType switch
             {
                 ClosingTemplateSourceType.Fixed => line.Amount,
                 ClosingTemplateSourceType.PeriodDebit => debitById.GetValueOrDefault(line.SourceAccountId!.Value),
                 ClosingTemplateSourceType.PeriodCredit => creditById.GetValueOrDefault(line.SourceAccountId!.Value),
                 _ => Math.Abs(balanceById.GetValueOrDefault(line.SourceAccountId!.Value)),
             };
+
+            if (line.SourceType == ClosingTemplateSourceType.Fixed || line.Percent == 100m)
+            {
+                return baseAmount;
+            }
+
+            return Math.Round(baseAmount * line.Percent / 100m, 2, MidpointRounding.AwayFromZero);
         }
 
         /// <summary>校验会计期间的合法性。</summary>

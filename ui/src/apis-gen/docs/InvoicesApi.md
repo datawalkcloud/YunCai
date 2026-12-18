@@ -15,12 +15,16 @@ All URIs are relative to *http://localhost:5271*
 | [**accountsetsAccountSetIdInvoicesIdDelete**](InvoicesApi.md#accountsetsaccountsetidinvoicesiddelete) | **DELETE** /accountsets/{accountSetId}/invoices/{id} |  |
 | [**accountsetsAccountSetIdInvoicesIdPut**](InvoicesApi.md#accountsetsaccountsetidinvoicesidput) | **PUT** /accountsets/{accountSetId}/invoices/{id} |  |
 | [**accountsetsAccountSetIdInvoicesIdStatusPost**](InvoicesApi.md#accountsetsaccountsetidinvoicesidstatuspost) | **POST** /accountsets/{accountSetId}/invoices/{id}/status |  |
+| [**accountsetsAccountSetIdInvoicesIdVoucherDelete**](InvoicesApi.md#accountsetsaccountsetidinvoicesidvoucherdelete) | **DELETE** /accountsets/{accountSetId}/invoices/{id}/voucher |  |
 | [**accountsetsAccountSetIdInvoicesIdVoucherPost**](InvoicesApi.md#accountsetsaccountsetidinvoicesidvoucherpost) | **POST** /accountsets/{accountSetId}/invoices/{id}/voucher |  |
 | [**accountsetsAccountSetIdInvoicesImportPost**](InvoicesApi.md#accountsetsaccountsetidinvoicesimportpost) | **POST** /accountsets/{accountSetId}/invoices/import |  |
 | [**accountsetsAccountSetIdInvoicesImportTemplateGet**](InvoicesApi.md#accountsetsaccountsetidinvoicesimporttemplateget) | **GET** /accountsets/{accountSetId}/invoices/import-template |  |
+| [**accountsetsAccountSetIdInvoicesOffsetPost**](InvoicesApi.md#accountsetsaccountsetidinvoicesoffsetpost) | **POST** /accountsets/{accountSetId}/invoices/offset |  |
+| [**accountsetsAccountSetIdInvoicesOffsetSuggestionsGet**](InvoicesApi.md#accountsetsaccountsetidinvoicesoffsetsuggestionsget) | **GET** /accountsets/{accountSetId}/invoices/offset-suggestions |  |
 | [**accountsetsAccountSetIdInvoicesPdfGet**](InvoicesApi.md#accountsetsaccountsetidinvoicespdfget) | **GET** /accountsets/{accountSetId}/invoices/pdf |  |
 | [**accountsetsAccountSetIdInvoicesPost**](InvoicesApi.md#accountsetsaccountsetidinvoicespost) | **POST** /accountsets/{accountSetId}/invoices |  |
 | [**accountsetsAccountSetIdInvoicesSummaryGet**](InvoicesApi.md#accountsetsaccountsetidinvoicessummaryget) | **GET** /accountsets/{accountSetId}/invoices/summary |  |
+| [**accountsetsAccountSetIdInvoicesVoucherPreviewPost**](InvoicesApi.md#accountsetsaccountsetidinvoicesvoucherpreviewpost) | **POST** /accountsets/{accountSetId}/invoices/voucher-preview |  |
 | [**accountsetsAccountSetIdInvoicesVouchersPost**](InvoicesApi.md#accountsetsaccountsetidinvoicesvoucherspost) | **POST** /accountsets/{accountSetId}/invoices/vouchers |  |
 
 
@@ -812,6 +816,74 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 
 
+## accountsetsAccountSetIdInvoicesIdVoucherDelete
+
+> InvoiceDto accountsetsAccountSetIdInvoicesIdVoucherDelete(accountSetId, id)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  InvoicesApi,
+} from '';
+import type { AccountsetsAccountSetIdInvoicesIdVoucherDeleteRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new InvoicesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdInvoicesIdVoucherDeleteRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdInvoicesIdVoucherDelete(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+[**InvoiceDto**](InvoiceDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
 ## accountsetsAccountSetIdInvoicesIdVoucherPost
 
 > InvoiceVoucherResultDto accountsetsAccountSetIdInvoicesIdVoucherPost(accountSetId, id, generateInvoiceVoucherRequest)
@@ -1012,6 +1084,145 @@ No authorization required
 
 - **Content-Type**: Not defined
 - **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdInvoicesOffsetPost
+
+> BulkInvoiceResultDto accountsetsAccountSetIdInvoicesOffsetPost(accountSetId, offsetInvoiceRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  InvoicesApi,
+} from '';
+import type { AccountsetsAccountSetIdInvoicesOffsetPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new InvoicesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // OffsetInvoiceRequest
+    offsetInvoiceRequest: ...,
+  } satisfies AccountsetsAccountSetIdInvoicesOffsetPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdInvoicesOffsetPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **offsetInvoiceRequest** | [OffsetInvoiceRequest](OffsetInvoiceRequest.md) |  | |
+
+### Return type
+
+[**BulkInvoiceResultDto**](BulkInvoiceResultDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdInvoicesOffsetSuggestionsGet
+
+> Array&lt;InvoiceOffsetSuggestionDto&gt; accountsetsAccountSetIdInvoicesOffsetSuggestionsGet(accountSetId, startDate, endDate)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  InvoicesApi,
+} from '';
+import type { AccountsetsAccountSetIdInvoicesOffsetSuggestionsGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new InvoicesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // Date (optional)
+    startDate: 2013-10-20,
+    // Date (optional)
+    endDate: 2013-10-20,
+  } satisfies AccountsetsAccountSetIdInvoicesOffsetSuggestionsGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdInvoicesOffsetSuggestionsGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **startDate** | `Date` |  | [Optional] [Defaults to `undefined`] |
+| **endDate** | `Date` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**Array&lt;InvoiceOffsetSuggestionDto&gt;**](InvoiceOffsetSuggestionDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
 
 
 ### HTTP response details
@@ -1239,6 +1450,74 @@ No authorization required
 ### HTTP request headers
 
 - **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdInvoicesVoucherPreviewPost
+
+> Array&lt;InvoiceVoucherPreviewDto&gt; accountsetsAccountSetIdInvoicesVoucherPreviewPost(accountSetId, generateInvoiceVouchersRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  InvoicesApi,
+} from '';
+import type { AccountsetsAccountSetIdInvoicesVoucherPreviewPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new InvoicesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // GenerateInvoiceVouchersRequest
+    generateInvoiceVouchersRequest: ...,
+  } satisfies AccountsetsAccountSetIdInvoicesVoucherPreviewPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdInvoicesVoucherPreviewPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **generateInvoiceVouchersRequest** | [GenerateInvoiceVouchersRequest](GenerateInvoiceVouchersRequest.md) |  | |
+
+### Return type
+
+[**Array&lt;InvoiceVoucherPreviewDto&gt;**](InvoiceVoucherPreviewDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
 - **Accept**: `text/plain`, `application/json`, `text/json`
 
 

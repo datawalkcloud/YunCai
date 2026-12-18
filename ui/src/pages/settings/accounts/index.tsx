@@ -727,6 +727,12 @@ export default function AccountsPage() {
         }
     }
 
+    // 币别 id → 展示代码（外币列用）：优先代码，回落名称/id。
+    const currencyById = useMemo(
+        () => Object.fromEntries(currencies.map((c) => [c.id ?? "", c.code || c.name || c.id || ""])),
+        [currencies],
+    )
+
     const columns: TableColumnsType<VisibleRow> = [
         {
             title: "序号",
@@ -763,24 +769,12 @@ export default function AccountsPage() {
         },
         {
             title: "科目名称",
-            render: (_, { node }) => {
-                // 已挂辅助核算的科目给一个轻量标记（星号表示该维度必录）。
-                const types = assistConfigs[node.id ?? ""] ?? []
-                return (
-                    <div className="flex flex-wrap items-center gap-1">
-                        {node.parentId == null ? (
-                            <span className="font-medium text-(--foreground)">{node.name}</span>
-                        ) : (
-                            <span>{node.name}</span>
-                        )}
-                        {types.length > 0 && (
-                            <StatusPill tone="gray">
-                                {types.map((t) => `${assistLabel(t.type)}${t.isRequired === false ? "" : "*"}`).join(" ")}
-                            </StatusPill>
-                        )}
-                    </div>
-                )
-            },
+            render: (_, { node }) =>
+                node.parentId == null ? (
+                    <span className="font-medium text-(--foreground)">{node.name}</span>
+                ) : (
+                    <span>{node.name}</span>
+                ),
         },
         {
             title: "助记码",
@@ -793,6 +787,46 @@ export default function AccountsPage() {
             width: 96,
             align: "center",
             render: (_, { node }) => DIRECTION_LABELS[node.direction ?? 0] ?? "—",
+        },
+        {
+            title: "外币",
+            width: 110,
+            render: (_, { node }) => {
+                if (!node.isForeignCurrencyAccounted) return <span className="text-(--muted-foreground)">—</span>
+                const codes = (node.currencyIds ?? []).map((id) => currencyById[id] ?? id)
+                return codes.length > 0 ? (
+                    <span className="whitespace-nowrap">{codes.join("、")}</span>
+                ) : (
+                    <span className="text-(--muted-foreground)">—</span>
+                )
+            },
+        },
+        {
+            title: "数量",
+            width: 96,
+            render: (_, { node }) =>
+                node.isQuantityAccounted && node.unit ? (
+                    <span className="whitespace-nowrap">{node.unit}</span>
+                ) : (
+                    <span className="text-(--muted-foreground)">—</span>
+                ),
+        },
+        {
+            title: "辅助核算",
+            width: 160,
+            render: (_, { node }) => {
+                const types = assistConfigs[node.id ?? ""] ?? []
+                if (types.length === 0) return <span className="text-(--muted-foreground)">—</span>
+                return (
+                    <div className="flex flex-wrap items-center gap-1">
+                        {types.map((t) => (
+                            <StatusPill key={t.type} tone="gray">
+                                {`${assistLabel(t.type)}${t.isRequired === false ? "" : "*"}`}
+                            </StatusPill>
+                        ))}
+                    </div>
+                )
+            },
         },
         {
             title: "状态",

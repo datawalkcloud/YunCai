@@ -13,3 +13,4 @@ export { default as AssistBalance } from "@/pages/ledger/assist-balance";
 export { default as AssistSubsidiary } from "@/pages/ledger/assist-subsidiary";
 export { default as AssistCombine } from "@/pages/ledger/assist-combine";
 export { default as AgeingAnalysis } from "@/pages/ledger/ageing";
+export { default as Settlement } from "@/pages/ledger/settlement";

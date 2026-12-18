@@ -50,10 +50,14 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
 import { setPath } from "@/accountSets/url-id"
 import {
+    AccountsApi,
+    CurrenciesApi,
     EntryCategoriesApi,
     JournalsApi,
     VoucherWordsApi,
     VouchersApi,
+    type AccountDto,
+    type CurrencyDto,
     type EntryCategoryDto,
     type JournalDetailDto,
     type JournalEntryDto,
@@ -91,6 +95,7 @@ const SOURCE_OPTIONS = ["手工登记", "Excel导入", "内部转账", "凭证�
 const DEFAULT_HIDDEN_COLUMNS = [
     "settlementMethod",
     "billNo",
+    "transactionNo",
     "project",
     "department",
     "remark",
@@ -150,6 +155,8 @@ function sortValueOf(e: JournalEntryDto, field: string): string | number {
             return e.settlementMethod ?? ""
         case "billNo":
             return e.billNo ?? ""
+        case "transactionNo":
+            return e.transactionNo ?? ""
         case "project":
             return e.project ?? ""
         case "department":
@@ -194,6 +201,7 @@ const COLUMN_TOGGLES: Array<[string, string]> = [
     ["voucherWord", "凭证字"],
     ["settlementMethod", "结算方式"],
     ["billNo", "票据号"],
+    ["transactionNo", "流水号"],
     ["project", "项目"],
     ["department", "部门"],
     ["remark", "备注"],
@@ -216,6 +224,7 @@ interface AdvancedFilters {
     voucher: VoucherState
     counterparty: string
     billNo: string
+    transactionNo: string
     project: string
     department: string
     summary: string
@@ -235,6 +244,7 @@ const EMPTY_ADVANCED: AdvancedFilters = {
     voucher: "all",
     counterparty: "",
     billNo: "",
+    transactionNo: "",
     project: "",
     department: "",
     summary: "",
@@ -265,6 +275,7 @@ interface DraftValues {
     expense: string
     settlementMethod: string
     billNo: string
+    transactionNo: string
     project: string
     department: string
     remark: string
@@ -280,6 +291,7 @@ const blankDraft = (): DraftValues => ({
     expense: "",
     settlementMethod: "",
     billNo: "",
+    transactionNo: "",
     project: "",
     department: "",
     remark: "",
@@ -297,6 +309,7 @@ function draftFromEntry(e: JournalEntryDto): DraftValues {
         expense: e.expense ? String(e.expense) : "",
         settlementMethod: e.settlementMethod ?? "",
         billNo: e.billNo ?? "",
+        transactionNo: e.transactionNo ?? "",
         project: e.project ?? "",
         department: e.department ?? "",
         remark: e.remark ?? "",
@@ -348,7 +361,19 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
 
     const [createOpen, setCreateOpen] = useState(false)
     const [creating, setCreating] = useState(false)
-    const [createForm] = Form.useForm<{ name: string; openingBalance: string; bankName: string; bankAccountNo: string }>()
+    const [createForm] = Form.useForm<{
+        code: string
+        name: string
+        currency: string
+        accountId: string
+        openingBalance: string
+        bankName: string
+        bankAccountNo: string
+    }>()
+    /** 币别档案（新增账户弹窗的「币别」下拉）。 */
+    const [currencies, setCurrencies] = useState<CurrencyDto[]>([])
+    /** 货币资金末级科目候选（新增账户弹窗的「会计科目」下拉）。 */
+    const [moneyAccounts, setMoneyAccounts] = useState<AccountDto[]>([])
 
     const [batchOpen, setBatchOpen] = useState(false)
     const [batchSaving, setBatchSaving] = useState(false)
@@ -481,6 +506,26 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             } catch {
                 setVoucherWords([])
             }
+            try {
+                setCurrencies(
+                    await new CurrenciesApi(apiConfig(token)).accountsetsAccountSetIdCurrenciesGet({ accountSetId }),
+                )
+            } catch {
+                setCurrencies([])
+            }
+            try {
+                const accounts = await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsGet({
+                    accountSetId,
+                    leafOnly: true,
+                })
+                setMoneyAccounts(
+                    accounts.filter(
+                        (a) => a.isEnabled !== false && ["1001", "1002", "1012"].some((p) => (a.code ?? "").startsWith(p)),
+                    ),
+                )
+            } catch {
+                setMoneyAccounts([])
+            }
         })()
     }, [token, accountSetId])
 
@@ -522,6 +567,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             voucher: advDraft.voucher,
             counterparty: trim(advDraft.counterparty),
             billNo: trim(advDraft.billNo),
+            transactionNo: trim(advDraft.transactionNo),
             project: trim(advDraft.project),
             department: trim(advDraft.department),
             summary: trim(advDraft.summary),
@@ -548,6 +594,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             advanced.settlementMethod,
             advanced.counterparty,
             advanced.billNo,
+            advanced.transactionNo,
             advanced.project,
             advanced.department,
             advanced.summary,
@@ -589,6 +636,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             if (!match(e.settlementMethod, advanced.settlementMethod)) return false
             if (!match(e.counterparty, advanced.counterparty)) return false
             if (!match(e.billNo, advanced.billNo)) return false
+            if (!match(e.transactionNo, advanced.transactionNo)) return false
             if (!match(e.project, advanced.project)) return false
             if (!match(e.department, advanced.department)) return false
             if (!match(e.summary, advanced.summary)) return false
@@ -764,6 +812,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 department: form.department.trim() || null,
                 settlementMethod: form.settlementMethod.trim() || null,
                 billNo: form.billNo.trim() || null,
+                transactionNo: form.transactionNo.trim() || null,
                 remark: form.remark.trim() || null,
                 source: form.source.trim() || null,
                 income,
@@ -1186,6 +1235,43 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
 
     /* ---------- 新增日记账（账簿） ---------- */
 
+    /** 下一个可用账户编码：与后端 NextCodeAsync 同规则（同类型内取数字最大值 +1，补零到 3 位）。 */
+    function nextJournalCode() {
+        let max = 0
+        for (const j of journals) {
+            const n = Number.parseInt(j.code ?? "", 10)
+            if (Number.isFinite(n) && n > max) max = n
+        }
+        return String(max + 1).padStart(3, "0")
+    }
+
+    /** 会计科目候选：货币资金末级科目，剔除本类型下已建账绑定的科目。 */
+    const accountOptions = useMemo(() => {
+        const booked = new Set(journals.map((j) => j.accountId).filter((v): v is string => Boolean(v)))
+        return moneyAccounts
+            .filter((a) => a.id && !booked.has(a.id))
+            .map((a) => ({ value: a.id!, label: `${a.code} ${a.name}` }))
+    }, [moneyAccounts, journals])
+
+    /** 币别候选：优先币别档案，档案为空时回落「人民币」。 */
+    const currencyOptions = useMemo(() => {
+        const list = currencies.map((c) => ({ value: c.name ?? c.code ?? "", label: c.name ?? c.code ?? "" }))
+        return list.length ? list : [{ value: "人民币", label: "人民币" }]
+    }, [currencies])
+
+    function openCreate() {
+        createForm.setFieldsValue({
+            code: nextJournalCode(),
+            name: "",
+            currency: "人民币",
+            accountId: "",
+            openingBalance: "",
+            bankName: "",
+            bankAccountNo: "",
+        })
+        setCreateOpen(true)
+    }
+
     async function createJournal() {
         if (!token || !accountSetId || creating) return
         const v = await createForm.validateFields().catch(() => null)
@@ -1197,13 +1283,16 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 createJournalRequest: {
                     name: String(v.name).trim(),
                     type: journalType,
+                    code: String(v.code ?? "").trim() || null,
+                    currency: String(v.currency ?? "").trim() || null,
+                    accountId: v.accountId || null,
                     openingBalance: Number(v.openingBalance) || 0,
                     bankName: isCash ? null : String(v.bankName ?? "").trim() || null,
                     bankAccountNo: isCash ? null : String(v.bankAccountNo ?? "").trim() || null,
                 },
             })
             setCreateOpen(false)
-            createForm.setFieldsValue({ name: "", openingBalance: "", bankName: "", bankAccountNo: "" })
+            createForm.setFieldsValue({ code: "", name: "", currency: "人民币", accountId: "", openingBalance: "", bankName: "", bankAccountNo: "" })
             await loadJournals()
             if (created.id) setJournalId(created.id)
             message.success("日记账已创建。")
@@ -1525,6 +1614,18 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 ) : null,
         },
         {
+            key: "transactionNo",
+            title: "流水号",
+            width: 180,
+            ...sortable("transactionNo"),
+            render: (_, row) =>
+                isFormRow(row) ? (
+                    <Input value={form.transactionNo} placeholder="平台流水号" onChange={(e) => patchForm({ transactionNo: e.target.value })} />
+                ) : row.kind === "entry" ? (
+                    <span className="whitespace-nowrap">{row.entry?.transactionNo ?? ""}</span>
+                ) : null,
+        },
+        {
             key: "project",
             title: "项目",
             width: 120,
@@ -1809,6 +1910,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                     </Space.Compact>,
                 )}
                 {advRow("票据号", advText("billNo", "输入票据号关键字"))}
+                {advRow("流水号", advText("transactionNo", "输入平台流水号，可查某一笔订单"))}
                 {advRow("项目", advText("project", "输入项目关键字"))}
                 {advRow("部门", advText("department", "输入部门关键字"))}
                 {advRow("摘要", advText("summary", "输入摘要关键字"))}
@@ -1922,7 +2024,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
 
     const toolbarRight = (
         <Space size={8} wrap>
-            <Button type="primary" icon={<AddIcon />} onClick={() => setCreateOpen(true)} disabled={!accountSetId}>
+            <Button type="primary" icon={<AddIcon />} onClick={openCreate} disabled={!accountSetId}>
                 新增日记账
             </Button>
             <Dropdown
@@ -2092,7 +2194,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                             description={accountSetId ? `还没有${typeLabel}，点击「新增日记账」创建。` : "请先选择账套。"}
                         />
                         {accountSetId && (
-                            <Button type="primary" icon={<AddIcon />} onClick={() => setCreateOpen(true)}>
+                            <Button type="primary" icon={<AddIcon />} onClick={openCreate}>
                                 新增日记账
                             </Button>
                         )}
@@ -2200,10 +2302,32 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                     labelCol={{ style: { width: 84 } }}
                     wrapperCol={{ flex: 1 }}
                     className="py-1 text-[13px]"
-                    initialValues={{ name: "", openingBalance: "", bankName: "", bankAccountNo: "" }}
+                    initialValues={{ code: "", name: "", currency: "人民币", accountId: "", openingBalance: "", bankName: "", bankAccountNo: "" }}
                 >
-                    <Form.Item label="名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写日记账名称" }]}>
-                        <Input placeholder={isCash ? "如：现金、备用金" : "如：工商银行基本户"} />
+                    <Form.Item
+                        label="编码"
+                        name="code"
+                        rules={[
+                            { required: true, whitespace: true, message: "请填写账户编码" },
+                            { max: 16, message: "账户编码不能超过 16 个字符" },
+                        ]}
+                    >
+                        <Input placeholder="如：001" />
+                    </Form.Item>
+                    <Form.Item label="账户名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写账户名称" }]}>
+                        <Input placeholder={isCash ? "示例：现金" : "示例：工商银行基本户"} />
+                    </Form.Item>
+                    <Form.Item label="币别" name="currency" rules={[{ required: true, message: "请选择币别" }]}>
+                        <Select options={currencyOptions} placeholder="请选择" />
+                    </Form.Item>
+                    <Form.Item label="会计科目" name="accountId">
+                        <Select
+                            allowClear
+                            showSearch={{ optionFilterProp: "label" }}
+                            placeholder="请选择"
+                            options={accountOptions}
+                            notFoundContent="暂无可关联的货币资金科目"
+                        />
                     </Form.Item>
                     <Form.Item label="期初余额" name="openingBalance">
                         <Input
@@ -2223,7 +2347,8 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                         </>
                     )}
                     <p className="ps-[96px] text-[12px] leading-5 text-(--muted-foreground)">
-                        保存后系统会自动在「{isCash ? "库存现金 1001" : "银行存款 1002"}」下建立同名明细科目并与账簿绑定。
+                        关联会计科目之后，资金数据自动和总账核对是否一致，同时也支持自动生成凭证；未选择时系统会自动在「
+                        {isCash ? "库存现金 1001" : "银行存款 1002"}」下建立同名明细科目并绑定。
                     </p>
                 </Form>
             </Modal>

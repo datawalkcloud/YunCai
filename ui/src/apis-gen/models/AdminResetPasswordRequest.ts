@@ -24,7 +24,13 @@ export interface AdminResetPasswordRequest {
      * @type {string}
      * @memberof AdminResetPasswordRequest
      */
-    newPassword?: string;
+    mode?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AdminResetPasswordRequest
+     */
+    newPassword?: string | null;
 }
 
 /**
@@ -44,6 +50,7 @@ export function AdminResetPasswordRequestFromJSONTyped(json: any, ignoreDiscrimi
     }
     return {
         
+        'mode': json['mode'] == null ? undefined : json['mode'],
         'newPassword': json['newPassword'] == null ? undefined : json['newPassword'],
     };
 }
@@ -59,6 +66,7 @@ export function AdminResetPasswordRequestToJSONTyped(value?: AdminResetPasswordR
 
     return {
         
+        'mode': value['mode'],
         'newPassword': value['newPassword'],
     };
 }

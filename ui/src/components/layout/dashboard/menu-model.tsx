@@ -109,6 +109,7 @@ const accountingGroups: MenuGroup[] = [
             { label: "费用单据", to: "invoices/expense", icon: <FileIcon className={leafIcon} /> },
             { label: "增值税测算", to: "invoices/vat-calc", icon: <Calculator1Icon className={leafIcon} /> },
             { label: "无票业务入账", to: "uninvoiced/booking", icon: <FileSearchIcon className={leafIcon} /> },
+            { label: "凭证模板", to: "invoices/voucher-template", icon: <ViewListIcon className={leafIcon} /> },
             { label: "发票资金一览表", to: "invoices/summary", icon: <TableIcon className={leafIcon} /> },
             { label: "发票风险分析", to: "invoices/risk", wip: true, icon: <ErrorTriangleIcon className={leafIcon} /> },
         ],
@@ -135,6 +136,7 @@ const accountingGroups: MenuGroup[] = [
         ],
     },
     { label: "期末结转", icon: <CalendarIcon className="size-[17px]" />, to: "closing" },
+    { label: "预提摊销", icon: <Calculator1Icon className="size-[17px]" />, to: "closing/amortization" },
     {
         label: "账簿",
         icon: <BookOpenIcon className="size-[17px]" />,
@@ -149,6 +151,7 @@ const accountingGroups: MenuGroup[] = [
             { label: "核算项目组合表", to: "ledger/assist-combine", icon: <ViewModuleIcon className={leafIcon} /> },
             { label: "多栏账", to: "ledger/multi-column", icon: <ViewColumnIcon className={leafIcon} /> },
             { label: "账龄分析表", to: "ledger/ageing", icon: <TimeIcon className={leafIcon} /> },
+            { label: "往来核销", to: "ledger/settlement", icon: <LinkIcon className={leafIcon} /> },
         ],
     },
     {

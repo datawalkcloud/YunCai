@@ -2,6 +2,7 @@ using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Accounting.Infrastructure;
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.AccountSets.Infrastructure;
+using YunCai.Modules.Assist.Domain;
 using YunCai.Modules.Funds.Infrastructure;
 using YunCai.Modules.Invoices.Application;
 using YunCai.Modules.Invoices.Domain;
@@ -315,6 +316,158 @@ public sealed class InvoiceServiceTests : IDisposable
 
         var reloaded = await _invoices.GetByIdAsync(_accountSet.Id, invoice.Id);
         Assert.Equal(InvoiceStatus.Posted, reloaded!.Status);
+    }
+
+    // —— 进项未取得发票（无票费用）——
+
+    private static SaveInvoiceRequest NewUninvoicedPurchaseRequest(
+        string partner = "无票供应商",
+        DateOnly? issueDate = null) => new()
+    {
+        InvoiceType = Invoice.UninvoicedTypePurchase,
+        InputDate = new DateOnly(2026, 3, 1),
+        IssueDate = issueDate ?? new DateOnly(2026, 3, 1),
+        InvoiceNo = "",
+        PartnerName = partner,
+        Lines = [new SaveInvoiceLineRequest { GoodsName = "无票费用", Amount = 800m, TaxRate = 0m, TaxAmount = 0m }],
+    };
+
+    [Fact]
+    public async Task Create_UninvoicedPurchase_BlankInvoiceNo_GeneratesPlaceholder()
+    {
+        // 进项无票费用同样免真实票号，按方向生成占位号（与销项各自独立判重）。
+        var dto = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Purchase, NewUninvoicedPurchaseRequest());
+
+        Assert.Equal(Invoice.UninvoicedTypePurchase, dto.InvoiceType);
+        Assert.Equal("WK202603-1", dto.InvoiceNo);
+        Assert.Equal(0m, dto.TotalTax);
+    }
+
+    [Fact]
+    public async Task GenerateVoucher_UninvoicedPurchase_BooksCostWithoutInputTax()
+    {
+        // 无扣税凭证不得抵扣进项：税额为 0，只产生「借 成本 / 贷 应付」两行，不出进项税额行。
+        var counter = _db.AddAccount(_accountSet, "2202", "应付账款");
+        var goods = _db.AddAccount(_accountSet, "1405", "库存商品");
+        _db.AddAccount(_accountSet, "222100101", "进项税额");
+        var invoice = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Purchase, NewUninvoicedPurchaseRequest());
+
+        var result = await _service.GenerateVoucherAsync(
+            _accountSet.Id, invoice.Id, "制单人", NewVoucherRequest(counter.Id, goods.Id, null));
+
+        var voucher = await LoadVoucherAsync(result.VoucherId);
+        Assert.Equal(2, voucher.Entries.Count);
+        Assert.Contains(voucher.Entries, e => e.AccountId == goods.Id && e.Debit == 800m);
+        Assert.Contains(voucher.Entries, e => e.AccountId == counter.Id && e.Credit == 800m);
+    }
+
+    // —— 录入增强字段（税号 / 辅助核算 / 模板 / 税务归类）——
+
+    [Fact]
+    public async Task Create_WithEntryEnhancements_RoundTripsAllFields()
+    {
+        var projectId = Guid.NewGuid();
+        var departmentId = Guid.NewGuid();
+        var employeeId = Guid.NewGuid();
+        var templateId = Guid.NewGuid();
+        var dto = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, new SaveInvoiceRequest
+        {
+            InvoiceType = "增值税专用发票",
+            InputDate = new DateOnly(2026, 3, 1),
+            IssueDate = new DateOnly(2026, 3, 1),
+            InvoiceNo = "ENH-01",
+            PartnerName = "客户甲",
+            PartnerTaxNo = "91330100MA2ABC0X",
+            ProjectId = projectId,
+            DepartmentId = departmentId,
+            EmployeeId = employeeId,
+            VoucherTemplateId = templateId,
+            Lines =
+            [
+                new SaveInvoiceLineRequest
+                {
+                    GoodsName = "货物", Amount = 1000m, TaxRate = 13m, TaxAmount = 130m,
+                    TaxItem = "货物", TaxMethod = 0, StampTaxItem = "买卖合同", StampTaxSubitem = "动产",
+                },
+            ],
+        });
+
+        Assert.Equal("91330100MA2ABC0X", dto.PartnerTaxNo);
+        Assert.Equal(projectId, dto.ProjectId);
+        Assert.Equal(departmentId, dto.DepartmentId);
+        Assert.Equal(employeeId, dto.EmployeeId);
+        Assert.Equal(templateId, dto.VoucherTemplateId);
+        var line = Assert.Single(dto.Lines);
+        Assert.Equal("货物", line.TaxItem);
+        Assert.Equal(0, line.TaxMethod);
+        Assert.Equal("买卖合同", line.StampTaxItem);
+        Assert.Equal("动产", line.StampTaxSubitem);
+
+        // 重新加载确认落库（非仅内存 DTO）。
+        var list = await _service.GetRangeAsync(_accountSet.Id, InvoiceDirection.Sales);
+        var reloaded = Assert.Single(list, i => i.InvoiceNo == "ENH-01");
+        Assert.Equal(projectId, reloaded.ProjectId);
+        Assert.Equal("买卖合同", reloaded.Lines.Single().StampTaxItem);
+    }
+
+    [Fact]
+    public async Task Create_InvalidTaxMethod_ThrowsInvoiceException()
+    {
+        // 计税方法只允许 0 一般 / 1 简易，越界拒绝。
+        var ex = await Assert.ThrowsAsync<InvoiceException>(
+            () => _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, new SaveInvoiceRequest
+            {
+                InvoiceType = "增值税专用发票",
+                InputDate = new DateOnly(2026, 3, 1),
+                IssueDate = new DateOnly(2026, 3, 1),
+                InvoiceNo = "ENH-BAD",
+                PartnerName = "客户甲",
+                Lines = [new SaveInvoiceLineRequest { GoodsName = "货物", Amount = 100m, TaxRate = 13m, TaxAmount = 13m, TaxMethod = 5 }],
+            }));
+
+        Assert.Contains("计税方法", ex.Message);
+    }
+
+    [Fact]
+    public async Task GenerateVoucher_CarriesHeaderAssistsOntoSubjectLineOnly()
+    {
+        // 表头 项目/部门/职员 应挂到收入（本科目）行，往来行与税额行不带辅助核算。
+        var counter = _db.AddAccount(_accountSet, "1122", "应收账款");
+        var income = _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        var tax = _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var project = AssistItem.Create(_accountSet.Id, AssistType.Project, "P01", "电商项目");
+        var dept = AssistItem.Create(_accountSet.Id, AssistType.Department, "D01", "运营部");
+        var emp = AssistItem.Create(_accountSet.Id, AssistType.Employee, "E01", "张三");
+        _db.Context.AssistItems.AddRange(project, dept, emp);
+        await _db.Context.SaveChangesAsync();
+        _db.DetachAll();
+
+        var invoice = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, new SaveInvoiceRequest
+        {
+            InvoiceType = "增值税专用发票",
+            InputDate = new DateOnly(2026, 3, 1),
+            IssueDate = new DateOnly(2026, 3, 1),
+            InvoiceNo = "AST-01",
+            PartnerName = "客户甲",
+            ProjectId = project.Id,
+            DepartmentId = dept.Id,
+            EmployeeId = emp.Id,
+            Lines = [new SaveInvoiceLineRequest { GoodsName = "货物", Amount = 1000m, TaxRate = 13m, TaxAmount = 130m }],
+        });
+
+        var result = await _service.GenerateVoucherAsync(
+            _accountSet.Id, invoice.Id, "制单人", NewVoucherRequest(counter.Id, income.Id, tax.Id));
+
+        var voucher = await LoadVoucherAsync(result.VoucherId);
+        var subject = voucher.Entries.Single(e => e.AccountId == income.Id);
+        Assert.Equal(3, subject.Assists.Count);
+        Assert.Contains(subject.Assists, a => a.Type == AssistType.Project && a.AssistItemId == project.Id);
+        Assert.Contains(subject.Assists, a => a.Type == AssistType.Department && a.AssistItemId == dept.Id);
+        Assert.Contains(subject.Assists, a => a.Type == AssistType.Employee && a.AssistItemId == emp.Id);
+
+        // 往来行不带辅助核算。
+        var counterEntry = voucher.Entries.Single(e => e.AccountId == counter.Id);
+        Assert.Empty(counterEntry.Assists);
     }
 
     // —— 补票冲销 ——
@@ -656,6 +809,61 @@ public sealed class InvoiceServiceTests : IDisposable
         Assert.Contains(voucher.Entries, e => e.AccountId == counter.Id && e.Debit == 113m);
         Assert.Contains(voucher.Entries, e => e.AccountId == income.Id && e.Credit == 100m);
         Assert.Contains(voucher.Entries, e => e.AccountId == tax.Id && e.Credit == 13m);
+    }
+
+    [Fact]
+    public async Task GenerateVoucher_SalesSmallBusinessChart_CreditsRoleMatchedOutputTax()
+    {
+        // 小企业准则的销项税额编码与企业准则不同；企业准则编码位在该账套是「减免税款」。
+        // 只有按科目名称（业务角色）解析才会把税额记到销项税额，而不是按固定编码记到减免税款。
+        var counter = _db.AddAccount(_accountSet, "1122", "应收账款");
+        var income = _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        var relief = _db.AddAccount(_accountSet, "222100105", "减免税款");
+        var outputTax = _db.AddAccount(_accountSet, "22210107", "销项税额");
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801", amount: 800m, taxAmount: 24m);
+
+        var result = await _service.GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest());
+
+        var voucher = await LoadVoucherAsync(result.VoucherId);
+        Assert.Contains(voucher.Entries, e => e.AccountId == outputTax.Id && e.Credit == 24m);
+        Assert.DoesNotContain(voucher.Entries, e => e.AccountId == relief.Id);
+    }
+
+    [Fact]
+    public async Task GenerateVoucher_OnlyReliefTaxAtDefaultCode_RejectedWithoutVoucher()
+    {
+        // 回归 P0：账套只有「减免税款」占了默认编码时，宁可拒绝并要求手动指定，也不能把销项税记过去。
+        _db.AddAccount(_accountSet, "1122", "应收账款");
+        _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        _db.AddAccount(_accountSet, "222100105", "减免税款");
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801", amount: 800m, taxAmount: 24m);
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(() =>
+            _service.GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest()));
+
+        Assert.Contains("销项税额", ex.Message);
+        Assert.Contains("手动指定", ex.Message);
+        Assert.Equal(0, await _db.Context.Vouchers.CountAsync(v => v.AccountSetId == _accountSet.Id));
+        var reloaded = await _invoices.GetByIdAsync(_accountSet.Id, invoice.Id);
+        Assert.Equal(InvoiceStatus.Pending, reloaded!.Status);
+        Assert.Null(reloaded.VoucherId);
+    }
+
+    [Fact]
+    public async Task PreviewVouchers_DefaultTaxRole_ShowsActualCodeAndName()
+    {
+        // 确认弹窗展示的是按角色解析后的真实科目，而不是写死的默认编码文案。
+        _db.AddAccount(_accountSet, "1122", "应收账款");
+        _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        var tax = _db.AddAccount(_accountSet, "22210107", "销项税额");
+        _db.AddAccount(_accountSet, "222100105", "减免税款");
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801");
+
+        var preview = await _service.PreviewVouchersAsync(_accountSet.Id, [invoice.Id]);
+
+        var row = Assert.Single(preview);
+        Assert.Equal($"{tax.Code} {tax.Name}", row.TaxAccountText);
+        Assert.Null(row.TemplateName);
     }
 
     [Fact]

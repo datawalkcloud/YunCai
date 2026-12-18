@@ -129,6 +129,13 @@ export interface InsightsOverviewDto {
     topTenants: InsightsTenantRankDto[];
 }
 
-export function fetchInsightsOverview(token: string, range: InsightRange): Promise<InsightsOverviewDto> {
-    return apiRequest<InsightsOverviewDto>(`/admin/insights/overview?range=${range}`, token);
+export function fetchInsightsOverview(
+    token: string,
+    range: InsightRange,
+    refresh = false,
+): Promise<InsightsOverviewDto> {
+    return apiRequest<InsightsOverviewDto>(
+        `/admin/insights/overview?range=${range}${refresh ? "&refresh=true" : ""}`,
+        token,
+    );
 }

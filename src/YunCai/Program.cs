@@ -153,11 +153,13 @@ builder.Services.AddScoped<YunCai.Modules.Funds.Domain.ITransferRepository, YunC
 builder.Services.AddScoped<YunCai.Modules.Vouchers.Domain.IVoucherRepository, YunCai.Modules.Vouchers.Infrastructure.VoucherRepository>();
 builder.Services.AddScoped<YunCai.Modules.Vouchers.Domain.IVoucherAttachmentRepository, YunCai.Modules.Vouchers.Infrastructure.VoucherAttachmentRepository>();
 builder.Services.AddScoped<YunCai.Modules.Closing.Domain.IClosingTemplateRepository, YunCai.Modules.Closing.Infrastructure.ClosingTemplateRepository>();
+builder.Services.AddScoped<YunCai.Modules.Closing.Domain.IAmortizationPlanRepository, YunCai.Modules.Closing.Infrastructure.AmortizationPlanRepository>();
 builder.Services.AddScoped<YunCai.Modules.Vouchers.Application.IVoucherImportReader, YunCai.Modules.Vouchers.Infrastructure.XlsVoucherImportReader>();
 builder.Services.AddScoped<YunCai.Modules.Vouchers.Application.VoucherImportService>();
 builder.Services.AddScoped<YunCai.Modules.Vouchers.Application.VoucherService>();
 builder.Services.AddScoped<YunCai.Modules.Vouchers.Application.VoucherAttachmentService>();
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Domain.ICurrencyRepository, YunCai.Modules.AccountSets.Infrastructure.CurrencyRepository>();
+builder.Services.AddScoped<YunCai.Modules.AccountSets.Domain.ICurrencyRateRepository, YunCai.Modules.AccountSets.Infrastructure.CurrencyRateRepository>();
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Domain.IVoucherWordRepository, YunCai.Modules.AccountSets.Infrastructure.VoucherWordRepository>();
 builder.Services.AddScoped<YunCai.Modules.Vouchers.Domain.IVoucherTemplateRepository, YunCai.Modules.Vouchers.Infrastructure.VoucherTemplateRepository>();
 builder.Services.AddScoped<YunCai.Modules.Funds.Domain.IBillRepository, YunCai.Modules.Funds.Infrastructure.BillRepository>();
@@ -173,12 +175,24 @@ builder.Services.AddScoped<YunCai.Modules.Auditing.Domain.IOperationLogRepositor
 builder.Services.AddScoped<YunCai.Modules.Budgets.Domain.IBudgetRepository, YunCai.Modules.Budgets.Infrastructure.BudgetRepository>();
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Domain.IReinitRepository, YunCai.Modules.AccountSets.Infrastructure.ReinitRepository>();
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.CurrencyService>();
+builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.CurrencyRateService>();
+builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.IExchangeRateProvider, YunCai.Modules.AccountSets.Infrastructure.ChinamoneyRateProvider>();
+builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.CurrencyRateFetchService>();
+// 央行中间价取数用具名 HttpClient：必带 Referer 与浏览器 UA，否则被 chinamoney 拒绝。
+builder.Services.AddHttpClient(YunCai.Modules.AccountSets.Infrastructure.ChinamoneyRateProvider.HttpClientName, http =>
+{
+    http.DefaultRequestHeaders.TryAddWithoutValidation("Referer", "https://www.chinamoney.com.cn/chinese/bkccpr/");
+    http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+    http.Timeout = TimeSpan.FromSeconds(20);
+});
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.VoucherWordService>();
 builder.Services.AddScoped<YunCai.Modules.Vouchers.Application.VoucherTemplateService>();
 builder.Services.AddScoped<YunCai.Modules.Funds.Application.BillService>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.FixedAssetService>();
 builder.Services.AddScoped<YunCai.Modules.Expenses.Application.ExpenseService>();
-builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceService>();
+        builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceService>();
+        builder.Services.AddScoped<YunCai.Modules.Invoices.Domain.IInvoiceVoucherTemplateRepository, YunCai.Modules.Invoices.Infrastructure.InvoiceVoucherTemplateRepository>();
+        builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceVoucherTemplateService>();
 builder.Services.AddScoped<YunCai.Modules.Uninvoiced.Domain.IUninvoicedDocRepository, YunCai.Modules.Uninvoiced.Infrastructure.UninvoicedDocRepository>();
 builder.Services.AddScoped<YunCai.Modules.Uninvoiced.Application.UninvoicedService>();
 builder.Services.AddScoped<YunCai.Modules.Salary.Application.SalaryService>();
@@ -282,6 +296,10 @@ builder.Services.AddScoped<YunCai.Modules.Reports.Application.ReportExportServic
 builder.Services.AddScoped<YunCai.Modules.Reports.Domain.ICustomReportRepository, YunCai.Modules.Reports.Infrastructure.CustomReportRepository>();
 builder.Services.AddScoped<YunCai.Modules.Closing.Application.ClosingService>();
 builder.Services.AddScoped<YunCai.Modules.Closing.Application.ClosingTemplateService>();
+builder.Services.AddScoped<YunCai.Modules.Closing.Application.AmortizationPlanService>();
+
+builder.Services.AddScoped<YunCai.Modules.Settlement.Domain.ISettlementRepository, YunCai.Modules.Settlement.Infrastructure.SettlementRepository>();
+builder.Services.AddScoped<YunCai.Modules.Settlement.Application.SettlementService>();
 builder.Services.AddSingleton<ITokenService, JwtTokenService>();
 
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>()

@@ -1180,6 +1180,19 @@ export function SalaryManage() {
     const [tab, setTab] = useState(0);
     const [toast, setToast] = useState<string | null>(null);
     const [importResult, setImportResult] = useState<SalaryBillImportResultDto | null>(null);
+    /** 手工录入当期工资单：新增走已有保存接口，同期间同员工重复保存由后端拒绝并给出中文提示。 */
+    const [billEditorOpen, setBillEditorOpen] = useState(false);
+    const [billDraft, setBillDraft] = useState({
+        employeeId: "",
+        gross: "",
+        deductible: "",
+        personalDeduction: "",
+        taxThreshold: "5000",
+        tax: "",
+        adjust: "",
+        companyPart: "",
+    });
+    const { employees } = useEmployeeAndInsurance();
     const fileRef = useRef<HTMLInputElement | null>(null);
     /** 显示所有信息：补出计提凭证与发放凭证两列。 */
     const [showAll, setShowAll] = useState(false);
@@ -1264,6 +1277,39 @@ export function SalaryManage() {
         }
         setImportResult(data ?? null);
         await reload();
+    };
+
+    /** 手工录入：调用已有保存接口，金额字段留空按 0 处理，个税免征额留空用 5000。 */
+    const saveBill = async () => {
+        if (!token || !accountSetId) {
+            return;
+        }
+        if (!billDraft.employeeId) {
+            setToast("请先选择员工");
+            return;
+        }
+        const num = (v: string) => Number(v || 0);
+        try {
+            await new SalariesApi(apiConfig(token)).accountsetsAccountSetIdSalaryBillsPost({
+                accountSetId,
+                saveSalaryBillRequest: {
+                    period: period.period,
+                    employeeId: billDraft.employeeId,
+                    gross: num(billDraft.gross),
+                    deductible: num(billDraft.deductible),
+                    personalDeduction: num(billDraft.personalDeduction),
+                    taxThreshold: num(billDraft.taxThreshold) || 5000,
+                    tax: num(billDraft.tax),
+                    adjust: num(billDraft.adjust),
+                    companyPart: num(billDraft.companyPart),
+                },
+            });
+            setBillEditorOpen(false);
+            setToast("工资单已保存");
+            await reload();
+        } catch (e) {
+            setToast(await apiErrorMessage(e, "保存工资单失败"));
+        }
     };
 
     if (tab === 1)
@@ -1361,8 +1407,11 @@ export function SalaryManage() {
                         <span title="多次发放工资需拆分工资单，暂未实现，仅作展示">
                             <CheckBox label="多次发放工资" />
                         </span>
+                        <Btn variant="primary" onClick={() => setBillEditorOpen(true)} title="按员工录入当期工资单，也可使用右侧导入工资表">
+                            录入工资
+                        </Btn>
                         <Btn dropdown onClick={() => void buildPayslips()} title="按当期工资单生成工资条 PDF（一页 3 条，带裁切线）">
-                            生成工资表
+                            下载工资条
                         </Btn>
                         <span className="inline-flex items-center gap-1">
                             <WipBtn title="同步个税申报表需对接电子税务局，暂未实现">同步个税申报表</WipBtn>
@@ -1463,6 +1512,57 @@ export function SalaryManage() {
                             ))}
                         </div>
                     )}
+                </Dialog>
+            )}
+            {billEditorOpen && (
+                <Dialog
+                    title={`录入工资 - ${periodLabel(period)}`}
+                    width={560}
+                    onClose={() => setBillEditorOpen(false)}
+                    footer={
+                        <div className="flex justify-end gap-2">
+                            <Btn onClick={() => setBillEditorOpen(false)}>取消</Btn>
+                            <Btn variant="primary" onClick={() => void saveBill()}>保存</Btn>
+                        </div>
+                    }
+                >
+                    <div className="flex flex-col gap-3 py-2">
+                        {employees.length === 0 && (
+                            <div className="text-[12.5px] text-(--muted-foreground)">尚无员工，请先到「员工信息」新增。</div>
+                        )}
+                        <Field label="员工" required>
+                            <Select
+                                className="min-w-0 flex-1"
+                                value={billDraft.employeeId}
+                                onChange={(v) => setBillDraft((d) => ({ ...d, employeeId: v }))}
+                                options={[
+                                    { value: "", label: "请选择员工" },
+                                    ...employees.map((e) => ({ value: e.id ?? "", label: `${e.code ?? ""} ${e.name ?? ""}` })),
+                                ]}
+                            />
+                        </Field>
+                        {([
+                            ["gross", "工资总额"],
+                            ["deductible", "应扣工资"],
+                            ["personalDeduction", "代扣个人款项"],
+                            ["taxThreshold", "个税免征额"],
+                            ["tax", "本月应缴个税"],
+                            ["adjust", "实发调整"],
+                            ["companyPart", "公司承担款项"],
+                        ] as const).map(([key, label]) => (
+                            <Field key={key} label={label}>
+                                <TextInput
+                                    className="min-w-0 flex-1"
+                                    type="number"
+                                    value={billDraft[key]}
+                                    onChange={(v) => setBillDraft((d) => ({ ...d, [key]: v }))}
+                                />
+                            </Field>
+                        ))}
+                        <div className="text-[12px] text-(--muted-foreground)">
+                            应发、实发与个税由后端按工资单规则计算；同期间同员工已有工资单时请改用「导入」更新。
+                        </div>
+                    </div>
                 </Dialog>
             )}
         </Page>

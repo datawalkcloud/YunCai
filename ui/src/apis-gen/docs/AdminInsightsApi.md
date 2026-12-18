@@ -10,7 +10,7 @@ All URIs are relative to *http://localhost:5271*
 
 ## adminInsightsOverviewGet
 
-> InsightsOverviewDto adminInsightsOverviewGet(range)
+> InsightsOverviewDto adminInsightsOverviewGet(range, refresh)
 
 
 
@@ -30,6 +30,8 @@ async function example() {
   const body = {
     // number (optional)
     range: 56,
+    // boolean (optional)
+    refresh: true,
   } satisfies AdminInsightsOverviewGetRequest;
 
   try {
@@ -50,6 +52,7 @@ example().catch(console.error);
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
 | **range** | `number` |  | [Optional] [Defaults to `7`] |
+| **refresh** | `boolean` |  | [Optional] [Defaults to `false`] |
 
 ### Return type
 

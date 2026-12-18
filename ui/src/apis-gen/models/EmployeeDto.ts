@@ -197,6 +197,12 @@ export interface EmployeeDto {
     hireDate?: Date | null;
     /**
      * 
+     * @type {Date}
+     * @memberof EmployeeDto
+     */
+    leaveDate?: Date | null;
+    /**
+     * 
      * @type {string}
      * @memberof EmployeeDto
      */
@@ -248,6 +254,7 @@ export function EmployeeDtoFromJSONTyped(json: any, ignoreDiscriminator: boolean
         'subjectText': json['subjectText'] == null ? undefined : json['subjectText'],
         'statusText': json['statusText'] == null ? undefined : json['statusText'],
         'hireDate': json['hireDate'] == null ? undefined : (new Date(json['hireDate'])),
+        'leaveDate': json['leaveDate'] == null ? undefined : (new Date(json['leaveDate'])),
         'remark': json['remark'] == null ? undefined : json['remark'],
     };
 }
@@ -291,6 +298,7 @@ export function EmployeeDtoToJSONTyped(value?: EmployeeDto | null, ignoreDiscrim
         'subjectText': value['subjectText'],
         'statusText': value['statusText'],
         'hireDate': value['hireDate'] == null ? value['hireDate'] : value['hireDate'].toISOString().substring(0,10),
+        'leaveDate': value['leaveDate'] == null ? value['leaveDate'] : value['leaveDate'].toISOString().substring(0,10),
         'remark': value['remark'],
     };
 }

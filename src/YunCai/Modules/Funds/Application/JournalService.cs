@@ -28,6 +28,7 @@ namespace YunCai.Modules.Funds.Application
         private readonly IVoucherRepository _voucherRepository;
         private readonly IEntryCategoryRepository _categoryRepository;
         private readonly ICurrencyRepository? _currencyRepository;
+        private readonly ICurrencyRateRepository? _currencyRateRepository;
 
         public JournalService(
             IAccountSetRepository accountSetRepository,
@@ -35,7 +36,8 @@ namespace YunCai.Modules.Funds.Application
             IJournalRepository journalRepository,
             IVoucherRepository voucherRepository,
             IEntryCategoryRepository categoryRepository,
-            ICurrencyRepository? currencyRepository = null)
+            ICurrencyRepository? currencyRepository = null,
+            ICurrencyRateRepository? currencyRateRepository = null)
         {
             _accountSetRepository = accountSetRepository;
             _accountRepository = accountRepository;
@@ -43,10 +45,22 @@ namespace YunCai.Modules.Funds.Application
             _voucherRepository = voucherRepository;
             _categoryRepository = categoryRepository;
             _currencyRepository = currencyRepository;
+            _currencyRateRepository = currencyRateRepository;
         }
 
-        /// <summary>外币日记账的凭证换算上下文：币别档案 + 全部币别字典。</summary>
-        internal sealed record JournalForeign(AccountSets.Domain.Currency Currency, IReadOnlyDictionary<Guid, AccountSets.Domain.Currency> Map);
+        /// <summary>
+        /// 外币日记账的凭证换算上下文：币别档案 + 全部币别字典 + 该币别的「期间 → 汇率」表。
+        /// 折算按凭证日期所属期间取汇率表值，取不到回落币别档案默认汇率（对齐成熟系统「设置汇率后按汇率生成凭证」）。
+        /// </summary>
+        internal sealed record JournalForeign(
+            AccountSets.Domain.Currency Currency,
+            IReadOnlyDictionary<Guid, AccountSets.Domain.Currency> Map,
+            IReadOnlyDictionary<int, (decimal Rate, AccountSets.Domain.CurrencyConvertType ConvertType)> PeriodRates)
+        {
+            /// <summary>按会计期间 yyyyMM 取有效汇率与折算方式；无期间记录时回落币别档案默认。</summary>
+            public (decimal Rate, AccountSets.Domain.CurrencyConvertType ConvertType) Effective(int period) =>
+                PeriodRates.TryGetValue(period, out var hit) && hit.Rate > 0m ? hit : (Currency.Rate, Currency.ConvertType);
+        }
 
         /// <summary>获取指定账套的全部日记账（含收支合计与期初/期末余额，按名称排列）。</summary>
         public async Task<IReadOnlyList<JournalListItemDto>> ListAsync(Guid accountSetId, CancellationToken cancellationToken = default)
@@ -340,7 +354,8 @@ namespace YunCai.Modules.Funds.Application
                     settlementMethod: request.SettlementMethod,
                     billNo: request.BillNo,
                     remark: request.Remark,
-                    source: request.Source ?? "手工登记");
+                    source: request.Source ?? "手工登记",
+                    transactionNo: request.TransactionNo);
             }
             catch (ArgumentException ex)
             {
@@ -372,7 +387,8 @@ namespace YunCai.Modules.Funds.Application
                     request.SettlementMethod ?? existing.SettlementMethod,
                     request.BillNo ?? existing.BillNo,
                     request.Remark ?? existing.Remark,
-                    request.Source ?? existing.Source ?? "手工登记");
+                    request.Source ?? existing.Source ?? "手工登记",
+                    request.TransactionNo ?? existing.TransactionNo);
             }
             catch (ArgumentException ex)
             {
@@ -511,9 +527,20 @@ namespace YunCai.Modules.Funds.Application
             }
 
             var word = string.IsNullOrWhiteSpace(request.Word) ? "记" : request.Word.Trim();
+
+            try
+            {
+                accountSet.GuardVoucherBookable(word, entry.Date);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new JournalException(ex.Message);
+            }
+
             var number = await _voucherRepository.GetMaxNumberAsync(accountSetId, word, cancellationToken) + 1;
 
             var foreign = await ResolveForeignAsync(accountSet, journal, moneyAccount, cancellationToken);
+            var entryPeriod = entry.Date.Year * 100 + entry.Date.Month;
 
             Voucher voucher;
             try
@@ -522,20 +549,26 @@ namespace YunCai.Modules.Funds.Application
 
                 if (entry.Income > 0m)
                 {
-                    // 收入：借 货币资金 / 贷 对方科目。外币账簿按「原币 × 汇率」折算，货币资金分录挂外币信息。
-                    voucher.AddEntry(entry.Summary, moneyAccount.Id, ToLocalAmount(foreign, moneyAccount, entry.Income), 0m,
-                        foreign: ForeignOf(foreign, entry.Income));
-                    voucher.AddEntry(entry.Summary, counter.Id, 0m, ToLocalAmount(foreign, moneyAccount, entry.Income));
+                    // 收入：借 货币资金 / 贷 对方科目。外币账簿按「原币 × 期间汇率」折算，货币资金分录挂外币信息。
+                    voucher.AddEntry(entry.Summary, moneyAccount.Id, ToLocalAmount(foreign, entryPeriod, moneyAccount, entry.Income), 0m,
+                        foreign: ForeignOf(foreign, entryPeriod, entry.Income));
+                    voucher.AddEntry(entry.Summary, counter.Id, 0m, ToLocalAmount(foreign, entryPeriod, moneyAccount, entry.Income));
                 }
                 else
                 {
                     // 支出：借 对方科目 / 贷 货币资金。
-                    voucher.AddEntry(entry.Summary, counter.Id, ToLocalAmount(foreign, moneyAccount, entry.Expense), 0m);
-                    voucher.AddEntry(entry.Summary, moneyAccount.Id, 0m, ToLocalAmount(foreign, moneyAccount, entry.Expense),
-                        foreign: ForeignOf(foreign, entry.Expense));
+                    voucher.AddEntry(entry.Summary, counter.Id, ToLocalAmount(foreign, entryPeriod, moneyAccount, entry.Expense), 0m);
+                    voucher.AddEntry(entry.Summary, moneyAccount.Id, 0m, ToLocalAmount(foreign, entryPeriod, moneyAccount, entry.Expense),
+                        foreign: ForeignOf(foreign, entryPeriod, entry.Expense));
                 }
+
+                voucher.Post();
             }
             catch (ArgumentException ex)
+            {
+                throw new JournalException(ex.Message);
+            }
+            catch (InvalidOperationException ex)
             {
                 throw new JournalException(ex.Message);
             }
@@ -614,6 +647,16 @@ namespace YunCai.Modules.Funds.Application
             });
 
             var finalWord = string.IsNullOrWhiteSpace(request.Word) ? "记" : request.Word.Trim();
+
+            try
+            {
+                accountSet.GuardVoucherBookable(finalWord, selected[0].Date);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new JournalException(ex.Message);
+            }
+
             var nextNumber = await _voucherRepository.GetMaxNumberAsync(accountSetId, finalWord, cancellationToken) + 1;
 
             var created = new List<(Voucher Voucher, List<JournalEntry> Entries)>();
@@ -683,21 +726,29 @@ namespace YunCai.Modules.Funds.Application
                     $"货币资金科目「{moneyAccount.Code} {moneyAccount.Name}」未启用「{journal.Currency}」外币核算，请先在科目设置中开启。");
             }
 
-            return new JournalForeign(currency, map);
+            // 载入该币别的期间汇率表；仓储缺失或无记录时为空字典，折算自动回落币别档案默认汇率。
+            IReadOnlyDictionary<int, (decimal Rate, CurrencyConvertType ConvertType)> periodRates =
+                _currencyRateRepository is null
+                    ? new Dictionary<int, (decimal, CurrencyConvertType)>()
+                    : (await _currencyRateRepository.GetByCurrencyAsync(accountSet.Id, currency.Id, cancellationToken))
+                        .GroupBy(r => r.Period)
+                        .ToDictionary(g => g.Key, g => (g.First().Rate, g.First().ConvertType));
+
+            return new JournalForeign(currency, map, periodRates);
         }
 
-        /// <summary>外币上下文下的原币 → 本位币折算（逐笔四舍五入到分）。</summary>
-        private static decimal ToLocalAmount(JournalForeign? foreign, Account moneyAccount, decimal foreignAmount) =>
+        /// <summary>外币上下文下的原币 → 本位币折算（按凭证期间取汇率，逐笔四舍五入到分）。</summary>
+        private static decimal ToLocalAmount(JournalForeign? foreign, int period, Account moneyAccount, decimal foreignAmount) =>
             foreign is null
                 ? foreignAmount
-                : new ForeignMoney(foreign.Currency.Id, foreignAmount, foreign.Currency.Rate, (int)foreign.Currency.ConvertType)
+                : new ForeignMoney(foreign.Currency.Id, foreignAmount, foreign.Effective(period).Rate, (int)foreign.Effective(period).ConvertType)
                     .ToLocal(moneyAccount, foreign.Map);
 
-        /// <summary>货币资金分录的外币信息（原币金额 + 汇率）；非外币账簿返回 null。</summary>
-        private static ForeignMoney? ForeignOf(JournalForeign? foreign, decimal foreignAmount) =>
+        /// <summary>货币资金分录的外币信息（原币金额 + 按期间取用的汇率）；非外币账簿返回 null。</summary>
+        private static ForeignMoney? ForeignOf(JournalForeign? foreign, int period, decimal foreignAmount) =>
             foreign is null
                 ? null
-                : new ForeignMoney(foreign.Currency.Id, foreignAmount, foreign.Currency.Rate, (int)foreign.Currency.ConvertType);
+                : new ForeignMoney(foreign.Currency.Id, foreignAmount, foreign.Effective(period).Rate, (int)foreign.Effective(period).ConvertType);
 
         private async Task<bool> HasActiveVoucherAsync(Guid accountSetId, JournalEntry entry, CancellationToken cancellationToken) =>
             entry.VoucherId is { } voucherId
@@ -959,6 +1010,7 @@ namespace YunCai.Modules.Funds.Application
             JournalForeign? foreign = null)
         {
             var date = entries.Min(e => e.Date);
+            var period = date.Year * 100 + date.Month;
             Voucher voucher;
             try
             {
@@ -977,7 +1029,7 @@ namespace YunCai.Modules.Funds.Application
                 var summaries = current.Summaries ?? [];
                 summaries.Add(summary);
                 lines[key] = (
-                    current.Amount + ToLocalAmount(foreign, moneyAccount, amount),
+                    current.Amount + ToLocalAmount(foreign, period, moneyAccount, amount),
                     current.ForeignAmount + (isMoneyLine && foreign is not null ? amount : 0m),
                     summaries);
             }
@@ -1003,7 +1055,7 @@ namespace YunCai.Modules.Funds.Application
                 {
                     var summary = Summarize(pair.Value.Summaries);
                     var foreignMoney = foreign is not null && pair.Value.ForeignAmount != 0m
-                        ? new ForeignMoney(foreign.Currency.Id, pair.Value.ForeignAmount, foreign.Currency.Rate, (int)foreign.Currency.ConvertType)
+                        ? new ForeignMoney(foreign.Currency.Id, pair.Value.ForeignAmount, foreign.Effective(period).Rate, (int)foreign.Effective(period).ConvertType)
                         : null;
                     if (pair.Key.IsDebit)
                     {
@@ -1020,6 +1072,7 @@ namespace YunCai.Modules.Funds.Application
                 throw new JournalException(ex.Message);
             }
 
+            voucher.Post();
             return voucher;
         }
 

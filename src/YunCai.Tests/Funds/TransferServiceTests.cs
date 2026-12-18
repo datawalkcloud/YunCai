@@ -440,6 +440,8 @@ public sealed class TransferServiceTests : IDisposable
         Assert.Equal(TransferDate, voucher.Date);
         Assert.Equal("张三", voucher.Preparer);
         Assert.Equal(2, voucher.Entries.Count);
+        // 生成凭证即过账，避免转账出票后仍停留在「暂存」导致现金日记账与总账不符。
+        Assert.Equal(VoucherStatus.Posted, voucher.Status);
         // 借 转入科目 / 贷 转出科目。
         Assert.Contains(voucher.Entries, e => e.AccountId == _bankAccount.Id && e.Debit == 1000m && e.Credit == 0m);
         Assert.Contains(voucher.Entries, e => e.AccountId == _cashAccount.Id && e.Debit == 0m && e.Credit == 1000m);
@@ -459,6 +461,8 @@ public sealed class TransferServiceTests : IDisposable
     [Fact]
     public async Task GenerateVoucher_WithCustomWord_UsesProvidedWord()
     {
+        _accountSet.SetVoucherWords("记,收,付,转,银付");
+        _db.Context.SaveChanges();
         var transfer = await SeedTransferAsync();
 
         await _service.GenerateVoucherAsync(_accountSet.Id, transfer.Id, "张三", " 银付 ");

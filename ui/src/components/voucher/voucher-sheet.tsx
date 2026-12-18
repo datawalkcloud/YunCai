@@ -43,6 +43,7 @@ import {
     type VoucherTemplateDto,
 } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
+import { resolveCurrencyRate } from "@/api/currency-rates"
 import { amountToChineseUppercase } from "@/lib/amount-uppercase"
 import { convertForeign } from "@/lib/foreign-currency"
 import { toISODate, fmtAmount } from "@/lib/format"
@@ -753,7 +754,14 @@ export default function VoucherSheet({
             }),
         )
 
-    /** 选择币种：本币清空原币/汇率保留已录本币；外币套用默认汇率并立即重算。 */
+    /** 凭证日期 → 会计期间 yyyyMM；日期为空返回 0。 */
+    const periodOfDate = (iso: string): number => {
+        if (!iso) return 0
+        const d = new Date(iso)
+        return Number.isNaN(d.getTime()) ? 0 : d.getFullYear() * 100 + (d.getMonth() + 1)
+    }
+
+    /** 选择币种：本币清空原币/汇率保留已录本币；外币套用默认汇率并立即重算，再按期间汇率表校正。 */
     const onCurrencyChange = (row: EntryRow, id: string) => {
         if (!id) {
             patchRow(row.key, { currencyId: "", foreignAmount: "", exchangeRate: "", convertType: 1 })
@@ -765,6 +773,20 @@ export default function VoucherSheet({
             exchangeRate: rateTextOf(currency),
             convertType: currency?.convertType ?? 1,
         })
+        // 异步按「币别 × 凭证期间」取汇率表值；命中且与档案默认不同则回填并重算（取不到保持档案默认，静默降级）。
+        const period = periodOfDate(date)
+        if (token && accountSetId && period) {
+            void resolveCurrencyRate(accountSetId, id, period, token)
+                .then((res) => {
+                    if (!res || res.rate <= 0) return
+                    const nextRate = String(res.rate)
+                    if (nextRate === rateTextOf(currency) && res.convertType === (currency?.convertType ?? 1)) return
+                    setFx(row, { exchangeRate: nextRate, convertType: res.convertType })
+                })
+                .catch(() => {
+                    /* 期间汇率取不到时保留档案默认，不打断录入。 */
+                })
+        }
     }
 
     /* ── 下拉里「＋」快速新增下一级科目（编码位数按账套编码方案推导，类别/方向由后端继承上级）── */
@@ -1816,12 +1838,12 @@ export default function VoucherSheet({
 
     /* ---------- 渲染 ---------- */
 
-    /** 金额单元格：分位小格打底，点击后整组并成一格直接输入完整数值。 */
+    /** 金额单元格：分位小格打底，点击后整组并成一格直接输入完整数值。外币行的本位币由「原币 × 汇率」派生，锁定不可手改。 */
     const renderAmountCell = (r: EntryRow, idx: number, side: "debit" | "credit") => (
         <AmountCells
             value={toAmount(side === "debit" ? r.debit : r.credit)}
             raw={side === "debit" ? r.debit : r.credit}
-            editable
+            editable={!r.currencyId}
             height={ROW_H}
             onInputFocus={() => {
                 setActiveRow(idx)

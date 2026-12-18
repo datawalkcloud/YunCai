@@ -317,13 +317,17 @@ namespace YunCai.Modules.Assist.Application
 
             // account_assist_types 上有 (account_id, type) 唯一索引，而一次 SaveChanges 内新增先于删除执行，
             // 直接覆盖会让新旧两行撞在同一索引键上，故分两次提交：先清空旧的维度设置，再写入新的。
-            account.SetAssistTypes([]);
-            await _accountRepository.SaveChangesAsync(cancellationToken);
+            // 包裹事务保证两次提交原子性，第二次失败时回滚第一次。
+            return await _accountRepository.ExecuteInTransactionAsync(async () =>
+            {
+                account.SetAssistTypes([]);
+                await _accountRepository.SaveChangesAsync(cancellationToken);
 
-            account.SetAssistTypes(wanted.Select(pair => (pair.Key, pair.Value)).ToList());
-            await _accountRepository.SaveChangesAsync(cancellationToken);
+                account.SetAssistTypes(wanted.Select(pair => (pair.Key, pair.Value)).ToList());
+                await _accountRepository.SaveChangesAsync(cancellationToken);
 
-            return account.AssistTypes.Select(AccountAssistTypeDto.FromDomain).ToList();
+                return (IReadOnlyList<AccountAssistTypeDto>)account.AssistTypes.Select(AccountAssistTypeDto.FromDomain).ToList();
+            }, cancellationToken);
         }
 
         /// <summary>加载账套（类别启用状态与编码方案都挂在账套上）；不存在时抛出友好错误。</summary>

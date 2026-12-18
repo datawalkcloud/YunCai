@@ -1,12 +1,23 @@
 namespace YunCai.Modules.Accounting.Domain
 {
     /// <summary>
-    /// 记账科目解析：调用方显式指定科目时按标识取，未指定时按预设科目编码取系统默认科目。
+    /// 记账科目解析：调用方显式指定科目时按标识取，未指定时优先按角色名命中账套内唯一末级启用科目、命中不到再回落到预设编码。
     /// 由「单据生成凭证」这条链路共用（发票入账、无票业务入账），以免各处默认编码与提示口径漂移。
     /// </summary>
     public sealed class BookingAccountResolver
     {
         private readonly IAccountRepository _accounts;
+
+        /// <summary>
+        /// 税额科目的标准编码候选（企业会计准则 / 小企业会计准则等）。
+        /// 仅用于同名多档时的择优和错误提示，绝不替代科目名称做角色判定，
+        /// 避免「按编码命中减免税款」这类跨准则错账。
+        /// </summary>
+        private static readonly Dictionary<string, string[]> TaxRoleCodes = new()
+        {
+            ["销项税额"] = ["222100105", "22210107"],
+            ["进项税额"] = ["222100101", "22210101"],
+        };
 
         public BookingAccountResolver(IAccountRepository accounts)
         {
@@ -15,8 +26,10 @@ namespace YunCai.Modules.Accounting.Domain
 
         /// <summary>
         /// 解析出一笔分录要用的科目。
-        /// 显式指定时必须存在；默认编码取不到时给出可操作提示；
-        /// 非末级与已停用科目一律拒绝记账（默认科目在部分账套里被拆成往来明细，不能替用户猜测下级）。
+        /// 显式指定时必须存在；未指定时优先按角色名（如「销项税额」）命中账套内唯一的末级启用科目，
+        /// 命中不到再回落到默认编码——各会计准则预设的同一角色编码并不一致
+        /// （企业会计准则销项税额为 222100105，其余准则为 22210107，且 222100105 在部分账套里其实是减免税款），
+        /// 只认编码会把税额错记到别的科目。非末级与已停用科目一律拒绝记账（默认科目在部分账套里被拆成往来明细，不能替用户猜测下级）。
         /// </summary>
         /// <exception cref="InvalidOperationException">科目不存在、不是末级科目或已停用。</exception>
         public async Task<Account> ResolveAsync(
@@ -26,9 +39,46 @@ namespace YunCai.Modules.Accounting.Domain
             string roleName,
             CancellationToken cancellationToken = default)
         {
-            var account = explicitId is { } id
-                ? await _accounts.GetByIdAsync(accountSetId, id, cancellationToken)
-                : await _accounts.GetByCodeAsync(accountSetId, defaultCode, cancellationToken);
+            Account? account;
+            if (explicitId is { } id)
+            {
+                account = await _accounts.GetByIdAsync(accountSetId, id, cancellationToken);
+            }
+            else
+            {
+                // 先按角色名精确命中账套内唯一的末级启用科目，避免不同准则下默认编码指向错误科目；
+                // 往来等非税额角色命中多个时回落到默认编码，税额角色绝不按编码猜测。
+                var all = await _accounts.GetAllAsync(accountSetId, cancellationToken);
+                var byName = all
+                    .Where(a => a.IsLeaf && a.IsEnabled &&
+                                string.Equals(a.Name, roleName, System.StringComparison.Ordinal))
+                    .Take(2)
+                    .ToList();
+
+                account = byName.Count == 1 ? byName[0] : null;
+                if (account is null && byName.Count > 1 && TaxRoleCodes.TryGetValue(roleName, out var preferredCodes))
+                {
+                    // 税额科目同名多档：只在各准则标准编码中择优，绝不退回可能指向「减免税款」的默认编码。
+                    var preferred = byName.Where(a => preferredCodes.Contains(a.Code)).ToList();
+                    if (preferred.Count == 1)
+                    {
+                        account = preferred[0];
+                    }
+                    else
+                    {
+                        throw new InvalidOperationException(
+                            $"存在多个「{roleName}」科目（{string.Join("、", byName.Select(a => a.Code))}），请在生成凭证时手动指定。");
+                    }
+                }
+                if (account is null && TaxRoleCodes.ContainsKey(roleName))
+                {
+                    // 税额科目只有按名称确认后才可用；固定编码在别的账套可能指向「减免税款」等错误科目。
+                    throw new InvalidOperationException(
+                        $"未找到「{roleName}」科目，请在生成凭证时手动指定（各准则参考编码：{string.Join("、", TaxRoleCodes[roleName])}）。");
+                }
+
+                account ??= await _accounts.GetByCodeAsync(accountSetId, defaultCode, cancellationToken);
+            }
 
             if (account is null)
             {

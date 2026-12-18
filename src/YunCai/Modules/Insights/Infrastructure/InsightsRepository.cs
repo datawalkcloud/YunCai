@@ -4,7 +4,8 @@ using YunCai.SharedKernel.Infrastructure.Data;
 
 namespace YunCai.Modules.Inights.Infrastructure;
 
-/// <summary>基于 AppDbContext 的跨租户只读聚合实现。仅取必要列、AsNoTracking，分桶在内存完成。</summary>
+/// <summary>基于 AppDbContext 的跨租户只读聚合实现。仅取必要列、AsNoTracking；
+/// 可下推的计数/分组（凭证日量、漏斗、税局渗透）一律在数据库端完成，只回传小结果集。</summary>
 public sealed class InsightsRepository : IInsightsRepository
 {
     private readonly AppDbContext _context;
@@ -45,24 +46,27 @@ public sealed class InsightsRepository : IInsightsRepository
             .Select(g => new TenantMemberCountRow(g.Key, g.Count()))
             .ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<VoucherRow>> GetVouchersAsync(DateOnly sinceDate, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<VoucherDayCountRow>> GetVoucherDailyCountsAsync(DateOnly sinceDate, CancellationToken cancellationToken = default)
         => await _context.Vouchers.AsNoTracking()
             .Where(v => v.DeletedAt == null && v.Date >= sinceDate)
-            .Select(v => new VoucherRow(v.AccountSetId, v.Date))
+            .GroupBy(v => v.Date)
+            .Select(g => new VoucherDayCountRow(g.Key, g.Count()))
             .ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<Guid>> GetVoucherTenantIdsAsync(CancellationToken cancellationToken = default)
-        => await _context.Vouchers.AsNoTracking()
-            .Where(v => v.DeletedAt == null)
-            .Select(v => v.AccountSetId)
-            .Distinct()
-            .ToListAsync(cancellationToken);
-
-    public async Task<IReadOnlyList<OwnerRow>> GetOwnersAsync(CancellationToken cancellationToken = default)
+    public async Task<int> GetOwnerUserCountAsync(CancellationToken cancellationToken = default)
         => await _context.AccountSetMembers.AsNoTracking()
             .Where(m => m.IsOwner && m.UserId != null)
-            .Select(m => new OwnerRow(m.UserId!, m.AccountSetId))
-            .ToListAsync(cancellationToken);
+            .Select(m => m.UserId)
+            .Distinct()
+            .CountAsync(cancellationToken);
+
+    public async Task<int> GetBookedVoucherOwnerCountAsync(CancellationToken cancellationToken = default)
+        => await _context.AccountSetMembers.AsNoTracking()
+            .Where(m => m.IsOwner && m.UserId != null
+                        && _context.Vouchers.Any(v => v.AccountSetId == m.AccountSetId && v.DeletedAt == null))
+            .Select(m => m.UserId)
+            .Distinct()
+            .CountAsync(cancellationToken);
 
     public async Task<IReadOnlyList<TicketRow>> GetTicketsAsync(DateTime sinceUtc, CancellationToken cancellationToken = default)
         => await _context.Tickets.AsNoTracking()
@@ -73,9 +77,9 @@ public sealed class InsightsRepository : IInsightsRepository
     public async Task<int> GetTicketCountAsync(CancellationToken cancellationToken = default)
         => await _context.Tickets.AsNoTracking().CountAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<Guid>> GetTaxActiveTenantIdsAsync(CancellationToken cancellationToken = default)
+    public async Task<int> GetTaxActiveTenantCountAsync(CancellationToken cancellationToken = default)
         => await _context.TaxTasks.AsNoTracking()
             .Select(t => t.AccountSetId)
             .Distinct()
-            .ToListAsync(cancellationToken);
+            .CountAsync(cancellationToken);
 }

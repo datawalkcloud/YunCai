@@ -390,6 +390,56 @@ namespace YunCai.Migrations
                     b.ToTable("currencies", (string)null);
                 });
 
+            modelBuilder.Entity("YunCai.Modules.AccountSets.Domain.CurrencyRate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<int>("ConvertType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("convert_type");
+
+                    b.Property<Guid>("CurrencyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("currency_id");
+
+                    b.Property<DateTimeOffset?>("FetchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fetched_at");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("integer")
+                        .HasColumnName("period");
+
+                    b.Property<decimal>("Rate")
+                        .HasColumnType("numeric(20,8)")
+                        .HasColumnName("rate");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("manual")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurrencyId");
+
+                    b.HasIndex("AccountSetId", "CurrencyId", "Period")
+                        .IsUnique();
+
+                    b.ToTable("currency_rates", (string)null);
+                });
+
             modelBuilder.Entity("YunCai.Modules.AccountSets.Domain.VoucherWord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -14079,6 +14129,8 @@ namespace YunCai.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Time");
+
                     b.HasIndex("AccountSetId", "Time");
 
                     b.ToTable("operation_logs", (string)null);
@@ -14219,6 +14271,94 @@ namespace YunCai.Migrations
                     b.ToTable("budget_lines", (string)null);
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Closing.Domain.AmortizationPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<Guid>("CreditAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("credit_account_id");
+
+                    b.Property<Guid>("DebitAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("debit_account_id");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("PeriodCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("period_count");
+
+                    b.Property<int>("StartPeriod")
+                        .HasColumnType("integer")
+                        .HasColumnName("start_period");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("summary");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("total_amount");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("amortization_plans", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Closing.Domain.AmortizationRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("ExecutedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("executed_at");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("integer")
+                        .HasColumnName("period");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plan_id");
+
+                    b.Property<Guid>("VoucherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voucher_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId", "Period")
+                        .IsUnique();
+
+                    b.ToTable("amortization_runs", (string)null);
+                });
+
             modelBuilder.Entity("YunCai.Modules.Closing.Domain.ClosingTemplate", b =>
                 {
                     b.Property<Guid>("Id")
@@ -14270,6 +14410,12 @@ namespace YunCai.Migrations
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
+
+                    b.Property<decimal>("Percent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(10,4)")
+                        .HasDefaultValue(100m)
+                        .HasColumnName("percent");
 
                     b.Property<Guid?>("SourceAccountId")
                         .HasColumnType("uuid")
@@ -14628,6 +14774,14 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("category");
 
+                    b.Property<DateOnly?>("DiscountDate")
+                        .HasColumnType("date")
+                        .HasColumnName("discount_date");
+
+                    b.Property<decimal?>("DiscountRate")
+                        .HasColumnType("numeric(10,6)")
+                        .HasColumnName("discount_rate");
+
                     b.Property<string>("Drawer")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -14938,6 +15092,11 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("summary");
 
+                    b.Property<string>("TransactionNo")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("transaction_no");
+
                     b.Property<Guid?>("VoucherId")
                         .HasColumnType("uuid")
                         .HasColumnName("voucher_id");
@@ -14945,6 +15104,8 @@ namespace YunCai.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("JournalId");
+
+                    b.HasIndex("TransactionNo");
 
                     b.HasIndex("VoucherId");
 
@@ -15113,13 +15274,26 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("biz_type");
 
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_id");
+
                     b.Property<int>("Direction")
                         .HasColumnType("integer")
                         .HasColumnName("direction");
 
+                    b.Property<Guid?>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
                     b.Property<DateOnly>("InputDate")
                         .HasColumnType("date")
                         .HasColumnName("input_date");
+
+                    b.Property<string>("InvoiceCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("invoice_code");
 
                     b.Property<string>("InvoiceNo")
                         .IsRequired()
@@ -15147,6 +15321,15 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("partner_name");
 
+                    b.Property<string>("PartnerTaxNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("partner_tax_no");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
                     b.Property<string>("Remark")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
@@ -15168,6 +15351,10 @@ namespace YunCai.Migrations
                     b.Property<Guid?>("VoucherId")
                         .HasColumnType("uuid")
                         .HasColumnName("voucher_id");
+
+                    b.Property<Guid?>("VoucherTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voucher_template_id");
 
                     b.HasKey("Id");
 
@@ -15205,19 +15392,117 @@ namespace YunCai.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
 
+                    b.Property<decimal?>("Quantity")
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Spec")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("spec");
+
+                    b.Property<string>("StampTaxItem")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("stamp_tax_item");
+
+                    b.Property<string>("StampTaxSubitem")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("stamp_tax_subitem");
+
                     b.Property<decimal>("TaxAmount")
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("tax_amount");
 
+                    b.Property<string>("TaxItem")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("tax_item");
+
+                    b.Property<int?>("TaxMethod")
+                        .HasColumnType("integer")
+                        .HasColumnName("tax_method");
+
                     b.Property<decimal>("TaxRate")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("tax_rate");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("unit");
 
                     b.HasKey("Id");
 
                     b.HasIndex("InvoiceId");
 
                     b.ToTable("invoice_lines", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Invoices.Domain.InvoiceVoucherTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<Guid?>("CounterAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("counter_account_id");
+
+                    b.Property<int>("Direction")
+                        .HasColumnType("integer")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("GoodsKeywords")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("goods_keywords");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("PartnerKeywords")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("partner_keywords");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer")
+                        .HasColumnName("priority");
+
+                    b.Property<Guid?>("SubjectAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_account_id");
+
+                    b.Property<Guid?>("TaxAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tax_account_id");
+
+                    b.Property<string>("TypeKeywords")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("type_keywords");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "Name")
+                        .IsUnique();
+
+                    b.HasIndex("AccountSetId", "Priority");
+
+                    b.ToTable("invoice_voucher_templates", (string)null);
                 });
 
             modelBuilder.Entity("YunCai.Modules.Reports.Domain.CashFlow.CashFlowFormula", b =>
@@ -15621,6 +15906,68 @@ namespace YunCai.Migrations
                         .IsUnique();
 
                     b.ToTable("salary_voucher_settings", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Settlement.Domain.SettlementAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("SettlementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("settlement_id");
+
+                    b.Property<Guid>("VoucherEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voucher_entry_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SettlementId");
+
+                    b.HasIndex("VoucherEntryId");
+
+                    b.ToTable("settlement_allocations", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Settlement.Domain.SettlementRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<Guid>("AssistItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assist_item_id");
+
+                    b.Property<int>("AssistType")
+                        .HasColumnType("integer")
+                        .HasColumnName("assist_type");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("Memo")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("memo");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "AssistType", "AssistItemId");
+
+                    b.ToTable("settlements", (string)null);
                 });
 
             modelBuilder.Entity("YunCai.Modules.Tax.Domain.TaxExtensionTask", b =>
@@ -16098,6 +16445,9 @@ namespace YunCai.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Date")
+                        .HasFilter("deleted_at IS NULL");
+
                     b.HasIndex("AccountSetId", "Word", "Number", "Date");
 
                     b.ToTable("vouchers", (string)null);
@@ -16346,6 +16696,21 @@ namespace YunCai.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("YunCai.Modules.AccountSets.Domain.CurrencyRate", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.Currency", null)
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("YunCai.Modules.AccountSets.Domain.VoucherWord", b =>
                 {
                     b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
@@ -16451,6 +16816,24 @@ namespace YunCai.Migrations
                     b.HasOne("YunCai.Modules.Budgets.Domain.Budget", null)
                         .WithMany("Lines")
                         .HasForeignKey("BudgetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Closing.Domain.AmortizationPlan", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Closing.Domain.AmortizationRun", b =>
+                {
+                    b.HasOne("YunCai.Modules.Closing.Domain.AmortizationPlan", null)
+                        .WithMany("Runs")
+                        .HasForeignKey("PlanId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -16581,6 +16964,15 @@ namespace YunCai.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Invoices.Domain.InvoiceVoucherTemplate", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("YunCai.Modules.Reports.Domain.CashFlow.CashFlowFormula", b =>
                 {
                     b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
@@ -16642,6 +17034,24 @@ namespace YunCai.Migrations
                 });
 
             modelBuilder.Entity("YunCai.Modules.Salary.Domain.SalaryVoucherSetting", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Settlement.Domain.SettlementAllocation", b =>
+                {
+                    b.HasOne("YunCai.Modules.Settlement.Domain.SettlementRecord", null)
+                        .WithMany("Allocations")
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Settlement.Domain.SettlementRecord", b =>
                 {
                     b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
                         .WithMany()
@@ -16797,6 +17207,11 @@ namespace YunCai.Migrations
                     b.Navigation("Lines");
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Closing.Domain.AmortizationPlan", b =>
+                {
+                    b.Navigation("Runs");
+                });
+
             modelBuilder.Entity("YunCai.Modules.Closing.Domain.ClosingTemplate", b =>
                 {
                     b.Navigation("Lines");
@@ -16810,6 +17225,11 @@ namespace YunCai.Migrations
             modelBuilder.Entity("YunCai.Modules.Invoices.Domain.Invoice", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Settlement.Domain.SettlementRecord", b =>
+                {
+                    b.Navigation("Allocations");
                 });
 
             modelBuilder.Entity("YunCai.Modules.Tickets.Domain.Ticket", b =>

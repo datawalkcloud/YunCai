@@ -19,10 +19,12 @@ public sealed class AdminInsightsController : ControllerBase
         _service = service;
     }
 
-    /// <summary>运营看板总览。<paramref name="range"/> 支持 7 / 30 / 90 天，默认 7 天。</summary>
+    /// <summary>运营看板总览。<paramref name="range"/> 支持 7 / 30 / 90 天，默认 7 天。
+    /// <paramref name="refresh"/> 为真时跳过服务端缓存强制重算。</summary>
     [HttpGet("overview")]
     public async Task<ActionResult<InsightsOverviewDto>> Overview(
         [FromQuery] int range = 7,
+        [FromQuery] bool refresh = false,
         CancellationToken cancellationToken = default)
-        => Ok(await _service.GetOverviewAsync(range, cancellationToken));
+        => Ok(await _service.GetOverviewAsync(range, refresh, cancellationToken));
 }

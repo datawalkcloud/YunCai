@@ -72,6 +72,12 @@ export interface JournalEntryRequest {
      * @type {string}
      * @memberof JournalEntryRequest
      */
+    transactionNo?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof JournalEntryRequest
+     */
     remark?: string | null;
     /**
      * 
@@ -118,6 +124,7 @@ export function JournalEntryRequestFromJSONTyped(json: any, ignoreDiscriminator:
         'department': json['department'] == null ? undefined : json['department'],
         'settlementMethod': json['settlementMethod'] == null ? undefined : json['settlementMethod'],
         'billNo': json['billNo'] == null ? undefined : json['billNo'],
+        'transactionNo': json['transactionNo'] == null ? undefined : json['transactionNo'],
         'remark': json['remark'] == null ? undefined : json['remark'],
         'source': json['source'] == null ? undefined : json['source'],
         'income': json['income'] == null ? undefined : json['income'],
@@ -144,6 +151,7 @@ export function JournalEntryRequestToJSONTyped(value?: JournalEntryRequest | nul
         'department': value['department'],
         'settlementMethod': value['settlementMethod'],
         'billNo': value['billNo'],
+        'transactionNo': value['transactionNo'],
         'remark': value['remark'],
         'source': value['source'],
         'income': value['income'],

@@ -17,15 +17,18 @@ namespace YunCai.Modules.Closing.Api
     {
         private readonly ClosingService _closingService;
         private readonly ClosingTemplateService _templateService;
+        private readonly AmortizationPlanService _amortizationService;
         private readonly OperationLogService _operationLogService;
 
         public ClosingController(
             ClosingService closingService,
             ClosingTemplateService templateService,
+            AmortizationPlanService amortizationService,
             OperationLogService operationLogService)
         {
             _closingService = closingService;
             _templateService = templateService;
+            _amortizationService = amortizationService;
             _operationLogService = operationLogService;
         }
 
@@ -345,6 +348,95 @@ namespace YunCai.Modules.Closing.Api
             try
             {
                 return Ok(await _templateService.PreviewAsync(accountSetId, year, month, cancellationToken));
+            }
+            catch (ClosingException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /* ---------------- 预提 / 摊销计划 ---------------- */
+
+        /// <summary>获取账套下全部预提 / 摊销计划（含逐期安排与生成状态）。</summary>
+        [HttpGet("amortization-plans")]
+        public async Task<ActionResult<IReadOnlyList<AmortizationPlanDto>>> GetAmortizationPlans(Guid accountSetId, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _amortizationService.ListAsync(accountSetId, cancellationToken));
+            }
+            catch (ClosingException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>新建预提 / 摊销计划。</summary>
+        [HttpPost("amortization-plans")]
+        public async Task<ActionResult<AmortizationPlanDto>> CreateAmortizationPlan(
+            Guid accountSetId,
+            [FromBody] SaveAmortizationPlanRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _amortizationService.CreateAsync(accountSetId, request, cancellationToken));
+            }
+            catch (ClosingException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>编辑预提 / 摊销计划。</summary>
+        [HttpPut("amortization-plans/{planId:guid}")]
+        public async Task<ActionResult<AmortizationPlanDto>> UpdateAmortizationPlan(
+            Guid accountSetId,
+            Guid planId,
+            [FromBody] SaveAmortizationPlanRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var plan = await _amortizationService.UpdateAsync(accountSetId, planId, request, cancellationToken);
+                return plan is null ? NotFound() : Ok(plan);
+            }
+            catch (ClosingException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>删除预提 / 摊销计划。</summary>
+        [HttpDelete("amortization-plans/{planId:guid}")]
+        public async Task<IActionResult> DeleteAmortizationPlan(Guid accountSetId, Guid planId, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var deleted = await _amortizationService.DeleteAsync(accountSetId, planId, cancellationToken);
+                return deleted ? NoContent() : NotFound();
+            }
+            catch (ClosingException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>为指定期间生成一期预提 / 摊销凭证并自动过账。</summary>
+        [HttpPost("amortization-plans/generate")]
+        public async Task<ActionResult<GenerateAmortizationResultDto>> GenerateAmortization(
+            Guid accountSetId,
+            [FromBody] GenerateAmortizationRequest request,
+            CancellationToken cancellationToken)
+        {
+            var operatorName = User.FindFirst("displayName")?.Value
+                               ?? User.FindFirst("unique_name")?.Value
+                               ?? "未知";
+            try
+            {
+                var result = await _amortizationService.GenerateAsync(accountSetId, operatorName, request, cancellationToken);
+                await LogAsync(accountSetId, "结转", result.Message, cancellationToken);
+                return Ok(result);
             }
             catch (ClosingException ex)
             {

@@ -192,13 +192,15 @@ namespace YunCai.Modules.Closing.Application
 
                 try
                 {
+                    var percent = request.Percent > 0m ? request.Percent : 100m;
                     lines.Add(ClosingTemplateLine.Create(
                         request.Summary,
                         request.AccountId,
                         request.Direction,
                         request.SourceType,
                         request.SourceAccountId,
-                        request.Amount));
+                        request.Amount,
+                        percent));
                 }
                 catch (ArgumentException ex)
                 {
@@ -258,6 +260,7 @@ namespace YunCai.Modules.Closing.Application
                         SourceAccountCode = l.SourceAccountId is { } sid ? accountsById.GetValueOrDefault(sid)?.Code : null,
                         SourceAccountName = l.SourceAccountId is { } sid2 ? accountsById.GetValueOrDefault(sid2)?.Name : null,
                         Amount = l.Amount,
+                        Percent = l.Percent,
                     })
                     .ToList(),
             };

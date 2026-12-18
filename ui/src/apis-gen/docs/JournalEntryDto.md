@@ -24,6 +24,7 @@ Name | Type
 `voucherNumber` | number
 `settlementMethod` | string
 `billNo` | string
+`transactionNo` | string
 `remark` | string
 `source` | string
 
@@ -52,6 +53,7 @@ const example = {
   "voucherNumber": null,
   "settlementMethod": null,
   "billNo": null,
+  "transactionNo": null,
   "remark": null,
   "source": null,
 } satisfies JournalEntryDto

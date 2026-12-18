@@ -50,6 +50,12 @@ export interface SaveInvoiceRequest {
      * @type {string}
      * @memberof SaveInvoiceRequest
      */
+    invoiceCode?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveInvoiceRequest
+     */
     invoiceNo?: string;
     /**
      * 
@@ -57,6 +63,36 @@ export interface SaveInvoiceRequest {
      * @memberof SaveInvoiceRequest
      */
     partnerName?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveInvoiceRequest
+     */
+    partnerTaxNo?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveInvoiceRequest
+     */
+    projectId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveInvoiceRequest
+     */
+    departmentId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveInvoiceRequest
+     */
+    employeeId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveInvoiceRequest
+     */
+    voucherTemplateId?: string | null;
     /**
      * 
      * @type {string}
@@ -97,8 +133,14 @@ export function SaveInvoiceRequestFromJSONTyped(json: any, ignoreDiscriminator: 
         'invoiceType': json['invoiceType'] == null ? undefined : json['invoiceType'],
         'inputDate': json['inputDate'] == null ? undefined : (new Date(json['inputDate'])),
         'issueDate': json['issueDate'] == null ? undefined : (new Date(json['issueDate'])),
+        'invoiceCode': json['invoiceCode'] == null ? undefined : json['invoiceCode'],
         'invoiceNo': json['invoiceNo'] == null ? undefined : json['invoiceNo'],
         'partnerName': json['partnerName'] == null ? undefined : json['partnerName'],
+        'partnerTaxNo': json['partnerTaxNo'] == null ? undefined : json['partnerTaxNo'],
+        'projectId': json['projectId'] == null ? undefined : json['projectId'],
+        'departmentId': json['departmentId'] == null ? undefined : json['departmentId'],
+        'employeeId': json['employeeId'] == null ? undefined : json['employeeId'],
+        'voucherTemplateId': json['voucherTemplateId'] == null ? undefined : json['voucherTemplateId'],
         'bizType': json['bizType'] == null ? undefined : json['bizType'],
         'remark': json['remark'] == null ? undefined : json['remark'],
         'lines': json['lines'] == null ? undefined : ((json['lines'] as Array<any>).map(SaveInvoiceLineRequestFromJSON)),
@@ -119,8 +161,14 @@ export function SaveInvoiceRequestToJSONTyped(value?: SaveInvoiceRequest | null,
         'invoiceType': value['invoiceType'],
         'inputDate': value['inputDate'] == null ? value['inputDate'] : value['inputDate'].toISOString().substring(0,10),
         'issueDate': value['issueDate'] == null ? value['issueDate'] : value['issueDate'].toISOString().substring(0,10),
+        'invoiceCode': value['invoiceCode'],
         'invoiceNo': value['invoiceNo'],
         'partnerName': value['partnerName'],
+        'partnerTaxNo': value['partnerTaxNo'],
+        'projectId': value['projectId'],
+        'departmentId': value['departmentId'],
+        'employeeId': value['employeeId'],
+        'voucherTemplateId': value['voucherTemplateId'],
         'bizType': value['bizType'],
         'remark': value['remark'],
         'lines': value['lines'] == null ? undefined : ((value['lines'] as Array<any>).map(SaveInvoiceLineRequestToJSON)),

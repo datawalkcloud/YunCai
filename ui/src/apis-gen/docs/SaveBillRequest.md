@@ -23,6 +23,8 @@ Name | Type
 `acceptorBank` | string
 `transferable` | boolean
 `status` | number
+`discountDate` | Date
+`discountRate` | number
 `remark` | string
 
 ## Example
@@ -49,6 +51,8 @@ const example = {
   "acceptorBank": null,
   "transferable": null,
   "status": null,
+  "discountDate": null,
+  "discountRate": null,
   "remark": null,
 } satisfies SaveBillRequest
 

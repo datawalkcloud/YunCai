@@ -14,6 +14,7 @@ Name | Type
 `department` | string
 `settlementMethod` | string
 `billNo` | string
+`transactionNo` | string
 `remark` | string
 `source` | string
 `income` | number
@@ -34,6 +35,7 @@ const example = {
   "department": null,
   "settlementMethod": null,
   "billNo": null,
+  "transactionNo": null,
   "remark": null,
   "source": null,
   "income": null,

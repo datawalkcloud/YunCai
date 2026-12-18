@@ -123,6 +123,18 @@ export interface SaveBillRequest {
     status?: number | null;
     /**
      * 
+     * @type {Date}
+     * @memberof SaveBillRequest
+     */
+    discountDate?: Date | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveBillRequest
+     */
+    discountRate?: number | null;
+    /**
+     * 
      * @type {string}
      * @memberof SaveBillRequest
      */
@@ -163,6 +175,8 @@ export function SaveBillRequestFromJSONTyped(json: any, ignoreDiscriminator: boo
         'acceptorBank': json['acceptorBank'] == null ? undefined : json['acceptorBank'],
         'transferable': json['transferable'] == null ? undefined : json['transferable'],
         'status': json['status'] == null ? undefined : json['status'],
+        'discountDate': json['discountDate'] == null ? undefined : (new Date(json['discountDate'])),
+        'discountRate': json['discountRate'] == null ? undefined : json['discountRate'],
         'remark': json['remark'] == null ? undefined : json['remark'],
     };
 }
@@ -195,6 +209,8 @@ export function SaveBillRequestToJSONTyped(value?: SaveBillRequest | null, ignor
         'acceptorBank': value['acceptorBank'],
         'transferable': value['transferable'],
         'status': value['status'],
+        'discountDate': value['discountDate'] == null ? value['discountDate'] : value['discountDate'].toISOString().substring(0,10),
+        'discountRate': value['discountRate'],
         'remark': value['remark'],
     };
 }

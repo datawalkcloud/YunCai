@@ -12,6 +12,13 @@ Name | Type
 `amount` | number
 `taxRate` | number
 `taxAmount` | number
+`taxItem` | string
+`taxMethod` | number
+`stampTaxItem` | string
+`stampTaxSubitem` | string
+`spec` | string
+`unit` | string
+`quantity` | number
 `totalWithTax` | number
 
 ## Example
@@ -27,6 +34,13 @@ const example = {
   "amount": null,
   "taxRate": null,
   "taxAmount": null,
+  "taxItem": null,
+  "taxMethod": null,
+  "stampTaxItem": null,
+  "stampTaxSubitem": null,
+  "spec": null,
+  "unit": null,
+  "quantity": null,
   "totalWithTax": null,
 } satisfies InvoiceLineDto
 

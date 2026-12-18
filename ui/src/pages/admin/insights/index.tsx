@@ -116,12 +116,12 @@ export default function AdminInsightsPage() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const load = useCallback(async () => {
+    const load = useCallback(async (force = false) => {
         if (!token) return;
         setLoading(true);
         setError(null);
         try {
-            setData(await fetchInsightsOverview(token, range));
+            setData(await fetchInsightsOverview(token, range, force));
         } catch (e) {
             setError(e instanceof Error ? e.message : "加载运营数据失败");
         } finally {
@@ -179,7 +179,7 @@ export default function AdminInsightsPage() {
                     onChange={(v) => setRange(v)}
                     options={INSIGHT_RANGES.map((r) => ({ label: `近 ${r} 天`, value: r }))}
                 />
-                <Button icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />} onClick={() => void load()}>
+                <Button icon={<RefreshIcon className={loading ? "animate-spin" : undefined} />} onClick={() => void load(true)}>
                     刷新
                 </Button>
             </div>

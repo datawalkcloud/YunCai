@@ -55,6 +55,12 @@ export interface SaveClosingTemplateLineRequest {
      * @memberof SaveClosingTemplateLineRequest
      */
     amount?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveClosingTemplateLineRequest
+     */
+    percent?: number;
 }
 
 /**
@@ -80,6 +86,7 @@ export function SaveClosingTemplateLineRequestFromJSONTyped(json: any, ignoreDis
         'sourceType': json['sourceType'] == null ? undefined : json['sourceType'],
         'sourceAccountId': json['sourceAccountId'] == null ? undefined : json['sourceAccountId'],
         'amount': json['amount'] == null ? undefined : json['amount'],
+        'percent': json['percent'] == null ? undefined : json['percent'],
     };
 }
 
@@ -100,6 +107,7 @@ export function SaveClosingTemplateLineRequestToJSONTyped(value?: SaveClosingTem
         'sourceType': value['sourceType'],
         'sourceAccountId': value['sourceAccountId'],
         'amount': value['amount'],
+        'percent': value['percent'],
     };
 }
 

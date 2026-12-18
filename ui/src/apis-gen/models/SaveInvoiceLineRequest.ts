@@ -43,6 +43,48 @@ export interface SaveInvoiceLineRequest {
      * @memberof SaveInvoiceLineRequest
      */
     taxAmount?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveInvoiceLineRequest
+     */
+    taxItem?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveInvoiceLineRequest
+     */
+    taxMethod?: number | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveInvoiceLineRequest
+     */
+    stampTaxItem?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveInvoiceLineRequest
+     */
+    stampTaxSubitem?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveInvoiceLineRequest
+     */
+    spec?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveInvoiceLineRequest
+     */
+    unit?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveInvoiceLineRequest
+     */
+    quantity?: number | null;
 }
 
 /**
@@ -66,6 +108,13 @@ export function SaveInvoiceLineRequestFromJSONTyped(json: any, ignoreDiscriminat
         'amount': json['amount'] == null ? undefined : json['amount'],
         'taxRate': json['taxRate'] == null ? undefined : json['taxRate'],
         'taxAmount': json['taxAmount'] == null ? undefined : json['taxAmount'],
+        'taxItem': json['taxItem'] == null ? undefined : json['taxItem'],
+        'taxMethod': json['taxMethod'] == null ? undefined : json['taxMethod'],
+        'stampTaxItem': json['stampTaxItem'] == null ? undefined : json['stampTaxItem'],
+        'stampTaxSubitem': json['stampTaxSubitem'] == null ? undefined : json['stampTaxSubitem'],
+        'spec': json['spec'] == null ? undefined : json['spec'],
+        'unit': json['unit'] == null ? undefined : json['unit'],
+        'quantity': json['quantity'] == null ? undefined : json['quantity'],
     };
 }
 
@@ -84,6 +133,13 @@ export function SaveInvoiceLineRequestToJSONTyped(value?: SaveInvoiceLineRequest
         'amount': value['amount'],
         'taxRate': value['taxRate'],
         'taxAmount': value['taxAmount'],
+        'taxItem': value['taxItem'],
+        'taxMethod': value['taxMethod'],
+        'stampTaxItem': value['stampTaxItem'],
+        'stampTaxSubitem': value['stampTaxSubitem'],
+        'spec': value['spec'],
+        'unit': value['unit'],
+        'quantity': value['quantity'],
     };
 }
 

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "gen": "npx @openapitools/openapi-generator-cli generate",
+    "gen": "openapi-generator-cli generate --generator-key typescript-fetch",
     "preview": "vite preview"
   },
   "dependencies": {

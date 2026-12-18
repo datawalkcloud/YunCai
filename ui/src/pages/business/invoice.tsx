@@ -44,6 +44,7 @@ import {
 import type { Col, Row } from "./components/ui";
 import { pickToStep } from "./components/usePeriodStepper";
 import { StatusPill } from "@/components/page/status-pill";
+import { VoucherDetailSheet } from "@/components/ledger/VoucherDetailSheet";
 import { AccountsApi, ExpensesApi, InvoicesApi, type AccountDto, type ExpenseBillDto, type ExpenseImportResultDto, type InvoiceDto, type InvoiceFundOverviewRowDto, type InvoiceImportResult, type InvoiceSummaryDto } from "@/apis-gen";
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
@@ -53,6 +54,8 @@ import { printPdf } from "@/lib/print-pdf";
 import { fmtAmount } from "@/lib/format";
 import { fetchTaxTasks, getTaxPortalLoginStatus, type TaxTaskRow } from "@/lib/tax-portal";
 import { InvoiceFetchDialog, TAX_INVOICE_SOURCE } from "./invoice-fetch-dialog";
+import { InvoiceEntryDialog } from "./invoice-entry";
+import { previewVouchers } from "@/api/invoice-templates";
 
 /** 后端日期字段运行时是 Date，统一按 yyyy-MM-dd 展示。 */
 const fmtDate = (v: Date | string | null | undefined): string => (v ? new Date(v).toISOString().substring(0, 10) : "");
@@ -309,14 +312,36 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     const accountSetId = useCurrentAccountSetId() ?? "";
     const [showAdd, setShowAdd] = useState(false);
     const [addForm] = Form.useForm();
-    /** 发票种类联动：「未开具发票」时发票号码由系统生成、免填。 */
+    /** 发票种类联动：无票种类时发票号码由系统生成、免填。 */
     const addInvoiceType = Form.useWatch("invoiceType", addForm);
+    // 无票种类（随方向）：销项「未开具发票」/ 进项「未取得发票」。
+    const isUninvoicedType =
+        (kind === "sales" && addInvoiceType === "未开具发票") ||
+        (kind === "purchase" && addInvoiceType === "未取得发票");
+    // 进项无票费用不得抵扣进项，税率锁定 0。
+    const lockZeroTax = kind === "purchase" && isUninvoicedType;
+    // 切到进项无票时把税率清零，避免禁用框里仍显示上次的 13 造成误解。
+    useEffect(() => {
+        if (lockZeroTax) {
+            addForm.setFieldValue("taxRate", 0);
+        }
+    }, [lockZeroTax, addForm]);
     const [addToast, setAddToast] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [showVoucher, setShowVoucher] = useState(false);
+    /** 点击「关联凭证」下钻查看的凭证 id；为空表示抽屉关闭。 */
+    const [detailVoucherId, setDetailVoucherId] = useState<string | null>(null);
     /** 生成凭证弹窗：三个科目留空（"auto"）时由后端按方向取默认科目；凭证字默认「记」，日期默认取开票日期。 */
     const [voucherForm, setVoucherForm] = useState({ counterAccountId: "auto", subjectAccountId: "auto", taxAccountId: "auto", word: "记", date: "" });
+    /** 生成凭证弹窗的模板试算提示：命中一致模板时为模板名，多张命中不同模板时为说明文案。 */
+    const [voucherTemplateHint, setVoucherTemplateHint] = useState<string | null>(null);
+    /** 生成凭证弹窗：后端试算出的三档真实科目「编码 名称」，展示在自动选项上，避免写死编码误导。 */
+    const [voucherResolvedAccounts, setVoucherResolvedAccounts] = useState<{
+        counter?: string | null;
+        subject?: string | null;
+        tax?: string | null;
+    } | null>(null);
     const [accounts, setAccounts] = useState<AccountDto[]>([]);
     const [showImport, setShowImport] = useState(false);
     const [importFile, setImportFile] = useState<File | null>(null);
@@ -325,6 +350,8 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     const [importResult, setImportResult] = useState<InvoiceImportResult | null>(null);
     /** 一键取票弹窗：取票完成后刷新本页列表。 */
     const [showFetch, setShowFetch] = useState(false);
+    /** 增强录入弹窗（新组件）：分区表单，含辅助核算 / 模板 / 多行明细 / 税务字段。 */
+    const [showEntry, setShowEntry] = useState(false);
     /** 补票冲销：真实发票与未开票收入的匹配建议（仅销项）。 */
     const [offsetSuggestions, setOffsetSuggestions] = useState<OffsetSuggestion[]>([]);
     const [showOffset, setShowOffset] = useState(false);
@@ -354,12 +381,15 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
         if (!values) {
             return;
         }
-        // 销项「未开具发票」：顾客不要票 / 跨境不对个人开票的收入，无需真实发票号码，票号由后端生成占位号。
-        const isUninvoiced = kind === "sales" && values.invoiceType === "未开具发票";
+        // 无票种类：销项「未开具发票」(未开票收入) / 进项「未取得发票」(无票费用)，均无需真实发票号码，票号由后端生成占位号。
+        const isUninvoiced =
+            (kind === "sales" && values.invoiceType === "未开具发票") ||
+            (kind === "purchase" && values.invoiceType === "未取得发票");
         setBusy(true);
         try {
             const amount = Number(values.amount) || 0;
-            const rate = Number(values.taxRate) || 0;
+            // 进项无票费用：没有扣税凭证不得抵扣进项，税率强制 0，全额计入成本。
+            const rate = kind === "purchase" && isUninvoiced ? 0 : Number(values.taxRate) || 0;
             await new InvoicesApi(apiConfig(token!)).accountsetsAccountSetIdInvoicesPost({
                 accountSetId,
                 direction: kind === "sales" ? 1 : 2,
@@ -371,7 +401,11 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                     partnerName: String(values.partnerName).trim(),
                     lines: [
                         {
-                            goodsName: String(values.goodsName ?? "").trim() || values.invoiceType,
+                            // 商品名称留空时给个有意义的默认值：未开票收入用「未开票收入」、无票费用用「无票费用」，
+                            // 绝不能用发票种类（否则列表「商品名称」会显示成「未开具发票 / 未取得发票」）。
+                            goodsName:
+                                String(values.goodsName ?? "").trim() ||
+                                (isUninvoiced ? (kind === "sales" ? "未开票收入" : "无票费用") : values.invoiceType),
                             amount,
                             taxRate: rate,
                             taxAmount: Math.round(amount * rate) / 100,
@@ -511,10 +545,10 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
         );
     };
 
-    /** 导入发票：选中的 .xlsx 走批量导入端点，按发票号码聚合明细行。 */
+    /** 导入发票：选中的 .xls/.xlsx 走批量导入端点，按发票号码聚合明细行。 */
     const submitImport = async () => {
         if (!token || !accountSetId || !importFile) {
-            setAddToast("请选择要导入的 .xlsx 文件");
+            setAddToast("请选择要导入的 .xls/.xlsx 文件");
             return;
         }
         setBusy(true);
@@ -622,7 +656,53 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
 
     const openVoucherDialog = () => {
         void ensureAccounts();
+        setVoucherForm({ counterAccountId: "auto", subjectAccountId: "auto", taxAccountId: "auto", word: "记", date: "" });
+        setVoucherTemplateHint(null);
+        setVoucherResolvedAccounts(null);
         setShowVoucher(true);
+        // 模板试算：勾选发票命中同一模板时自动预选三档科目并提示模板名；
+        // 命中不同模板则保持「自动」，由后端逐张匹配。试算失败不阻断，等同未命中。
+        if (token && accountSetId && selected.size > 0) {
+            void (async () => {
+                try {
+                    const preview = await previewVouchers(accountSetId, [...selected], token);
+                    if (preview.length === 0) {
+                        return;
+                    }
+                    // 只有勾选的发票解析结果一致时才展示具体科目，否则保持「自动」文案，避免误导。
+                    const sameText = (key: "counterAccountText" | "subjectAccountText" | "taxAccountText") =>
+                        new Set(preview.map((p) => p[key] ?? "")).size === 1;
+                    if (sameText("counterAccountText") && sameText("subjectAccountText") && sameText("taxAccountText")) {
+                        const resolved = preview[0];
+                        setVoucherResolvedAccounts({
+                            counter: resolved.counterAccountText,
+                            subject: resolved.subjectAccountText,
+                            tax: resolved.taxAccountText,
+                        });
+                    }
+                    const hits = preview.filter((p) => p.templateName);
+                    if (hits.length === 0) {
+                        return;
+                    }
+                    const consistent = (key: "counterAccountId" | "subjectAccountId" | "taxAccountId") =>
+                        new Set(preview.map((p) => p[key] ?? "")).size === 1;
+                    if (consistent("counterAccountId") && consistent("subjectAccountId") && consistent("taxAccountId")) {
+                        const first = hits[0];
+                        setVoucherForm((f) => ({
+                            ...f,
+                            counterAccountId: first.counterAccountId ?? "auto",
+                            subjectAccountId: first.subjectAccountId ?? "auto",
+                            taxAccountId: first.taxAccountId ?? "auto",
+                        }));
+                        setVoucherTemplateHint(first.templateName ?? null);
+                    } else {
+                        setVoucherTemplateHint("勾选的发票命中不同模板，将逐张自动匹配");
+                    }
+                } catch {
+                    // 试算失败保持「自动」即可。
+                }
+            })();
+        }
     };
 
     /**
@@ -674,6 +754,77 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
         }
     };
 
+    /** 删除发票关联的凭证：凭证反过账后进回收站，发票恢复为「未入账」。 */
+    const deleteVoucher = (inv: InvoiceDto) => {
+        if (!token || !accountSetId || busy || !inv.id) {
+            return;
+        }
+        Modal.confirm({
+            title: "删除关联凭证",
+            content: `将删除发票「${inv.invoiceNo || inv.partnerName || ""}」关联的凭证「${inv.voucherText ?? ""}」，凭证移入回收站，发票恢复为未入账。确定删除？`,
+            okText: "删除",
+            okButtonProps: { danger: true },
+            cancelText: "取消",
+            onOk: async () => {
+                setBusy(true);
+                try {
+                    const res = await fetch(`/api/accountsets/${accountSetId}/invoices/${inv.id}/voucher`, {
+                        method: "DELETE",
+                        headers: { Authorization: `Bearer ${token}` },
+                    });
+                    if (!res.ok) {
+                        setAddToast(await apiErrorMessage(await res.json().catch(() => null), "删除凭证失败"));
+                        return;
+                    }
+                    setAddToast("已删除关联凭证，发票恢复为未入账");
+                    await data.reload();
+                } catch (e) {
+                    setAddToast(await apiErrorMessage(e, "删除凭证失败"));
+                } finally {
+                    setBusy(false);
+                }
+            },
+        });
+    };
+
+    /** 重新生成凭证：先删除原凭证（移入回收站），再按默认科目立即出票。 */
+    const regenerateVoucher = (inv: InvoiceDto) => {
+        if (!token || !accountSetId || busy || !inv.id) {
+            return;
+        }
+        const invoiceId = inv.id;
+        Modal.confirm({
+            title: "重新生成凭证",
+            content: `将删除发票「${inv.invoiceNo || inv.partnerName || ""}」当前的凭证「${inv.voucherText ?? ""}」并按默认科目重新生成一张。确定继续？`,
+            okText: "重新生成",
+            cancelText: "取消",
+            onOk: async () => {
+                setBusy(true);
+                try {
+                    const res = await fetch(`/api/accountsets/${accountSetId}/invoices/${invoiceId}/voucher`, {
+                        method: "DELETE",
+                        headers: { Authorization: `Bearer ${token}` },
+                    });
+                    if (!res.ok) {
+                        setAddToast(await apiErrorMessage(await res.json().catch(() => null), "删除原凭证失败"));
+                        return;
+                    }
+                    const created = await new InvoicesApi(apiConfig(token)).accountsetsAccountSetIdInvoicesIdVoucherPost({
+                        accountSetId,
+                        id: invoiceId,
+                        generateInvoiceVoucherRequest: {},
+                    });
+                    setAddToast(`已重新生成凭证 ${created.voucherNo ?? ""}`);
+                    await data.reload();
+                } catch (e) {
+                    setAddToast(await apiErrorMessage(e, "重新生成凭证失败"));
+                } finally {
+                    setBusy(false);
+                }
+            },
+        });
+    };
+
     if (tab === 1) {
         return <InvoiceGoodsTable kind={kind} period={period} invoices={data.invoices} loading={data.loading} error={data.error} onTab={setTab} onStep={stepPeriod} onReload={() => void data.reload()} />;
     }
@@ -696,6 +847,9 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
             ? ([
                   { key: "allGoods", title: "商品明细（全部行）", width: "260px" },
                   { key: "lineCount", title: "商品行数", align: "right", width: "90px" },
+                  { key: "taxItem", title: "征税项目", width: "90px" },
+                  { key: "taxMethod", title: "计税方法", width: "90px" },
+                  { key: "stampTax", title: "印花税税目/子目", width: "150px" },
               ] as Col[])
             : []),
         { key: "amount", title: "合计金额", align: "right", width: "110px" },
@@ -728,7 +882,7 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                         <CheckBox label="显示所有信息" checked={showAll} onChange={setShowAll} />
                         {kind === "sales" && <WipBtn title="开具发票建设中，后端未提供端点">开具发票</WipBtn>}
                         <Btn title="从电子税务局取回开票日期落在本期间的发票" onClick={() => setShowFetch(true)}>一键取票</Btn>
-                        <Btn variant="primary" dropdown onClick={() => { addForm.resetFields(); setShowAdd(true); }}>新增发票</Btn>
+                        <Btn variant="primary" dropdown onClick={() => setShowEntry(true)}>新增发票</Btn>
                         <ExportBtn disabled={busy} title="导出当前期间的发票为 .xlsx" onClick={() => void exportInvoices()}>导出</ExportBtn>
                         <Btn dropdown title="从 .xlsx 导入发票" onClick={() => setShowImport(true)}>导入</Btn>
                         <PrintBtn disabled={busy} onClick={() => void printInvoices()} title="打印当前期间的发票清单（后端生成 PDF）">打印列表</PrintBtn>
@@ -800,6 +954,15 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                                 goods: inv.lines?.[0]?.goodsName ?? "",
                                 allGoods: (inv.lines ?? []).map((l) => l.goodsName).filter(Boolean).join(" / "),
                                 lineCount: String((inv.lines ?? []).length),
+                                taxItem: (inv.lines?.[0] as { taxItem?: string } | undefined)?.taxItem ?? "",
+                                taxMethod: (() => {
+                                    const m = (inv.lines?.[0] as { taxMethod?: number } | undefined)?.taxMethod;
+                                    return m === 1 ? "简易计税" : m === 0 ? "一般计税" : "";
+                                })(),
+                                stampTax: (() => {
+                                    const l = inv.lines?.[0] as { stampTaxItem?: string; stampTaxSubitem?: string } | undefined;
+                                    return [l?.stampTaxItem, l?.stampTaxSubitem].filter(Boolean).join(" / ");
+                                })(),
                                 amount: fmtAmount(inv.totalAmount),
                                 rate: fmtRate(inv.lines?.[0]?.taxRate),
                                 tax: fmtAmount(inv.totalTax),
@@ -809,9 +972,26 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                                         ? fmtAmount(inv.totalTax, true)
                                         : "",
                                 total: fmtAmount(inv.totalWithTax),
-                                voucher: inv.voucherText,
+                                voucher:
+                                    inv.voucherId ? (
+                                        <LinkAction onClick={() => setDetailVoucherId(inv.voucherId ?? null)} title="点击查看凭证详情">
+                                            {inv.voucherText}
+                                        </LinkAction>
+                                    ) : (
+                                        inv.voucherText
+                                    ),
                                 source: inv.source,
-                                status: <StatusPill tone={invoiceStatusTone(inv.statusText)}>{inv.statusText}</StatusPill>,
+                                status: (
+                                    <div className="flex flex-col items-start gap-0.5">
+                                        <StatusPill tone={invoiceStatusTone(inv.statusText)}>{inv.statusText}</StatusPill>
+                                        {inv.voucherId && (
+                                            <div className="flex gap-1.5">
+                                                <LinkAction onClick={() => regenerateVoucher(inv)}>重新生成</LinkAction>
+                                                <LinkAction danger onClick={() => deleteVoucher(inv)}>删除凭证</LinkAction>
+                                            </div>
+                                        )}
+                                    </div>
+                                ),
                                 __style: selected.has(inv.id ?? "") ? { background: "var(--brand-soft)" } : undefined,
                             }) as Row,
                     )}
@@ -847,34 +1027,43 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                             <AntSelect
                                 options={(kind === "sales"
                                     ? ["增值税专用发票", "增值税普通发票", "电子发票", "未开具发票"]
-                                    : ["增值税专用发票", "增值税普通发票", "电子发票"]
+                                    : ["增值税专用发票", "增值税普通发票", "电子发票", "未取得发票"]
                                 ).map((v) => ({ value: v, label: v }))}
                             />
                         </Form.Item>
+                        {isUninvoicedType && (
+                            <Form.Item wrapperCol={{ offset: 0, style: { maxWidth: 460 } }}>
+                                <HintBox>
+                                    {kind === "sales"
+                                        ? "用于电商顾客不要票、跨境不对个人开票的未开票收入：无需填发票号码，保存后照常出现在销项列表，勾选即可生成「借 应收账款 / 贷 收入、贷 销项税额」凭证确认销售额。"
+                                        : "用于无法取得发票的费用（无票费用）：无需填发票号码；无扣税凭证不得抵扣进项，税率按 0，全额计入成本，生成「借 费用 / 贷 应付账款」凭证。"}
+                                </HintBox>
+                            </Form.Item>
+                        )}
                         <Form.Item label="开票日期" name="issueDate" rules={[{ required: true, message: "请选择开票日期" }]}>
                             <DatePicker className="w-full" placeholder="请选择" />
                         </Form.Item>
                         <Form.Item
                             label="发票号码"
                             name="invoiceNo"
-                            rules={[{ required: addInvoiceType !== "未开具发票", message: "请填写发票号码" }]}
+                            rules={[{ required: !isUninvoicedType, message: "请填写发票号码" }]}
                         >
                             <Input
-                                disabled={addInvoiceType === "未开具发票"}
-                                placeholder={addInvoiceType === "未开具发票" ? "系统自动生成" : undefined}
+                                disabled={isUninvoicedType}
+                                placeholder={isUninvoicedType ? "系统自动生成" : undefined}
                             />
                         </Form.Item>
                         <Form.Item label={kind === "sales" ? "客户名称" : "供应商名称"} name="partnerName" rules={[{ required: true, message: "请填写名称" }]}>
                             <Input />
                         </Form.Item>
                         <Form.Item label="商品名称" name="goodsName">
-                            <Input />
+                            <Input placeholder={isUninvoicedType ? (kind === "sales" ? "未开票收入" : "无票费用") : undefined} />
                         </Form.Item>
                         <Form.Item label="不含税金额" name="amount">
                             <InputNumber className="w-full" min={0} controls={false} />
                         </Form.Item>
                         <Form.Item label="税率(%)" name="taxRate">
-                            <InputNumber className="w-full" min={0} max={100} controls={false} />
+                            <InputNumber className="w-full" min={0} max={100} controls={false} disabled={lockZeroTax} />
                         </Form.Item>
                     </Form>
                 </Dialog>
@@ -929,14 +1118,14 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                 >
                     <div className="flex flex-col gap-3 px-1 text-[13px] text-(--foreground)">
                         <HintBox>
-                            支持 .xlsx；同一发票号码的多行商品会合并为一张发票的多条明细。已存在的发票号会被跳过。
+                            支持 .xlsx 与本系统/税局导出的 .xls（同一发票号码的多行商品会合并为一张发票的多条明细；「合计」行自动忽略）。已存在的发票号会被跳过。
                         </HintBox>
                         <div className="flex items-center gap-3">
                             <span className={`${FORM_LABEL_W} text-right`}>选择文件：</span>
                             <input
                                 ref={importInputRef}
                                 type="file"
-                                accept=".xlsx"
+                                accept=".xls,.xlsx"
                                 className="hidden"
                                 onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
                             />
@@ -950,6 +1139,13 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                     </div>
                 </Dialog>
             )}
+            {/* 关联凭证下钻：整张凭证抽屉，账页同款组件 */}
+            <VoucherDetailSheet
+                accountSetId={accountSetId}
+                token={token}
+                voucherId={detailVoucherId}
+                onOpenChange={(open) => !open && setDetailVoucherId(null)}
+            />
             {/* 生成凭证弹窗：科目留空由后端按发票方向取默认科目 */}
             {showVoucher && (
                 <Dialog
@@ -969,6 +1165,11 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                         <HintBox>
                             已勾选 {selected.size} 张发票。销项生成「借 应收账款 价税合计 / 贷 收入 金额、贷 销项税额 税额」，进项生成「借 商品 金额、借 进项税额 税额 / 贷 应付账款 价税合计」。
                         </HintBox>
+                        {voucherTemplateHint && (
+                            <div className="pl-[122px] text-[12px] text-(--success)">
+                                {voucherTemplateHint.includes("逐张") ? voucherTemplateHint : `已按凭证模板「${voucherTemplateHint}」预选科目，可手动调整`}
+                            </div>
+                        )}
                         {([
                             [
                                 "对方科目：",
@@ -978,7 +1179,7 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                                     value={voucherForm.counterAccountId}
                                     onChange={(v) => setVoucherForm({ ...voucherForm, counterAccountId: v })}
                                     options={[
-                                        { value: "auto", label: kind === "sales" ? "自动：应收账款 1122" : "自动：应付账款 2202" },
+                                        { value: "auto", label: `自动：${voucherResolvedAccounts?.counter ?? (kind === "sales" ? "应收账款 1122" : "应付账款 2202")}` },
                                         ...accounts.map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` })),
                                     ]}
                                 />,
@@ -991,7 +1192,7 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                                     value={voucherForm.subjectAccountId}
                                     onChange={(v) => setVoucherForm({ ...voucherForm, subjectAccountId: v })}
                                     options={[
-                                        { value: "auto", label: kind === "sales" ? "自动：主营业务收入 5001" : "自动：库存商品 1405" },
+                                        { value: "auto", label: `自动：${voucherResolvedAccounts?.subject ?? (kind === "sales" ? "主营业务收入 5001" : "库存商品 1405")}` },
                                         ...accounts.map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` })),
                                     ]}
                                 />,
@@ -1004,7 +1205,7 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                                     value={voucherForm.taxAccountId}
                                     onChange={(v) => setVoucherForm({ ...voucherForm, taxAccountId: v })}
                                     options={[
-                                        { value: "auto", label: kind === "sales" ? "自动：销项税额 222100105" : "自动：进项税额 222100101" },
+                                        { value: "auto", label: `自动：${voucherResolvedAccounts?.tax ?? (kind === "sales" ? "按科目体系匹配销项税额" : "按科目体系匹配进项税额")}` },
                                         ...accounts.map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` })),
                                     ]}
                                 />,
@@ -1058,6 +1259,15 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
             </Modal>
             {showFetch && (
                 <InvoiceFetchDialog onClose={() => setShowFetch(false)} onFetched={() => void data.reload()} />
+            )}
+            {showEntry && token && accountSetId && (
+                <InvoiceEntryDialog
+                    kind={kind}
+                    token={token}
+                    accountSetId={accountSetId}
+                    onClose={() => setShowEntry(false)}
+                    onSaved={() => void data.reload()}
+                />
             )}
             {addToast && <Toast text={addToast} onClose={() => setAddToast(null)} />}
             </Page>

@@ -48,6 +48,7 @@ import {
 } from "@/apis-gen";
 import { StatusPill } from "@/components/page/status-pill";
 import { apiConfig, apiConfigWithHeaders, apiErrorMessage } from "@/lib/api-client";
+import { fetchPeriodRates } from "@/api/currency-rates";
 import { useStepUp } from "@/lib/step-up";
 
 import {
@@ -155,6 +156,8 @@ export function Currency() {
     const [formOpen, setFormOpen] = useState(false);
     const [form] = Form.useForm();
     const [pendingDelete, setPendingDelete] = useState<CurrencyDto | null>(null);
+    const [fetching, setFetching] = useState(false);
+    const period = useDefaultAccountingPeriod();
 
     const load = useCallback(async () => {
         if (!accountSetId) return;
@@ -172,6 +175,23 @@ export function Currency() {
     useEffect(() => {
         void load();
     }, [load]);
+
+    /** 取当期央行中间价并覆盖写入各外币汇率，完成后刷新列表。 */
+    async function fetchRates() {
+        if (!accountSetId || fetching) return;
+        setFetching(true);
+        try {
+            const res = await fetchPeriodRates(accountSetId, period.year * 100 + period.month, token);
+            const updated = res.updated.length;
+            const skipped = res.skipped.length;
+            setToast(`已取 ${res.quoteDate} 中间价：更新 ${updated} 个币别${skipped ? `，跳过 ${skipped} 个（中间价未覆盖）` : ""}。`);
+            await load();
+        } catch (err) {
+            setToast(await apiErrorMessage(err, "获取央行中间价失败，请稍后重试或手工录入汇率。"));
+        } finally {
+            setFetching(false);
+        }
+    }
 
     function openCreate() {
         setEditing(null);
@@ -254,7 +274,15 @@ export function Currency() {
     return (
         <Page>
             <div className="mx-auto max-w-[1090px] w-full px-4">
-                <ToolRow left={<Btn variant="primary" onClick={openCreate}>新增</Btn>} right={<RefreshIcon onClick={() => void load()} />} />
+                <ToolRow
+                    left={
+                        <span className="flex gap-2">
+                            <Btn variant="primary" onClick={openCreate}>新增</Btn>
+                            <Btn onClick={() => void fetchRates()} disabled={fetching}>{fetching ? "取数中…" : "取当期中间价"}</Btn>
+                        </span>
+                    }
+                    right={<RefreshIcon onClick={() => void load()} />}
+                />
                 {error && <div className="px-3 py-2 text-[13px] text-(--danger)">{error}</div>}
                 <Table cols={cols} rows={rows as unknown as Row[]} empty={loading ? undefined : <EmptyTip />} />
             </div>

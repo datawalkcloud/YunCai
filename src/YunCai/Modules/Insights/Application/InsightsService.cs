@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 using YunCai.Modules.Inights.Domain;
 
 namespace YunCai.Modules.Inights.Application
@@ -5,6 +6,7 @@ namespace YunCai.Modules.Inights.Application
     /// <summary>
     /// 平台运营报表应用服务：跨租户聚合「用户增长 / 活跃度 / 留存 / 激活漏斗 / 账套增长与结账健康度 /
     /// 客户结构 / 功能热度 / 工单负载 / 税局渗透」。时间口径统一为东八区自然日（库内 UTC，展示按 +08:00 分桶）。
+    /// 结果按时间窗做短 TTL 内存缓存，避免看板反复刷新时重复跨库聚合。
     /// </summary>
     public sealed class InsightsService
     {
@@ -13,6 +15,10 @@ namespace YunCai.Modules.Inights.Application
         private const int MaxFeatureUsage = 12;
         private const int MaxTopTenants = 10;
         private const int MaxRegions = 8;
+
+        /// <summary>看板数据缓存时长：管理分析场景，60 秒陈旧度可接受，显著降低跨库聚合与网络往返。</summary>
+        private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(60);
+        private static string CacheKey(int range) => $"insights:overview:{range}";
 
         private static readonly Dictionary<int, string> StandardLabels = new()
         {
@@ -30,15 +36,34 @@ namespace YunCai.Modules.Inights.Application
         };
 
         private readonly IInsightsRepository _repo;
+        private readonly IMemoryCache _cache;
 
-        public InsightsService(IInsightsRepository repo)
+        public InsightsService(IInsightsRepository repo, IMemoryCache cache)
         {
             _repo = repo;
+            _cache = cache;
         }
 
-        public async Task<InsightsOverviewDto> GetOverviewAsync(int rangeDays, CancellationToken cancellationToken = default)
+        /// <summary>
+        /// 运营看板总览。<paramref name="forceRefresh"/> 为真（手动点「刷新」）时跳过缓存重算，
+        /// 否则命中 60 秒缓存直接返回。
+        /// </summary>
+        public async Task<InsightsOverviewDto> GetOverviewAsync(int rangeDays, bool forceRefresh = false, CancellationToken cancellationToken = default)
         {
             var range = AllowedRanges.Contains(rangeDays) ? rangeDays : 7;
+            var key = CacheKey(range);
+            if (!forceRefresh && _cache.TryGetValue(key, out InsightsOverviewDto? cached) && cached is not null)
+            {
+                return cached;
+            }
+
+            var dto = await ComputeOverviewAsync(range, cancellationToken);
+            _cache.Set(key, dto, CacheTtl);
+            return dto;
+        }
+
+        private async Task<InsightsOverviewDto> ComputeOverviewAsync(int range, CancellationToken cancellationToken)
+        {
             var nowUtc = DateTime.UtcNow;
 
             // 拉取窗口取「所选范围」与「固定 30 天活跃 / 留存」的较大者，保证固定窗口始终有数。
@@ -52,12 +77,13 @@ namespace YunCai.Modules.Inights.Application
             var memberCounts = (await _repo.GetTenantMemberCountsAsync(cancellationToken))
                 .ToDictionary(x => x.AccountSetId, x => x.Members);
             var voucherSince = DateOnly.FromDateTime(nowUtc + LocalOffset).AddDays(-(range - 1));
-            var vouchers = await _repo.GetVouchersAsync(voucherSince, cancellationToken);
-            var voucherTenantIds = (await _repo.GetVoucherTenantIdsAsync(cancellationToken)).ToHashSet();
-            var owners = await _repo.GetOwnersAsync(cancellationToken);
+            var voucherByDay = (await _repo.GetVoucherDailyCountsAsync(voucherSince, cancellationToken))
+                .ToDictionary(x => x.Date, x => x.Count);
+            var createdTenant = await _repo.GetOwnerUserCountAsync(cancellationToken);
+            var bookedVoucher = await _repo.GetBookedVoucherOwnerCountAsync(cancellationToken);
             var tickets = await _repo.GetTicketsAsync(nowUtc - TimeSpan.FromDays(range), cancellationToken);
             var ticketTotal = await _repo.GetTicketCountAsync(cancellationToken);
-            var taxTenantIds = await _repo.GetTaxActiveTenantIdsAsync(cancellationToken);
+            var taxActiveTenantCount = await _repo.GetTaxActiveTenantCountAsync(cancellationToken);
 
             var totalMembers = memberCounts.Values.Sum();
             var totalTenants = tenants.Count;
@@ -68,15 +94,11 @@ namespace YunCai.Modules.Inights.Application
 
             // —— 用户增长 ——
             var userNewByDay = users.GroupBy(u => LocalDay(u.CreatedAt)).ToDictionary(g => g.Key, g => g.Count());
-            var userGrowth = buckets
-                .Select(day => new InsightsGrowthPointDto(day, userNewByDay.GetValueOrDefault(day, 0), users.Count(u => LocalDay(u.CreatedAt) <= day)))
-                .ToList();
+            var userGrowth = BuildGrowth(userNewByDay, buckets);
 
             // —— 账套增长 ——
             var tenantNewByDay = tenants.GroupBy(t => LocalDay(t.CreatedAt)).ToDictionary(g => g.Key, g => g.Count());
-            var tenantGrowth = buckets
-                .Select(day => new InsightsGrowthPointDto(day, tenantNewByDay.GetValueOrDefault(day, 0), tenants.Count(t => LocalDay(t.CreatedAt) <= day)))
-                .ToList();
+            var tenantGrowth = BuildGrowth(tenantNewByDay, buckets);
 
             // —— 活跃度（严格登录口径：每日去重登录用户 + 当日操作次数）——
             var opsInRange = ops.Where(o => LocalDay(o.Time) >= rangeStart).ToList();
@@ -92,8 +114,7 @@ namespace YunCai.Modules.Inights.Application
                     day, loginsByDay.GetValueOrDefault(day, 0), opsCountByDay.GetValueOrDefault(day, 0)))
                 .ToList();
 
-            // —— 每日凭证录入量 ——
-            var voucherByDay = vouchers.GroupBy(v => v.Date).ToDictionary(g => g.Key, g => g.Count());
+            // —— 每日凭证录入量（凭证日计数已在数据库端聚合）——
             var voucherVolume = buckets
                 .Select(day => new InsightsVoucherPointDto(day, voucherByDay.GetValueOrDefault(day, 0)))
                 .ToList();
@@ -121,14 +142,7 @@ namespace YunCai.Modules.Inights.Application
                 return new InsightsRetentionPointDto(day, cohort.Count, retained, rate);
             }).ToList();
 
-            // —— 激活漏斗：注册 → 建账 → 记账 ——
-            var ownerUserIds = owners.Select(o => o.UserId).Distinct().ToHashSet();
-            var createdTenant = ownerUserIds.Count;
-            var bookedVoucher = owners
-                .Where(o => voucherTenantIds.Contains(o.AccountSetId))
-                .Select(o => o.UserId)
-                .Distinct()
-                .Count();
+            // —— 激活漏斗：注册 → 建账 → 记账（createdTenant / bookedVoucher 已在数据库端计数）——
             var totalUsers = users.Count;
             var funnel = new InsightsFunnelDto(
                 totalUsers, createdTenant, bookedVoucher,
@@ -180,12 +194,13 @@ namespace YunCai.Modules.Inights.Application
                 .ToList();
 
             // —— 活跃账套榜 ——
+            var tenantNames = tenants.ToDictionary(t => t.Id, t => t.Name);
             var opsByTenant = opsInRange
                 .GroupBy(o => o.AccountSetId)
                 .Select(g => new { Id = g.Key, Ops = g.Count() })
                 .OrderByDescending(x => x.Ops)
                 .Take(MaxTopTenants)
-                .Select(x => new InsightsTenantRankDto(x.Id, tenants.FirstOrDefault(t => t.Id == x.Id)?.Name ?? "已删除账套", x.Ops, memberCounts.GetValueOrDefault(x.Id, 0)))
+                .Select(x => new InsightsTenantRankDto(x.Id, tenantNames.GetValueOrDefault(x.Id, "已删除账套"), x.Ops, memberCounts.GetValueOrDefault(x.Id, 0)))
                 .ToList();
 
             // —— KPI（活跃一律按登录口径）——
@@ -207,7 +222,7 @@ namespace YunCai.Modules.Inights.Application
 
             var support = new InsightsSupportDto(
                 tickets.Count, tickets.Count(t => t.Status == 0), ticketTotal);
-            var taxUsage = new InsightsTaxUsageDto(taxTenantIds.Count, Percent(taxTenantIds.Count, totalTenants));
+            var taxUsage = new InsightsTaxUsageDto(taxActiveTenantCount, Percent(taxActiveTenantCount, totalTenants));
 
             return new InsightsOverviewDto(
                 range, nowUtc, summary, funnel, support, taxUsage, closingHealth, composition,
@@ -216,6 +231,35 @@ namespace YunCai.Modules.Inights.Application
 
         private static int DistinctUsers(IEnumerable<LoginLogRow> rows)
             => rows.Select(o => o.UserId).Where(id => !string.IsNullOrEmpty(id)).Distinct().Count();
+
+        /// <summary>
+        /// 增长序列：点 =「当日新增」+「截至当日累计」。先按天归并新增数，再用一次前缀和得到累计，
+        /// 复杂度 O(有新增的天数 + 分桶数)，替代原先每个分桶全表扫描的 O(分桶数 × 总量)。
+        /// </summary>
+        private static List<InsightsGrowthPointDto> BuildGrowth(Dictionary<DateOnly, int> newByDay, DateOnly[] buckets)
+        {
+            if (buckets.Length == 0) return [];
+            var days = newByDay.Keys.OrderBy(d => d).ToArray();
+            var result = new List<InsightsGrowthPointDto>(buckets.Length);
+            var running = 0;
+            var idx = 0;
+            // 先把分桶起点之前的历史新增并入累计基数。
+            while (idx < days.Length && days[idx] < buckets[0])
+            {
+                running += newByDay[days[idx]];
+                idx++;
+            }
+            foreach (var day in buckets)
+            {
+                while (idx < days.Length && days[idx] <= day)
+                {
+                    running += newByDay[days[idx]];
+                    idx++;
+                }
+                result.Add(new InsightsGrowthPointDto(day, newByDay.GetValueOrDefault(day, 0), running));
+            }
+            return result;
+        }
 
         private static decimal Percent(int part, int whole)
             => whole == 0 ? 0m : Math.Round(part * 100m / whole, 1);

@@ -3,3 +3,4 @@
  * 仅供 router 动态 import，禁止静态引入。
  */
 export { default as Closing } from "@/pages/closing";
+export { default as Amortization } from "@/pages/closing/amortization";

@@ -44,5 +44,11 @@ namespace YunCai.Modules.Accounting.Domain
 
         /// <summary>提交工作单元。</summary>
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// 在数据库事务中执行操作并返回结果。用于需要多次 SaveChanges 但要求原子性的场景
+        /// （如覆盖式写入有唯一索引约束的子集合）。
+        /// </summary>
+        Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken = default);
     }
 }

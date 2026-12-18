@@ -88,7 +88,7 @@ namespace YunCai.Modules.Funds.Application
 
                 try
                 {
-                    journal.AddEntry(row.Date, row.Summary, row.Income, row.Expense, category, row.Counterparty, source: "Excel导入");
+                    journal.AddEntry(row.Date, row.Summary, row.Income, row.Expense, category, row.Counterparty, source: "Excel导入", transactionNo: row.TransactionNo);
                     imported++;
                 }
                 catch (ArgumentException ex)

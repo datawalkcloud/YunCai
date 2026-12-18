@@ -20,4 +20,8 @@
     <ProjectReference Include="..\YunCai\YunCai.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="Resources\chinamoney_ccpr_sample.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

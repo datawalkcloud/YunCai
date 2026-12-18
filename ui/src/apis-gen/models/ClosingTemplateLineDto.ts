@@ -103,6 +103,12 @@ export interface ClosingTemplateLineDto {
      * @memberof ClosingTemplateLineDto
      */
     amount?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof ClosingTemplateLineDto
+     */
+    percent?: number;
 }
 
 /**
@@ -136,6 +142,7 @@ export function ClosingTemplateLineDtoFromJSONTyped(json: any, ignoreDiscriminat
         'sourceAccountCode': json['sourceAccountCode'] == null ? undefined : json['sourceAccountCode'],
         'sourceAccountName': json['sourceAccountName'] == null ? undefined : json['sourceAccountName'],
         'amount': json['amount'] == null ? undefined : json['amount'],
+        'percent': json['percent'] == null ? undefined : json['percent'],
     };
 }
 
@@ -164,6 +171,7 @@ export function ClosingTemplateLineDtoToJSONTyped(value?: ClosingTemplateLineDto
         'sourceAccountCode': value['sourceAccountCode'],
         'sourceAccountName': value['sourceAccountName'],
         'amount': value['amount'],
+        'percent': value['percent'],
     };
 }
 

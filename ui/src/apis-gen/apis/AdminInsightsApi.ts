@@ -24,6 +24,7 @@ import {
 
 export interface AdminInsightsOverviewGetRequest {
     range?: number;
+    refresh?: boolean;
 }
 
 /**
@@ -36,6 +37,7 @@ export interface AdminInsightsApiInterface {
     /**
      * Creates request options for adminInsightsOverviewGet without sending the request
      * @param {number} [range] 
+     * @param {boolean} [refresh] 
      * @throws {RequiredError}
      * @memberof AdminInsightsApiInterface
      */
@@ -44,6 +46,7 @@ export interface AdminInsightsApiInterface {
     /**
      * 
      * @param {number} [range] 
+     * @param {boolean} [refresh] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof AdminInsightsApiInterface
@@ -69,6 +72,10 @@ export class AdminInsightsApi extends runtime.BaseAPI implements AdminInsightsAp
 
         if (requestParameters['range'] != null) {
             queryParameters['range'] = requestParameters['range'];
+        }
+
+        if (requestParameters['refresh'] != null) {
+            queryParameters['refresh'] = requestParameters['refresh'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};

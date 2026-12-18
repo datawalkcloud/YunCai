@@ -39,18 +39,47 @@ namespace YunCai.Modules.Invoices.Domain
         /// <summary>购 / 销方名称最大长度。</summary>
         public const int MaxPartnerLength = 200;
 
+        /// <summary>统一社会信用代码最大长度。</summary>
+        public const int MaxPartnerTaxNoLength = 50;
+
         /// <summary>
         /// 销项「未开具发票」种类：电商顾客不要票、跨境不对个人开票的未开票收入，
         /// 直接在销项发票池按所属期确认销售额，无需真实发票号码（号码由系统生成占位号）。
         /// </summary>
         public const string UninvoicedType = "未开具发票";
 
+        /// <summary>
+        /// 进项「未取得发票」种类：无法取得进项发票的费用（无票费用），
+        /// 同样免真实发票号码；因无扣税凭证不得抵扣进项，税率按 0 全额计入成本。
+        /// </summary>
+        public const string UninvoicedTypePurchase = "未取得发票";
+
         /// <summary>占位发票号前缀，形如 <c>WK202608-1</c>（WK + 开票年月 + 当月序号）。</summary>
         public const string UninvoicedNoPrefix = "WK";
 
-        /// <summary>是否为「未开具发票」种类（免真实发票号码）。</summary>
+        /// <summary>是否为无票种类（销项「未开具发票」/ 进项「未取得发票」，均免真实发票号码）。</summary>
         public static bool IsUninvoiced(string? invoiceType)
-            => string.Equals(invoiceType?.Trim(), UninvoicedType, System.StringComparison.Ordinal);
+        {
+            var type = invoiceType?.Trim();
+            return type == UninvoicedType || type == UninvoicedTypePurchase;
+        }
+
+        /// <summary>
+        /// 明细行录入草稿：核心四字段 + 规格/单位/数量 + 税务归类字段（征税项目 / 计税方法 / 印花税税目 / 子目，均可空）。
+        /// 税务字段仅存储与展示，不改变既有税额 / 印花税口径。
+        /// </summary>
+        public readonly record struct LineDraft(
+            string GoodsName,
+            decimal Amount,
+            decimal TaxRate,
+            decimal TaxAmount,
+            string? TaxItem = null,
+            int? TaxMethod = null,
+            string? StampTaxItem = null,
+            string? StampTaxSubitem = null,
+            string? Spec = null,
+            string? Unit = null,
+            decimal? Quantity = null);
 
         private readonly List<InvoiceLine> _lines = new();
 
@@ -103,11 +132,29 @@ namespace YunCai.Modules.Invoices.Domain
         /// <summary>开票日期。</summary>
         public DateOnly IssueDate { get; private set; }
 
+        /// <summary>发票代码（旧式发票 10-12 位代码），可为空。</summary>
+        public string? InvoiceCode { get; private set; }
+
         /// <summary>发票号码，同一账套同一方向内唯一。</summary>
         public string InvoiceNo { get; private set; } = null!;
 
         /// <summary>客户名称（销项）/ 供应商名称（进项）。</summary>
         public string PartnerName { get; private set; } = null!;
+
+        /// <summary>客户 / 供应商统一社会信用代码，可为空。</summary>
+        public string? PartnerTaxNo { get; private set; }
+
+        /// <summary>表头辅助核算：项目（指向 assist_items），可为空。</summary>
+        public Guid? ProjectId { get; private set; }
+
+        /// <summary>表头辅助核算：部门，可为空。</summary>
+        public Guid? DepartmentId { get; private set; }
+
+        /// <summary>表头辅助核算：职员，可为空。</summary>
+        public Guid? EmployeeId { get; private set; }
+
+        /// <summary>选用的发票凭证模板（为空则生成凭证时按编码取默认科目），可为空。</summary>
+        public Guid? VoucherTemplateId { get; private set; }
 
         /// <summary>业务类型，可为空。</summary>
         public string? BizType { get; private set; }
@@ -208,11 +255,47 @@ namespace YunCai.Modules.Invoices.Domain
             Remark = Normalize(remark);
         }
 
+        /// <summary>设置发票代码（税局导出导入用），可为空。</summary>
+        public void SetInvoiceCode(string? invoiceCode)
+            => InvoiceCode = Normalize(invoiceCode);
+
         /// <summary>
-        /// 整体替换商品明细行。行金额必须非零（红冲发票由税局取票导入，允许负数），税率 0-100。
+        /// 设置录入增强字段：统一社会信用代码 + 表头辅助核算（项目 / 部门 / 职员）+ 凭证模板。
+        /// 与 Create / Update 分开，避免主构造参数膨胀；空值归一为 null。
+        /// </summary>
+        public void SetBookingContext(
+            string? partnerTaxNo,
+            Guid? projectId,
+            Guid? departmentId,
+            Guid? employeeId,
+            Guid? voucherTemplateId)
+        {
+            var tax = Normalize(partnerTaxNo);
+            if (tax is not null && tax.Length > MaxPartnerTaxNoLength)
+            {
+                throw new ArgumentException($"统一社会信用代码不能超过 {MaxPartnerTaxNoLength} 个字符。");
+            }
+
+            PartnerTaxNo = tax;
+            ProjectId = projectId;
+            DepartmentId = departmentId;
+            EmployeeId = employeeId;
+            VoucherTemplateId = voucherTemplateId;
+        }
+
+        /// <summary>
+        /// 整体替换商品明细行（核心四字段版，兼容导入 / 旧调用）。行金额必须非零（红冲发票由税局取票导入，允许负数），税率 0-100。
         /// </summary>
         public void ReplaceLines(
             IReadOnlyList<(string goodsName, decimal amount, decimal taxRate, decimal taxAmount)> lines,
+            bool allowNegative = false)
+            => ReplaceLines(
+                lines.Select(l => new LineDraft(l.goodsName, l.amount, l.taxRate, l.taxAmount)).ToList(),
+                allowNegative);
+
+        /// <summary>整体替换商品明细行（含税务归类字段）。校验口径与四字段版一致。</summary>
+        public void ReplaceLines(
+            IReadOnlyList<LineDraft> lines,
             bool allowNegative = false)
         {
             if (lines.Count == 0)
@@ -223,7 +306,8 @@ namespace YunCai.Modules.Invoices.Domain
             var result = new List<InvoiceLine>();
             for (var i = 0; i < lines.Count; i++)
             {
-                var (goodsName, amount, taxRate, taxAmount) = lines[i];
+                var line = lines[i];
+                var (goodsName, amount, taxRate, taxAmount) = (line.GoodsName, line.Amount, line.TaxRate, line.TaxAmount);
                 if (string.IsNullOrWhiteSpace(goodsName))
                 {
                     throw new ArgumentException($"第 {i + 1} 行商品名称不能为空。");
@@ -244,7 +328,15 @@ namespace YunCai.Modules.Invoices.Domain
                     throw new ArgumentException($"第 {i + 1} 行税额不能为负数。");
                 }
 
-                result.Add(new InvoiceLine(Guid.NewGuid(), Id, i + 1, goodsName.Trim(), amount, taxRate, taxAmount));
+                if (line.TaxMethod is { } method && method is not (0 or 1))
+                {
+                    throw new ArgumentException($"第 {i + 1} 行计税方法无效（0 一般 / 1 简易）。");
+                }
+
+                result.Add(new InvoiceLine(
+                    Guid.NewGuid(), Id, i + 1, goodsName.Trim(), amount, taxRate, taxAmount,
+                    Normalize(line.TaxItem), line.TaxMethod, Normalize(line.StampTaxItem), Normalize(line.StampTaxSubitem),
+                    Normalize(line.Spec), Normalize(line.Unit), line.Quantity));
             }
 
             _lines.Clear();
@@ -356,7 +448,21 @@ namespace YunCai.Modules.Invoices.Domain
         {
         }
 
-        internal InvoiceLine(Guid id, Guid invoiceId, int lineNumber, string goodsName, decimal amount, decimal taxRate, decimal taxAmount)
+        internal InvoiceLine(
+            Guid id,
+            Guid invoiceId,
+            int lineNumber,
+            string goodsName,
+            decimal amount,
+            decimal taxRate,
+            decimal taxAmount,
+            string? taxItem = null,
+            int? taxMethod = null,
+            string? stampTaxItem = null,
+            string? stampTaxSubitem = null,
+            string? spec = null,
+            string? unit = null,
+            decimal? quantity = null)
         {
             Id = id;
             InvoiceId = invoiceId;
@@ -365,6 +471,13 @@ namespace YunCai.Modules.Invoices.Domain
             Amount = amount;
             TaxRate = taxRate;
             TaxAmount = taxAmount;
+            TaxItem = taxItem;
+            TaxMethod = taxMethod;
+            StampTaxItem = stampTaxItem;
+            StampTaxSubitem = stampTaxSubitem;
+            Spec = spec;
+            Unit = unit;
+            Quantity = quantity;
         }
 
         /// <summary>明细行标识。</summary>
@@ -387,5 +500,26 @@ namespace YunCai.Modules.Invoices.Domain
 
         /// <summary>税额。</summary>
         public decimal TaxAmount { get; private set; }
+
+        /// <summary>征税项目（货物 / 劳务 / 服务…），仅记录与展示，可为空。</summary>
+        public string? TaxItem { get; private set; }
+
+        /// <summary>计税方法：0 一般计税 / 1 简易计税，可为空。</summary>
+        public int? TaxMethod { get; private set; }
+
+        /// <summary>印花税税目，仅记录与展示，可为空。</summary>
+        public string? StampTaxItem { get; private set; }
+
+        /// <summary>印花税子目，仅记录与展示，可为空。</summary>
+        public string? StampTaxSubitem { get; private set; }
+
+        /// <summary>规格型号，可为空。</summary>
+        public string? Spec { get; private set; }
+
+        /// <summary>单位，可为空。</summary>
+        public string? Unit { get; private set; }
+
+        /// <summary>数量，可为空。</summary>
+        public decimal? Quantity { get; private set; }
     }
 }

@@ -4,6 +4,11 @@ All URIs are relative to *http://localhost:5271*
 
 | Method | HTTP request | Description |
 |------------- | ------------- | -------------|
+| [**accountsetsAccountSetIdClosingAmortizationPlansGeneratePost**](ClosingApi.md#accountsetsaccountsetidclosingamortizationplansgeneratepost) | **POST** /accountsets/{accountSetId}/closing/amortization-plans/generate |  |
+| [**accountsetsAccountSetIdClosingAmortizationPlansGet**](ClosingApi.md#accountsetsaccountsetidclosingamortizationplansget) | **GET** /accountsets/{accountSetId}/closing/amortization-plans |  |
+| [**accountsetsAccountSetIdClosingAmortizationPlansPlanIdDelete**](ClosingApi.md#accountsetsaccountsetidclosingamortizationplansplaniddelete) | **DELETE** /accountsets/{accountSetId}/closing/amortization-plans/{planId} |  |
+| [**accountsetsAccountSetIdClosingAmortizationPlansPlanIdPut**](ClosingApi.md#accountsetsaccountsetidclosingamortizationplansplanidput) | **PUT** /accountsets/{accountSetId}/closing/amortization-plans/{planId} |  |
+| [**accountsetsAccountSetIdClosingAmortizationPlansPost**](ClosingApi.md#accountsetsaccountsetidclosingamortizationplanspost) | **POST** /accountsets/{accountSetId}/closing/amortization-plans |  |
 | [**accountsetsAccountSetIdClosingCancelCarryPost**](ClosingApi.md#accountsetsaccountsetidclosingcancelcarrypost) | **POST** /accountsets/{accountSetId}/closing/cancel-carry |  |
 | [**accountsetsAccountSetIdClosingCarryBatchPost**](ClosingApi.md#accountsetsaccountsetidclosingcarrybatchpost) | **POST** /accountsets/{accountSetId}/closing/carry-batch |  |
 | [**accountsetsAccountSetIdClosingCarryForwardPost**](ClosingApi.md#accountsetsaccountsetidclosingcarryforwardpost) | **POST** /accountsets/{accountSetId}/closing/carry-forward |  |
@@ -23,6 +28,346 @@ All URIs are relative to *http://localhost:5271*
 | [**accountsetsAccountSetIdClosingTemplatesTemplateIdDelete**](ClosingApi.md#accountsetsaccountsetidclosingtemplatestemplateiddelete) | **DELETE** /accountsets/{accountSetId}/closing/templates/{templateId} |  |
 | [**accountsetsAccountSetIdClosingTemplatesTemplateIdPut**](ClosingApi.md#accountsetsaccountsetidclosingtemplatestemplateidput) | **PUT** /accountsets/{accountSetId}/closing/templates/{templateId} |  |
 
+
+
+## accountsetsAccountSetIdClosingAmortizationPlansGeneratePost
+
+> GenerateAmortizationResultDto accountsetsAccountSetIdClosingAmortizationPlansGeneratePost(accountSetId, generateAmortizationRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  ClosingApi,
+} from '';
+import type { AccountsetsAccountSetIdClosingAmortizationPlansGeneratePostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new ClosingApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // GenerateAmortizationRequest
+    generateAmortizationRequest: ...,
+  } satisfies AccountsetsAccountSetIdClosingAmortizationPlansGeneratePostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdClosingAmortizationPlansGeneratePost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **generateAmortizationRequest** | [GenerateAmortizationRequest](GenerateAmortizationRequest.md) |  | |
+
+### Return type
+
+[**GenerateAmortizationResultDto**](GenerateAmortizationResultDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdClosingAmortizationPlansGet
+
+> Array&lt;AmortizationPlanDto&gt; accountsetsAccountSetIdClosingAmortizationPlansGet(accountSetId)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  ClosingApi,
+} from '';
+import type { AccountsetsAccountSetIdClosingAmortizationPlansGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new ClosingApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdClosingAmortizationPlansGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdClosingAmortizationPlansGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+[**Array&lt;AmortizationPlanDto&gt;**](AmortizationPlanDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdClosingAmortizationPlansPlanIdDelete
+
+> accountsetsAccountSetIdClosingAmortizationPlansPlanIdDelete(accountSetId, planId)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  ClosingApi,
+} from '';
+import type { AccountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new ClosingApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    planId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdClosingAmortizationPlansPlanIdDelete(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **planId** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdClosingAmortizationPlansPlanIdPut
+
+> AmortizationPlanDto accountsetsAccountSetIdClosingAmortizationPlansPlanIdPut(accountSetId, planId, saveAmortizationPlanRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  ClosingApi,
+} from '';
+import type { AccountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new ClosingApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    planId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // SaveAmortizationPlanRequest
+    saveAmortizationPlanRequest: ...,
+  } satisfies AccountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdClosingAmortizationPlansPlanIdPut(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **planId** | `string` |  | [Defaults to `undefined`] |
+| **saveAmortizationPlanRequest** | [SaveAmortizationPlanRequest](SaveAmortizationPlanRequest.md) |  | |
+
+### Return type
+
+[**AmortizationPlanDto**](AmortizationPlanDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdClosingAmortizationPlansPost
+
+> AmortizationPlanDto accountsetsAccountSetIdClosingAmortizationPlansPost(accountSetId, saveAmortizationPlanRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  ClosingApi,
+} from '';
+import type { AccountsetsAccountSetIdClosingAmortizationPlansPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new ClosingApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // SaveAmortizationPlanRequest
+    saveAmortizationPlanRequest: ...,
+  } satisfies AccountsetsAccountSetIdClosingAmortizationPlansPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdClosingAmortizationPlansPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **saveAmortizationPlanRequest** | [SaveAmortizationPlanRequest](SaveAmortizationPlanRequest.md) |  | |
+
+### Return type
+
+[**AmortizationPlanDto**](AmortizationPlanDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 
 
 ## accountsetsAccountSetIdClosingCancelCarryPost

@@ -135,6 +135,12 @@ export interface AccountsetsAccountSetIdSalaryEmployeesImportPostRequest {
     file?: Blob;
 }
 
+export interface AccountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRequest {
+    accountSetId: string;
+    updateExisting?: boolean;
+    file?: Blob;
+}
+
 export interface AccountsetsAccountSetIdSalaryEmployeesImportTemplateGetRequest {
     accountSetId: string;
 }
@@ -516,6 +522,31 @@ export interface SalariesApiInterface {
     /**
      */
     accountsetsAccountSetIdSalaryEmployeesImportPost(requestParameters: AccountsetsAccountSetIdSalaryEmployeesImportPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<EmployeeImportResultDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdSalaryEmployeesImportTaxTablePost without sending the request
+     * @param {string} accountSetId 
+     * @param {boolean} [updateExisting] 
+     * @param {Blob} [file] 
+     * @throws {RequiredError}
+     * @memberof SalariesApiInterface
+     */
+    accountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {boolean} [updateExisting] 
+     * @param {Blob} [file] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SalariesApiInterface
+     */
+    accountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRaw(requestParameters: AccountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<EmployeeImportResultDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdSalaryEmployeesImportTaxTablePost(requestParameters: AccountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<EmployeeImportResultDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdSalaryEmployeesImportTemplateGet without sending the request
@@ -1538,6 +1569,74 @@ export class SalariesApi extends runtime.BaseAPI implements SalariesApiInterface
      */
     async accountsetsAccountSetIdSalaryEmployeesImportPost(requestParameters: AccountsetsAccountSetIdSalaryEmployeesImportPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<EmployeeImportResultDto> {
         const response = await this.accountsetsAccountSetIdSalaryEmployeesImportPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdSalaryEmployeesImportTaxTablePost without sending the request
+     */
+    async accountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdSalaryEmployeesImportTaxTablePost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['updateExisting'] != null) {
+            queryParameters['updateExisting'] = requestParameters['updateExisting'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        const consumes: runtime.Consume[] = [
+            { contentType: 'multipart/form-data' },
+        ];
+        // @ts-ignore: canConsumeForm may be unused
+        const canConsumeForm = runtime.canConsumeForm(consumes);
+
+        let formParams: { append(param: string, value: any): any };
+        let useForm = false;
+        // use FormData to transmit files using content-type "multipart/form-data"
+        useForm = canConsumeForm;
+        if (useForm) {
+            formParams = new FormData();
+        } else {
+            formParams = new URLSearchParams();
+        }
+
+        if (requestParameters['file'] != null) {
+            formParams.append('file', requestParameters['file'] as any);
+        }
+
+
+        let urlPath = `/accountsets/{accountSetId}/salary/employees/import-tax-table`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: formParams,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRaw(requestParameters: AccountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<EmployeeImportResultDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => EmployeeImportResultDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdSalaryEmployeesImportTaxTablePost(requestParameters: AccountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<EmployeeImportResultDto> {
+        const response = await this.accountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

@@ -15,6 +15,7 @@
 
 import * as runtime from '../runtime';
 import type {
+  AmortizationPlanDto,
   CancelCarryResultDto,
   CarryBatchResultDto,
   CarryForwardPreviewDto,
@@ -26,14 +27,19 @@ import type {
   ClosingStatusDto,
   ClosingTemplateDto,
   ClosingTemplatePreviewDto,
+  GenerateAmortizationRequest,
+  GenerateAmortizationResultDto,
   GeneratePreCloseRequest,
   GeneratePreCloseResultDto,
   PreCloseListDto,
   RenumberGapsResultDto,
+  SaveAmortizationPlanRequest,
   SaveClosingTemplateRequest,
   TransferRetainedResultDto,
 } from '../models/index';
 import {
+    AmortizationPlanDtoFromJSON,
+    AmortizationPlanDtoToJSON,
     CancelCarryResultDtoFromJSON,
     CancelCarryResultDtoToJSON,
     CarryBatchResultDtoFromJSON,
@@ -56,6 +62,10 @@ import {
     ClosingTemplateDtoToJSON,
     ClosingTemplatePreviewDtoFromJSON,
     ClosingTemplatePreviewDtoToJSON,
+    GenerateAmortizationRequestFromJSON,
+    GenerateAmortizationRequestToJSON,
+    GenerateAmortizationResultDtoFromJSON,
+    GenerateAmortizationResultDtoToJSON,
     GeneratePreCloseRequestFromJSON,
     GeneratePreCloseRequestToJSON,
     GeneratePreCloseResultDtoFromJSON,
@@ -64,11 +74,38 @@ import {
     PreCloseListDtoToJSON,
     RenumberGapsResultDtoFromJSON,
     RenumberGapsResultDtoToJSON,
+    SaveAmortizationPlanRequestFromJSON,
+    SaveAmortizationPlanRequestToJSON,
     SaveClosingTemplateRequestFromJSON,
     SaveClosingTemplateRequestToJSON,
     TransferRetainedResultDtoFromJSON,
     TransferRetainedResultDtoToJSON,
 } from '../models/index';
+
+export interface AccountsetsAccountSetIdClosingAmortizationPlansGeneratePostRequest {
+    accountSetId: string;
+    generateAmortizationRequest: GenerateAmortizationRequest;
+}
+
+export interface AccountsetsAccountSetIdClosingAmortizationPlansGetRequest {
+    accountSetId: string;
+}
+
+export interface AccountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRequest {
+    accountSetId: string;
+    planId: string;
+}
+
+export interface AccountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRequest {
+    accountSetId: string;
+    planId: string;
+    saveAmortizationPlanRequest: SaveAmortizationPlanRequest;
+}
+
+export interface AccountsetsAccountSetIdClosingAmortizationPlansPostRequest {
+    accountSetId: string;
+    saveAmortizationPlanRequest: SaveAmortizationPlanRequest;
+}
 
 export interface AccountsetsAccountSetIdClosingCancelCarryPostRequest {
     accountSetId: string;
@@ -168,6 +205,121 @@ export interface AccountsetsAccountSetIdClosingTemplatesTemplateIdPutRequest {
  * @interface ClosingApiInterface
  */
 export interface ClosingApiInterface {
+    /**
+     * Creates request options for accountsetsAccountSetIdClosingAmortizationPlansGeneratePost without sending the request
+     * @param {string} accountSetId 
+     * @param {GenerateAmortizationRequest} generateAmortizationRequest 
+     * @throws {RequiredError}
+     * @memberof ClosingApiInterface
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansGeneratePostRequestOpts(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansGeneratePostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {GenerateAmortizationRequest} generateAmortizationRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ClosingApiInterface
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansGeneratePostRaw(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansGeneratePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<GenerateAmortizationResultDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansGeneratePost(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansGeneratePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GenerateAmortizationResultDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdClosingAmortizationPlansGet without sending the request
+     * @param {string} accountSetId 
+     * @throws {RequiredError}
+     * @memberof ClosingApiInterface
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansGetRequestOpts(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ClosingApiInterface
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansGetRaw(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AmortizationPlanDto>>>;
+
+    /**
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansGet(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AmortizationPlanDto>>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdClosingAmortizationPlansPlanIdDelete without sending the request
+     * @param {string} accountSetId 
+     * @param {string} planId 
+     * @throws {RequiredError}
+     * @memberof ClosingApiInterface
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRequestOpts(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} planId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ClosingApiInterface
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRaw(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansPlanIdDelete(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdClosingAmortizationPlansPlanIdPut without sending the request
+     * @param {string} accountSetId 
+     * @param {string} planId 
+     * @param {SaveAmortizationPlanRequest} saveAmortizationPlanRequest 
+     * @throws {RequiredError}
+     * @memberof ClosingApiInterface
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRequestOpts(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} planId 
+     * @param {SaveAmortizationPlanRequest} saveAmortizationPlanRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ClosingApiInterface
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRaw(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AmortizationPlanDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansPlanIdPut(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AmortizationPlanDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdClosingAmortizationPlansPost without sending the request
+     * @param {string} accountSetId 
+     * @param {SaveAmortizationPlanRequest} saveAmortizationPlanRequest 
+     * @throws {RequiredError}
+     * @memberof ClosingApiInterface
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansPostRequestOpts(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {SaveAmortizationPlanRequest} saveAmortizationPlanRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ClosingApiInterface
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansPostRaw(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AmortizationPlanDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdClosingAmortizationPlansPost(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AmortizationPlanDto>;
+
     /**
      * Creates request options for accountsetsAccountSetIdClosingCancelCarryPost without sending the request
      * @param {string} accountSetId 
@@ -590,6 +742,266 @@ export interface ClosingApiInterface {
  * 
  */
 export class ClosingApi extends runtime.BaseAPI implements ClosingApiInterface {
+
+    /**
+     * Creates request options for accountsetsAccountSetIdClosingAmortizationPlansGeneratePost without sending the request
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansGeneratePostRequestOpts(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansGeneratePostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdClosingAmortizationPlansGeneratePost().'
+            );
+        }
+
+        if (requestParameters['generateAmortizationRequest'] == null) {
+            throw new runtime.RequiredError(
+                'generateAmortizationRequest',
+                'Required parameter "generateAmortizationRequest" was null or undefined when calling accountsetsAccountSetIdClosingAmortizationPlansGeneratePost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/closing/amortization-plans/generate`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: GenerateAmortizationRequestToJSON(requestParameters['generateAmortizationRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansGeneratePostRaw(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansGeneratePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<GenerateAmortizationResultDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdClosingAmortizationPlansGeneratePostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => GenerateAmortizationResultDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansGeneratePost(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansGeneratePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GenerateAmortizationResultDto> {
+        const response = await this.accountsetsAccountSetIdClosingAmortizationPlansGeneratePostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdClosingAmortizationPlansGet without sending the request
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansGetRequestOpts(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdClosingAmortizationPlansGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/closing/amortization-plans`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansGetRaw(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AmortizationPlanDto>>> {
+        const requestOptions = await this.accountsetsAccountSetIdClosingAmortizationPlansGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(AmortizationPlanDtoFromJSON));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansGet(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AmortizationPlanDto>> {
+        const response = await this.accountsetsAccountSetIdClosingAmortizationPlansGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdClosingAmortizationPlansPlanIdDelete without sending the request
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRequestOpts(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdClosingAmortizationPlansPlanIdDelete().'
+            );
+        }
+
+        if (requestParameters['planId'] == null) {
+            throw new runtime.RequiredError(
+                'planId',
+                'Required parameter "planId" was null or undefined when calling accountsetsAccountSetIdClosingAmortizationPlansPlanIdDelete().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/closing/amortization-plans/{planId}`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"planId"}}`, encodeURIComponent(String(requestParameters['planId'])));
+
+        return {
+            path: urlPath,
+            method: 'DELETE',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRaw(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansPlanIdDelete(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdClosingAmortizationPlansPlanIdDeleteRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdClosingAmortizationPlansPlanIdPut without sending the request
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRequestOpts(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdClosingAmortizationPlansPlanIdPut().'
+            );
+        }
+
+        if (requestParameters['planId'] == null) {
+            throw new runtime.RequiredError(
+                'planId',
+                'Required parameter "planId" was null or undefined when calling accountsetsAccountSetIdClosingAmortizationPlansPlanIdPut().'
+            );
+        }
+
+        if (requestParameters['saveAmortizationPlanRequest'] == null) {
+            throw new runtime.RequiredError(
+                'saveAmortizationPlanRequest',
+                'Required parameter "saveAmortizationPlanRequest" was null or undefined when calling accountsetsAccountSetIdClosingAmortizationPlansPlanIdPut().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/closing/amortization-plans/{planId}`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"planId"}}`, encodeURIComponent(String(requestParameters['planId'])));
+
+        return {
+            path: urlPath,
+            method: 'PUT',
+            headers: headerParameters,
+            query: queryParameters,
+            body: SaveAmortizationPlanRequestToJSON(requestParameters['saveAmortizationPlanRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRaw(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AmortizationPlanDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => AmortizationPlanDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansPlanIdPut(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AmortizationPlanDto> {
+        const response = await this.accountsetsAccountSetIdClosingAmortizationPlansPlanIdPutRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdClosingAmortizationPlansPost without sending the request
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansPostRequestOpts(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdClosingAmortizationPlansPost().'
+            );
+        }
+
+        if (requestParameters['saveAmortizationPlanRequest'] == null) {
+            throw new runtime.RequiredError(
+                'saveAmortizationPlanRequest',
+                'Required parameter "saveAmortizationPlanRequest" was null or undefined when calling accountsetsAccountSetIdClosingAmortizationPlansPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/closing/amortization-plans`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: SaveAmortizationPlanRequestToJSON(requestParameters['saveAmortizationPlanRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansPostRaw(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AmortizationPlanDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdClosingAmortizationPlansPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => AmortizationPlanDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdClosingAmortizationPlansPost(requestParameters: AccountsetsAccountSetIdClosingAmortizationPlansPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AmortizationPlanDto> {
+        const response = await this.accountsetsAccountSetIdClosingAmortizationPlansPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
 
     /**
      * Creates request options for accountsetsAccountSetIdClosingCancelCarryPost without sending the request

@@ -34,6 +34,7 @@ Name | Type
 `subjectText` | string
 `statusText` | string
 `hireDate` | Date
+`leaveDate` | Date
 `remark` | string
 
 ## Example
@@ -71,6 +72,7 @@ const example = {
   "subjectText": null,
   "statusText": null,
   "hireDate": null,
+  "leaveDate": null,
   "remark": null,
 } satisfies EmployeeDto
 

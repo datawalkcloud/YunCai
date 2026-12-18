@@ -147,6 +147,30 @@ export interface BillDto {
     remark?: string | null;
     /**
      * 
+     * @type {Date}
+     * @memberof BillDto
+     */
+    discountDate?: Date | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof BillDto
+     */
+    discountRate?: number | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof BillDto
+     */
+    discountInterest?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof BillDto
+     */
+    netAmount?: number;
+    /**
+     * 
      * @type {string}
      * @memberof BillDto
      */
@@ -203,6 +227,10 @@ export function BillDtoFromJSONTyped(json: any, ignoreDiscriminator: boolean): B
         'statusText': json['statusText'] == null ? undefined : json['statusText'],
         'transferable': json['transferable'] == null ? undefined : json['transferable'],
         'remark': json['remark'] == null ? undefined : json['remark'],
+        'discountDate': json['discountDate'] == null ? undefined : (new Date(json['discountDate'])),
+        'discountRate': json['discountRate'] == null ? undefined : json['discountRate'],
+        'discountInterest': json['discountInterest'] == null ? undefined : json['discountInterest'],
+        'netAmount': json['netAmount'] == null ? undefined : json['netAmount'],
         'voucherId': json['voucherId'] == null ? undefined : json['voucherId'],
         'voucherNo': json['voucherNo'] == null ? undefined : json['voucherNo'],
         'attachmentCount': json['attachmentCount'] == null ? undefined : json['attachmentCount'],
@@ -241,6 +269,10 @@ export function BillDtoToJSONTyped(value?: BillDto | null, ignoreDiscriminator: 
         'statusText': value['statusText'],
         'transferable': value['transferable'],
         'remark': value['remark'],
+        'discountDate': value['discountDate'] == null ? value['discountDate'] : value['discountDate'].toISOString().substring(0,10),
+        'discountRate': value['discountRate'],
+        'discountInterest': value['discountInterest'],
+        'netAmount': value['netAmount'],
         'voucherId': value['voucherId'],
         'voucherNo': value['voucherNo'],
         'attachmentCount': value['attachmentCount'],

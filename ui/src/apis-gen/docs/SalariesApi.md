@@ -17,6 +17,7 @@ All URIs are relative to *http://localhost:5271*
 | [**accountsetsAccountSetIdSalaryEmployeesIdDelete**](SalariesApi.md#accountsetsaccountsetidsalaryemployeesiddelete) | **DELETE** /accountsets/{accountSetId}/salary/employees/{id} |  |
 | [**accountsetsAccountSetIdSalaryEmployeesIdPut**](SalariesApi.md#accountsetsaccountsetidsalaryemployeesidput) | **PUT** /accountsets/{accountSetId}/salary/employees/{id} |  |
 | [**accountsetsAccountSetIdSalaryEmployeesImportPost**](SalariesApi.md#accountsetsaccountsetidsalaryemployeesimportpost) | **POST** /accountsets/{accountSetId}/salary/employees/import |  |
+| [**accountsetsAccountSetIdSalaryEmployeesImportTaxTablePost**](SalariesApi.md#accountsetsaccountsetidsalaryemployeesimporttaxtablepost) | **POST** /accountsets/{accountSetId}/salary/employees/import-tax-table |  |
 | [**accountsetsAccountSetIdSalaryEmployeesImportTemplateGet**](SalariesApi.md#accountsetsaccountsetidsalaryemployeesimporttemplateget) | **GET** /accountsets/{accountSetId}/salary/employees/import-template |  |
 | [**accountsetsAccountSetIdSalaryEmployeesPost**](SalariesApi.md#accountsetsaccountsetidsalaryemployeespost) | **POST** /accountsets/{accountSetId}/salary/employees |  |
 | [**accountsetsAccountSetIdSalaryEmployeesSyncFromIitPost**](SalariesApi.md#accountsetsaccountsetidsalaryemployeessyncfromiitpost) | **POST** /accountsets/{accountSetId}/salary/employees/sync-from-iit |  |
@@ -895,6 +896,77 @@ example().catch(console.error);
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
 | **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **file** | `Blob` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**EmployeeImportResultDto**](EmployeeImportResultDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `multipart/form-data`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdSalaryEmployeesImportTaxTablePost
+
+> EmployeeImportResultDto accountsetsAccountSetIdSalaryEmployeesImportTaxTablePost(accountSetId, updateExisting, file)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  SalariesApi,
+} from '';
+import type { AccountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new SalariesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // boolean (optional)
+    updateExisting: true,
+    // Blob (optional)
+    file: BINARY_DATA_HERE,
+  } satisfies AccountsetsAccountSetIdSalaryEmployeesImportTaxTablePostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdSalaryEmployeesImportTaxTablePost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **updateExisting** | `boolean` |  | [Optional] [Defaults to `true`] |
 | **file** | `Blob` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type

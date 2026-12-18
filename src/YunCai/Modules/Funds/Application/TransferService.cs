@@ -157,6 +157,9 @@ namespace YunCai.Modules.Funds.Application
         /// <summary>由转账生成一张凭证（借 转入科目 / 贷 转出科目），并回写两端流水的关联凭证。</summary>
         public async Task<Guid> GenerateVoucherAsync(Guid accountSetId, Guid id, string preparer, string? word, CancellationToken cancellationToken = default)
         {
+            var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
+                             ?? throw new JournalException("指定的账套不存在。");
+
             var transfer = await _transferRepository.GetByIdAsync(accountSetId, id, cancellationToken)
                            ?? throw new JournalException("指定的内部转账不存在。");
 
@@ -177,6 +180,16 @@ namespace YunCai.Modules.Funds.Application
                             ?? throw new JournalException("转入账户对应的科目不存在。");
 
             var finalWord = string.IsNullOrWhiteSpace(word) ? "记" : word.Trim();
+
+            try
+            {
+                accountSet.GuardVoucherBookable(finalWord, transfer.Date);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new JournalException(ex.Message);
+            }
+
             var number = await _voucherRepository.GetMaxNumberAsync(accountSetId, finalWord, cancellationToken) + 1;
 
             Voucher voucher;
@@ -186,6 +199,7 @@ namespace YunCai.Modules.Funds.Application
                 // 借 转入科目 / 贷 转出科目。
                 voucher.AddEntry(transfer.Summary, toAccount.Id, transfer.Amount, 0m);
                 voucher.AddEntry(transfer.Summary, fromAccount.Id, 0m, transfer.Amount);
+                voucher.Post();
             }
             catch (ArgumentException ex)
             {
@@ -193,7 +207,6 @@ namespace YunCai.Modules.Funds.Application
             }
 
             await _voucherRepository.AddAsync(voucher, cancellationToken);
-            await _voucherRepository.SaveChangesAsync(cancellationToken);
 
             // 回写转账与两端流水的关联凭证（分录其余字段保持不变）。
             transfer.AttachVoucher(voucher.Id);

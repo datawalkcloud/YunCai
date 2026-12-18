@@ -134,7 +134,8 @@ namespace YunCai.Modules.Funds.Domain
             string? settlementMethod = null,
             string? billNo = null,
             string? remark = null,
-            string? source = null)
+            string? source = null,
+            string? transactionNo = null)
         {
             GuardEntry(summary, income, expense);
 
@@ -153,7 +154,8 @@ namespace YunCai.Modules.Funds.Domain
                 Normalize(settlementMethod),
                 Normalize(billNo),
                 Normalize(remark),
-                Normalize(source));
+                Normalize(source),
+                Normalize(transactionNo));
 
             _entries.Add(entry);
             Reindex();
@@ -181,17 +183,18 @@ namespace YunCai.Modules.Funds.Domain
             Reindex();
         }
 
-        /// <summary>单独改写一笔流水的附加信息：结算方式 / 票据号 / 备注 / 流水来源。</summary>
+        /// <summary>单独改写一笔流水的附加信息：结算方式 / 票据号 / 备注 / 流水来源 / 平台流水号。</summary>
         public void SetEntryExtras(
             Guid entryId,
             string? settlementMethod = null,
             string? billNo = null,
             string? remark = null,
-            string? source = null)
+            string? source = null,
+            string? transactionNo = null)
         {
             var entry = _entries.FirstOrDefault(e => e.Id == entryId)
                         ?? throw new InvalidOperationException("日记账分录不存在。");
-            entry.SetExtras(Normalize(settlementMethod), Normalize(billNo), Normalize(remark), Normalize(source));
+            entry.SetExtras(Normalize(settlementMethod), Normalize(billNo), Normalize(remark), Normalize(source), Normalize(transactionNo));
         }
 
         /// <summary>删除一笔流水，删除后自动重排序号与余额。</summary>

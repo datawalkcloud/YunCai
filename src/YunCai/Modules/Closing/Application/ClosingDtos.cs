@@ -373,6 +373,9 @@ namespace YunCai.Modules.Closing.Application
 
         /// <summary>固定金额（仅 SourceType=1 时使用）。</summary>
         public decimal Amount { get; init; }
+
+        /// <summary>计提比例（百分比，仅取数型行生效；固定金额行恒为 100）。</summary>
+        public decimal Percent { get; init; } = 100m;
     }
 
     /// <summary>保存结转模板请求（新增与编辑共用；编辑时整体替换行）。</summary>
@@ -400,6 +403,9 @@ namespace YunCai.Modules.Closing.Application
 
         /// <summary>固定金额（仅 SourceType=Fixed 时使用）。</summary>
         public decimal Amount { get; init; }
+
+        /// <summary>计提比例（百分比，仅取数型行生效；缺省或 0 视为 100 全额）。</summary>
+        public decimal Percent { get; init; } = 100m;
     }
 
     /// <summary>结转模板预览：按指定期间计算各模板将生成的金额与平衡情况。</summary>

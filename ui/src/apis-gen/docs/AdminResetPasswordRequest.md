@@ -6,6 +6,7 @@
 
 Name | Type
 ------------ | -------------
+`mode` | string
 `newPassword` | string
 
 ## Example
@@ -15,6 +16,7 @@ import type { AdminResetPasswordRequest } from ''
 
 // TODO: Update the object below with actual values
 const example = {
+  "mode": null,
   "newPassword": null,
 } satisfies AdminResetPasswordRequest
 

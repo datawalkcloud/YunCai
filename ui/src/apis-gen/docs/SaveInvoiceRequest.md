@@ -9,8 +9,14 @@ Name | Type
 `invoiceType` | string
 `inputDate` | Date
 `issueDate` | Date
+`invoiceCode` | string
 `invoiceNo` | string
 `partnerName` | string
+`partnerTaxNo` | string
+`projectId` | string
+`departmentId` | string
+`employeeId` | string
+`voucherTemplateId` | string
 `bizType` | string
 `remark` | string
 `lines` | [Array&lt;SaveInvoiceLineRequest&gt;](SaveInvoiceLineRequest.md)
@@ -25,8 +31,14 @@ const example = {
   "invoiceType": null,
   "inputDate": null,
   "issueDate": null,
+  "invoiceCode": null,
   "invoiceNo": null,
   "partnerName": null,
+  "partnerTaxNo": null,
+  "projectId": null,
+  "departmentId": null,
+  "employeeId": null,
+  "voucherTemplateId": null,
   "bizType": null,
   "remark": null,
   "lines": null,

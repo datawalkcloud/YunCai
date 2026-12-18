@@ -76,7 +76,18 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
         public DbSet<ClosingTemplateLine> ClosingTemplateLines { get; set; } = null!;
 
+        public DbSet<AmortizationPlan> AmortizationPlans { get; set; } = null!;
+
+        public DbSet<AmortizationRun> AmortizationRuns { get; set; } = null!;
+
+        public DbSet<YunCai.Modules.Settlement.Domain.SettlementRecord> Settlements { get; set; } = null!;
+
+        public DbSet<YunCai.Modules.Settlement.Domain.SettlementAllocation> SettlementAllocations { get; set; } = null!;
+
         public DbSet<Currency> Currencies { get; set; } = null!;
+
+        /// <summary>币别期间汇率表（对齐三大系统浮动汇率按期维护）。</summary>
+        public DbSet<CurrencyRate> CurrencyRates { get; set; } = null!;
 
         public DbSet<VoucherWord> VoucherWords { get; set; } = null!;
 
@@ -106,6 +117,9 @@ namespace YunCai.SharedKernel.Infrastructure.Data
         public DbSet<Invoice> Invoices { get; set; } = null!;
 
         public DbSet<InvoiceLine> InvoiceLines { get; set; } = null!;
+
+        /// <summary>发票凭证模板：按关键字把发票内容映射到生成凭证的三档科目。</summary>
+        public DbSet<InvoiceVoucherTemplate> InvoiceVoucherTemplates { get; set; } = null!;
 
         /// <summary>无票业务单据（不依赖发票的收入确认与成本费用列支）。</summary>
         public DbSet<UninvoicedDoc> UninvoicedDocs { get; set; } = null!;
@@ -429,6 +443,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 // 凭证字/号在同一期间内唯一，但外部平台按月重排号，故不设全局唯一约束；
                 // 仅按「账套+字+号+日期」建索引，供导入去重与列表检索使用。
                 entity.HasIndex(e => new { e.AccountSetId, e.Word, e.Number, e.Date });
+                // 运营看板每日凭证量按业务日期窗口聚合，且只看未删除凭证：局部索引只覆盖有效行，扫描更省。
+                entity.HasIndex(e => e.Date).HasFilter("deleted_at IS NULL");
 
                 // 凭证归属于账套；账套非空时不可删除（Restrict）。
                 entity.HasOne<AccountSet>()
@@ -703,11 +719,13 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.VoucherId).HasColumnName("voucher_id");
                 entity.Property(e => e.SettlementMethod).HasColumnName("settlement_method").HasMaxLength(50);
                 entity.Property(e => e.BillNo).HasColumnName("bill_no").HasMaxLength(50);
+                entity.Property(e => e.TransactionNo).HasColumnName("transaction_no").HasMaxLength(JournalEntry.MaxTransactionNoLength);
                 entity.Property(e => e.Remark).HasColumnName("remark").HasMaxLength(200);
                 entity.Property(e => e.Source).HasColumnName("source").HasMaxLength(50);
 
                 entity.HasIndex(e => e.JournalId);
                 entity.HasIndex(e => e.VoucherId);
+                entity.HasIndex(e => e.TransactionNo);
             });
 
             modelBuilder.Entity<EntryCategory>(entity =>
@@ -781,8 +799,101 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.SourceType).HasColumnName("source_type").HasConversion<int>().IsRequired();
                 entity.Property(e => e.SourceAccountId).HasColumnName("source_account_id");
                 entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("numeric(18,2)").IsRequired();
+                entity.Property(e => e.Percent).HasColumnName("percent").HasColumnType("numeric(10,4)").IsRequired().HasDefaultValue(100m);
 
                 entity.HasIndex(e => e.TemplateId);
+            });
+
+            modelBuilder.Entity<AmortizationPlan>(entity =>
+            {
+                entity.ToTable("amortization_plans");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.Name).HasColumnName("name").IsRequired().HasMaxLength(AmortizationPlan.MaxNameLength);
+                entity.Property(e => e.Kind).HasColumnName("kind").HasConversion<int>().IsRequired();
+                entity.Property(e => e.DebitAccountId).HasColumnName("debit_account_id").IsRequired();
+                entity.Property(e => e.CreditAccountId).HasColumnName("credit_account_id").IsRequired();
+                entity.Property(e => e.TotalAmount).HasColumnName("total_amount").HasColumnType("numeric(18,2)").IsRequired();
+                entity.Property(e => e.PeriodCount).HasColumnName("period_count").IsRequired();
+                entity.Property(e => e.StartPeriod).HasColumnName("start_period").IsRequired();
+                entity.Property(e => e.Summary).HasColumnName("summary").IsRequired().HasMaxLength(AmortizationPlan.MaxSummaryLength);
+
+                // 同一账套内计划名唯一。
+                entity.HasIndex(e => new { e.AccountSetId, e.Name }).IsUnique();
+
+                entity.HasOne<AccountSet>()
+                      .WithMany()
+                      .HasForeignKey(e => e.AccountSetId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasMany(e => e.Runs)
+                      .WithOne()
+                      .HasForeignKey(r => r.PlanId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.Metadata
+                      .FindNavigation(nameof(AmortizationPlan.Runs))!
+                      .SetPropertyAccessMode(PropertyAccessMode.Field);
+            });
+
+            modelBuilder.Entity<AmortizationRun>(entity =>
+            {
+                entity.ToTable("amortization_runs");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.PlanId).HasColumnName("plan_id").IsRequired();
+                entity.Property(e => e.Period).HasColumnName("period").IsRequired();
+                entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("numeric(18,2)").IsRequired();
+                entity.Property(e => e.VoucherId).HasColumnName("voucher_id").IsRequired();
+                entity.Property(e => e.ExecutedAt).HasColumnName("executed_at").IsRequired();
+
+                // 同一计划内每期只允许一条生成记录。
+                entity.HasIndex(e => new { e.PlanId, e.Period }).IsUnique();
+            });
+
+            modelBuilder.Entity<YunCai.Modules.Settlement.Domain.SettlementRecord>(entity =>
+            {
+                entity.ToTable("settlements");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.AssistType).HasColumnName("assist_type").HasConversion<int>().IsRequired();
+                entity.Property(e => e.AssistItemId).HasColumnName("assist_item_id").IsRequired();
+                entity.Property(e => e.Date).HasColumnName("date").IsRequired();
+                entity.Property(e => e.Memo).HasColumnName("memo").IsRequired().HasMaxLength(YunCai.Modules.Settlement.Domain.SettlementRecord.MaxMemoLength);
+
+                entity.HasOne<AccountSet>()
+                      .WithMany()
+                      .HasForeignKey(e => e.AccountSetId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasMany(e => e.Allocations)
+                      .WithOne()
+                      .HasForeignKey(a => a.SettlementId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasIndex(e => new { e.AccountSetId, e.AssistType, e.AssistItemId });
+
+                entity.Metadata
+                      .FindNavigation(nameof(YunCai.Modules.Settlement.Domain.SettlementRecord.Allocations))!
+                      .SetPropertyAccessMode(PropertyAccessMode.Field);
+            });
+
+            modelBuilder.Entity<YunCai.Modules.Settlement.Domain.SettlementAllocation>(entity =>
+            {
+                entity.ToTable("settlement_allocations");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.SettlementId).HasColumnName("settlement_id").IsRequired();
+                entity.Property(e => e.VoucherEntryId).HasColumnName("voucher_entry_id").IsRequired();
+                entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("numeric(18,2)").IsRequired();
+
+                entity.HasIndex(e => e.VoucherEntryId);
             });
 
             modelBuilder.Entity<Currency>(entity =>
@@ -799,6 +910,35 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.IsBase).HasColumnName("is_base").IsRequired();
 
                 entity.HasIndex(e => new { e.AccountSetId, e.Code }).IsUnique();
+
+                entity.HasOne<AccountSet>()
+                      .WithMany()
+                      .HasForeignKey(e => e.AccountSetId)
+                      .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<CurrencyRate>(entity =>
+            {
+                entity.ToTable("currency_rates");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.CurrencyId).HasColumnName("currency_id").IsRequired();
+                entity.Property(e => e.Period).HasColumnName("period").IsRequired();
+                entity.Property(e => e.Rate).HasColumnName("rate").HasColumnType("numeric(20,8)").IsRequired();
+                entity.Property(e => e.ConvertType).HasColumnName("convert_type").HasConversion<int>().IsRequired().HasDefaultValue(CurrencyConvertType.Multiply).HasSentinel((CurrencyConvertType)0);
+                entity.Property(e => e.Source).HasColumnName("source").HasMaxLength(CurrencyRate.MaxSourceLength).IsRequired().HasDefaultValue(CurrencyRate.SourceManual);
+                entity.Property(e => e.FetchedAt).HasColumnName("fetched_at");
+
+                // 同一账套同一币别同一期间只保留一条。
+                entity.HasIndex(e => new { e.AccountSetId, e.CurrencyId, e.Period }).IsUnique();
+                entity.HasIndex(e => e.CurrencyId);
+
+                entity.HasOne<Currency>()
+                      .WithMany()
+                      .HasForeignKey(e => e.CurrencyId)
+                      .OnDelete(DeleteBehavior.Cascade);
 
                 entity.HasOne<AccountSet>()
                       .WithMany()
@@ -892,6 +1032,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.AcceptorBank).HasColumnName("acceptor_bank").HasMaxLength(100);
                 entity.Property(e => e.Transferable).HasColumnName("transferable").IsRequired();
                 entity.Property(e => e.Status).HasColumnName("status").HasConversion<int>().IsRequired();
+                entity.Property(e => e.DiscountDate).HasColumnName("discount_date");
+                entity.Property(e => e.DiscountRate).HasColumnName("discount_rate").HasColumnType("numeric(10,6)");
                 entity.Property(e => e.Remark).HasColumnName("remark").HasMaxLength(500);
                 entity.Property(e => e.VoucherId).HasColumnName("voucher_id");
 
@@ -1113,7 +1255,13 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.InputDate).HasColumnName("input_date").IsRequired();
                 entity.Property(e => e.IssueDate).HasColumnName("issue_date").IsRequired();
                 entity.Property(e => e.InvoiceNo).HasColumnName("invoice_no").IsRequired().HasMaxLength(Invoice.MaxInvoiceNoLength);
+                entity.Property(e => e.InvoiceCode).HasColumnName("invoice_code").HasMaxLength(20);
                 entity.Property(e => e.PartnerName).HasColumnName("partner_name").IsRequired().HasMaxLength(Invoice.MaxPartnerLength);
+                entity.Property(e => e.PartnerTaxNo).HasColumnName("partner_tax_no").HasMaxLength(Invoice.MaxPartnerTaxNoLength);
+                entity.Property(e => e.ProjectId).HasColumnName("project_id");
+                entity.Property(e => e.DepartmentId).HasColumnName("department_id");
+                entity.Property(e => e.EmployeeId).HasColumnName("employee_id");
+                entity.Property(e => e.VoucherTemplateId).HasColumnName("voucher_template_id");
                 entity.Property(e => e.BizType).HasColumnName("biz_type").HasMaxLength(50);
                 entity.Property(e => e.Source).HasColumnName("source").HasMaxLength(50);
                 entity.Property(e => e.Remark).HasColumnName("remark").HasMaxLength(500);
@@ -1154,8 +1302,44 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("numeric(18,2)").IsRequired();
                 entity.Property(e => e.TaxRate).HasColumnName("tax_rate").HasColumnType("numeric(5,2)").IsRequired();
                 entity.Property(e => e.TaxAmount).HasColumnName("tax_amount").HasColumnType("numeric(18,2)").IsRequired();
+                entity.Property(e => e.TaxItem).HasColumnName("tax_item").HasMaxLength(50);
+                entity.Property(e => e.TaxMethod).HasColumnName("tax_method");
+                entity.Property(e => e.StampTaxItem).HasColumnName("stamp_tax_item").HasMaxLength(50);
+                entity.Property(e => e.StampTaxSubitem).HasColumnName("stamp_tax_subitem").HasMaxLength(50);
+                entity.Property(e => e.Spec).HasColumnName("spec").HasMaxLength(100);
+                entity.Property(e => e.Unit).HasColumnName("unit").HasMaxLength(20);
+                entity.Property(e => e.Quantity).HasColumnName("quantity").HasColumnType("numeric(18,8)");
 
                 entity.HasIndex(e => e.InvoiceId);
+            });
+
+            modelBuilder.Entity<InvoiceVoucherTemplate>(entity =>
+            {
+                entity.ToTable("invoice_voucher_templates");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.Name).HasColumnName("name").IsRequired().HasMaxLength(InvoiceVoucherTemplate.MaxNameLength);
+                entity.Property(e => e.Direction).HasColumnName("direction").HasConversion<int>().IsRequired();
+                entity.Property(e => e.GoodsKeywords).HasColumnName("goods_keywords").HasMaxLength(InvoiceVoucherTemplate.MaxKeywordsLength);
+                entity.Property(e => e.PartnerKeywords).HasColumnName("partner_keywords").HasMaxLength(InvoiceVoucherTemplate.MaxKeywordsLength);
+                entity.Property(e => e.TypeKeywords).HasColumnName("type_keywords").HasMaxLength(InvoiceVoucherTemplate.MaxKeywordsLength);
+                entity.Property(e => e.CounterAccountId).HasColumnName("counter_account_id");
+                entity.Property(e => e.SubjectAccountId).HasColumnName("subject_account_id");
+                entity.Property(e => e.TaxAccountId).HasColumnName("tax_account_id");
+                entity.Property(e => e.Priority).HasColumnName("priority").IsRequired();
+                entity.Property(e => e.IsEnabled).HasColumnName("is_enabled").IsRequired();
+
+                // 同一账套内模板名唯一；列表与匹配按「账套 + 优先级」取数。
+                entity.HasIndex(e => new { e.AccountSetId, e.Name }).IsUnique();
+                entity.HasIndex(e => new { e.AccountSetId, e.Priority });
+
+                // 模板归属于账套；账套删除时一并清除。
+                entity.HasOne<AccountSet>()
+                      .WithMany()
+                      .HasForeignKey(e => e.AccountSetId)
+                      .OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<UninvoicedDoc>(entity =>
@@ -1432,6 +1616,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.IpAddress).HasColumnName("ip_address").HasMaxLength(45);
 
                 entity.HasIndex(e => new { e.AccountSetId, e.Time });
+                // 运营看板按时间窗跨账套扫描操作日志（活跃度 / 功能热度 / 榜单），补一条单列时间索引避免全表扫。
+                entity.HasIndex(e => e.Time);
             });
 
             modelBuilder.Entity<YunCai.Modules.Budgets.Domain.Budget>(entity =>
