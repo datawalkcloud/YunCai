@@ -1,6 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useNavigation } from "react-router";
 import {
+    AddIcon,
     Building1Icon,
     CalendarIcon,
     CheckIcon,
@@ -13,7 +14,7 @@ import {
     UserIcon,
     UsergroupIcon,
 } from "tdesign-icons-react";
-import { App, DatePicker, Dropdown, Tooltip } from "antd";
+import { App, Badge, DatePicker, Dropdown, Tooltip, type MenuProps } from "antd";
 import dayjs from "dayjs";
 
 import { useAuth } from "@/auth/AuthContext";
@@ -28,6 +29,7 @@ import { ChangePasswordModal } from "@/components/auth/ChangePasswordModal";
 import { ThemeMenu } from "@/components/theme/theme-menu";
 import { useTheme } from "@/components/theme/theme-provider";
 import { CompanyInfoModal } from "@/pages/tax/CompanyInfoModal";
+import { adminTicketSummary } from "@/api/tickets";
 import { setTaxPeriod, useTaxPeriod } from "@/pages/tax/tax-period";
 import { filterGroupsByPermission, menuCategories, findCategoryOf, type MenuGroup } from "./menu-model";
 import { tabKeyOf } from "./route-tabs-context";
@@ -284,15 +286,42 @@ function TaxPeriodPicker() {
 /* ------------------------------------------------------------------ */
 
 function UserMenu() {
-    const { user, logout } = useAuth();
+    const { user, token, logout } = useAuth();
     const navigate = useNavigate();
     const accountSetId = useCurrentAccountSetId() ?? "";
     const [pwdOpen, setPwdOpen] = useState(false);
     const name = user?.displayName || user?.username || "";
 
+    // 系统管理员：轮询待处理工单数，红点挂在头像与「平台管理」入口上（与后台外壳同口径）。
+    const [pendingTickets, setPendingTickets] = useState(0);
+    const tokenRef = useRef(token);
+    tokenRef.current = token;
+    useEffect(() => {
+        if (!user?.isSystemAdmin) return;
+        let cancelled = false;
+        const pull = async () => {
+            if (!tokenRef.current) return;
+            try {
+                const s = await adminTicketSummary(tokenRef.current);
+                if (!cancelled) setPendingTickets(s.pending);
+            } catch {
+                /* 角标非关键路径，失败静默 */
+            }
+        };
+        void pull();
+        const timer = setInterval(pull, 45_000);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+        };
+    }, [user?.isSystemAdmin]);
+
     function handleLogout() {
         logout();
-        navigate("/login", { replace: true });
+        // 主动退出登录回官网首页（GET / 由 nginx/Vite 直接返回静态稿 home.html）；
+        // 用整页跳转而非客户端 navigate——退出后彻底离开 SPA，不会被 RequireAuth 再拦回 /login。
+        // 会话过期（401）仍由 RequireAuth 带来源跳 /login，方便重新登录，与此不同。
+        window.location.replace("/");
     }
 
     const items = [
@@ -313,7 +342,14 @@ function UserMenu() {
                   {
                       key: "admin",
                       icon: <UsergroupIcon />,
-                      label: "平台管理",
+                      label:
+                          pendingTickets > 0 ? (
+                              <Badge count={pendingTickets} size="small" offset={[6, 0]}>
+                                  平台管理
+                              </Badge>
+                          ) : (
+                              "平台管理"
+                          ),
                       onClick: () => navigate("/admin"),
                   },
               ]
@@ -330,9 +366,17 @@ function UserMenu() {
                 menu={{ items }}
             >
                 <button type="button" className="flex shrink-0 cursor-pointer items-center gap-2">
-                    <span className="flex size-7 items-center justify-center rounded-full bg-(--pk-brand) text-[12px] font-medium text-white">
-                        {name.slice(0, 1)}
-                    </span>
+                    {user?.isSystemAdmin && pendingTickets > 0 ? (
+                        <Badge count={pendingTickets} size="small" offset={[2, -2]}>
+                            <span className="flex size-7 items-center justify-center rounded-full bg-(--pk-brand) text-[12px] font-medium text-white">
+                                {name.slice(0, 1)}
+                            </span>
+                        </Badge>
+                    ) : (
+                        <span className="flex size-7 items-center justify-center rounded-full bg-(--pk-brand) text-[12px] font-medium text-white">
+                            {name.slice(0, 1)}
+                        </span>
+                    )}
                     <span className="hidden text-[13px] text-(--pk-text) md:inline">{name}</span>
                 </button>
             </Dropdown>
@@ -350,6 +394,8 @@ function UserMenu() {
  * 并跳到该账套下的同一子页面。页面取数以路由第一段为准，因此即使设置当前失败也照常跳转，只弹错误提示。
  * collapsed 为侧栏图标栏形态，只留一个账套图标。
  */
+const ADD_ACCOUNT_SET_KEY = "__add_account_set__";
+
 export function AccountSetSwitcher({
     collapsed = false,
     variant = "sidebar",
@@ -385,10 +431,13 @@ export function AccountSetSwitcher({
         navigate(setPath(id, rest));
     }
 
-    const menu = {
-        style: { minWidth: 224 },
-        selectable: false,
-        items: accountSets.map((set) => ({
+    // 列表底部固定一条「添加账套」入口：跳到账套管理页并自动打开新增抽屉。
+    function openCreate() {
+        navigate(setPath(accountSetId, "/settings/account-sets"), { state: { create: true } });
+    }
+
+    const items: MenuProps["items"] = [
+        ...accountSets.map((set) => ({
             key: set.id,
             label: (
                 <span className="flex items-start justify-between gap-2">
@@ -402,7 +451,31 @@ export function AccountSetSwitcher({
                 </span>
             ),
         })),
-        onClick: ({ key }: { key: string }) => void choose(key),
+        { type: "divider" },
+        {
+            key: ADD_ACCOUNT_SET_KEY,
+            label: (
+                <span className="flex items-center gap-2 py-0.5">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-(--brand-soft) text-[14px] text-(--brand)">
+                        <AddIcon />
+                    </span>
+                    <span className="flex min-w-0 flex-col leading-tight">
+                        <span className="text-[13px] text-(--pk-brand-text)">添加账套</span>
+                        <span className="truncate text-[11px] text-slate-400">新建一个账套开始记账</span>
+                    </span>
+                </span>
+            ),
+        },
+    ];
+
+    const menu = {
+        style: { minWidth: 240 },
+        selectable: false,
+        items,
+        onClick: ({ key }: { key: string }) => {
+            if (key === ADD_ACCOUNT_SET_KEY) openCreate();
+            else void choose(key);
+        },
     };
 
     // 顶栏形态：logo 右侧的紧凑药丸，与其它顶栏控件同高；窄屏交给抽屉，这里隐藏。

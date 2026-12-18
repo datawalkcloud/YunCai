@@ -286,7 +286,8 @@ const router = createBrowserRouter([
         errorElement: <RouteErrorElement />,
         hydrateFallbackElement: <AppLoading />,
         children: [
-            { index: true, element: <Navigate to="users" replace /> },
+            { index: true, element: <Navigate to="insights" replace /> },
+            { path: "insights", ...lazyRoute(() => import("./groups/admin"), "Insights") },
             { path: "users", ...lazyRoute(() => import("./groups/admin"), "Users") },
             { path: "announcements", ...lazyRoute(() => import("./groups/admin"), "Announcements") },
             { path: "tickets", ...lazyRoute(() => import("./groups/admin"), "AdminTickets") },

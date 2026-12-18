@@ -63,7 +63,8 @@ export default function AdminLayout() {
             label: "退出登录",
             onClick: () => {
                 logout();
-                navigate("/login", { replace: true });
+                // 与 C 端一致：主动退出登录整页跳回官网首页，而非 SPA 内导航到登录页。
+                window.location.replace("/");
             },
         },
     ];

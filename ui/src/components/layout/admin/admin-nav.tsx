@@ -1,4 +1,4 @@
-import { NotificationFilledIcon, ServiceIcon, UsergroupIcon } from "tdesign-icons-react";
+import { ChartBarIcon, NotificationFilledIcon, ServiceIcon, UsergroupIcon } from "tdesign-icons-react";
 
 /**
  * 管理后台导航模型。与 C 端记账工作区（menu-model）彻底分开：
@@ -16,6 +16,7 @@ export type AdminNavItem = {
 
 /** 后台左侧导航项。新增平台级管理功能时在此登记即可。 */
 export const adminNavItems: AdminNavItem[] = [
+    { label: "运营看板", to: "insights", icon: <ChartBarIcon className="size-[16px]" /> },
     { label: "用户管理", to: "users", icon: <UsergroupIcon className="size-[16px]" /> },
     { label: "公告管理", to: "announcements", icon: <NotificationFilledIcon className="size-[16px]" /> },
     { label: "工单管理", to: "tickets", icon: <ServiceIcon className="size-[16px]" />, badge: "pendingTickets" },
