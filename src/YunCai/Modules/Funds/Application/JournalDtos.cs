@@ -357,7 +357,7 @@ namespace YunCai.Modules.Funds.Application
         /// <summary>对方科目标识（须为账套下已启用的末级科目）。</summary>
         public Guid CounterAccountId { get; init; }
 
-        /// <summary>凭证字，省略时默认「记」。</summary>
+        /// <summary>凭证字，省略时按账套体系自动取字：含「记」用「记」，否则按流水方向取「收／付」。</summary>
         public string? Word { get; init; }
     }
 
@@ -388,7 +388,7 @@ namespace YunCai.Modules.Funds.Application
         /// <summary>按流水标识指定人工改选的末级科目。</summary>
         public IReadOnlyList<JournalVoucherAccountOverride>? CounterAccountOverrides { get; init; }
 
-        /// <summary>凭证字，省略时默认「记」。</summary>
+        /// <summary>凭证字，省略时按每张凭证的流水方向与账套体系自动取字：含「记」用「记」，否则取「收／付」。</summary>
         public string? Word { get; init; }
     }
 

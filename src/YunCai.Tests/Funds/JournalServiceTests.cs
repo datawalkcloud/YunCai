@@ -972,6 +972,50 @@ public sealed class JournalServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GenerateVouchersBatchAsync_RecPayTransferWords_DerivesWordByDirection()
+    {
+        // 回归：账套凭证字为「转付收」体系（不含「记」）时，批量出票按流水方向自动取「收／付」，
+        // 不再因硬编码「记」报「凭证字『记』不在账套凭证字列表」而整单失败；编号按凭证字分别起号。
+        _accountSet.SetVoucherWords("转,付,收");
+        _db.Context.SaveChanges();
+
+        var journal = SeedJournal(JournalType.BankDeposit, "工行日记账", _bankAccount, seedEntries: j =>
+        {
+            j.AddEntry(Mar(2), "收到货款", 100m, 0m);
+            j.AddEntry(Mar(3), "支付费用", 0m, 30m);
+        });
+
+        var result = await _service.GenerateVouchersBatchAsync(_accountSet.Id, journal.Id, "出纳张三",
+            new GenerateVouchersBatchRequest
+            {
+                EntryIds = [journal.Entries[0].Id, journal.Entries[1].Id],
+                MergeBy = 4,
+                CounterAccountId = _incomeAccount.Id,
+            });
+
+        Assert.Equal(2, result.Vouchers.Count);
+        Assert.Equal(["收-1", "付-1"], result.Vouchers.Select(v => v.Label).ToList());
+    }
+
+    [Fact]
+    public async Task GenerateVoucherAsync_RecPayTransferWords_IncomeDerivesShou()
+    {
+        // 回归：单笔出票同样按方向取「收」；含「记」字账套仍走「记」（见 GenerateVoucherAsync_IncomeEntry 用例）。
+        _accountSet.SetVoucherWords("转,付,收");
+        _db.Context.SaveChanges();
+
+        var journal = SeedJournal(JournalType.BankDeposit, "工行日记账", _bankAccount, seedEntries: j =>
+        {
+            j.AddEntry(Mar(2), "收到货款", 100m, 0m);
+        });
+
+        var voucherId = await _service.GenerateVoucherAsync(_accountSet.Id, journal.Id, journal.Entries[0].Id, "出纳张三",
+            new GenerateVoucherRequest { CounterAccountId = _incomeAccount.Id });
+        var voucher = await _db.Context.Vouchers.SingleAsync(v => v.Id == voucherId);
+        Assert.Equal("收", voucher.Word);
+    }
+
+    [Fact]
     public async Task GenerateVouchersBatchAsync_MergeByCategory_GroupsByCategoryName()
     {
         // 合并方式 3（按收支类别）：类别不同分开出票，未填类别的归入「未分类」。

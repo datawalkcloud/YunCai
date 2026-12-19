@@ -49,6 +49,7 @@ import dayjs from "dayjs"
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
 import { setPath } from "@/accountSets/url-id"
+import { VoucherDetailSheet } from "@/components/ledger/VoucherDetailSheet"
 import {
     AccountsApi,
     CurrenciesApi,
@@ -353,6 +354,8 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
     const [sortInfo, setSortInfo] = useState<{ field: string; order: "ascend" | "descend" } | null>(null)
 
     const [editingId, setEditingId] = useState<string | null>(null)
+    /** 行内「关联凭证」下钻查看的凭证 id；为空表示抽屉关闭。 */
+    const [detailVoucherId, setDetailVoucherId] = useState<string | null>(null)
     const [form, setForm] = useState<DraftValues>(blankDraft)
     const [saving, setSaving] = useState(false)
 
@@ -1583,8 +1586,12 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 row.kind === "entry" && row.entry?.voucherNo ? (
                     <Typography.Link
                         className="whitespace-nowrap"
-                        onClick={() => navigate(setPath(accountSetId, "/vouchers/manage"))}
-                        title="前往凭证管理查看"
+                        onClick={() =>
+                            row.entry?.voucherId
+                                ? setDetailVoucherId(row.entry.voucherId)
+                                : navigate(setPath(accountSetId, "/vouchers/manage"))
+                        }
+                        title={row.entry?.voucherId ? "点击查看凭证详情" : "前往凭证管理查看"}
                     >
                         {row.entry.voucherNo}
                     </Typography.Link>
@@ -2230,25 +2237,27 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                             <span className="text-(--muted-foreground)">
                                 期初余额{" "}
                                 <span className="ml-1 font-medium tabular-nums text-(--foreground)">
-                                    ¥{fmtAmount(openingBalance, true)}
+                                    {fmtAmount(openingBalance, true)}
                                 </span>
                             </span>
                             <span className="text-(--muted-foreground)">
                                 收入合计{" "}
                                 <span className="ml-1 font-medium tabular-nums text-(--success)">
-                                    {totals.income > 0 ? "+" : ""}¥{fmtAmount(totals.income, true)}
+                                    {totals.income > 0 ? "+" : ""}
+                                    {fmtAmount(totals.income, true)}
                                 </span>
                             </span>
                             <span className="text-(--muted-foreground)">
                                 支出合计{" "}
                                 <span className="ml-1 font-medium tabular-nums text-(--danger)">
-                                    {totals.expense > 0 ? "-" : ""}¥{fmtAmount(totals.expense, true)}
+                                    {totals.expense > 0 ? "-" : ""}
+                                    {fmtAmount(totals.expense, true)}
                                 </span>
                             </span>
                             <span className="text-(--muted-foreground)">
                                 期末余额{" "}
                                 <span className="ml-1 text-[14px] font-semibold tabular-nums text-(--foreground)">
-                                    ¥{fmtAmount(totals.closing, true)}
+                                    {fmtAmount(totals.closing, true)}
                                 </span>
                             </span>
                             <span className="ml-auto text-[12px] text-(--muted-foreground)">共 {filtered.length} 笔流水</span>
@@ -2582,6 +2591,14 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                     </p>
                 </Form>
             </Modal>
+
+            {/* 行内「关联凭证」下钻：整张凭证抽屉，账页同款组件 */}
+            <VoucherDetailSheet
+                accountSetId={accountSetId}
+                token={token}
+                voucherId={detailVoucherId}
+                onOpenChange={(open) => !open && setDetailVoucherId(null)}
+            />
         </div>
     )
 }

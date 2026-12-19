@@ -44,13 +44,13 @@ export interface JournalImportResult {
      */
     warnings?: Array<string>;
     /**
-     * 本次成功导入分录的最早日期，供前端把日记账期间自动切到数据所在月份；无成功导入时为空。
+     * 
      * @type {Date}
      * @memberof JournalImportResult
      */
     firstDate?: Date | null;
     /**
-     * 本次成功导入分录的最晚日期，供前端把日记账期间自动切到数据所在月份；无成功导入时为空。
+     * 
      * @type {Date}
      * @memberof JournalImportResult
      */

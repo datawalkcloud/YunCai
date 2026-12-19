@@ -10,6 +10,8 @@ Name | Type
 `importedEntries` | number
 `skippedRows` | number
 `warnings` | Array&lt;string&gt;
+`firstDate` | Date
+`lastDate` | Date
 
 ## Example
 
@@ -22,6 +24,8 @@ const example = {
   "importedEntries": null,
   "skippedRows": null,
   "warnings": null,
+  "firstDate": null,
+  "lastDate": null,
 } satisfies JournalImportResult
 
 console.log(example)

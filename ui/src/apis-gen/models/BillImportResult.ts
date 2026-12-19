@@ -43,6 +43,18 @@ export interface BillImportResult {
      * @memberof BillImportResult
      */
     warnings?: Array<string>;
+    /**
+     * 
+     * @type {Date}
+     * @memberof BillImportResult
+     */
+    firstDate?: Date | null;
+    /**
+     * 
+     * @type {Date}
+     * @memberof BillImportResult
+     */
+    lastDate?: Date | null;
 }
 
 /**
@@ -66,6 +78,8 @@ export function BillImportResultFromJSONTyped(json: any, ignoreDiscriminator: bo
         'imported': json['imported'] == null ? undefined : json['imported'],
         'skipped': json['skipped'] == null ? undefined : json['skipped'],
         'warnings': json['warnings'] == null ? undefined : json['warnings'],
+        'firstDate': json['firstDate'] == null ? undefined : (new Date(json['firstDate'])),
+        'lastDate': json['lastDate'] == null ? undefined : (new Date(json['lastDate'])),
     };
 }
 
@@ -84,6 +98,8 @@ export function BillImportResultToJSONTyped(value?: BillImportResult | null, ign
         'imported': value['imported'],
         'skipped': value['skipped'],
         'warnings': value['warnings'],
+        'firstDate': value['firstDate'] == null ? value['firstDate'] : value['firstDate'].toISOString().substring(0,10),
+        'lastDate': value['lastDate'] == null ? value['lastDate'] : value['lastDate'].toISOString().substring(0,10),
     };
 }
 

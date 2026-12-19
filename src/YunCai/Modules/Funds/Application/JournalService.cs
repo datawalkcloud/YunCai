@@ -556,7 +556,7 @@ namespace YunCai.Modules.Funds.Application
                 throw new JournalException($"对方科目「{counter.Code} {counter.Name}」已停用，不能用于记账。");
             }
 
-            var word = string.IsNullOrWhiteSpace(request.Word) ? "记" : request.Word.Trim();
+            var word = ResolveVoucherWord(accountSet, [entry], request.Word);
 
             try
             {
@@ -682,23 +682,29 @@ namespace YunCai.Modules.Funds.Application
                 _ => [period.ToList()],
             });
 
-            var finalWord = string.IsNullOrWhiteSpace(request.Word) ? "记" : request.Word.Trim();
-
-            try
-            {
-                accountSet.GuardVoucherBookable(finalWord, selected[0].Date);
-            }
-            catch (InvalidOperationException ex)
-            {
-                throw new JournalException(ex.Message);
-            }
-
-            var nextNumber = await _voucherRepository.GetMaxNumberAsync(accountSetId, finalWord, cancellationToken) + 1;
-
+            // 凭证字按每张凭证的流水方向逐张推导（收入→收、支出→付），账套未维护对应收付字时回落「记」/列表首字。
+            // 编号按凭证字分别取号，避免不同凭证字共用一个序号。
+            var nextNumbers = new Dictionary<string, int>(StringComparer.Ordinal);
             var created = new List<(Voucher Voucher, List<JournalEntry> Entries)>();
             foreach (var group in groups)
             {
-                var voucher = BuildBatchVoucher(accountSetId, finalWord, nextNumber++, preparer, moneyAccount, group, counterByEntry, accounts, foreign);
+                var word = ResolveVoucherWord(accountSet, group, request.Word);
+                try
+                {
+                    accountSet.GuardVoucherBookable(word, group[0].Date);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    throw new JournalException(ex.Message);
+                }
+
+                if (!nextNumbers.TryGetValue(word, out var number))
+                {
+                    number = await _voucherRepository.GetMaxNumberAsync(accountSetId, word, cancellationToken) + 1;
+                }
+                nextNumbers[word] = number + 1;
+
+                var voucher = BuildBatchVoucher(accountSetId, word, number, preparer, moneyAccount, group, counterByEntry, accounts, foreign);
                 created.Add((voucher, group));
             }
 
@@ -727,6 +733,31 @@ namespace YunCai.Modules.Funds.Application
         private async Task<AccountSet> GetVoucherAccountSetAsync(Guid accountSetId, CancellationToken cancellationToken) =>
             await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
             ?? throw new JournalException("指定的账套不存在。");
+
+        /// <summary>
+        /// 推导凭证字：调用方显式指定时优先采用。否则按账套凭证字体系——
+        /// 含「记」字（通用记账凭证体系）时统一用「记」，保持既有口径；
+        /// 不含「记」字（收付转体系）时按流水方向取「收／付」，混合收支或列表未含对应字时回落列表首字。
+        /// 如此既兼容「记」字账套，又修复「转付收」账套出票时报「凭证字『记』不在列表」的问题。
+        /// </summary>
+        private static string ResolveVoucherWord(AccountSet accountSet, IReadOnlyList<JournalEntry> group, string? explicitWord)
+        {
+            if (!string.IsNullOrWhiteSpace(explicitWord))
+            {
+                return explicitWord.Trim();
+            }
+
+            var allowed = accountSet.VoucherWordList();
+            if (allowed.Count == 0 || allowed.Contains("记"))
+            {
+                return "记";
+            }
+
+            var hasIncome = group.Any(e => e.Income > 0m);
+            var hasExpense = group.Any(e => e.Expense > 0m);
+            var preferred = hasIncome && !hasExpense ? "收" : hasExpense && !hasIncome ? "付" : null;
+            return preferred is not null && allowed.Contains(preferred) ? preferred : allowed[0];
+        }
 
         /// <summary>
         /// 解析日记账的外币换算上下文：账簿币别即本位币时返回 null；

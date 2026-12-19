@@ -9,6 +9,8 @@ Name | Type
 `imported` | number
 `updated` | number
 `failures` | [Array&lt;ExpenseImportFailureDto&gt;](ExpenseImportFailureDto.md)
+`firstDate` | Date
+`lastDate` | Date
 
 ## Example
 
@@ -20,6 +22,8 @@ const example = {
   "imported": null,
   "updated": null,
   "failures": null,
+  "firstDate": null,
+  "lastDate": null,
 } satisfies ExpenseImportResultDto
 
 console.log(example)

@@ -9,6 +9,7 @@ Name | Type
 `name` | string
 `code` | string
 `currency` | string
+`accountId` | string
 `openingBalance` | number
 `isEnabled` | boolean
 `bankName` | string
@@ -24,6 +25,7 @@ const example = {
   "name": null,
   "code": null,
   "currency": null,
+  "accountId": null,
   "openingBalance": null,
   "isEnabled": null,
   "bankName": null,
