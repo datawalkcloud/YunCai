@@ -205,3 +205,92 @@ jobs:
           fi
           # 转完当场核对版本号 tag 真能拉到，别留「job 绿了但服务器 pull 失败」的坑
           docker buildx imagetools inspect "$repo:$NEW" >/dev/null
+
+  # 每次打 tag 发布：把本次（相对上一个 tag）的提交按「新功能 / 修复 / 优化 / 维护 / 其他」分类，
+  # 创建或更新对应的 GitHub 发行版。分类依据仓库提交前缀（功能：/修复：/前端：/docs…），
+  # 命中不了前缀的提交落到「其他」。!cancelled() 让镜像有失败时仍照常出发行版，保证「每次打 tag 都有」。
+  release:
+    name: 创建 GitHub 发行版
+    needs: image
+    if: "!cancelled()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          # 取全历史与 tag，才能按上一个发布 tag 切出本次范围。
+          fetch-depth: 0
+
+      - name: 生成分级发行说明
+        shell: bash
+        env:
+          REF: ${{ inputs.tag || github.ref_name }}
+        run: |
+          TAB="$(printf '\t')"
+          OUT="$RUNNER_TEMP/release-notes.md"
+          # 上一个发布 tag = 当前 tag 之前最近可达的 tag；没有则视为首次发布，取全部历史。
+          if prev="$(git describe --tags --abbrev=0 "${REF}^" 2>/dev/null)"; then
+            range="${prev}..${REF}"
+          else
+            range="$REF"
+          fi
+          echo "本次范围：$range"
+
+          ENT="$(mktemp)"
+          # 主 shell 里循环（进程替换），避免子 shell 变量/写盘时序问题。
+          # 用 --format（每条记录带换行）而非 --pretty=format（最后一条无换行会被 read 漏掉）；
+          # 末尾再 || [ -n "$sha" ] 兜底，确保最后一行不丢。
+          while IFS="$TAB" read -r sha subj || [ -n "$sha" ]; do
+            if [ -z "$sha" ]; then continue; fi
+            # 取第一个冒号（全/半角）之前的词做类型判断，去掉作用域括号与空白。
+            label="$(printf '%s' "$subj" | sed -E 's/[（(].*//' | awk -F'[:：]' '{print $1}' | tr -d ' 　' | tr 'A-Z' 'a-z')"
+            case "$label" in
+              feat|feature|功能|新增|添加|支持) b=新功能 ;;
+              fix|bugfix|hotfix|修复|修补|解决) b=修复 ;;
+              perf|refactor|优化|重构|改善|提升|精简) b=优化 ;;
+              前端|后端|网页端|构建|build|chore|ci|docs|文档|test|测试|发布准备|style|忽略|整理) b=维护 ;;
+              *) b=其他 ;;
+            esac
+            printf '%s\t%s\t%s\n' "$b" "$subj" "$sha" >> "$ENT"
+          done < <(git log "$range" --no-merges --reverse --format="%h${TAB}%s")
+
+          render() {
+            local cat="$1" icon="$2" lines
+            lines="$(grep "^${cat}${TAB}" "$ENT" || true)"
+            if [ -z "$lines" ]; then return 0; fi
+            printf '## %s %s\n' "$icon" "$cat"
+            printf '%s\n' "$lines" | while IFS="$TAB" read -r _ s h; do printf -- '- %s (%s)\n' "$s" "$h"; done
+            printf '\n'
+          }
+          {
+            render 新功能 "✨"
+            render 修复   "🐛"
+            render 优化   "⚡"
+            render 维护   "🔧"
+            render 其他   "📦"
+          } > "$OUT"
+
+          if [ ! -s "$OUT" ]; then
+            printf '_本次范围内没有可展示的提交。_\n' > "$OUT"
+          fi
+          rm -f "$ENT"
+          echo "---- 发行说明预览 ----"
+          cat "$OUT"
+
+      - name: 创建 / 更新发行版
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.tag || github.ref_name }}
+          NOTES: ${{ runner.temp }}/release-notes.md
+        run: |
+          if gh release view "$REF" >/dev/null 2>&1; then
+            gh release edit "$REF" --notes-file "$NOTES"
+            echo "已更新发行版 $REF"
+          else
+            gh release create "$REF" --title "$REF" --notes-file "$NOTES"
+            echo "已创建发行版 $REF"
+          fi
