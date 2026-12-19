@@ -10,6 +10,8 @@ Name | Type
 `name` | string
 `totalDebit` | number
 `totalCredit` | number
+`totalDebitForeign` | number
+`totalCreditForeign` | number
 `rows` | [Array&lt;SubsidiaryLedgerRowDto&gt;](SubsidiaryLedgerRowDto.md)
 
 ## Example
@@ -23,6 +25,8 @@ const example = {
   "name": null,
   "totalDebit": null,
   "totalCredit": null,
+  "totalDebitForeign": null,
+  "totalCreditForeign": null,
   "rows": null,
 } satisfies SubsidiaryLedgerAccountDto
 

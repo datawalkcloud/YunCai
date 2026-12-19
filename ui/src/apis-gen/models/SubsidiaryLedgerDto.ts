@@ -42,6 +42,24 @@ export interface SubsidiaryLedgerDto {
     meta: LedgerMetaDto;
     /**
      * 
+     * @type {string}
+     * @memberof SubsidiaryLedgerDto
+     */
+    currencyId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SubsidiaryLedgerDto
+     */
+    currencyCode?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SubsidiaryLedgerDto
+     */
+    currencyName?: string | null;
+    /**
+     * 
      * @type {Array<SubsidiaryLedgerAccountDto>}
      * @memberof SubsidiaryLedgerDto
      */
@@ -73,6 +91,9 @@ export function SubsidiaryLedgerDtoFromJSONTyped(json: any, ignoreDiscriminator:
     return {
         
         'meta': LedgerMetaDtoFromJSON(json['meta']),
+        'currencyId': json['currencyId'] == null ? undefined : json['currencyId'],
+        'currencyCode': json['currencyCode'] == null ? undefined : json['currencyCode'],
+        'currencyName': json['currencyName'] == null ? undefined : json['currencyName'],
         'accounts': json['accounts'] == null ? undefined : ((json['accounts'] as Array<any>).map(SubsidiaryLedgerAccountDtoFromJSON)),
         'activeAccountCodes': json['activeAccountCodes'] == null ? undefined : json['activeAccountCodes'],
     };
@@ -90,6 +111,9 @@ export function SubsidiaryLedgerDtoToJSONTyped(value?: SubsidiaryLedgerDto | nul
     return {
         
         'meta': LedgerMetaDtoToJSON(value['meta']),
+        'currencyId': value['currencyId'],
+        'currencyCode': value['currencyCode'],
+        'currencyName': value['currencyName'],
         'accounts': value['accounts'] == null ? undefined : ((value['accounts'] as Array<any>).map(SubsidiaryLedgerAccountDtoToJSON)),
         'activeAccountCodes': value['activeAccountCodes'],
     };

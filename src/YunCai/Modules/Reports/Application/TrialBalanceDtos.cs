@@ -97,6 +97,13 @@ namespace YunCai.Modules.Reports.Application
         /// <summary>查看币种标识；为空表示综合本位币口径（全部币种折算合计，无原币列）。</summary>
         public Guid? CurrencyId { get; init; }
 
+        /// <summary>
+        /// 是否为「具体外币」视图：为真时每组展开借方(原币)/借方(本位币)/贷方(原币)/贷方(本位币)四列。
+        /// 综合本位币与仅人民币（本位币）视图均为假——后者虽带 <see cref="CurrencyId"/>（本位币标识），
+        /// 但只输出单栏借/贷、无原币列，故页面与打印/导出据此判定列式而非看 <see cref="CurrencyId"/> 是否非空。
+        /// </summary>
+        public bool IsForeignView { get; init; }
+
         /// <summary>查看币种代码（如 USD）；综合本位币时为空。</summary>
         public string? CurrencyCode { get; init; }
 

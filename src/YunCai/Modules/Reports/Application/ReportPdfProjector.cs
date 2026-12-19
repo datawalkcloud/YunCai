@@ -67,7 +67,8 @@ namespace YunCai.Modules.Reports.Application
         private static PrintSheet TrialBalance(TrialBalanceDto dto, PrintContext context, LedgerQueryOptions? options)
         {
             var showQty = options?.ShowQtyAmount ?? false;
-            var isCurrency = dto.CurrencyId is not null;
+            // 仅人民币（本位币）视图也带 CurrencyId，但应输出单栏借/贷，故按 IsForeignView 判定列式。
+            var isCurrency = dto.IsForeignView;
             var groups = new[] { "期初余额", "本期发生额", "本年累计发生额", "期末余额" };
 
             var columns = new List<PrintColumn>

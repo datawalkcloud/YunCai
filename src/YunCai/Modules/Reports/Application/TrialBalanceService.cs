@@ -48,12 +48,28 @@ namespace YunCai.Modules.Reports.Application
         /// </summary>
         public async Task<TrialBalanceDto> GetAsync(Guid accountSetId, LedgerQueryOptions options, CancellationToken cancellationToken = default)
         {
-            // 装载只传日期 + 币种：保全全部科目与完整子树合计，级次/编码过滤放到行级别处理。
+            var currencyId = options.CurrencyId;
+
+            // 选中币种时解析其身份：本位币（人民币）走「仅人民币」口径（单栏、无原币列），
+            // 其余为具体外币口径（原币 + 本位币四栏）。未注入币别仓储时按外币口径回退，行为与历史一致。
+            var selected = currencyId is { } cid && _currencies is not null
+                ? await _currencies.GetByIdAsync(accountSetId, cid, cancellationToken)
+                : null;
+            var isRmb = selected is { IsBase: true };
+            var isForeign = currencyId is not null && !isRmb;
+
+            // 装载只传日期 + 币种口径：保全全部科目与完整子树合计，级次/编码过滤放到行级别处理。
+            // 仅人民币口径不传 CurrencyId，改以 RmbOnly 让装载带出「全部外币」期初供综合本位币扣减。
             var dataSet = await _ledgerDataSetFactory.LoadAsync(
                 accountSetId,
-                new LedgerQueryOptions { StartDate = options.StartDate, EndDate = options.EndDate, CurrencyId = options.CurrencyId },
+                new LedgerQueryOptions
+                {
+                    StartDate = options.StartDate,
+                    EndDate = options.EndDate,
+                    CurrencyId = isForeign ? currencyId : null,
+                    RmbOnly = isRmb,
+                },
                 cancellationToken);
-            var currencyId = options.CurrencyId;
 
             // 本年累计窗口 [年初, 起始日前一天]：既用于「本年早些月份用过、本期没动」的科目进表，
             // 也用于本年累计发生额（= 该窗口发生额 + 本期发生额）。起始期即一月时无更早窗口。
@@ -82,7 +98,29 @@ namespace YunCai.Modules.Reports.Application
                 }
             }
 
-            if (currencyId is null)
+            if (isForeign)
+            {
+                // 按外币查看：只有在该币别上有期初或本期发生的科目才进表（上级随子树合计一并保留）。
+                foreach (var account in dataSet.Accounts)
+                {
+                    if (!CurrencyIsEmpty(dataSet.GetAccountBalanceInCurrency(account, currencyId!.Value)))
+                    {
+                        MarkVisible(account.Id);
+                    }
+                }
+            }
+            else if (isRmb)
+            {
+                // 仅人民币：只有在该科目上有未挂外币的期初或本期发生才进表（纯外币科目整行不出现）。
+                foreach (var account in dataSet.Accounts)
+                {
+                    if (!dataSet.GetRmbBalance(account).IsEmpty)
+                    {
+                        MarkVisible(account.Id);
+                    }
+                }
+            }
+            else
             {
                 foreach (var pair in dataSet.Balances.ByAccount)
                 {
@@ -92,19 +130,8 @@ namespace YunCai.Modules.Reports.Application
                     }
                 }
             }
-            else
-            {
-                // 按币种查看：只有在该币别上有期初或本期发生的科目才进表（上级随子树合计一并保留）。
-                foreach (var account in dataSet.Accounts)
-                {
-                    if (!CurrencyIsEmpty(dataSet.GetAccountBalanceInCurrency(account, currencyId.Value)))
-                    {
-                        MarkVisible(account.Id);
-                    }
-                }
-            }
 
-            foreach (var accountId in YearToDateActiveAccountIds(dataSet, priorSet, currencyId))
+            foreach (var accountId in YearToDateActiveAccountIds(dataSet, priorSet, isForeign ? currencyId : null, isRmb))
             {
                 MarkVisible(accountId);
             }
@@ -125,9 +152,11 @@ namespace YunCai.Modules.Reports.Application
                     (openingQty, inQty, outQty, endingQty) = dataSet.GetAccountBalanceQty(account);
                 }
 
-                var row = currencyId is null
-                    ? BuildBaseRow(account, parent, dataSet, priorSet, isQty, unit, openingQty, inQty, outQty, endingQty)
-                    : BuildCurrencyRow(account, parent, dataSet, priorSet, currencyId.Value, isQty, unit, openingQty, inQty, outQty, endingQty);
+                var row = isForeign
+                    ? BuildCurrencyRow(account, parent, dataSet, priorSet, currencyId!.Value, isQty, unit, openingQty, inQty, outQty, endingQty)
+                    : isRmb
+                        ? BuildRmbRow(account, parent, dataSet, priorSet, isQty, unit, openingQty, inQty, outQty, endingQty)
+                        : BuildBaseRow(account, parent, dataSet, priorSet, isQty, unit, openingQty, inQty, outQty, endingQty);
                 allRows.Add(row);
             }
 
@@ -147,15 +176,15 @@ namespace YunCai.Modules.Reports.Application
 
             var rows = allRows.Where(r => keep.Contains(r.Code ?? "")).OrderBy(r => r.Code, StringComparer.Ordinal).ToList();
 
-            var (currencyCode, currencyName) = await ResolveCurrencyAsync(accountSetId, currencyId, cancellationToken);
             return new TrialBalanceDto
             {
                 StartDate = dataSet.StartDate.ToString("yyyy-MM-dd"),
                 EndDate = dataSet.EndDate.ToString("yyyy-MM-dd"),
                 PeriodText = dataSet.PeriodText,
                 CurrencyId = currencyId,
-                CurrencyCode = currencyCode,
-                CurrencyName = currencyName,
+                IsForeignView = isForeign,
+                CurrencyCode = selected?.Code,
+                CurrencyName = selected?.Name,
                 Rows = rows,
             };
         }
@@ -169,6 +198,42 @@ namespace YunCai.Modules.Reports.Application
             var (openingDebit, openingCredit) = BalanceAmounts.SplitBySign(balance.OpeningNet);
             var (endingDebit, endingCredit) = BalanceAmounts.SplitBySign(balance.EndingNet);
             var prior = priorSet?.GetAccountBalance(account) ?? default;
+
+            return new TrialBalanceRowDto
+            {
+                Code = account.Code,
+                Name = NameInTree(account.Name, parent?.Name),
+                Level = account.Level,
+                ParentCode = parent?.Code,
+                OpeningDebit = openingDebit,
+                OpeningCredit = openingCredit,
+                PeriodDebit = balance.PeriodDebit,
+                PeriodCredit = balance.PeriodCredit,
+                EndingDebit = endingDebit,
+                EndingCredit = endingCredit,
+                YearDebit = prior.PeriodDebit + balance.PeriodDebit,
+                YearCredit = prior.PeriodCredit + balance.PeriodCredit,
+                IsQuantityAccounted = isQty,
+                Unit = unit,
+                OpeningQty = openingQty,
+                PeriodInQty = inQty,
+                PeriodOutQty = outQty,
+                EndingQty = endingQty,
+            };
+        }
+
+        /// <summary>
+        /// 仅人民币口径行：与综合本位币同为单栏借/贷、原币列留空，但金额只取未挂外币的分录
+        /// （综合本位币扣减全部外币折算额）。期初 / 本期 / 期末 / 本年累计同 <see cref="BuildBaseRow"/> 结构。
+        /// </summary>
+        private static TrialBalanceRowDto BuildRmbRow(
+            Account account, Account? parent, LedgerDataSet dataSet, LedgerDataSet? priorSet,
+            bool isQty, string? unit, decimal openingQty, decimal inQty, decimal outQty, decimal endingQty)
+        {
+            var balance = dataSet.GetRmbBalance(account);
+            var (openingDebit, openingCredit) = BalanceAmounts.SplitBySign(balance.OpeningNet);
+            var (endingDebit, endingCredit) = BalanceAmounts.SplitBySign(balance.EndingNet);
+            var prior = priorSet?.GetRmbBalance(account) ?? default;
 
             return new TrialBalanceRowDto
             {
@@ -246,44 +311,48 @@ namespace YunCai.Modules.Reports.Application
                && b.PeriodLocalDebit == 0m && b.PeriodLocalCredit == 0m;
 
         /// <summary>
-        /// 起始期之前、本年之内登记过已过账分录的科目。综合本位币口径取全部；按币种口径只取该币别有发生额的科目。
+        /// 起始期之前、本年之内登记过已过账分录的科目。综合本位币口径取全部；
+        /// 按外币口径只取该币别有发生额的科目；仅人民币口径只取有未挂外币发生额的科目。
         /// </summary>
-        private static IEnumerable<Guid> YearToDateActiveAccountIds(LedgerDataSet dataSet, LedgerDataSet? priorSet, Guid? currencyId)
+        private static IEnumerable<Guid> YearToDateActiveAccountIds(LedgerDataSet dataSet, LedgerDataSet? priorSet, Guid? currencyId, bool isRmb)
         {
             if (priorSet is null)
             {
                 return [];
             }
 
-            if (currencyId is null)
+            if (currencyId is { } cid)
             {
-                return priorSet.Facts.Select(fact => fact.AccountId).Distinct().ToList();
-            }
-
-            var ids = new List<Guid>();
-            foreach (var account in priorSet.Accounts)
-            {
-                var priorCur = priorSet.GetAccountBalanceInCurrency(account, currencyId.Value);
-                if (priorCur.PeriodForeignDebit != 0m || priorCur.PeriodForeignCredit != 0m
-                    || priorCur.PeriodLocalDebit != 0m || priorCur.PeriodLocalCredit != 0m)
+                var foreignIds = new List<Guid>();
+                foreach (var account in priorSet.Accounts)
                 {
-                    ids.Add(account.Id);
+                    var priorCur = priorSet.GetAccountBalanceInCurrency(account, cid);
+                    if (priorCur.PeriodForeignDebit != 0m || priorCur.PeriodForeignCredit != 0m
+                        || priorCur.PeriodLocalDebit != 0m || priorCur.PeriodLocalCredit != 0m)
+                    {
+                        foreignIds.Add(account.Id);
+                    }
                 }
+
+                return foreignIds;
             }
 
-            return ids;
-        }
-
-        /// <summary>取查看币种的代码与名称；综合本位币或未注入币别仓储时返回空。</summary>
-        private async Task<(string? Code, string? Name)> ResolveCurrencyAsync(Guid accountSetId, Guid? currencyId, CancellationToken cancellationToken)
-        {
-            if (currencyId is null || _currencies is null)
+            if (isRmb)
             {
-                return (null, null);
+                var rmbIds = new List<Guid>();
+                foreach (var account in priorSet.Accounts)
+                {
+                    var prior = priorSet.GetRmbBalance(account);
+                    if (prior.PeriodDebit != 0m || prior.PeriodCredit != 0m)
+                    {
+                        rmbIds.Add(account.Id);
+                    }
+                }
+
+                return rmbIds;
             }
 
-            var currency = await _currencies.GetByIdAsync(accountSetId, currencyId.Value, cancellationToken);
-            return (currency?.Code, currency?.Name);
+            return priorSet.Facts.Select(fact => fact.AccountId).Distinct().ToList();
         }
 
         /// <summary>科目子树的数量核算范围：是否含数量核算的明细科目；单位在子树内唯一时给出，跨单位返回 null。</summary>

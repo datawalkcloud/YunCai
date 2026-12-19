@@ -182,7 +182,9 @@ export default function TrialBalancePage() {
     const [printError, setPrintError] = useState<string | null>(null)
 
     const showQty = committed.showQtyAmount ?? false
-    const isCurrency = Boolean(committed.currencyId)
+    // 选中本位币（人民币）走「仅人民币」口径：单栏借/贷、无原币列；只有选具体外币才展开四列。
+    const baseCurrencyId = currencies.find((c) => c.isBase)?.id
+    const isCurrency = Boolean(committed.currencyId) && committed.currencyId !== baseCurrencyId
     const columns = useMemo(() => buildColumns(showQty, isCurrency), [showQty, isCurrency])
     const amountKeys = useMemo(() => amountKeysInOrder(isCurrency), [isCurrency])
 

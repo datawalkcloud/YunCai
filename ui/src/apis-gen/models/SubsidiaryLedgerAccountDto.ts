@@ -53,6 +53,18 @@ export interface SubsidiaryLedgerAccountDto {
     totalCredit?: number;
     /**
      * 
+     * @type {number}
+     * @memberof SubsidiaryLedgerAccountDto
+     */
+    totalDebitForeign?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof SubsidiaryLedgerAccountDto
+     */
+    totalCreditForeign?: number;
+    /**
+     * 
      * @type {Array<SubsidiaryLedgerRowDto>}
      * @memberof SubsidiaryLedgerAccountDto
      */
@@ -80,6 +92,8 @@ export function SubsidiaryLedgerAccountDtoFromJSONTyped(json: any, ignoreDiscrim
         'name': json['name'] == null ? undefined : json['name'],
         'totalDebit': json['totalDebit'] == null ? undefined : json['totalDebit'],
         'totalCredit': json['totalCredit'] == null ? undefined : json['totalCredit'],
+        'totalDebitForeign': json['totalDebitForeign'] == null ? undefined : json['totalDebitForeign'],
+        'totalCreditForeign': json['totalCreditForeign'] == null ? undefined : json['totalCreditForeign'],
         'rows': json['rows'] == null ? undefined : ((json['rows'] as Array<any>).map(SubsidiaryLedgerRowDtoFromJSON)),
     };
 }
@@ -99,6 +113,8 @@ export function SubsidiaryLedgerAccountDtoToJSONTyped(value?: SubsidiaryLedgerAc
         'name': value['name'],
         'totalDebit': value['totalDebit'],
         'totalCredit': value['totalCredit'],
+        'totalDebitForeign': value['totalDebitForeign'],
+        'totalCreditForeign': value['totalCreditForeign'],
         'rows': value['rows'] == null ? undefined : ((value['rows'] as Array<any>).map(SubsidiaryLedgerRowDtoToJSON)),
     };
 }

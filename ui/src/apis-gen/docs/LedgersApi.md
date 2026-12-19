@@ -578,7 +578,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersKindExportGet
 
-> accountsetsAccountSetIdLedgersKindExportGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount, showAccount, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, ageingDays)
+> accountsetsAccountSetIdLedgersKindExportGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount, showAccount, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, currencyId, ageingDays)
 
 
 
@@ -645,6 +645,8 @@ async function example() {
     // string (optional)
     accountId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
     // string (optional)
+    currencyId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string (optional)
     ageingDays: ageingDays_example,
   } satisfies AccountsetsAccountSetIdLedgersKindExportGetRequest;
 
@@ -689,6 +691,7 @@ example().catch(console.error);
 | **secondaryAssistType** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **assistItemId** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
+| **currencyId** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **ageingDays** | `string` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
@@ -715,7 +718,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersKindPdfGet
 
-> accountsetsAccountSetIdLedgersKindPdfGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount, showAccount, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, ageingDays)
+> accountsetsAccountSetIdLedgersKindPdfGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount, showAccount, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, currencyId, ageingDays)
 
 
 
@@ -782,6 +785,8 @@ async function example() {
     // string (optional)
     accountId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
     // string (optional)
+    currencyId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string (optional)
     ageingDays: ageingDays_example,
   } satisfies AccountsetsAccountSetIdLedgersKindPdfGetRequest;
 
@@ -826,6 +831,7 @@ example().catch(console.error);
 | **secondaryAssistType** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **assistItemId** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
+| **currencyId** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **ageingDays** | `string` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
@@ -929,7 +935,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersSubsidiaryGet
 
-> SubsidiaryLedgerDto accountsetsAccountSetIdLedgersSubsidiaryGet(accountSetId, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount)
+> SubsidiaryLedgerDto accountsetsAccountSetIdLedgersSubsidiaryGet(accountSetId, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount, currencyId)
 
 
 
@@ -981,6 +987,8 @@ async function example() {
     includeIdleAccounts: true,
     // boolean (optional)
     showQtyAmount: true,
+    // string (optional)
+    currencyId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
   } satisfies AccountsetsAccountSetIdLedgersSubsidiaryGetRequest;
 
   try {
@@ -1017,6 +1025,7 @@ example().catch(console.error);
 | **hideTotalsNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **includeIdleAccounts** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **currencyId** | `string` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 

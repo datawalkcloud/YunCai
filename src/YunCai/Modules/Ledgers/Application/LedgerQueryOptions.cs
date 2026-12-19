@@ -62,6 +62,13 @@ namespace YunCai.Modules.Ledgers.Application
         /// </summary>
         public Guid? CurrencyId { get; init; }
 
+        /// <summary>
+        /// 仅人民币（本位币）口径：为真时装载会额外带出「全部外币」的期初（供综合本位币扣减），
+        /// 账簿只取未挂外币（CurrencyId 为空）的分录，输出单栏借/贷、无原币列。
+        /// 科目余额表选中本位币（人民币）时使用，与 <see cref="CurrencyId"/> 互斥（后者置空）。
+        /// </summary>
+        public bool RmbOnly { get; init; }
+
         /// <summary>摘要关键字（包含匹配）。</summary>
         public string? SummaryKeyword { get; init; }
 

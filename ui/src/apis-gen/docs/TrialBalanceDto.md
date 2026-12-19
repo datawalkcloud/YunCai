@@ -10,6 +10,7 @@ Name | Type
 `endDate` | string
 `periodText` | string
 `currencyId` | string
+`isForeignView` | boolean
 `currencyCode` | string
 `currencyName` | string
 `rows` | [Array&lt;TrialBalanceRowDto&gt;](TrialBalanceRowDto.md)
@@ -25,6 +26,7 @@ const example = {
   "endDate": null,
   "periodText": null,
   "currencyId": null,
+  "isForeignView": null,
   "currencyCode": null,
   "currencyName": null,
   "rows": null,

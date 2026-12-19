@@ -158,7 +158,8 @@ namespace YunCai.Modules.Reports.Application
                 CurrencyId = currencyId,
             }, ct);
 
-            var isCurrency = dto.CurrencyId is not null;
+            // 仅人民币（本位币）视图也带 CurrencyId，但应输出单栏借/贷，故按 IsForeignView 判定列式。
+            var isCurrency = dto.IsForeignView;
             var columns = new List<string> { "科目编码", "科目名称" };
             foreach (var group in new[] { "期初余额", "本期发生额", "本年累计发生额", "期末余额" })
             {

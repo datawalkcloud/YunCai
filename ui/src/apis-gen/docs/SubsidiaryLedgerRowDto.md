@@ -13,6 +13,9 @@ Name | Type
 `counterAccount` | string
 `debit` | number
 `credit` | number
+`debitForeign` | number
+`creditForeign` | number
+`balanceForeign` | number
 `debitQty` | number
 `debitPrice` | number
 `creditQty` | number
@@ -36,6 +39,9 @@ const example = {
   "counterAccount": null,
   "debit": null,
   "credit": null,
+  "debitForeign": null,
+  "creditForeign": null,
+  "balanceForeign": null,
   "debitQty": null,
   "debitPrice": null,
   "creditQty": null,

@@ -151,6 +151,7 @@ export interface AccountsetsAccountSetIdLedgersKindExportGetRequest {
     secondaryAssistType?: number;
     assistItemId?: string;
     accountId?: string;
+    currencyId?: string;
     ageingDays?: string;
 }
 
@@ -179,6 +180,7 @@ export interface AccountsetsAccountSetIdLedgersKindPdfGetRequest {
     secondaryAssistType?: number;
     assistItemId?: string;
     accountId?: string;
+    currencyId?: string;
     ageingDays?: string;
 }
 
@@ -208,6 +210,7 @@ export interface AccountsetsAccountSetIdLedgersSubsidiaryGetRequest {
     hideTotalsNoActivity?: boolean;
     includeIdleAccounts?: boolean;
     showQtyAmount?: boolean;
+    currencyId?: string;
 }
 
 export interface AccountsetsAccountSetIdLedgersVoucherSummaryGetRequest {
@@ -491,6 +494,7 @@ export interface LedgersApiInterface {
      * @param {number} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
+     * @param {string} [currencyId] 
      * @param {string} [ageingDays] 
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
@@ -523,6 +527,7 @@ export interface LedgersApiInterface {
      * @param {number} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
+     * @param {string} [currencyId] 
      * @param {string} [ageingDays] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -560,6 +565,7 @@ export interface LedgersApiInterface {
      * @param {number} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
+     * @param {string} [currencyId] 
      * @param {string} [ageingDays] 
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
@@ -592,6 +598,7 @@ export interface LedgersApiInterface {
      * @param {number} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
+     * @param {string} [currencyId] 
      * @param {string} [ageingDays] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -651,6 +658,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideTotalsNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
      * @param {boolean} [showQtyAmount] 
+     * @param {string} [currencyId] 
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
      */
@@ -675,6 +683,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideTotalsNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
      * @param {boolean} [showQtyAmount] 
+     * @param {string} [currencyId] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
@@ -1315,6 +1324,10 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
             queryParameters['AccountId'] = requestParameters['accountId'];
         }
 
+        if (requestParameters['currencyId'] != null) {
+            queryParameters['CurrencyId'] = requestParameters['currencyId'];
+        }
+
         if (requestParameters['ageingDays'] != null) {
             queryParameters['AgeingDays'] = requestParameters['ageingDays'];
         }
@@ -1455,6 +1468,10 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
 
         if (requestParameters['accountId'] != null) {
             queryParameters['AccountId'] = requestParameters['accountId'];
+        }
+
+        if (requestParameters['currencyId'] != null) {
+            queryParameters['CurrencyId'] = requestParameters['currencyId'];
         }
 
         if (requestParameters['ageingDays'] != null) {
@@ -1625,6 +1642,10 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
 
         if (requestParameters['showQtyAmount'] != null) {
             queryParameters['showQtyAmount'] = requestParameters['showQtyAmount'];
+        }
+
+        if (requestParameters['currencyId'] != null) {
+            queryParameters['currencyId'] = requestParameters['currencyId'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};

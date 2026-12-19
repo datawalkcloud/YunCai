@@ -7,6 +7,9 @@
 Name | Type
 ------------ | -------------
 `meta` | [LedgerMetaDto](LedgerMetaDto.md)
+`currencyId` | string
+`currencyCode` | string
+`currencyName` | string
 `accounts` | [Array&lt;SubsidiaryLedgerAccountDto&gt;](SubsidiaryLedgerAccountDto.md)
 `activeAccountCodes` | Array&lt;string&gt;
 
@@ -18,6 +21,9 @@ import type { SubsidiaryLedgerDto } from ''
 // TODO: Update the object below with actual values
 const example = {
   "meta": null,
+  "currencyId": null,
+  "currencyCode": null,
+  "currencyName": null,
   "accounts": null,
   "activeAccountCodes": null,
 } satisfies SubsidiaryLedgerDto

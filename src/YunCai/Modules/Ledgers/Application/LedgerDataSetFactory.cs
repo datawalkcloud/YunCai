@@ -15,7 +15,7 @@ namespace YunCai.Modules.Ledgers.Application
         private readonly IAccountRepository _accountRepository;
         private readonly IAssistItemRepository _assistItemRepository;
         private readonly ILedgerSource _source;
-        private readonly Dictionary<(Guid AccountSetId, DateOnly Start, DateOnly End, LedgerSortBy SortBy, Guid? CurrencyId), LedgerDataSet> _cache = [];
+        private readonly Dictionary<(Guid AccountSetId, DateOnly Start, DateOnly End, LedgerSortBy SortBy, Guid? CurrencyId, bool RmbOnly), LedgerDataSet> _cache = [];
 
         public LedgerDataSetFactory(
             IAccountSetRepository accountSetRepository,
@@ -42,7 +42,7 @@ namespace YunCai.Modules.Ledgers.Application
                              ?? throw new LedgerException("指定的账套不存在。");
 
             var (start, end) = await ResolveRangeAsync(accountSet, options, cancellationToken);
-            var key = (accountSetId, start, end, options.SortBy, options.CurrencyId);
+            var key = (accountSetId, start, end, options.SortBy, options.CurrencyId, options.RmbOnly);
             if (_cache.TryGetValue(key, out var cached))
             {
                 // 数据只取决于（账套、区间、排序），但缓存里存的 Options 会被 SelectAccounts 等
@@ -109,6 +109,13 @@ namespace YunCai.Modules.Ledgers.Application
                 var enabled = await _source.GetEnabledForeignOpeningAsync(accountSetId, cancellationToken);
                 var fromVouchers = await _source.GetOpeningNetByAccountCurrencyAsync(accountSetId, start, cancellationToken);
                 openingForeign = MergeAccountCurrencyOpening(currencyId, enabled, fromVouchers);
+            }
+            else if (options.RmbOnly)
+            {
+                // 仅人民币视图：从综合本位币扣减全部外币，需带出所有外币期初（不按单一币别过滤）。
+                var enabled = await _source.GetEnabledForeignOpeningAsync(accountSetId, cancellationToken);
+                var fromVouchers = await _source.GetOpeningNetByAccountCurrencyAsync(accountSetId, start, cancellationToken);
+                openingForeign = MergeAllCurrencyOpening(enabled, fromVouchers);
             }
 
             return new LedgerDataSet
@@ -211,6 +218,29 @@ namespace YunCai.Modules.Ledgers.Application
                     continue;
                 }
 
+                var cur = opening.GetValueOrDefault(pair.Key);
+                opening[pair.Key] = new ForeignNet(cur.Foreign + pair.Value.Foreign, cur.Local + pair.Value.Local);
+            }
+
+            return opening;
+        }
+
+        /// <summary>
+        /// 全部外币的科目期初（借 - 贷视角，原币 / 本位币）= 各币别启用期初 + 起始日前各币别已过账分录累计。
+        /// 仅人民币视图用：保留所有「科目 × 币别」键，供账簿从综合本位币逐币扣减。
+        /// </summary>
+        private static Dictionary<CurrencyBalanceKey, ForeignNet> MergeAllCurrencyOpening(
+            IReadOnlyDictionary<CurrencyBalanceKey, ForeignNet> enabledOpening,
+            IReadOnlyDictionary<CurrencyBalanceKey, ForeignNet> openingFromVouchers)
+        {
+            var opening = new Dictionary<CurrencyBalanceKey, ForeignNet>();
+            foreach (var pair in enabledOpening)
+            {
+                opening[pair.Key] = pair.Value;
+            }
+
+            foreach (var pair in openingFromVouchers)
+            {
                 var cur = opening.GetValueOrDefault(pair.Key);
                 opening[pair.Key] = new ForeignNet(cur.Foreign + pair.Value.Foreign, cur.Local + pair.Value.Local);
             }

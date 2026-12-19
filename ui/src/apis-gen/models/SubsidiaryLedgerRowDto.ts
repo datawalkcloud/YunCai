@@ -66,6 +66,24 @@ export interface SubsidiaryLedgerRowDto {
      * @type {number}
      * @memberof SubsidiaryLedgerRowDto
      */
+    debitForeign?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof SubsidiaryLedgerRowDto
+     */
+    creditForeign?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof SubsidiaryLedgerRowDto
+     */
+    balanceForeign?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof SubsidiaryLedgerRowDto
+     */
     debitQty?: number;
     /**
      * 
@@ -135,6 +153,9 @@ export function SubsidiaryLedgerRowDtoFromJSONTyped(json: any, ignoreDiscriminat
         'counterAccount': json['counterAccount'] == null ? undefined : json['counterAccount'],
         'debit': json['debit'] == null ? undefined : json['debit'],
         'credit': json['credit'] == null ? undefined : json['credit'],
+        'debitForeign': json['debitForeign'] == null ? undefined : json['debitForeign'],
+        'creditForeign': json['creditForeign'] == null ? undefined : json['creditForeign'],
+        'balanceForeign': json['balanceForeign'] == null ? undefined : json['balanceForeign'],
         'debitQty': json['debitQty'] == null ? undefined : json['debitQty'],
         'debitPrice': json['debitPrice'] == null ? undefined : json['debitPrice'],
         'creditQty': json['creditQty'] == null ? undefined : json['creditQty'],
@@ -164,6 +185,9 @@ export function SubsidiaryLedgerRowDtoToJSONTyped(value?: SubsidiaryLedgerRowDto
         'counterAccount': value['counterAccount'],
         'debit': value['debit'],
         'credit': value['credit'],
+        'debitForeign': value['debitForeign'],
+        'creditForeign': value['creditForeign'],
+        'balanceForeign': value['balanceForeign'],
         'debitQty': value['debitQty'],
         'debitPrice': value['debitPrice'],
         'creditQty': value['creditQty'],

@@ -19,6 +19,7 @@ namespace YunCai.Modules.Ledgers.Application
         private ILookup<Guid, LedgerFact>? _factsByAccount;
         private LedgerBalances? _balances;
         private Dictionary<CurrencyBalanceKey, CurrencyBalance>? _balancesByCurrency;
+        private Dictionary<Guid, CurrencyBalance>? _foreignByAccount;
 
         /// <summary>所属账套。</summary>
         public required AccountSet AccountSet { get; init; }
@@ -170,6 +171,52 @@ namespace YunCai.Modules.Ledgers.Application
             }
 
             return new CurrencyBalance(openingForeign, openingLocal, periodForeignDebit, periodForeignCredit, periodLocalDebit, periodLocalCredit);
+        }
+
+        /// <summary>
+        /// 仅人民币（本位币）口径余额：综合本位币扣减全部外币的本位币折算额，只留未挂外币（CurrencyId 为空）的分录。
+        /// 明细科目直接取聚合值；上级为整棵子树合计，与 <see cref="GetAccountBalance"/> 同口径。
+        /// <para>
+        /// 依赖装载时以 <see cref="LedgerQueryOptions.RmbOnly"/> 带出「全部外币」期初（否则期初扣减不完整）；
+        /// 本期外币发生额本就来自全量 <see cref="Facts"/>，无需额外装载。
+        /// </para>
+        /// </summary>
+        public BalanceAmounts GetRmbBalance(Account account)
+        {
+            var foreign = ForeignByAccountAllCurrency;
+            decimal opening = 0m, debit = 0m, credit = 0m;
+            foreach (var id in SubtreeAccountIds(account))
+            {
+                var comp = Balances.ByAccount.GetValueOrDefault(id);
+                var cur = foreign.GetValueOrDefault(id);
+                opening += comp.OpeningNet - cur.OpeningLocalNet;
+                debit += comp.PeriodDebit - cur.PeriodLocalDebit;
+                credit += comp.PeriodCredit - cur.PeriodLocalCredit;
+            }
+
+            return new BalanceAmounts(opening, debit, credit);
+        }
+
+        /// <summary>按「科目」聚合的全部外币（跨所有币别）期初与本期本位币折算额，供 <see cref="GetRmbBalance"/> 扣减。</summary>
+        private Dictionary<Guid, CurrencyBalance> ForeignByAccountAllCurrency => _foreignByAccount ??= BuildForeignByAccountAllCurrency();
+
+        private Dictionary<Guid, CurrencyBalance> BuildForeignByAccountAllCurrency()
+        {
+            var result = new Dictionary<Guid, CurrencyBalance>();
+            foreach (var pair in BalancesByCurrency)
+            {
+                var id = pair.Key.AccountId;
+                var cur = result.GetValueOrDefault(id);
+                var b = pair.Value;
+                result[id] = cur with
+                {
+                    OpeningLocalNet = cur.OpeningLocalNet + b.OpeningLocalNet,
+                    PeriodLocalDebit = cur.PeriodLocalDebit + b.PeriodLocalDebit,
+                    PeriodLocalCredit = cur.PeriodLocalCredit + b.PeriodLocalCredit,
+                };
+            }
+
+            return result;
         }
 
         /// <summary>按「科目 × 币别」聚合的本期发生与期初（惰性构建）。仅外币核算分录有键。</summary>

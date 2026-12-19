@@ -1,4 +1,5 @@
 using YunCai.Modules.AccountSets.Domain;
+using YunCai.Modules.AccountSets.Infrastructure;
 using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Ledgers.Application;
 using YunCai.Modules.Reports.Application;
@@ -457,5 +458,81 @@ public sealed class TrialBalanceServiceTests : IDisposable
         Assert.Equal(300m, revenue.YearCredit);
         // 综合本位币不输出原币列
         Assert.Equal(0m, cash.PeriodDebitForeign);
+    }
+
+    [Fact]
+    public async Task GetAsync_RmbView_ExcludesPureForeignAccounts_SingleColumn()
+    {
+        // 本位币人民币 + 外币美元各建一个纯币别科目：仅人民币视图应只列人民币科目、单栏借/贷、无原币列。
+        var rmb = _h.AddCurrency("RMB", "人民币", 1m, isBase: true);
+        var usd = _h.AddCurrency("USD", "美元", 7m);
+
+        // 纯人民币科目（用未占用的 1003）与纯外币科目（1002 银行存款）
+        var cash = _h.AddAccount("1003", "其他现金", AccountCategory.Asset, BalanceDirection.Debit, opening: 500m);
+        var bank = _h.AddAccount("1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit, opening: 700m);
+        _h.SetForeignOpening(bank, usd, 100m, 7m);
+
+        _h.AddVoucher(new DateOnly(2026, 3, 10), VoucherStatus.Posted,
+            _h.Entry("收现", cash.Id, 200m, 0m), _h.Entry("收现", _revenue.Id, 0m, 200m));
+        _h.AddVoucher(new DateOnly(2026, 3, 20), VoucherStatus.Posted,
+            _h.ForeignEntry("美金付款", bank.Id, 350m, 0m, usd, 50m, 7m),
+            _h.Entry("美金付款", _expense.Id, 0m, 350m));
+
+        var service = new TrialBalanceService(_h.NewFactory(), new CurrencyRepository(_h.Context));
+        var dto = await service.GetAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = new DateOnly(2026, 3, 1),
+            EndDate = new DateOnly(2026, 3, 31),
+            CurrencyId = rmb.Id,
+        });
+
+        // 仅人民币视图：人民币科目在表，纯外币科目整行不出现；这是与综合本位币的关键差异。
+        Assert.Contains(cash.Code, dto.Rows.Select(r => r.Code));
+        Assert.DoesNotContain(bank.Code, dto.Rows.Select(r => r.Code));
+
+        // 单栏借/贷、原币列全空（IsForeignView=false 供页面/打印据此不展开四列）。
+        var cashRow = Row(dto, cash.Code);
+        Assert.Equal(500m, cashRow.OpeningDebit);
+        Assert.Equal(200m, cashRow.PeriodDebit);
+        Assert.Equal(0m, cashRow.PeriodDebitForeign);
+        Assert.Equal(0m, cashRow.OpeningDebitForeign);
+
+        Assert.False(dto.IsForeignView);
+        Assert.Equal(rmb.Id, dto.CurrencyId);
+        Assert.Equal("人民币", dto.CurrencyName);
+    }
+
+    [Fact]
+    public async Task GetAsync_RmbView_ParentRollsUpOnlyRmbPortion()
+    {
+        // 同一上级下既有人民币明细又有外币明细：仅人民币视图上级行只汇总人民币部分（综合本位币扣减全部外币）。
+        var rmb = _h.AddCurrency("RMB", "人民币", 1m, isBase: true);
+        var usd = _h.AddCurrency("USD", "美元", 7m);
+
+        var parent = _h.AddAccount("1012", "其他货币资金", AccountCategory.Asset, BalanceDirection.Debit);
+        var rmbChild = _h.AddChild(parent, "101201", "淘宝平台", opening: 1_000m);
+        var usdChild = _h.AddChild(parent, "101202", "速卖通平台", opening: 630m);
+        _h.SetForeignOpening(usdChild, usd, 90m, 7m); // 90 × 7 = 630 本位币
+
+        var service = new TrialBalanceService(_h.NewFactory(), new CurrencyRepository(_h.Context));
+        var rmbDto = await service.GetAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = new DateOnly(2026, 3, 1),
+            EndDate = new DateOnly(2026, 3, 31),
+            CurrencyId = rmb.Id,
+        });
+
+        // 上级行只算人民币部分：1_000，外币子科目（630）被扣掉、自身也不进表。
+        Assert.Equal(1_000m, Row(rmbDto, "1012").OpeningDebit);
+        Assert.Equal(1_000m, Row(rmbDto, rmbChild.Code).OpeningDebit);
+        Assert.DoesNotContain(usdChild.Code, rmbDto.Rows.Select(r => r.Code));
+
+        // 对照综合本位币：同一上级行含外币折算额 = 1_630，证明仅人民币确为「综合 − 外币」。
+        var baseDto = await service.GetAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = new DateOnly(2026, 3, 1),
+            EndDate = new DateOnly(2026, 3, 31),
+        });
+        Assert.Equal(1_630m, Row(baseDto, "1012").OpeningDebit);
     }
 }
