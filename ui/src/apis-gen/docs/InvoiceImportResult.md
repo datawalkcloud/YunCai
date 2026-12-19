@@ -10,6 +10,8 @@ Name | Type
 `imported` | number
 `skipped` | number
 `warnings` | Array&lt;string&gt;
+`firstDate` | Date
+`lastDate` | Date
 
 ## Example
 
@@ -22,6 +24,8 @@ const example = {
   "imported": null,
   "skipped": null,
   "warnings": null,
+  "firstDate": null,
+  "lastDate": null,
 } satisfies InvoiceImportResult
 
 console.log(example)

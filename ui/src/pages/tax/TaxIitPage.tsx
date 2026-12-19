@@ -839,14 +839,6 @@ export function TaxIitPage() {
                                 增加员工
                             </Button>
                             <Button onClick={toSalaryEmployees}>导入</Button>
-                            <span className="inline-flex items-center gap-1">
-                                <Button loading={syncing} onClick={() => void syncPersonnel()}>
-                                    同步税局人员信息
-                                </Button>
-                                <Tooltip title="从自然人电子税务局取回人员信息；需先登录个税。">
-                                    <HelpCircleIcon className="text-[12px] text-(--muted-foreground)" />
-                                </Tooltip>
-                            </span>
                             <Button type="primary" onClick={openReport}>
                                 报送
                             </Button>

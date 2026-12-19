@@ -101,6 +101,69 @@ namespace YunCai.Modules.Tax.Application
             };
         }
 
+        /// <summary>
+        /// 插件「一键取票」回传后落库：把插件按同一套口径解析好的票头行转成领域记录，交给
+        /// Invoices 模块的 <see cref="IInvoiceTaxImporter"/> 写入发票池，再按销项/进项汇总回传。
+        /// 取数与解析都在用户已登录的浏览器插件里完成，这里只做落库与汇总，不经服务端 Playwright。
+        /// </summary>
+        public async Task<TaxInvoiceSyncResultDto> ImportExtensionRowsAsync(
+            Guid accountSetId,
+            IReadOnlyList<TaxInvoiceExtensionRowDto> rows,
+            DateOnly start,
+            DateOnly end,
+            CancellationToken cancellationToken)
+        {
+            if (rows.Count == 0)
+            {
+                return new TaxInvoiceSyncResultDto
+                {
+                    Fetched = 0,
+                    Summary = Summarize(Array.Empty<TaxInvoiceRecord>(), start, end),
+                };
+            }
+
+            var mapped = new List<TaxInvoiceRecord>(rows.Count);
+            var dropped = 0;
+            foreach (var row in rows)
+            {
+                if (!Enum.IsDefined(typeof(InvoiceDirection), row.Direction)
+                    || !DateOnly.TryParse(row.IssueDate, out var issueDate))
+                {
+                    dropped++;
+                    continue;
+                }
+
+                mapped.Add(new TaxInvoiceRecord(
+                    (InvoiceDirection)row.Direction,
+                    row.InvoiceType,
+                    issueDate,
+                    row.InvoiceNo,
+                    row.PartnerName,
+                    row.Amount,
+                    row.Tax,
+                    row.GoodsName,
+                    row.Raw));
+            }
+
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var importer = scope.ServiceProvider.GetRequiredService<IInvoiceTaxImporter>();
+            var outcome = await importer.ImportAsync(accountSetId, mapped, cancellationToken);
+            var warnings = outcome.Warnings.ToList();
+            if (dropped > 0)
+            {
+                warnings.Add($"{dropped} 张发票方向或开票日期无法识别，已跳过。");
+            }
+
+            return new TaxInvoiceSyncResultDto
+            {
+                Fetched = mapped.Count,
+                Imported = outcome.Imported,
+                Skipped = outcome.Skipped,
+                Warnings = warnings.Distinct().Take(10).ToList(),
+                Summary = Summarize(mapped, start, end),
+            };
+        }
+
         private async Task RunAsync(Job job, string taxpayerNumber, DateOnly start, DateOnly end)
         {
             using var timeout = new CancellationTokenSource(JobTimeout);

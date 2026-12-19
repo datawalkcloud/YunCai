@@ -656,6 +656,49 @@ namespace YunCai.TaxGateway.Contracts
         string? GoodsName,
         string? Raw);
 
+    /// <summary>
+    /// 插件通道回传的一张发票票头，交给主 API 的 Invoices 模块落库（复用 InvoiceTaxImporter）。
+    /// 字段与 <see cref="TaxInvoiceRecordDto"/> 对齐，但方向用整数（1 销项 / 2 进项）、开票日期用 yyyy-MM-dd 字符串，
+    /// 避免跨插件 JSON 边界依赖枚举 / DateOnly 的序列化配置——解析在插件端按与后端同一套口径完成。
+    /// </summary>
+    public sealed class TaxInvoiceExtensionRowDto
+    {
+        /// <summary>方向：1 销项 / 2 进项（与 <see cref="TaxInvoiceDirection"/> 整数值一致）。</summary>
+        public int Direction { get; init; }
+
+        public string InvoiceType { get; init; } = string.Empty;
+
+        /// <summary>开票日期，yyyy-MM-dd。</summary>
+        public string IssueDate { get; init; } = string.Empty;
+
+        public string InvoiceNo { get; init; } = string.Empty;
+
+        public string PartnerName { get; init; } = string.Empty;
+
+        public decimal Amount { get; init; }
+
+        public decimal Tax { get; init; }
+
+        public string? GoodsName { get; init; }
+
+        /// <summary>原始票头报文片段（截断），仅排障用。</summary>
+        public string? Raw { get; init; }
+    }
+
+    /// <summary>
+    /// 插件「一键取票」回传后，网页提交给主 API 落库的请求：插件解析好的票头行 + 取票区间（仅用于结果汇总展示）。
+    /// </summary>
+    public sealed class TaxInvoiceExtensionImportRequest
+    {
+        public IReadOnlyList<TaxInvoiceExtensionRowDto> Rows { get; init; } = Array.Empty<TaxInvoiceExtensionRowDto>();
+
+        /// <summary>取票起始日（yyyy-MM-dd），用于按方向汇总的行标签；缺省按当月一号。</summary>
+        public string? Start { get; init; }
+
+        /// <summary>取票截止日（yyyy-MM-dd）；缺省按起始日月末。</summary>
+        public string? End { get; init; }
+    }
+
     /// <summary>从税局「全量发票查询」解析出的票头；落库由主 API 侧的 Invoices 模块完成。</summary>
     public sealed class TaxInvoiceFetchResultDto
     {

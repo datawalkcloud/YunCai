@@ -19,9 +19,12 @@ import { useNavigate } from "react-router";
 import type { InvoiceDto } from "@/apis-gen";
 import { InvoicesApi } from "@/apis-gen";
 import type { AccountingPeriod } from "@/accountSets/useCurrentAccountSet";
+import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import { useAuth } from "@/auth/AuthContext";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
 import { resumeTaxPortalLogin, syncTaxInvoices } from "@/lib/tax-portal";
+import { describeChannel, probeExtension, resolveTaxChannel, type ExtensionPresence } from "@/lib/tax-extension";
+import { browserInvoicesViaPlugin } from "@/lib/plugin-bridge";
 import { AMOUNT_COL } from "@/components/page/styles";
 import { cn } from "@/lib/utils";
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
@@ -264,9 +267,17 @@ const belongsToPeriod = (invoice: InvoiceDto, period: AccountingPeriod) => {
 export function InvoiceFetchPage() {
     const period = useTaxPeriod();
     const accountSetId = useCurrentAccountSetId() ?? "";
+    const accountSet = useCurrentAccountSet();
     const navigate = useNavigate();
     const { token } = useAuth();
     const { message } = App.useApp();
+
+    /** 浏览器插件存在感：在线且「一键取票」已迁移到插件时，取票走浏览器通道（用用户已登录的数电发票平台）。 */
+    const [plugin, setPlugin] = useState<ExtensionPresence | null>(null);
+    useEffect(() => {
+        void probeExtension().then(setPlugin);
+    }, []);
+    const viaPlugin = resolveTaxChannel(plugin, "invoices") === "extension";
 
     const [tab, setTab] = useState<TabKey>("sales");
     const [sales, setSales] = useState<InvoiceDto[]>([]);
@@ -564,11 +575,54 @@ export function InvoiceFetchPage() {
      * 登录态在取票途中失效时，服务器会回 needLogin，这里把状态条切回未登录并重新弹登录框。
      */
     const handleFetchInvoices = async () => {
+        if (syncing || !accountSetId) return;
+
+        // 主通道：浏览器插件——在用户已登录的数电发票平台里查全量发票、解析后交主 API 落库。
+        if (viaPlugin) {
+            const taxpayerNumber = accountSet?.taxpayerNumber?.trim() ?? "";
+            if (!taxpayerNumber) {
+                message.error("请先在账套的税务信息里补全统一社会信用代码，再一键取票。");
+                return;
+            }
+            setSyncing(true);
+            try {
+                const run = await browserInvoicesViaPlugin(plugin!, accountSetId, token, {
+                    start: period.startDate,
+                    end: period.endDate,
+                    taxpayerNumber,
+                });
+                if (run.status === "waiting_environment" || run.status === "needs_human") {
+                    message.info(run.suggestion ?? "请在浏览器里完成数电发票平台登录并点一次查询，插件会自动续跑取票。");
+                    return;
+                }
+                if (run.status !== "succeeded") {
+                    message.error(run.suggestion ?? "一键取票失败，请稍后重试。");
+                    return;
+                }
+                const result = run.result;
+                if (!result || result.fetched === 0) {
+                    message.info("税局本期没有返回发票，销项 / 进项保持为空。");
+                } else {
+                    const skipped = result.skipped > 0 ? `，跳过 ${result.skipped} 张` : "";
+                    message.success(`已取回 ${result.fetched} 张发票，新增 ${result.imported} 张${skipped}。`);
+                    if (result.warnings?.length) {
+                        message.warning(result.warnings.join("；"));
+                    }
+                }
+                await reload();
+            } catch (err) {
+                message.error(err instanceof Error ? err.message : "一键取票失败，请稍后重试。");
+            } finally {
+                setSyncing(false);
+            }
+            return;
+        }
+
+        // 弃用兜底：服务端 Playwright 取票——需要服务器已登录税局，未登录先弹登录提示。
         if (portalState !== "valid") {
             setLoginOpen(true);
             return;
         }
-        if (syncing || !accountSetId) return;
 
         setSyncing(true);
         try {
@@ -644,7 +698,13 @@ export function InvoiceFetchPage() {
                             {tab === "sales" ? "记账销项" : "记账进项"}
                         </Button>
                         <Tooltip
-                            title={portalState === "valid" ? "从电子税务局获取本期的销项与进项发票" : "请先登录电子税务局"}
+                            title={
+                                viaPlugin
+                                    ? describeChannel("extension", plugin, "invoices")
+                                    : portalState === "valid"
+                                      ? "从电子税务局获取本期的销项与进项发票"
+                                      : "请先登录电子税务局"
+                            }
                         >
                             <Button type="primary" loading={syncing} onClick={() => void handleFetchInvoices()}>
                                 一键取票

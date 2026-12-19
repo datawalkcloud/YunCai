@@ -71,5 +71,19 @@ namespace YunCai.TaxGateway.Contracts
                 ? $"https://tpass.{subdomain}.chinatax.gov.cn:8443/"
                 : "https://tpass.chinatax.gov.cn:8443/";
         }
+
+        /// <summary>
+        /// 数电发票服务平台（dppt）的「全量发票查询」页：一键取票的真实取数页面。
+        /// ⚠️ dppt 与企业门户 etax 是不同子域、不同登录态——发票只在 dppt 上查，
+        /// 插件按账套报税地区拼到这里（浙江即 https://dppt.zhejiang.chinatax.gov.cn:8443/invoice-query/invoice-query），
+        /// 未识别地区退回全国入口。
+        /// </summary>
+        public static string ResolveInvoiceQueryUrl(string? region)
+        {
+            var name = (region ?? string.Empty).Trim();
+            return Subdomains.TryGetValue(name, out var subdomain)
+                ? $"https://dppt.{subdomain}.chinatax.gov.cn:8443/invoice-query/invoice-query"
+                : "https://dppt.chinatax.gov.cn:8443/invoice-query/invoice-query";
+        }
     }
 }

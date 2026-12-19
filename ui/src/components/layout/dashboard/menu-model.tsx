@@ -16,7 +16,6 @@ import {
     CreditcardIcon,
     CurrencyExchangeIcon,
     DownloadIcon,
-    ErrorTriangleIcon,
     FileCopyIcon,
     FileIcon,
     FileSearchIcon,
@@ -111,7 +110,6 @@ const accountingGroups: MenuGroup[] = [
             { label: "无票业务入账", to: "uninvoiced/booking", icon: <FileSearchIcon className={leafIcon} /> },
             { label: "凭证模板", to: "invoices/voucher-template", icon: <ViewListIcon className={leafIcon} /> },
             { label: "发票资金一览表", to: "invoices/summary", icon: <TableIcon className={leafIcon} /> },
-            { label: "发票风险分析", to: "invoices/risk", wip: true, icon: <ErrorTriangleIcon className={leafIcon} /> },
         ],
     },
     {
@@ -190,7 +188,6 @@ const accountingGroups: MenuGroup[] = [
             { label: "备份恢复", to: "settings/backup", icon: <HardDiskStorageIcon className={leafIcon} /> },
             { label: "旧账导入", to: "settings/import-old", icon: <UploadIcon className={leafIcon} /> },
             { label: "操作日志", to: "settings/log", icon: <TimeIcon className={leafIcon} /> },
-            { label: "关联云发票", to: "settings/eis-relation", wip: true, icon: <LinkIcon className={leafIcon} /> },
             { label: "重新初始化", to: "settings/reinit", icon: <RefreshIcon className={leafIcon} /> },
         ],
     },

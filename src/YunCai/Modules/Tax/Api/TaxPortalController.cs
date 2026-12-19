@@ -643,6 +643,34 @@ namespace YunCai.Modules.Tax.Api
         }
 
         /// <summary>
+        /// 插件通道「一键取票」落库：浏览器插件在已登录的数电发票平台上查全量发票、按与后端同一套口径
+        /// 解析成票头行回传后，网页把行提交到这里写进发票池。不经服务端 Playwright，落库复用 Invoices 模块的导入器。
+        /// 与 /invoices/sync（Playwright 兜底）产出同一份结果结构，页面刷新列表即可。
+        /// </summary>
+        [HttpPost("{accountSetId:guid}/invoices/import-from-extension")]
+        public async Task<ActionResult<TaxInvoiceSyncResultDto>> ImportInvoicesFromExtension(
+            Guid accountSetId,
+            [FromBody] TaxInvoiceExtensionImportRequest request,
+            CancellationToken cancellationToken)
+        {
+            if (request?.Rows is null || request.Rows.Count == 0)
+            {
+                return BadRequest(new { message = "插件没有回传可入库的发票。" });
+            }
+
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var start = DateOnly.TryParse(request.Start, out var parsedStart)
+                ? parsedStart
+                : new DateOnly(today.Year, today.Month, 1);
+            var end = DateOnly.TryParse(request.End, out var parsedEnd)
+                ? parsedEnd
+                : start.AddMonths(1).AddDays(-1);
+
+            return Ok(await _invoiceJobs.ImportExtensionRowsAsync(
+                accountSetId, request.Rows, start, end, cancellationToken));
+        }
+
+        /// <summary>
         /// 任务中心：本账套在服务端办过的税局操作，按提交时间区间（东八区自然日）倒序返回。
         /// 区间两端都可省略，省略即不限。
         /// </summary>

@@ -44,13 +44,13 @@ export interface InvoiceImportResult {
      */
     warnings?: Array<string>;
     /**
-     * 本次成功导入发票的最早开票日期，供前端把列表期间自动切到数据所在月份；无成功导入时为空。
+     * 
      * @type {Date}
      * @memberof InvoiceImportResult
      */
     firstDate?: Date | null;
     /**
-     * 本次成功导入发票的最晚开票日期，供前端把列表期间自动切到数据所在月份；无成功导入时为空。
+     * 
      * @type {Date}
      * @memberof InvoiceImportResult
      */

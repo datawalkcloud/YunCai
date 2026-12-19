@@ -236,7 +236,11 @@ namespace YunCai.Modules.Tax.Api
 
             var accountSet = await _accountSets.GetByIdAsync(session.AccountSetId, cancellationToken);
             var region = accountSet?.TaxRegion?.Trim();
-            var url = TaxPortalRegions.ResolveEtaxHomeUrl(region);
+            // 一键取票（kind=Invoices）落在数电发票平台 dppt 的「全量发票查询」页，
+            // 与企业门户 etax 是不同子域、不同登录态；其余种类仍回 etax 首页。
+            var url = request?.Kind == (int)TaxExtensionTaskKind.Invoices
+                ? TaxPortalRegions.ResolveInvoiceQueryUrl(region)
+                : TaxPortalRegions.ResolveEtaxHomeUrl(region);
             return Ok(new TaxExtensionPortalUrlDto(url, string.IsNullOrEmpty(region) ? null : region));
         }
 

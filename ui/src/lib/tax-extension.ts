@@ -68,7 +68,7 @@ export type TaxExtensionKind =
  * 其余企业五类 + 个税另三项的插件侧真实动作尚未实现，仍会落到弃用兜底（Playwright）。
  * 每在插件里补齐一类，就在这里追加该 kind；全部补齐后把 RPA_FALLBACK_ENABLED 置 false。
  */
-export const EXTENSION_SUPPORTED_KINDS: readonly TaxExtensionKind[] = ["probe", "iitPersonnel"];
+export const EXTENSION_SUPPORTED_KINDS: readonly TaxExtensionKind[] = ["probe", "iitPersonnel", "invoices"];
 
 /**
  * 弃用兜底开关：是否允许在插件不支持某类取数时，回落到已弃用的服务端 Playwright 通道。

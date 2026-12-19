@@ -100,6 +100,13 @@ namespace YunCai.TaxGateway.Contracts
     public sealed class TaxExtensionPortalUrlRequest
     {
         public string Token { get; init; } = string.Empty;
+
+        /// <summary>
+        /// 取数种类（与 <see cref="TaxExtensionTaskKind"/> 对齐）。
+        /// 0 / Probe 等通用值回企业门户 etax 首页；Invoices 回数电发票平台 dppt 的「全量发票查询」页——
+        /// 发票与企业门户是不同子域、不同登录态，插件按这个 kind 决定该开哪个站点。
+        /// </summary>
+        public int Kind { get; init; }
     }
 
     /// <summary>

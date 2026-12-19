@@ -10,6 +10,7 @@
  * 迁移一类就在下方补一条 createPluginTask 的 kind 分支，并从「兜底」里摘掉该类。
  */
 import type { ExtensionPresence } from "./tax-extension";
+import type { TaxInvoiceSyncResult } from "./tax-portal";
 
 /** 后端 API 根：同源 /api 前缀，nginx 会剥掉前缀转发到 api 服务。 */
 const API = "/api";
@@ -24,6 +25,7 @@ const START_TYPE = "YUNCAI_START";
  * 其余 kind 后端有枚举但插件未实现，调用前应先用 tax-extension.ts 的 EXTENSION_SUPPORTED_KINDS 过滤。
  */
 const KIND_PROBE = 1;
+const KIND_INVOICES = 6;
 const KIND_IIT_PERSONNEL = 7;
 
 /** 等待插件回传终态的轮询节奏。插件一轮 runSession 是 fire-and-forget，ui 只能靠 poll 看任务态。 */
@@ -32,6 +34,8 @@ const POLL_INTERVAL_MS = 500;
 const POLL_TIMES_PROBE = 20;
 /** 个税人员同步：注入 inject.js → 页面回传 10s 超时 → 提交 result → 落库；给 40s 缓冲。 */
 const POLL_TIMES_IIT = 80;
+/** 一键取票：插件要开页/导航/点查询/翻页（最多 15 页，每页约 2s）再回传，给到约 120s。 */
+const POLL_TIMES_INVOICE = 240;
 
 export interface BrowserFetchResult {
     taskId: string;
@@ -286,4 +290,88 @@ export async function browserIitPersonnelViaPlugin(
         rows: status.status === "succeeded" ? parsePersonnelRows(status.resultJson) : [],
         suggestion: status.suggestion,
     };
+}
+
+/** 与插件 types.ts 的 TaxInvoiceRow 对齐的一张票头（方向整数 1 销项 / 2 进项，日期 yyyy-MM-dd）。 */
+export interface InvoicePluginRow {
+    direction: number;
+    invoiceType: string;
+    issueDate: string;
+    invoiceNo: string;
+    partnerName: string;
+    amount: number;
+    tax: number;
+    goodsName: string | null;
+    raw: string | null;
+}
+
+/** 插件取票一轮的结果：终态状态 + 解析出的票头行数 + 落库汇总（succeeded 时 result 有值）+ 提示。 */
+export interface InvoicePluginResult {
+    status: string;
+    fetched: number;
+    result: TaxInvoiceSyncResult | null;
+    suggestion: string | null;
+}
+
+function parseInvoiceRows(resultJson: string | null): InvoicePluginRow[] {
+    if (!resultJson) return [];
+    try {
+        const parsed = JSON.parse(resultJson) as { invoices?: unknown };
+        return Array.isArray(parsed.invoices) ? (parsed.invoices as InvoicePluginRow[]) : [];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * 用浏览器插件「一键取票」：票据 → 建 Invoices 任务（带纳税人识别号与开票区间）→ 唤醒插件 →
+ * 轮询取回插件解析好的票头行 → 提交主 API 落库（复用 Invoices 模块导入器），回传与 Playwright 同款结果。
+ *
+ * 插件读的是用户已登录的数电发票平台「全量发票查询」明文报文，不点界面、不直连加密接口。
+ * 环境没就绪 / 需登录会回 waiting_environment / needs_human，由界面提示用户处理后重试（页面刷新会自动续跑）。
+ */
+export async function browserInvoicesViaPlugin(
+    presence: ExtensionPresence,
+    accountSetId: string,
+    token: string | null,
+    options: { start: string; end: string; taxpayerNumber: string },
+): Promise<InvoicePluginResult> {
+    if (!presence.ready || !presence.extensionId) {
+        throw new Error("未检测到浏览器插件，无法用浏览器取票。");
+    }
+    if (!options.taxpayerNumber) {
+        throw new Error("请先在账套的税务信息里补全统一社会信用代码，再一键取票。");
+    }
+    const extensionId = presence.extensionId;
+    const ticket = await issuePluginTicket(accountSetId, token, extensionId);
+    const payload = JSON.stringify({
+        mode: "invoices",
+        start: options.start,
+        end: options.end,
+        ownTaxpayerNumber: options.taxpayerNumber,
+    });
+    const taskId = await createPluginTask(accountSetId, token, KIND_INVOICES, payload);
+    const run = await wakePlugin(extensionId, ticket, "");
+    if (!run.ok) {
+        throw new Error(run.error ?? "插件执行失败。");
+    }
+
+    const terminal = new Set(["succeeded", "failed", "needs_human", "waiting_environment"]);
+    let status = await getPluginTaskStatus(accountSetId, token, taskId);
+    for (let i = 0; i < POLL_TIMES_INVOICE && !terminal.has(status.status); i++) {
+        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+        status = await getPluginTaskStatus(accountSetId, token, taskId);
+    }
+    if (status.status !== "succeeded") {
+        return { status: status.status, fetched: 0, result: null, suggestion: status.suggestion };
+    }
+
+    const rows = parseInvoiceRows(status.resultJson);
+    // 票头行交主 API 落库（方向/日期已是终态字段，无需插件再拼）。空列表也提交：让后端出「本期 0 张」汇总。
+    const result = await postJson<TaxInvoiceSyncResult>(
+        `/TaxPortal/${encodeURIComponent(accountSetId)}/invoices/import-from-extension`,
+        token,
+        { rows, start: options.start, end: options.end },
+    );
+    return { status: status.status, fetched: rows.length, result, suggestion: status.suggestion };
 }
