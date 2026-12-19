@@ -87,7 +87,7 @@ namespace YunCai.Modules.Funds.Application
                 if (existingBillDates.TryGetValue(billNoKey, out var dupIssueDate))
                 {
                     skipped++;
-                    warnings.Add($"票据号「{billNoKey}」已存在，已跳过。");
+                    warnings.Add($"第 {row.RowNumber} 行：票据号「{billNoKey}」已存在，已跳过。");
                     if (firstDate is null || dupIssueDate < firstDate) firstDate = dupIssueDate;
                     if (lastDate is null || dupIssueDate > lastDate) lastDate = dupIssueDate;
                     continue;
