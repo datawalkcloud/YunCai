@@ -45,8 +45,9 @@ import {
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { resolveCurrencyRate } from "@/api/currency-rates"
 import { amountToChineseUppercase } from "@/lib/amount-uppercase"
-import { convertForeign } from "@/lib/foreign-currency"
+import { convertForeign, fxBaseOf, fxForeignOf, fxRateOf } from "@/lib/foreign-currency"
 import { toISODate, fmtAmount } from "@/lib/format"
+import { accountLabel, buildAccountPaths } from "@/lib/account-path"
 import { setPath } from "@/accountSets/url-id"
 import { cn } from "@/lib/utils"
 import { PrintVoucherSheet } from "@/pages/closing/print-sheet"
@@ -236,39 +237,6 @@ function detectDirectionIssues(entries: EntryRow[], accountMap: Map<string, Acco
         }
     })
     return issues
-}
-
-/**
- * 按 parentId 把扁平科目拼成「上级名称-本级名称」的层级名称（与主流代账软件一致，
- * 如 管理费用 / 办公费 → 管理费用-办公费）。只拼名称，编码在展示时单独取末级编码。
- */
-function buildAccountPaths(accounts: AccountDto[]): Map<string, string> {
-    const byId = new Map(accounts.filter((a) => a.id).map((a) => [a.id as string, a]))
-    const paths = new Map<string, string>()
-    const build = (account: AccountDto, visiting: Set<string>): string => {
-        const id = account.id ?? ""
-        const cached = paths.get(id)
-        if (cached) return cached
-        const own = (account.name ?? "").trim()
-        const parentId = account.parentId
-        const parent = parentId && parentId !== id && !visiting.has(parentId) ? byId.get(parentId) : undefined
-        const parentPath = parent ? build(parent, new Set([...visiting, id])) : ""
-        // 科目名本身已含上级全名（导入数据常见「管理费用-办公费」）时不再叠加，避免重复。
-        const path = parentPath && !own.startsWith(`${parentPath}-`) ? `${parentPath}-${own}` : own
-        if (id) paths.set(id, path)
-        return path
-    }
-    for (const account of accounts) {
-        if (account.id) build(account, new Set())
-    }
-    return paths
-}
-
-/** 凭证里展示的科目文案：末级编码 + 层级名称，如 `5602004 管理费用-办公费`。 */
-function accountLabel(account: AccountDto, paths?: Map<string, string>): string {
-    const name = (paths?.get(account.id ?? "") || account.name || "").trim()
-    const code = (account.code ?? "").trim()
-    return code ? `${code} ${name}`.trim() : name
 }
 
 /**
@@ -723,21 +691,50 @@ export default function VoucherSheet({
     /** 币种显示名（编码 + 名称）。 */
     const currencyLabel = (c: CurrencyDto) => `${c.code ?? ""} ${c.name ?? ""}`.trim()
 
-    /** 外币重算：改原币 / 汇率 / 方向后按 convertForeign 回写本币到 fxSide 一侧。 */
-    const setFx = (row: EntryRow, patch: Partial<EntryRow>) =>
+    /** 本位币 / 原币 / 汇率三要素互推的纯计算复用 @/lib/foreign-currency，避免各处写死公式。 */
+
+    /**
+     * 外币三要素（原币 / 汇率 / 本位币）互推：以「刚编辑的字段」为准，结合已知的另一项反推第三项。
+     * edited=foreign：有汇率则算本位币，否则有本位币反推汇率；edited=rate 对称；edited=base：有原币反推汇率，否则有汇率反推原币。
+     * 始终保证「本位币 = round(原币 ×/÷ 汇率, 2)」自洽，满足保存校验。
+     */
+    const setFx = (row: EntryRow, patch: Partial<EntryRow>, edited: "foreign" | "rate" | "base") =>
         commitRows((prev) =>
             prev.map((r) => {
                 if (r.key !== row.key) return r
                 const merged: EntryRow = { ...r, ...patch }
                 if (!merged.currencyId) return merged
-                const amount = toAmount(merged.foreignAmount)
+                const ct = merged.convertType ?? 1
+                const foreign = toAmount(merged.foreignAmount)
                 const rate = toAmount(merged.exchangeRate)
-                if (amount !== 0 && rate > 0) {
-                    const base = fmt2(convertForeign(amount, rate, merged.convertType ?? 1))
-                    if (merged.fxSide === "credit") return { ...merged, credit: base, debit: "" }
-                    return { ...merged, debit: base, credit: "" }
+                const base = toAmount(merged.debit) || toAmount(merged.credit)
+                const side: "debit" | "credit" = merged.debit ? "debit" : merged.credit ? "credit" : merged.fxSide ?? "debit"
+                const writeBase = (value: number): Partial<EntryRow> => {
+                    const text = value === 0 ? "" : fmt2(value)
+                    return side === "credit" ? { credit: text, debit: "" } : { debit: text, credit: "" }
                 }
-                return { ...merged, debit: "", credit: "" }
+                if (edited === "base") {
+                    if (base === 0) return merged
+                    // 有原币 → 反推汇率（本位币为准，8 位使折算自洽）
+                    if (foreign !== 0) return { ...merged, ...writeBase(base), exchangeRate: String(fxRateOf(base, foreign, ct)) }
+                    // 有汇率 → 反推原币（2 位），再按原币×汇率回算本位币保证一致
+                    if (rate > 0) {
+                        const nf = fxForeignOf(base, rate, ct)
+                        return { ...merged, foreignAmount: String(nf), ...writeBase(fxBaseOf(nf, rate, ct)) }
+                    }
+                    return merged
+                }
+                if (edited === "foreign") {
+                    if (foreign === 0) return { ...merged, ...writeBase(0) }
+                    if (rate > 0) return { ...merged, ...writeBase(fxBaseOf(foreign, rate, ct)) }
+                    if (base > 0) return { ...merged, exchangeRate: String(fxRateOf(base, foreign, ct)) }
+                    return merged
+                }
+                // edited === "rate"
+                if (rate <= 0) return merged
+                if (foreign !== 0) return { ...merged, ...writeBase(fxBaseOf(foreign, rate, ct)) }
+                if (base > 0) return { ...merged, foreignAmount: String(fxForeignOf(base, rate, ct)) }
+                return merged
             }),
         )
 
@@ -772,7 +769,7 @@ export default function VoucherSheet({
             currencyId: id,
             exchangeRate: rateTextOf(currency),
             convertType: currency?.convertType ?? 1,
-        })
+        }, "rate")
         // 异步按「币别 × 凭证期间」取汇率表值；命中且与档案默认不同则回填并重算（取不到保持档案默认，静默降级）。
         const period = periodOfDate(date)
         if (token && accountSetId && period) {
@@ -781,7 +778,7 @@ export default function VoucherSheet({
                     if (!res || res.rate <= 0) return
                     const nextRate = String(res.rate)
                     if (nextRate === rateTextOf(currency) && res.convertType === (currency?.convertType ?? 1)) return
-                    setFx(row, { exchangeRate: nextRate, convertType: res.convertType })
+                    setFx(row, { exchangeRate: nextRate, convertType: res.convertType }, "rate")
                 })
                 .catch(() => {
                     /* 期间汇率取不到时保留档案默认，不打断录入。 */
@@ -1838,12 +1835,12 @@ export default function VoucherSheet({
 
     /* ---------- 渲染 ---------- */
 
-    /** 金额单元格：分位小格打底，点击后整组并成一格直接输入完整数值。外币行的本位币由「原币 × 汇率」派生，锁定不可手改。 */
+    /** 金额单元格：分位小格打底，点击后整组并成一格直接输入完整数值。外币行也可改本位币，并反推原币 / 汇率。 */
     const renderAmountCell = (r: EntryRow, idx: number, side: "debit" | "credit") => (
         <AmountCells
             value={toAmount(side === "debit" ? r.debit : r.credit)}
             raw={side === "debit" ? r.debit : r.credit}
-            editable={!r.currencyId}
+            editable
             height={ROW_H}
             onInputFocus={() => {
                 setActiveRow(idx)
@@ -1851,6 +1848,13 @@ export default function VoucherSheet({
                 setAssistPanelRow(null)
             }}
             onChange={(v) => {
+                if (r.currencyId) {
+                    // 外币行：改本位币 → 反推原币或汇率，保持「本位币 = 原币 ×/÷ 汇率」自洽。
+                    const patch: Partial<EntryRow> =
+                        side === "debit" ? { debit: v, credit: "", fxSide: "debit" } : { credit: v, debit: "", fxSide: "credit" }
+                    setFx(r, patch, "base")
+                    return
+                }
                 const patch: Partial<EntryRow> =
                     side === "debit"
                         ? { debit: v, credit: "", fxSide: "debit" }
@@ -1978,7 +1982,7 @@ export default function VoucherSheet({
                             inputMode="decimal"
                             value={r.foreignAmount}
                             placeholder="0.00"
-                            onChange={(e) => setFx(r, { foreignAmount: (e.target.value.startsWith("-") ? "-" : "") + sanitizeDecimal(e.target.value, 2) })}
+                            onChange={(e) => setFx(r, { foreignAmount: (e.target.value.startsWith("-") ? "-" : "") + sanitizeDecimal(e.target.value, 2) }, "foreign")}
                         />
                         <span className="text-(--muted-foreground)">{r.convertType === 2 ? "÷" : "×"} 汇率</span>
                         <Input
@@ -1989,7 +1993,7 @@ export default function VoucherSheet({
                             inputMode="decimal"
                             value={r.exchangeRate}
                             placeholder="汇率"
-                            onChange={(e) => setFx(r, { exchangeRate: sanitizeDecimal(e.target.value, 8) })}
+                            onChange={(e) => setFx(r, { exchangeRate: sanitizeDecimal(e.target.value, 8) }, "rate")}
                         />
                         <Tooltip title="切换借贷方向">
                             <button

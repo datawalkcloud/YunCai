@@ -25,7 +25,7 @@ import {
 } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { fmtAmount } from "@/lib/format"
-import { convertForeign } from "@/lib/foreign-currency"
+import { convertForeign, fxDerive } from "@/lib/foreign-currency"
 import { cn } from "@/lib/utils"
 import { SectionCard } from "@/components/page/section"
 import { StatusPill } from "@/components/page/status-pill"
@@ -36,8 +36,9 @@ const LEVEL_INDENT = ["", "pl-4", "pl-8", "pl-12", "pl-16", "pl-20", "pl-24", "p
 
 const DEFAULT_CONVERT_TYPE = 1
 
-/** 单个币种格子的本地编辑态（undefined 表示未编辑，null 表示清空原币金额）。 */
-type ForeignCellPatch = { amount?: number | null; rate?: number }
+/** 单个币种格子的本地编辑态（undefined 表示未编辑，null 表示清空原币金额）。
+ *  amount=原币、rate=汇率、base=折合本币：三者填其二反推其三，恒保持自洽。 */
+type ForeignCellPatch = { amount?: number | null; rate?: number; base?: number | null }
 
 /** 科目类别页签：与「期初」一致（资产/负债/共同/权益/成本/损益）；共同类在云财无对应枚举，暂列空页签。 */
 const CATEGORY_TABS = [
@@ -128,7 +129,10 @@ export default function OpeningBalancesPage() {
             const amount = edit && edit.amount !== undefined ? edit.amount : saved?.foreignAmount ?? undefined
             const rate = edit?.rate ?? saved?.exchangeRate ?? defaultRate
             const convertType = currency?.convertType ?? saved?.convertType ?? DEFAULT_CONVERT_TYPE
-            return { amount, rate, convertType }
+            // 折合本币：编辑态优先；否则由原币×汇率推导（保证未编辑时与旧口径一致）。
+            const hasAmount = amount !== undefined && amount !== null
+            const base = edit?.base !== undefined ? edit.base : hasAmount ? convertForeign(amount as number, rate, convertType) : undefined
+            return { amount, rate, convertType, base }
         },
         [foreignEdits, currencies],
     )
@@ -144,9 +148,12 @@ export default function OpeningBalancesPage() {
             let base = 0
             for (const cid of ids) {
                 const cell = resolveForeignCell(row, cid)
-                if (cell.amount !== undefined && cell.amount !== null) {
+                const hasAmount = cell.amount !== undefined && cell.amount !== null
+                const hasBase = cell.base !== undefined && cell.base !== null
+                if (hasAmount || hasBase) {
                     hasInput = true
-                    base += convertForeign(cell.amount, cell.rate, cell.convertType)
+                    // 有原币按原币×汇率计入（与自洽的折合本币一致）；仅有折合本币时直接取本币值。
+                    base += hasAmount ? convertForeign(cell.amount as number, cell.rate, cell.convertType) : (cell.base as number)
                 }
             }
             return { hasCurrency: true, hasInput, base: Math.round(base * 100) / 100 }
@@ -250,6 +257,28 @@ export default function OpeningBalancesPage() {
         setSavedTip(false)
     }, [])
 
+    /** 外币三要素互推写入：以 edited 为准反推第三项，把自洽的 原币/汇率/折合本币 一并落到编辑态。 */
+    const setForeignFx = useCallback(
+        (row: OpeningBalanceRowDto, currencyId: string, edited: "foreign" | "rate" | "base", value: number | null) => {
+            if (!row.accountId) return
+            const cell = resolveForeignCell(row, currencyId)
+            const next = { ...cell }
+            if (edited === "foreign") next.amount = value
+            else if (edited === "rate") next.rate = value ?? 0
+            else next.base = value
+            const derived = fxDerive(
+                { foreign: next.amount, rate: next.rate, base: next.base, convertType: cell.convertType },
+                edited,
+            )
+            setForeign(row.accountId, currencyId, {
+                amount: derived.foreign === 0 ? null : derived.foreign,
+                rate: derived.rate,
+                base: derived.base === 0 ? null : derived.base,
+            })
+        },
+        [resolveForeignCell, setForeign],
+    )
+
     const columns: TableColumnsType<OpeningBalanceRowDto> = useMemo(
         () => [
             {
@@ -310,7 +339,6 @@ export default function OpeningBalancesPage() {
                     if (!row.isLeaf || !row.accountId || ids.length === 0) {
                         return <span className="text-(--muted-foreground)">—</span>
                     }
-                    const id = row.accountId
                     return (
                         <div className="flex flex-col gap-1.5">
                             {ids.map((cid) => {
@@ -318,7 +346,9 @@ export default function OpeningBalancesPage() {
                                 const currency = currencies.find((c) => c.id === cid)
                                 if (!currency) return <span key={cid}>币别档案不可用，请刷新或检查设置</span>
                                 const label = currency.name || currency.code
-                                const hasAmount = cell.amount !== undefined && cell.amount !== null
+                                const hasValue =
+                                    (cell.amount !== undefined && cell.amount !== null) ||
+                                    (cell.base !== undefined && cell.base !== null)
                                 return (
                                     <div key={cid} className="flex flex-wrap items-center gap-1.5">
                                         <span className="w-16 truncate text-[12px] text-(--muted-foreground)" title={label}>
@@ -328,23 +358,23 @@ export default function OpeningBalancesPage() {
                                             className="w-28"
                                             precision={2}
                                             value={cell.amount ?? 0}
-                                            onChange={(value) => setForeign(id, cid, { amount: value ?? null })}
+                                            onChange={(value) => setForeignFx(row, cid, "foreign", value ?? null)}
                                         />
                                         <span>{cell.convertType === 2 ? "÷" : "×"}</span>
                                         <NumberField
                                             className="w-24"
                                             precision={8}
                                             value={cell.rate}
-                                            onChange={(value) => {
-                                                setForeign(id, cid, { rate: value ?? 0 })
-                                            }}
+                                            onChange={(value) => setForeignFx(row, cid, "rate", value ?? null)}
                                         />
-
-                                        {hasAmount ? (
-                                            <span className="w-24 text-right text-[12px] tabular-nums text-(--muted-foreground)">
-                                                {fmtAmount(convertForeign(cell.amount as number, cell.rate, cell.convertType))}
-                                            </span>
-                                        ) : null}
+                                        <span className="text-[12px] text-(--muted-foreground)">=</span>
+                                        <NumberField
+                                            className="w-28"
+                                            precision={2}
+                                            value={cell.base ?? 0}
+                                            onChange={(value) => setForeignFx(row, cid, "base", value ?? null)}
+                                        />
+                                        {hasValue ? null : <span className="text-[12px] text-(--muted-foreground)">填原币/汇率/本币任两项，自动反推第三项</span>}
                                     </div>
                                 )
                             })}
@@ -403,7 +433,7 @@ export default function OpeningBalancesPage() {
                 render: (v) => fmtAmount(v),
             },
         ],
-        [edits, qtyEdits, currencies, resolveForeignCell, foreignBaseOf, effectiveBase, setForeign],
+        [edits, qtyEdits, currencies, resolveForeignCell, foreignBaseOf, effectiveBase, setForeignFx],
     )
 
                     /** 导出期初模板（后端生成 xlsx，含科目与期初列）。 */
