@@ -17,6 +17,9 @@ namespace YunCai.Modules.Closing.Application
 
         /// <summary>已入账检查项：金额取本期发生额，命中凭证供「查看凭证」，本身不生成凭证。</summary>
         Check = 4,
+
+        /// <summary>期末调汇：按期末汇率重估外币货币性科目，差额计入汇兑损益（取数依赖币别/汇率仓储，由 ClosingService 计算）。</summary>
+        FxRevaluation = 5,
     }
 
     /// <summary>预置结转项定义（顺序即界面展示顺序，与期末检查一致）。</summary>
@@ -28,8 +31,10 @@ namespace YunCai.Modules.Closing.Application
         public decimal Total => CityBuild + Education + LocalEducation;
     }
 
-    /// <summary>一条计划中的结转分录（尚未落库）。</summary>
-    internal sealed record PreCloseLine(string Summary, Guid AccountId, decimal Debit, decimal Credit);
+    /// <summary>一条计划中的结转分录（尚未落库）。期末调汇的科目行带币种标签，使分币种余额表的本位币列体现重估。</summary>
+    internal sealed record PreCloseLine(
+        string Summary, Guid AccountId, decimal Debit, decimal Credit,
+        Guid? CurrencyId = null, decimal ExchangeRate = 0m, int ConvertType = 0);
 
     /// <summary>预置结转项的计算结果：金额、可用性与将生成的分录。</summary>
     internal sealed record PreClosePlan(bool Available, decimal Amount, string Hint, IReadOnlyList<PreCloseLine> Lines)
@@ -55,6 +60,7 @@ namespace YunCai.Modules.Closing.Application
             new("payroll-accrual", "计提职工薪酬", PreCloseSource.Check),
             new("salary-accrue", "计提工资（工资模块）", PreCloseSource.Salary),
             new("salary-pay", "发放工资（工资模块）", PreCloseSource.Salary),
+            new("fx-revaluation", "期末调汇", PreCloseSource.FxRevaluation),
             new("tax-accrual", "计提税金", PreCloseSource.Ledger),
             new("vat-transfer", "结转未交增值税", PreCloseSource.Ledger),
             new("income-tax", "计提所得税", PreCloseSource.Ledger),
@@ -64,6 +70,48 @@ namespace YunCai.Modules.Closing.Application
 
         /// <summary>暂未接入数据源的结转项说明（当前清单内暂无此类项，保留兜底文案）。</summary>
         public static string UnsupportedHint(string key) => "该结转项暂未接入数据，请使用自定义结转模板。";
+
+        /// <summary>期末调汇结转项标识（前端原样回传给生成接口）。</summary>
+        public const string FxRevaluationKey = "fx-revaluation";
+
+        /// <summary>
+        /// 资产类「非货币性项目」科目编码前缀（《企业会计准则第19号》外币折算：期末调汇只重估货币性项目）。
+        /// 14 存货、16 固定资产/在建工程/工程物资、17 无形资产、18 长期待摊费用；长期股权投资 / 投资性房地产由名称关键字兜底识别。
+        /// </summary>
+        private static readonly string[] NonMonetaryAssetCodePrefixes = ["14", "16", "17", "18", "1511", "1512"];
+
+        /// <summary>非货币性科目名称关键字（外币计价时不参与期末调汇）。</summary>
+        private static readonly string[] NonMonetaryNameKeywords =
+        [
+            "存货", "库存商品", "原材料", "材料", "包装物", "低值易耗品", "委托加工", "发出商品", "商品进销差价",
+            "固定资产", "累计折旧", "在建工程", "工程物资", "无形资产", "累计摊销", "商誉",
+            "长期股权投资", "投资性房地产", "生产性生物资产", "油气资产", "长期待摊费用",
+        ];
+
+        /// <summary>
+        /// 是否为「参与期末调汇的外币货币性科目」：末级、启用、开启外币核算、属资产或负债类，
+        /// 且排除存货 / 固定资产 / 无形资产等非货币性项目（准则要求非货币性项目按历史汇率、期末不重估）。
+        /// </summary>
+        public static bool IsMonetaryForeignAccount(Account account)
+        {
+            if (!account.IsLeaf || !account.IsEnabled || !account.IsForeignCurrencyAccounted)
+            {
+                return false;
+            }
+
+            if (account.Category != AccountCategory.Asset && account.Category != AccountCategory.Liability)
+            {
+                return false;
+            }
+
+            if (account.Category == AccountCategory.Asset
+                && NonMonetaryAssetCodePrefixes.Any(p => account.Code.StartsWith(p, StringComparison.Ordinal)))
+            {
+                return false;
+            }
+
+            return !NonMonetaryNameKeywords.Any(k => account.Name.Contains(k, StringComparison.Ordinal));
+        }
 
         /// <summary>按结转项计算本期金额与分录。summary 为分录摘要（如「9月 结转未交增值税」）。</summary>
         public static PreClosePlan Build(

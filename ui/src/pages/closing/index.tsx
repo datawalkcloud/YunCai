@@ -45,6 +45,7 @@ import {
     type PreCloseItemDto,
     type PreCloseListDto,
 } from "@/api/closing"
+import { fetchPeriodRates } from "@/api/currency-rates"
 import { cn } from "@/lib/utils"
 import { useConfirm } from "@/hooks/useConfirm"
 import { useStepUp } from "@/lib/step-up"
@@ -250,6 +251,7 @@ function ClosingWizard({ accountSetId, token, period, initialStep, carriedThroug
     const [notice, setNotice] = useState<string | null>(null)
     const [lastVouchers, setLastVouchers] = useState<CarryVoucherRefDto[]>([])
     const [busy, setBusy] = useState<string | null>(null)
+    const [fetchingRate, setFetchingRate] = useState(false)
 
     const [preClose, setPreClose] = useState<PreCloseListDto | null>(null)
     const [preCloseLoading, setPreCloseLoading] = useState(false)
@@ -360,6 +362,27 @@ function ClosingWizard({ accountSetId, token, period, initialStep, carriedThroug
             setError(err instanceof Error ? err.message : "生成凭证失败，请重试。")
         } finally {
             setBusy(null)
+        }
+    }
+
+    /** 期末调汇：一键取本期央行中间价写入汇率表，再刷新期末检查（取到后调汇项即可生成凭证）。 */
+    async function doFetchFxRates() {
+        if (busy || locked || carried || fetchingRate) return
+        setFetchingRate(true)
+        setError(null)
+        setNotice(null)
+        try {
+            const res = await fetchPeriodRates(accountSetId, period.year * 100 + period.month, token)
+            const updated = res.updated.length
+            const skipped = res.skipped.length
+            setNotice(
+                `已取 ${res.quoteDate} 央行中间价：更新 ${updated} 个币别${skipped ? `，跳过 ${skipped} 个（中间价未覆盖，请手工录入）` : ""}。`,
+            )
+            await loadPreClose()
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "获取央行中间价失败，请稍后重试或在「设置 → 币别」手工录入汇率。")
+        } finally {
+            setFetchingRate(false)
         }
     }
 
@@ -696,6 +719,16 @@ function ClosingWizard({ accountSetId, token, period, initialStep, carriedThroug
                                                 onClick={() => void doGenerate(item)}
                                             >
                                                 生成凭证
+                                            </Button>
+                                        ) : item.key === "fx-revaluation" && item.hint?.includes("期末汇率") ? (
+                                            <Button
+                                                size="small"
+                                                loading={fetchingRate}
+                                                disabled={!!busy || carried || locked}
+                                                onClick={() => void doFetchFxRates()}
+                                                title="按本期央行中间价写入期末汇率后，调汇项即可生成凭证"
+                                            >
+                                                取本期汇率
                                             </Button>
                                         ) : (
                                             <Button size="small" disabled>

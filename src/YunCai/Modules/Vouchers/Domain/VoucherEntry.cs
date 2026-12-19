@@ -77,6 +77,18 @@ namespace YunCai.Modules.Vouchers.Domain
             ConvertType = money?.ConvertType;
         }
 
+        /// <summary>
+        /// 期末调汇：给一条纯本位币调整分录挂币种标签（原币记 0、借/贷金额为重估差额）。
+        /// 使账簿「分币种」聚合时把该调整计入对应币别的本位币发生额，而原币余额不受影响。
+        /// </summary>
+        internal void SetRevaluationCurrency(Guid currencyId, decimal rate, int convertType)
+        {
+            CurrencyId = currencyId;
+            ForeignAmount = 0m;
+            ExchangeRate = rate;
+            ConvertType = convertType;
+        }
+
         internal ForeignMoney? CopyForeign(bool negate = false) => CurrencyId is Guid id
             ? new(id, ForeignAmount!.Value * (negate ? -1 : 1), ExchangeRate!.Value, ConvertType!.Value)
             : null;

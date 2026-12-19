@@ -46,6 +46,8 @@ namespace YunCai.Modules.Closing.Application
         private readonly ISalaryRepository _salaryRepository;
         private readonly IJournalRepository _journalRepository;
         private readonly IFixedAssetRepository _fixedAssetRepository;
+        private readonly ICurrencyRepository? _currencies;
+        private readonly ICurrencyRateRepository? _currencyRates;
 
         public ClosingService(
             IAccountSetRepository accountSetRepository,
@@ -54,7 +56,9 @@ namespace YunCai.Modules.Closing.Application
             IClosingTemplateRepository closingTemplateRepository,
             ISalaryRepository salaryRepository,
             IJournalRepository journalRepository,
-            IFixedAssetRepository fixedAssetRepository)
+            IFixedAssetRepository fixedAssetRepository,
+            ICurrencyRepository? currencies = null,
+            ICurrencyRateRepository? currencyRates = null)
         {
             _accountSetRepository = accountSetRepository;
             _accountRepository = accountRepository;
@@ -63,6 +67,8 @@ namespace YunCai.Modules.Closing.Application
             _salaryRepository = salaryRepository;
             _journalRepository = journalRepository;
             _fixedAssetRepository = fixedAssetRepository;
+            _currencies = currencies;
+            _currencyRates = currencyRates;
         }
 
         /// <summary>获取账套的期末结转总体状态（含逐月状态卡片）。</summary>
@@ -156,6 +162,13 @@ namespace YunCai.Modules.Closing.Application
 
             foreach (var definition in PreClosePlanner.Definitions)
             {
+                if (definition.Source == PreCloseSource.FxRevaluation)
+                {
+                    items.Add(await BuildFxRevaluationItemAsync(
+                        accountSetId, accounts, vouchers, posted, year, month, ItemSummary(month, definition.Title), definition.Title, cancellationToken));
+                    continue;
+                }
+
                 items.Add(definition.Source switch
                 {
                     PreCloseSource.Salary => BuildSalaryItem(definition, bills),
@@ -223,7 +236,7 @@ namespace YunCai.Modules.Closing.Application
                 throw new ClosingException($"「{definition.Title}」是已入账检查项，本期不需要生成凭证。");
             }
 
-            if (definition.Source != PreCloseSource.Ledger)
+            if (definition.Source != PreCloseSource.Ledger && definition.Source != PreCloseSource.FxRevaluation)
             {
                 throw new ClosingException(PreClosePlanner.UnsupportedHint(definition.Key));
             }
@@ -248,8 +261,11 @@ namespace YunCai.Modules.Closing.Application
                 throw new ClosingException($"本期已生成过「{definition.Title}」凭证（{existing.Word}-{existing.Number}），如需重做请先删除该凭证。");
             }
 
-            var plan = PreClosePlanner.Build(
-                definition.Key, summary, accounts, balanceById, accountSet.IncomeTaxRate, SurtaxRatesOf(accountSet), posted, year, monthEnd);
+            var plan = definition.Source == PreCloseSource.FxRevaluation
+                ? await ComputeFxRevaluationPlanAsync(
+                    accountSetId, accounts, posted, year, month, monthEnd, summary, cancellationToken)
+                : PreClosePlanner.Build(
+                    definition.Key, summary, accounts, balanceById, accountSet.IncomeTaxRate, SurtaxRatesOf(accountSet), posted, year, monthEnd);
             if (!plan.Available)
             {
                 throw new ClosingException(plan.Hint);
@@ -265,7 +281,12 @@ namespace YunCai.Modules.Closing.Application
             var voucher = Voucher.Create(accountSetId, word, nextNumber, monthEnd, operatorName);
             foreach (var line in plan.Lines)
             {
-                voucher.AddEntry(line.Summary, line.AccountId, line.Debit, line.Credit);
+                var entry = voucher.AddEntry(line.Summary, line.AccountId, line.Debit, line.Credit);
+                // 期末调汇的科目行挂币种标签（原币为 0 的纯本位币调整），使分币种余额表本位币列体现重估。
+                if (line.CurrencyId is { } lineCurrencyId)
+                {
+                    entry.SetRevaluationCurrency(lineCurrencyId, line.ExchangeRate, line.ConvertType);
+                }
             }
 
             voucher.Post();
@@ -891,6 +912,270 @@ namespace YunCai.Modules.Closing.Application
         }
 
         private const string TemplateKeyPrefix = "template:";
+
+        /// <summary>期末调汇结转项标识（与 PreClosePlanner.Definitions 中的 key 一致）。</summary>
+        private const string FxRevaluationKey = "fx-revaluation";
+
+        /// <summary>
+        /// 期末检查里的「期末调汇」卡片：先识别本期是否已生成过调汇凭证，再按期末汇率算出重估差额与可生成性。
+        /// </summary>
+        private async Task<PreCloseItemDto> BuildFxRevaluationItemAsync(
+            Guid accountSetId,
+            IReadOnlyList<Account> accounts,
+            IReadOnlyList<Voucher> vouchers,
+            IReadOnlyList<Voucher> posted,
+            int year,
+            int month,
+            string summary,
+            string title,
+            CancellationToken cancellationToken)
+        {
+            var existing = vouchers
+                .Where(v => v.Date.Year == year && v.Date.Month == month
+                            && v.Entries.Count > 0
+                            && v.Entries.All(e => e.Summary == summary))
+                .OrderBy(v => v.Number)
+                .FirstOrDefault();
+            if (existing is not null)
+            {
+                return new PreCloseItemDto
+                {
+                    Key = FxRevaluationKey,
+                    Title = title,
+                    Source = "ledger",
+                    Available = false,
+                    Generated = true,
+                    VoucherLabel = $"{existing.Word}-{existing.Number}",
+                    VoucherId = existing.Id,
+                    Hint = $"本期已生成凭证 {existing.Word}-{existing.Number}。",
+                };
+            }
+
+            var plan = await ComputeFxRevaluationPlanAsync(
+                accountSetId, accounts, posted, year, month, MonthEnd(year, month), summary, cancellationToken);
+            return new PreCloseItemDto
+            {
+                Key = FxRevaluationKey,
+                Title = title,
+                Source = "ledger",
+                Amount = plan.Available ? plan.Amount : 0m,
+                Available = plan.Available,
+                Hint = plan.Hint,
+            };
+        }
+
+        /// <summary>
+        /// 期末调汇计算（《企业会计准则第19号——外币折算》）：把外币货币性科目按期末汇率重估，
+        /// 逐「科目 × 币种」算 借-贷净额，重估本位币 = 原币净额 × 期末汇率，与账面本位币之差计入汇兑损益。
+        /// 非货币性科目（存货 / 固定资产 / 无形资产等）按历史汇率、期末不重估，已在 <see cref="PreClosePlanner.IsMonetaryForeignAccount"/> 排除。
+        /// 期末汇率取「币别 × 期间」汇率表，缺失时回落币别档案默认汇率（并在提示中标注）。
+        /// </summary>
+        private async Task<PreClosePlan> ComputeFxRevaluationPlanAsync(
+            Guid accountSetId,
+            IReadOnlyList<Account> accounts,
+            IReadOnlyList<Voucher> posted,
+            int year,
+            int month,
+            DateOnly monthEnd,
+            string summary,
+            CancellationToken cancellationToken)
+        {
+            if (_currencies is null || _currencyRates is null)
+            {
+                return PreClosePlan.Unavailable("币别 / 汇率数据不可用，无法执行期末调汇。");
+            }
+
+            var period = year * 100 + month;
+            var currencyList = await _currencies.GetAllAsync(accountSetId, cancellationToken);
+            var currencyById = currencyList.ToDictionary(c => c.Id);
+            var baseCurrencyIds = currencyList.Where(c => c.IsBase).Select(c => c.Id).ToHashSet();
+            var rateByKey = new Dictionary<(Guid CurrencyId, int Period), (decimal Rate, int ConvertType)>();
+            foreach (var r in await _currencyRates.GetAllAsync(accountSetId, cancellationToken))
+            {
+                rateByKey[(r.CurrencyId, r.Period)] = (r.Rate, (int)r.ConvertType);
+            }
+
+            var accountsById = accounts.ToDictionary(a => a.Id);
+            // 期末调汇需要科目登记的外币期初（Currencies 导航），GetAllAsync 不含该导航，单独带设置加载一份。
+            var accountsWithFx = await _accountRepository.GetAllWithSettingsAsync(accountSetId, cancellationToken);
+            var fxAccountsById = accountsWithFx.ToDictionary(a => a.Id);
+            var monetaryForeignIds = accountsWithFx.Where(PreClosePlanner.IsMonetaryForeignAccount).Select(a => a.Id).ToHashSet();
+
+            // 逐「科目 × 币种」累计期末原币净额（借-贷）与本位币账面净额（借-贷）。
+            var foreignNet = new Dictionary<(Guid, Guid), decimal>();
+            var localNet = new Dictionary<(Guid, Guid), decimal>();
+            void Add(Guid accountId, Guid currencyId, decimal foreign, decimal local)
+            {
+                var key = (accountId, currencyId);
+                foreignNet[key] = foreignNet.GetValueOrDefault(key) + foreign;
+                localNet[key] = localNet.GetValueOrDefault(key) + local;
+            }
+
+            // 期初：外币核算科目登记的启用期初（按余额方向取符号）。
+            foreach (var account in accountsWithFx)
+            {
+                if (!monetaryForeignIds.Contains(account.Id))
+                {
+                    continue;
+                }
+
+                var sign = account.Direction == BalanceDirection.Debit ? 1m : -1m;
+                foreach (var ac in account.Currencies)
+                {
+                    if (ac.ForeignAmount == 0m || baseCurrencyIds.Contains(ac.CurrencyId))
+                    {
+                        continue;
+                    }
+
+                    Add(account.Id, ac.CurrencyId,
+                        sign * ac.ForeignAmount,
+                        sign * ConvertForeignToLocal(ac.ForeignAmount, ac.ExchangeRate, ac.ConvertType));
+                }
+            }
+
+            // 本期发生：截至期末的已过账外币分录（仅货币性外币科目）。
+            foreach (var voucher in posted)
+            {
+                if (voucher.Date > monthEnd)
+                {
+                    continue;
+                }
+
+                foreach (var entry in voucher.Entries)
+                {
+                    if (entry.CurrencyId is not Guid currencyId
+                        || baseCurrencyIds.Contains(currencyId)
+                        || entry.ForeignAmount is not decimal foreignAmount
+                        || foreignAmount == 0m
+                        || !monetaryForeignIds.Contains(entry.AccountId))
+                    {
+                        continue;
+                    }
+
+                    var debitSide = entry.Debit != 0m;
+                    Add(entry.AccountId, currencyId, debitSide ? foreignAmount : -foreignAmount, entry.Debit - entry.Credit);
+                }
+            }
+
+            // 逐科目 × 币种重估，收集非零差额（带上币种标签，供分币种余额表归集）。
+            var adjustments = new List<(Account Account, Guid CurrencyId, decimal Rate, int ConvertType, decimal Adjustment)>();
+            var fallbackCurrencies = new List<string>();
+            var hasForeignBalance = false;
+            foreach (var key in foreignNet.Keys
+                         .OrderBy(k => accountsById.TryGetValue(k.Item1, out var a) ? a.Code : "", StringComparer.Ordinal)
+                         .ThenBy(k => currencyById.TryGetValue(k.Item2, out var c) ? c.Code : "", StringComparer.Ordinal)
+                         .ToList())
+            {
+                var foreign = foreignNet[key];
+                if (foreign == 0m)
+                {
+                    continue;
+                }
+
+                hasForeignBalance = true;
+
+                if (!fxAccountsById.TryGetValue(key.Item1, out var account) || !currencyById.TryGetValue(key.Item2, out var currency))
+                {
+                    continue;
+                }
+
+                var hasPeriodRate = rateByKey.TryGetValue((currency.Id, period), out var periodRate);
+                var (rate, convertType) = hasPeriodRate ? periodRate : (currency.Rate, (int)currency.ConvertType);
+                if (!hasPeriodRate)
+                {
+                    fallbackCurrencies.Add(currency.Name);
+                }
+
+                var revalued = ConvertForeignToLocal(foreign, rate, convertType);
+                var adjustment = Math.Round(revalued - localNet[key], 2, MidpointRounding.AwayFromZero);
+                if (adjustment == 0m)
+                {
+                    continue;
+                }
+
+                adjustments.Add((account, currency.Id, rate, convertType, adjustment));
+            }
+
+            if (adjustments.Count == 0)
+            {
+                if (!hasForeignBalance)
+                {
+                    return PreClosePlan.Unavailable("本期无外币货币性科目余额，无需期末调汇。");
+                }
+
+                if (fallbackCurrencies.Count > 0)
+                {
+                    var names = string.Join("、", fallbackCurrencies.Distinct(StringComparer.Ordinal));
+                    return PreClosePlan.Unavailable(
+                        $"有外币货币性科目期末余额需重估，但 {names} 尚未设置 {year}年{month}月 期末汇率（暂按币别档案默认汇率试算，无差额）。请到「设置 → 币别」选该期间「取当期中间价」或手工录入期末汇率后再调汇。");
+                }
+
+                return PreClosePlan.Unavailable($"{year}年{month}月 期末汇率与账面折算一致，本期无汇兑损益。");
+            }
+
+            var fxAccount = ResolveFxAccount(accounts);
+            if (fxAccount is null)
+            {
+                return PreClosePlan.Unavailable("未找到「汇兑损益」科目（编码 6603 或 6061），请先在「设置 - 科目」中建立后再调汇。");
+            }
+
+            var lines = new List<PreCloseLine>();
+            var gainTotal = 0m; // 汇兑收益（贷记汇兑损益）
+            var lossTotal = 0m; // 汇兑损失（借记汇兑损益）
+            foreach (var (account, currencyId, rate, convertType, adjustment) in adjustments)
+            {
+                if (adjustment > 0m)
+                {
+                    lines.Add(new PreCloseLine(summary, account.Id, adjustment, 0m, currencyId, rate, convertType));
+                    gainTotal += adjustment;
+                }
+                else
+                {
+                    lines.Add(new PreCloseLine(summary, account.Id, 0m, -adjustment, currencyId, rate, convertType));
+                    lossTotal += -adjustment;
+                }
+            }
+
+            var net = gainTotal - lossTotal;
+            if (net > 0m)
+            {
+                lines.Add(new PreCloseLine(summary, fxAccount.Id, 0m, net));
+            }
+            else if (net < 0m)
+            {
+                lines.Add(new PreCloseLine(summary, fxAccount.Id, -net, 0m));
+            }
+
+            var hint = $"按 {year}年{month}月 期末汇率重估 {adjustments.Count} 个外币科目，汇兑净损益 {Math.Abs(net):0.00} 元（{(net >= 0m ? "收益" : "损失")}）。";
+            if (fallbackCurrencies.Count > 0)
+            {
+                hint += $" 币别 {string.Join("、", fallbackCurrencies.Distinct(StringComparer.Ordinal))} 未设置本期汇率，已按币别档案默认汇率重估。";
+            }
+
+            return new PreClosePlan(true, gainTotal + lossTotal, hint, lines);
+        }
+
+        /// <summary>原币按折算方式折成本位币（2 = 除法，其余按乘法），逐笔四舍五入到分。</summary>
+        private static decimal ConvertForeignToLocal(decimal foreignAmount, decimal rate, int convertType)
+            => rate <= 0m
+                ? 0m
+                : Math.Round(convertType == 2 ? foreignAmount / rate : foreignAmount * rate, 2, MidpointRounding.AwayFromZero);
+
+        /// <summary>解析「汇兑损益」末级科目：优先名称命中，其次编码前缀 6603 / 6061。</summary>
+        private static Account? ResolveFxAccount(IReadOnlyList<Account> accounts)
+        {
+            var byName = accounts
+                .Where(a => a.IsLeaf && a.IsEnabled && a.Name.Contains("汇兑损益", StringComparison.Ordinal))
+                .OrderBy(a => a.Code.Length)
+                .ThenBy(a => a.Code, StringComparer.Ordinal)
+                .FirstOrDefault();
+            return byName ?? accounts
+                .Where(a => a.IsLeaf && a.IsEnabled
+                            && (a.Code.StartsWith("6603", StringComparison.Ordinal) || a.Code.StartsWith("6061", StringComparison.Ordinal)))
+                .OrderBy(a => a.Code.Length)
+                .ThenBy(a => a.Code, StringComparer.Ordinal)
+                .FirstOrDefault();
+        }
 
         /// <summary>模板类结转项的标识（前端原样回传给生成接口）。</summary>
         private static string TemplateKey(Guid templateId) => TemplateKeyPrefix + templateId;
