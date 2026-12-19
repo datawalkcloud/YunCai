@@ -19,8 +19,8 @@ namespace YunCai.Modules.Funds.Infrastructure
         {
             var rows = new List<Dictionary<string, object?>>
             {
-                Row("2024-01-05", "收到货款", "销售收入", "甲公司", 10000m, 0m, "2024010522001234567890"),
-                Row("2024-01-08", "支付办公费", "管理费用", "乙商店", 0m, 350m, ""),
+                Row("2024-01-05", "收到货款", "销售收入", "甲公司", 10000m, 0m, "2024010522001234567890", "货款到账"),
+                Row("2024-01-08", "支付办公费", "管理费用", "乙商店", 0m, 350m, "", "办公用品一批"),
             };
 
             var instructions = new List<Dictionary<string, object?>>
@@ -32,6 +32,7 @@ namespace YunCai.Modules.Funds.Infrastructure
                 Note("收入", "收入金额（借方），无则填 0 或留空。"),
                 Note("支出", "支出金额（贷方），无则填 0 或留空。"),
                 Note("流水号", "选填，支付宝/电商平台的交易流水号（交易号、商户订单号等），便于按订单回查对账。建议以文本格式填写以免长编号被截断。"),
+                Note("备注", "选填，记录费用明细、订单号等补充信息。智能归类与生成凭证时会同时匹配摘要和备注里的关键词。"),
                 Note("导入说明", "每行「收入」与「支出」应只填其一；两者均为零的行会被跳过。导出文件附带的序号/余额/关联凭证号列在导入时忽略。"),
             };
 
@@ -46,7 +47,7 @@ namespace YunCai.Modules.Funds.Infrastructure
             return stream.ToArray();
         }
 
-        private static Dictionary<string, object?> Row(string date, string summary, string category, string counterparty, decimal income, decimal expense, string transactionNo)
+        private static Dictionary<string, object?> Row(string date, string summary, string category, string counterparty, decimal income, decimal expense, string transactionNo, string remark)
         {
             return new Dictionary<string, object?>
             {
@@ -57,6 +58,7 @@ namespace YunCai.Modules.Funds.Infrastructure
                 ["收入"] = income,
                 ["支出"] = expense,
                 ["流水号"] = transactionNo,
+                ["备注"] = remark,
             };
         }
 

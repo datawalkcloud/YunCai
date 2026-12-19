@@ -5,7 +5,7 @@ namespace YunCai.Modules.Funds.Application
     /// <summary>
     /// 日记账导入应用服务：将上传文件解析为流水行后，逐行登记到指定日记账。
     /// 非法行（如摘要为空、收支均为零或均非零、日期缺失）跳过并告警，不阻断整体导入。
-    /// 文件中未填收支类别的行，按类别的智能匹配关键字与摘要做包含匹配自动归类
+    /// 文件中未填收支类别的行，按类别的智能匹配关键字与摘要、备注做包含匹配自动归类
     /// （同类型类别中命中关键字最长者优先，命中多个类别时取先加载到的）。
     /// </summary>
     public sealed class JournalImportService
@@ -77,21 +77,21 @@ namespace YunCai.Modules.Funds.Application
                     continue;
                 }
 
-                // 文件中未填类别时，按摘要与类别智能匹配关键字自动归类。
+                // 文件中未填类别时，按摘要与备注命中类别智能匹配关键字自动归类。
                 var category = row.Category;
                 if (string.IsNullOrWhiteSpace(category))
                 {
-                    var matched = MatchCategory(categories, row.Summary, row.Income > 0m);
+                    var matched = MatchCategory(categories, MatchText(row.Summary, row.Remark), row.Income > 0m);
                     if (matched is not null)
                     {
                         category = matched.Name;
-                        warnings.Add($"第 {row.RowNumber} 行：摘要命中「{matched.Name}」的智能匹配关键字，已自动归类。");
+                        warnings.Add($"第 {row.RowNumber} 行：摘要/备注命中「{matched.Name}」的智能匹配关键字，已自动归类。");
                     }
                 }
 
                 try
                 {
-                    journal.AddEntry(row.Date, row.Summary, row.Income, row.Expense, category, row.Counterparty, source: "Excel导入", transactionNo: row.TransactionNo);
+                    journal.AddEntry(row.Date, row.Summary, row.Income, row.Expense, category, row.Counterparty, source: "Excel导入", remark: row.Remark, transactionNo: row.TransactionNo);
                     imported++;
                     if (firstDate is null || row.Date < firstDate) firstDate = row.Date;
                     if (lastDate is null || row.Date > lastDate) lastDate = row.Date;
@@ -120,10 +120,10 @@ namespace YunCai.Modules.Funds.Application
         }
 
         /// <summary>
-        /// 按摘要包含关系在指定方向的类别中查找命中关键字最长的类别。
+        /// 按摘要/备注包含关系在指定方向的类别中查找命中关键字最长的类别。
         /// isIncome 为 true 时只匹配收入类别，否则只匹配支出类别。
         /// </summary>
-        private static EntryCategory? MatchCategory(IReadOnlyList<EntryCategory> categories, string summary, bool isIncome)
+        private static EntryCategory? MatchCategory(IReadOnlyList<EntryCategory> categories, string text, bool isIncome)
         {
             var expectedType = isIncome ? EntryCategoryType.Income : EntryCategoryType.Expense;
             EntryCategory? best = null;
@@ -138,7 +138,7 @@ namespace YunCai.Modules.Funds.Application
 
                 foreach (var keyword in category.KeywordList())
                 {
-                    if (keyword.Length > bestLength && summary.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                    if (keyword.Length > bestLength && text.Contains(keyword, StringComparison.OrdinalIgnoreCase))
                     {
                         best = category;
                         bestLength = keyword.Length;
@@ -148,5 +148,9 @@ namespace YunCai.Modules.Funds.Application
 
             return best;
         }
+
+        /// <summary>归类匹配文本：摘要与备注合并（备注为空时只用摘要），使关键词命中不局限于摘要。</summary>
+        private static string MatchText(string summary, string? remark) =>
+            string.IsNullOrWhiteSpace(remark) ? summary : summary + " " + remark;
     }
 }

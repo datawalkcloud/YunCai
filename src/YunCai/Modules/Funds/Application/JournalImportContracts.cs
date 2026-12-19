@@ -39,6 +39,9 @@ namespace YunCai.Modules.Funds.Application
 
         /// <summary>平台流水号（支付宝/电商交易流水号），选填，用于回查对账。</summary>
         public string? TransactionNo { get; init; }
+
+        /// <summary>备注，选填。电商/平台流水常在此记录费用明细、订单号等补充信息，供智能归类与出票匹配关键词使用。</summary>
+        public string? Remark { get; init; }
     }
 
     /// <summary>日记账导入结果汇总，返回给前端展示。</summary>

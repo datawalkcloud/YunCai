@@ -18,6 +18,7 @@ namespace YunCai.Modules.Funds.Infrastructure
         private const string ColIncome = "收入";
         private const string ColExpense = "支出";
         private const string ColTransactionNo = "流水号";
+        private const string ColRemark = "备注";
 
         private static readonly string[] RequiredColumns = [ColDate, ColSummary];
 
@@ -41,6 +42,8 @@ namespace YunCai.Modules.Funds.Infrastructure
             ["商家订单号"] = ColTransactionNo,
             ["订单号"] = ColTransactionNo,
             ["支付宝交易号"] = ColTransactionNo,
+            ["备注信息"] = ColRemark,
+            ["交易备注"] = ColRemark,
         };
 
         /// <summary>账页附带的汇总行，不是可导入的交易流水。</summary>
@@ -143,6 +146,7 @@ namespace YunCai.Modules.Funds.Infrastructure
                     Income = income,
                     Expense = expense,
                     TransactionNo = NullIfEmpty(GetString(row, columnIndex, ColTransactionNo)),
+                    Remark = NullIfEmpty(GetString(row, columnIndex, ColRemark)),
                 });
             }
 

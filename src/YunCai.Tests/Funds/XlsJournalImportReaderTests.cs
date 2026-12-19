@@ -71,6 +71,23 @@ public sealed class XlsJournalImportReaderTests
         Assert.Equal(0m, rows[0].Expense);
     }
 
+    [Fact]
+    public void Read_RemarkColumn_Parsed()
+    {
+        // 备注列应被解析带入 ImportedJournalRow（电商流水的费用明细/订单号常记在此），空白列归一为 null。
+        using var workbook = new HSSFWorkbook();
+        var sheet = workbook.CreateSheet("日记账");
+        WriteRow(sheet, 0, "日期", "摘要", "收入", "支出", "备注");
+        WriteRow(sheet, 1, "2025-11-01", "0030130|软件服务费-基础软件服务费", "0", "0.03", "基础软件服务费(5125796642600014624)扣款");
+        WriteRow(sheet, 2, "2025-11-02", "交易收款", "4.85", "0", "");
+
+        var rows = Read(workbook);
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal("基础软件服务费(5125796642600014624)扣款", rows[0].Remark);
+        Assert.Null(rows[1].Remark);
+    }
+
     private static IReadOnlyList<ImportedJournalRow> Read(IWorkbook workbook)
     {
         var stream = new MemoryStream();

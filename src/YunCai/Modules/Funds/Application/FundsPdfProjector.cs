@@ -98,6 +98,7 @@ namespace YunCai.Modules.Funds.Application
             ("seq", new PrintColumn("日记账序号", Width: "13%", Align: PdfAlign.Center)),
             ("settlementMethod", new PrintColumn("结算方式", Width: "8%")),
             ("billNo", new PrintColumn("票据号", Width: "8%")),
+            ("transactionNo", new PrintColumn("流水号", Width: "12%")),
             ("project", new PrintColumn("项目", Width: "8%")),
             ("department", new PrintColumn("部门", Width: "8%")),
             ("remark", new PrintColumn("备注", Width: "10%")),
@@ -106,10 +107,11 @@ namespace YunCai.Modules.Funds.Application
             ("voucherWord", new PrintColumn("凭证字", Width: "5%", Align: PdfAlign.Center)),
         ];
 
-        /// <summary>页面默认收起的可选列之外的那几列：未显式传 columns 时按这组打印。</summary>
+        /// <summary>页面默认收起的可选列之外的那几列：未显式传 columns 时按这组打印。
+        /// 「日记账序号」默认收起、「流水号」默认显示，与页面 <c>DEFAULT_HIDDEN_COLUMNS</c> 保持一致。</summary>
         private static readonly string[] DefaultJournalKeys =
         [
-            "date", "summary", "category", "counterparty", "income", "expense", "balance", "voucher", "seq",
+            "date", "summary", "category", "counterparty", "income", "expense", "balance", "voucher", "transactionNo",
         ];
 
         /// <summary>资金报表的维度页签名（与页面六个页签、xlsx 工作表名同名）。</summary>

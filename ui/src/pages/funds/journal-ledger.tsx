@@ -69,6 +69,7 @@ import {
 } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { fmtAmount, toISODate } from "@/lib/format"
+import { accountLabel, buildAccountPaths } from "@/lib/account-path"
 import { printPdf } from "@/lib/print-pdf"
 import { cn } from "@/lib/utils"
 import { CounterpartyPicker } from "@/components/assist/counterparty-picker"
@@ -91,11 +92,15 @@ const SETTLEMENT_METHODS = ["现金", "银行转账", "支票", "银行汇票", 
 /** 流水来源候选；历史数据没有来源时按「手工登记」展示与筛选。 */
 const SOURCE_OPTIONS = ["手工登记", "Excel导入", "内部转账", "凭证生成"]
 
-/** 默认收起的可选列：在表头齿轮里勾选后才会显示，并同步出现在行内登记行里。 */
+/**
+ * 默认收起的可选列：在表头齿轮里勾选后才会显示，并同步出现在行内登记行里。
+ * 「日记账序号」是账簿自动生成的内部编号，日常几乎用不上，默认收起（需要时齿轮勾选）；
+ * 「流水号」是银行/支付宝/电商平台真实存在、可回查对账的编号，导入即可带入，默认显示更实用。
+ */
 const DEFAULT_HIDDEN_COLUMNS = [
+    "seq",
     "settlementMethod",
     "billNo",
-    "transactionNo",
     "project",
     "department",
     "remark",
@@ -120,6 +125,7 @@ const PRINT_COLUMN_KEYS = [
     "seq",
     "settlementMethod",
     "billNo",
+    "transactionNo",
     "project",
     "department",
     "remark",
@@ -374,6 +380,8 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
     const [currencies, setCurrencies] = useState<CurrencyDto[]>([])
     /** 货币资金末级科目候选（新增账户弹窗的「会计科目」下拉）。 */
     const [moneyAccounts, setMoneyAccounts] = useState<AccountDto[]>([])
+    /** 全部科目（含上级）：用于在科目下拉里拼「上级-本级」层级名称，方便辨识。 */
+    const [allAccounts, setAllAccounts] = useState<AccountDto[]>([])
 
     const [batchOpen, setBatchOpen] = useState(false)
     const [batchSaving, setBatchSaving] = useState(false)
@@ -516,14 +524,21 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             try {
                 const accounts = await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsGet({
                     accountSetId,
-                    leafOnly: true,
                 })
+                setAllAccounts(accounts)
+                // 末级＝没有任何科目把它当作上级；与后端 leafOnly 同口径，便于离线拼层级路径。
+                const parentIds = new Set(accounts.map((a) => a.parentId).filter((v): v is string => Boolean(v)))
                 setMoneyAccounts(
                     accounts.filter(
-                        (a) => a.isEnabled !== false && ["1001", "1002", "1012"].some((p) => (a.code ?? "").startsWith(p)),
+                        (a) =>
+            a.id &&
+                        !parentIds.has(a.id) &&
+                        a.isEnabled !== false &&
+                        ["1001", "1002", "1012"].some((p) => (a.code ?? "").startsWith(p)),
                     ),
                 )
             } catch {
+                setAllAccounts([])
                 setMoneyAccounts([])
             }
         })()
@@ -926,9 +941,10 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
     }
 
     const batchSuggestions = batchPreview?.suggestions ?? []
+    const accountPaths = useMemo(() => buildAccountPaths(allAccounts), [allAccounts])
     const batchAccounts = (batchPreview?.accounts ?? []).map((account) => ({
         value: account.id ?? "",
-        label: `${account.code} ${account.name}`,
+        label: accountLabel(account, accountPaths),
     }))
     const unresolvedCount = batchSuggestions.filter((row) => !row.accountCode && !batchOverrides[row.entryId ?? ""]).length
 
@@ -1258,8 +1274,8 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
         const booked = new Set(journals.map((j) => j.accountId).filter((v): v is string => Boolean(v)))
         return moneyAccounts
             .filter((a) => a.id && !booked.has(a.id))
-            .map((a) => ({ value: a.id!, label: `${a.code} ${a.name}` }))
-    }, [moneyAccounts, journals])
+            .map((a) => ({ value: a.id!, label: accountLabel(a, accountPaths) }))
+    }, [moneyAccounts, journals, accountPaths])
 
     /** 币别候选：优先币别档案，档案为空时回落「人民币」。 */
     const currencyOptions = useMemo(() => {

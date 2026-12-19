@@ -360,10 +360,38 @@ public sealed class EntryCategoryTests : IDisposable
         });
 
         Assert.Equal(1, result.ImportedEntries);
-        Assert.Contains(result.Warnings, w => w.Contains("摘要命中「大宗销售」的智能匹配关键字，已自动归类。"));
+        Assert.Contains(result.Warnings, w => w.Contains("摘要/备注命中「大宗销售」的智能匹配关键字，已自动归类。"));
         var reloaded = await _journals.GetByIdAsync(_accountSet.Id, journal.Id);
         var entry = Assert.Single(reloaded!.Entries);
         Assert.Equal("大宗销售", entry.Category);
+    }
+
+    [Fact]
+    public async Task Import_RemarkMatchesKeywords_AutoCategorizedAndRemarkPersisted()
+    {
+        // 对标布袋云：模板/归类靠「摘要 + 备注」关键词命中——摘要不含关键词、仅备注命中也应归类，且备注落库。
+        var rows = new[]
+        {
+            new ImportedJournalRow
+            {
+                RowNumber = 1,
+                Date = new DateOnly(2026, 3, 1),
+                Summary = "0030130|软件服务费",
+                Expense = 0.03m,
+                Remark = "基础软件服务费(5125796642600014624)扣款",
+            },
+        };
+        var (journal, result) = await RunImportAsync(rows, setup: async svc =>
+        {
+            await svc.CreateAsync(_accountSet.Id, Req(EntryCategoryType.Expense, "基础软件服务费", smartKeywords: "基础软件服务费"));
+        });
+
+        Assert.Equal(1, result.ImportedEntries);
+        Assert.Contains(result.Warnings, w => w.Contains("摘要/备注命中「基础软件服务费」的智能匹配关键字，已自动归类。"));
+        var reloaded = await _journals.GetByIdAsync(_accountSet.Id, journal.Id);
+        var entry = Assert.Single(reloaded!.Entries);
+        Assert.Equal("基础软件服务费", entry.Category);
+        Assert.Equal("基础软件服务费(5125796642600014624)扣款", entry.Remark);
     }
 
     [Fact]
