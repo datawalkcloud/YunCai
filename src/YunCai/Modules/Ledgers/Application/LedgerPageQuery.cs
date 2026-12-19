@@ -31,6 +31,9 @@ namespace YunCai.Modules.Ledgers.Application
         public Guid? AssistItemId { get; set; }
         public Guid? AccountId { get; set; }
 
+        /// <summary>查看币种（明细账「按币种查看」）；为空表示综合本位币。</summary>
+        public Guid? CurrencyId { get; set; }
+
         /// <summary>账龄档位上限天数，逗号分隔（如 <c>30,60,90</c>）；省略取默认档位。</summary>
         public string? AgeingDays { get; set; }
 
@@ -84,6 +87,7 @@ namespace YunCai.Modules.Ledgers.Application
             SecondaryAssistType = SecondaryAssistType,
             AssistItemId = AssistItemId,
             SingleAccountId = AccountId,
+            CurrencyId = CurrencyId,
             AgeingDays = ParseAgeingDays(AgeingDays),
         };
     }

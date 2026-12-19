@@ -65,6 +65,7 @@ namespace YunCai.Modules.Ledgers.Api
             [FromQuery] bool? hideTotalsNoActivity,
             [FromQuery] bool? includeIdleAccounts,
             [FromQuery] bool? showQtyAmount,
+            [FromQuery] Guid? currencyId,
             CancellationToken cancellationToken)
         {
             var options = new LedgerQueryOptions
@@ -85,6 +86,7 @@ namespace YunCai.Modules.Ledgers.Api
                 HideTotalsNoActivity = hideTotalsNoActivity ?? false,
                 IncludeIdleAccounts = includeIdleAccounts ?? false,
                 ShowQtyAmount = showQtyAmount ?? false,
+                CurrencyId = currencyId,
             };
 
             try

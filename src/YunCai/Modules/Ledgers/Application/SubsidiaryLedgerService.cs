@@ -39,11 +39,20 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>对方科目（查询条件开启「显示对方科目」时填充）。</summary>
         public string? CounterAccount { get; init; }
 
-        /// <summary>借方金额。</summary>
+        /// <summary>借方金额（本位币）。</summary>
         public decimal Debit { get; init; }
 
-        /// <summary>贷方金额。</summary>
+        /// <summary>贷方金额（本位币）。</summary>
         public decimal Credit { get; init; }
+
+        /// <summary>借方原币（按币种查看时填充；综合本位币口径为 0）。</summary>
+        public decimal DebitForeign { get; init; }
+
+        /// <summary>贷方原币（按币种查看时填充；综合本位币口径为 0）。</summary>
+        public decimal CreditForeign { get; init; }
+
+        /// <summary>结存原币（按币种查看时填充；综合本位币口径为 0）。</summary>
+        public decimal BalanceForeign { get; init; }
 
         /// <summary>借方数量（数量金额式；非数量行 / 未开启为 0）。</summary>
         public decimal DebitQty { get; init; }
@@ -79,11 +88,17 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>科目名称。</summary>
         public string Name { get; init; } = null!;
 
-        /// <summary>该科目在查询区间内的借方合计。</summary>
+        /// <summary>该科目在查询区间内的借方合计（本位币）。</summary>
         public decimal TotalDebit { get; init; }
 
-        /// <summary>该科目在查询区间内的贷方合计。</summary>
+        /// <summary>该科目在查询区间内的贷方合计（本位币）。</summary>
         public decimal TotalCredit { get; init; }
+
+        /// <summary>该科目区间内借方原币合计（按币种查看时填充）。</summary>
+        public decimal TotalDebitForeign { get; init; }
+
+        /// <summary>该科目区间内贷方原币合计（按币种查看时填充）。</summary>
+        public decimal TotalCreditForeign { get; init; }
 
         /// <summary>行序列：期初 → 逐笔（每月末插「本月合计」「本年累计」）。</summary>
         public IReadOnlyList<SubsidiaryLedgerRowDto> Rows { get; init; } = [];
@@ -94,6 +109,15 @@ namespace YunCai.Modules.Ledgers.Application
     {
         /// <summary>页头公共信息。</summary>
         public required LedgerMetaDto Meta { get; init; }
+
+        /// <summary>查看币种标识（综合本位币为 null）。</summary>
+        public Guid? CurrencyId { get; init; }
+
+        /// <summary>查看币种代码（综合本位币为 null）。</summary>
+        public string? CurrencyCode { get; init; }
+
+        /// <summary>查看币种名称（综合本位币为 null）。</summary>
+        public string? CurrencyName { get; init; }
 
         /// <summary>各科目的明细账段（按科目编码排序，空段已按显示开关剔除）。</summary>
         public IReadOnlyList<SubsidiaryLedgerAccountDto> Accounts { get; init; } = [];
@@ -116,10 +140,12 @@ namespace YunCai.Modules.Ledgers.Application
     public sealed class SubsidiaryLedgerService
     {
         private readonly LedgerDataSetFactory _factory;
+        private readonly YunCai.Modules.AccountSets.Domain.ICurrencyRepository? _currencies;
 
-        public SubsidiaryLedgerService(LedgerDataSetFactory factory)
+        public SubsidiaryLedgerService(LedgerDataSetFactory factory, YunCai.Modules.AccountSets.Domain.ICurrencyRepository? currencies = null)
         {
             _factory = factory;
+            _currencies = currencies;
         }
 
         /// <summary>生成明细账。</summary>
@@ -135,6 +161,7 @@ namespace YunCai.Modules.Ledgers.Application
                 cancellationToken);
 
             var keyword = options.SummaryKeyword?.Trim();
+            var currencyId = options.CurrencyId;
             var accounts = new List<SubsidiaryLedgerAccountDto>();
 
             foreach (var account in dataSet.SelectAccounts())
@@ -182,12 +209,28 @@ namespace YunCai.Modules.Ledgers.Application
                 }
             }
 
+            var (currencyCode, currencyName) = await ResolveCurrencyAsync(accountSetId, currencyId, cancellationToken);
             return new SubsidiaryLedgerDto
             {
                 Meta = LedgerMetaDto.From(dataSet, rangeStart, rangeEnd),
+                CurrencyId = currencyId,
+                CurrencyCode = currencyCode,
+                CurrencyName = currencyName,
                 Accounts = accounts,
                 ActiveAccountCodes = activeCodes.ToArray(),
             };
+        }
+
+        /// <summary>取查看币种的代码与名称；综合本位币或未注入币别仓储时返回空。</summary>
+        private async Task<(string? Code, string? Name)> ResolveCurrencyAsync(Guid accountSetId, Guid? currencyId, CancellationToken cancellationToken)
+        {
+            if (currencyId is not { } id || _currencies is null)
+            {
+                return (null, null);
+            }
+
+            var currency = await _currencies.GetByIdAsync(accountSetId, id, cancellationToken);
+            return (currency?.Code, currency?.Name);
         }
 
         /// <summary>
@@ -203,6 +246,54 @@ namespace YunCai.Modules.Ledgers.Application
             LedgerQueryOptions options)
         {
             var factsByAccount = dataSet.FactsByAccount;
+            var currencyId = options.CurrencyId;
+
+            // 按币种查看：只取该币别的分录（含期末调汇的纯本位币调整行，其原币为 0），
+            // 期初取该币别口径，逐笔同时滚动「原币」与「本位币」两条余额。
+            if (currencyId is { } curId)
+            {
+                var curFacts = OrderFacts(dataSet.SubtreeAccountIds(account)
+                    .SelectMany(id => factsByAccount[id])
+                    .Where(f => f.CurrencyId == curId));
+                var curOpening = dataSet.GetAccountBalanceInCurrency(account, curId);
+                var curPriorLocal = curFacts.Where(f => f.Date < rangeStart).Sum(f => f.NetDebit);
+                var curPriorForeign = curFacts.Where(f => f.Date < rangeStart).Sum(f => f.Debit != 0m ? f.ForeignAmount : -f.ForeignAmount);
+                var curOpeningLocal = curOpening.OpeningLocalNet + curPriorLocal;
+                var curOpeningForeign = curOpening.OpeningForeignNet + curPriorForeign;
+                var curInRange = curFacts.Where(f => f.Date >= rangeStart).ToList();
+                var curPeriodDebit = curInRange.Sum(f => f.Debit);
+                var curPeriodCredit = curInRange.Sum(f => f.Credit);
+                var curPeriodDebitForeign = curInRange.Where(f => f.Debit != 0m).Sum(f => f.ForeignAmount);
+                var curPeriodCreditForeign = curInRange.Where(f => f.Debit == 0m).Sum(f => f.ForeignAmount);
+                var curEndingLocal = curOpeningLocal + curPeriodDebit - curPeriodCredit;
+
+                if (options.HideZeroBalance && curEndingLocal == 0m && curOpeningForeign == 0m && curPeriodDebitForeign == 0m && curPeriodCreditForeign == 0m)
+                {
+                    return null;
+                }
+
+                if (options.HideNoActivity && curPeriodDebit == 0m && curPeriodCredit == 0m && curEndingLocal == 0m)
+                {
+                    return null;
+                }
+
+                if (curInRange.Count == 0 && curOpeningLocal == 0m && curOpeningForeign == 0m && !options.IncludeIdleAccounts)
+                {
+                    return null;
+                }
+
+                return new SubsidiaryLedgerAccountDto
+                {
+                    Code = account.Code,
+                    Name = account.Name,
+                    TotalDebit = curPeriodDebit,
+                    TotalCredit = curPeriodCredit,
+                    TotalDebitForeign = curPeriodDebitForeign,
+                    TotalCreditForeign = curPeriodCreditForeign,
+                    Rows = BuildRows(dataSet, curFacts, rangeStart, rangeEnd, curOpeningLocal, keyword, options.ShowCounterAccount, options.HideTotalsNoActivity, account.Direction, options.ShowQtyAmount, 0m, curId, curOpeningForeign),
+                };
+            }
+
             var facts = OrderFacts(dataSet.SubtreeAccountIds(account).SelectMany(id => factsByAccount[id]));
             var priorNet = facts.Where(f => f.Date < rangeStart).Sum(f => f.NetDebit);
             var priorQty = facts.Where(f => f.Date < rangeStart).Sum(f => f.Debit != 0m ? f.Quantity : -f.Quantity);
@@ -290,12 +381,17 @@ namespace YunCai.Modules.Ledgers.Application
             bool hideTotalsNoActivity = false,
             BalanceDirection nature = BalanceDirection.Debit,
             bool showQty = false,
-            decimal openingQty = 0m)
+            decimal openingQty = 0m,
+            Guid? currencyId = null,
+            decimal openingForeignNet = 0m)
         {
+            var isCurrency = currencyId is not null;
             var running = openingNet;
+            var runningForeign = openingForeignNet;
             var runningQty = openingQty;
             var year = rangeStart.Year;
             decimal yearDebit = 0m, yearCredit = 0m;
+            decimal yearForeignDebit = 0m, yearForeignCredit = 0m;
             decimal yearQtyDebit = 0m, yearQtyCredit = 0m;
             var index = 0;
 
@@ -306,10 +402,12 @@ namespace YunCai.Modules.Ledgers.Application
                 yearCredit += facts[index].Credit;
                 if (facts[index].Debit != 0m)
                 {
+                    yearForeignDebit += facts[index].ForeignAmount;
                     yearQtyDebit += facts[index].Quantity;
                 }
                 else
                 {
+                    yearForeignCredit += facts[index].ForeignAmount;
                     yearQtyCredit += facts[index].Quantity;
                 }
                 index++;
@@ -325,6 +423,9 @@ namespace YunCai.Modules.Ledgers.Application
                     Summary = "期初余额",
                     Debit = yearDebit,
                     Credit = yearCredit,
+                    DebitForeign = isCurrency ? yearForeignDebit : 0m,
+                    CreditForeign = isCurrency ? yearForeignCredit : 0m,
+                    BalanceForeign = isCurrency ? LedgerDirectionText.NatureSigned(nature, openingForeignNet) : 0m,
                     Direction = LedgerDirectionText.OfNature(nature, openingNet),
                     Balance = LedgerDirectionText.NatureSigned(nature, openingNet),
                     DebitQty = showQty ? yearQtyDebit : 0m,
@@ -342,12 +443,15 @@ namespace YunCai.Modules.Ledgers.Application
                     year = monthStart.Year;
                     yearDebit = 0m;
                     yearCredit = 0m;
+                    yearForeignDebit = 0m;
+                    yearForeignCredit = 0m;
                     yearQtyDebit = 0m;
                     yearQtyCredit = 0m;
                 }
 
                 var period = monthStart.Year * 100 + monthStart.Month;
                 decimal monthDebit = 0m, monthCredit = 0m;
+                decimal monthForeignDebit = 0m, monthForeignCredit = 0m;
                 decimal monthQtyDebit = 0m, monthQtyCredit = 0m;
 
                 while (index < facts.Count && facts[index].Period == period)
@@ -356,6 +460,7 @@ namespace YunCai.Modules.Ledgers.Application
                     // 逐笔滚动始终按全量事实推进，摘要过滤只影响是否列示该行。
                     var sideDebit = fact.Debit != 0m;
                     running += fact.NetDebit;
+                    runningForeign += sideDebit ? fact.ForeignAmount : -fact.ForeignAmount;
                     runningQty += sideDebit ? fact.Quantity : -fact.Quantity;
                     monthDebit += fact.Debit;
                     monthCredit += fact.Credit;
@@ -363,11 +468,15 @@ namespace YunCai.Modules.Ledgers.Application
                     yearCredit += fact.Credit;
                     if (sideDebit)
                     {
+                        monthForeignDebit += fact.ForeignAmount;
+                        yearForeignDebit += fact.ForeignAmount;
                         monthQtyDebit += fact.Quantity;
                         yearQtyDebit += fact.Quantity;
                     }
                     else
                     {
+                        monthForeignCredit += fact.ForeignAmount;
+                        yearForeignCredit += fact.ForeignAmount;
                         monthQtyCredit += fact.Quantity;
                         yearQtyCredit += fact.Quantity;
                     }
@@ -386,6 +495,9 @@ namespace YunCai.Modules.Ledgers.Application
                         CounterAccount = showCounterAccount ? CounterAccountOf(dataSet, fact) : null,
                         Debit = fact.Debit,
                         Credit = fact.Credit,
+                        DebitForeign = isCurrency && sideDebit ? fact.ForeignAmount : 0m,
+                        CreditForeign = isCurrency && !sideDebit ? fact.ForeignAmount : 0m,
+                        BalanceForeign = isCurrency ? LedgerDirectionText.NatureSigned(nature, runningForeign) : 0m,
                         Direction = LedgerDirectionText.OfNature(nature, running),
                         Balance = LedgerDirectionText.NatureSigned(nature, running),
                         DebitQty = showQty && sideDebit ? fact.Quantity : 0m,
@@ -401,8 +513,8 @@ namespace YunCai.Modules.Ledgers.Application
                 // 无发生额时按条件跳过「本月合计」「本年累计」，避免空月份仍堆两行合计。
                 if (!hideTotalsNoActivity || monthDebit != 0m || monthCredit != 0m)
                 {
-                    rows.Add(TotalRow(SubsidiaryRowKind.MonthTotal, "本月合计", monthEnd, monthDebit, monthCredit, running, nature, showQty, monthQtyDebit, monthQtyCredit, runningQty));
-                    rows.Add(TotalRow(SubsidiaryRowKind.YearTotal, "本年累计", monthEnd, yearDebit, yearCredit, running, nature, showQty, yearQtyDebit, yearQtyCredit, runningQty));
+                    rows.Add(TotalRow(SubsidiaryRowKind.MonthTotal, "本月合计", monthEnd, monthDebit, monthCredit, running, nature, showQty, monthQtyDebit, monthQtyCredit, runningQty, isCurrency, monthForeignDebit, monthForeignCredit, runningForeign));
+                    rows.Add(TotalRow(SubsidiaryRowKind.YearTotal, "本年累计", monthEnd, yearDebit, yearCredit, running, nature, showQty, yearQtyDebit, yearQtyCredit, runningQty, isCurrency, yearForeignDebit, yearForeignCredit, runningForeign));
                 }
             }
 
@@ -424,7 +536,11 @@ namespace YunCai.Modules.Ledgers.Application
             bool showQty,
             decimal qtyDebit,
             decimal qtyCredit,
-            decimal runningQty)
+            decimal runningQty,
+            bool isCurrency = false,
+            decimal foreignDebit = 0m,
+            decimal foreignCredit = 0m,
+            decimal runningForeign = 0m)
         {
             return new SubsidiaryLedgerRowDto
             {
@@ -433,6 +549,9 @@ namespace YunCai.Modules.Ledgers.Application
                 Summary = label,
                 Debit = debit,
                 Credit = credit,
+                DebitForeign = isCurrency ? foreignDebit : 0m,
+                CreditForeign = isCurrency ? foreignCredit : 0m,
+                BalanceForeign = isCurrency ? LedgerDirectionText.NatureSigned(nature, runningForeign) : 0m,
                 Direction = LedgerDirectionText.OfNature(nature, running),
                 Balance = LedgerDirectionText.NatureSigned(nature, running),
                 DebitQty = showQty ? qtyDebit : 0m,

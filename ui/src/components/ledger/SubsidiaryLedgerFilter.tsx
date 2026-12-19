@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState, type ReactNode } from "react"
 import dayjs from "dayjs"
 import { BookIcon, RefreshIcon, SearchIcon } from "tdesign-icons-react";
-import { Button, Checkbox, DatePicker, Input, InputNumber, Modal, Popover, Radio, Spin } from "antd"
+import { Button, Checkbox, DatePicker, Input, InputNumber, Modal, Popover, Radio, Select, Spin } from "antd"
 
-import type { AccountDto } from "@/apis-gen"
+import type { AccountDto, CurrencyDto } from "@/apis-gen"
 import { cn } from "@/lib/utils"
 import { FilterTriggerButton } from "@/components/page/filter-trigger-button"
 import { SORT_BY_OPTIONS, SWITCH_LABELS, type LedgerConditions, type LedgerSwitch } from "./types"
@@ -31,6 +31,8 @@ interface SubsidiaryLedgerFilterProps {
     onReset: () => void
     /** 科目候选（起始 / 结束科目选择用）。 */
     accounts: AccountDto[]
+    /** 币别候选（币种下拉用）；为空时币种下拉只留「综合本位币」。 */
+    currencies: CurrencyDto[]
     loading?: boolean
     disabled?: boolean
     /** 账页自补的额外操作（导出 / 打印）。 */
@@ -113,6 +115,7 @@ export function SubsidiaryLedgerFilter({
     onCancel,
     onReset,
     accounts,
+    currencies,
     loading,
     disabled,
     extra,
@@ -226,6 +229,23 @@ export function SubsidiaryLedgerFilter({
                             endDate: to ? to.endOf("month").format("YYYY-MM-DD") : undefined,
                         })
                     }}
+                />,
+            )}
+
+            {row(
+                "币种",
+                <Select
+                    className="w-full"
+                    disabled={disabled}
+                    value={value.currencyId ?? "base"}
+                    onChange={(v) => onChange({ currencyId: v === "base" ? undefined : (v as string) })}
+                    options={[
+                        { value: "base", label: "综合本位币" },
+                        ...currencies.map((c) => ({
+                            value: c.id ?? "",
+                            label: c.isBase ? `${c.name ?? c.code}（本位币）` : `${c.name ?? c.code}（${c.code ?? ""}）`,
+                        })),
+                    ]}
                 />,
             )}
 

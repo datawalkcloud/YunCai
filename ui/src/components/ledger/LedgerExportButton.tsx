@@ -70,6 +70,7 @@ function buildQuery(conditions: LedgerConditions): string {
     for (const [key, value] of Object.entries({
         assistItemId: conditions.assistItemId,
         accountId: conditions.accountId,
+        currencyId: conditions.currencyId,
         // 账龄档位是逗号分隔的字符串，导出/打印要与页面取数同口径
         ageingDays: conditions.ageingDays?.length ? conditions.ageingDays.join(",") : undefined,
     })) {

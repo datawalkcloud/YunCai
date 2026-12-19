@@ -51,13 +51,18 @@ namespace YunCai.Modules.Ledgers.Application
             // 页面上关掉「显示对方科目」时导出也不出这一列，。
             var showCounterAccount = options?.ShowCounterAccount ?? true;
             var showQty = options?.ShowQtyAmount ?? false;
+            var isCurrency = dto.CurrencyId is not null;
             var columns = new List<string> { "日期", "凭证字号", "科目编码", "科目名称", "摘要" };
             if (showCounterAccount)
             {
                 columns.Add("对方科目");
             }
 
-            if (showQty)
+            if (isCurrency)
+            {
+                columns.AddRange(new[] { "借方(原币)", "借方(本位币)", "贷方(原币)", "贷方(本位币)", "方向", "余额(原币)", "余额(本位币)" });
+            }
+            else if (showQty)
             {
                 // 数量金额式：借/贷/余额各带 数量·单价·金额（列名含「借/贷/余额」以继承金额右对齐样式）。
                 columns.AddRange(new[]
@@ -84,7 +89,17 @@ namespace YunCai.Modules.Ledgers.Application
                         cells.Add(row.CounterAccount);
                     }
 
-                    if (showQty)
+                    if (isCurrency)
+                    {
+                        cells.AddRange(new object?[]
+                        {
+                            ZeroToNull(row.DebitForeign), row.Debit,
+                            ZeroToNull(row.CreditForeign), row.Credit,
+                            row.Direction,
+                            ZeroToNull(row.BalanceForeign), row.Balance,
+                        });
+                    }
+                    else if (showQty)
                     {
                         cells.AddRange(new object?[]
                         {

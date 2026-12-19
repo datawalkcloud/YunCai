@@ -202,9 +202,10 @@ namespace YunCai.Modules.Ledgers.Application
             }
 
             // 本期：按外币核算分录累计原币与本位币的借 / 贷发生额（红字保留在对应侧）。
+            // 期末调汇的纯本位币调整分录也挂币种标签（原币为 0），计入该币别的本位币发生额、不动原币。
             foreach (var fact in Facts)
             {
-                if (fact.CurrencyId is not { } currencyId || fact.ForeignAmount == 0m)
+                if (fact.CurrencyId is not { } currencyId)
                 {
                     continue;
                 }

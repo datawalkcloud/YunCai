@@ -5,8 +5,7 @@ import { useSearchParams } from "react-router"
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
-import { LedgersApi, type SubsidiaryLedgerRowDto } from "@/apis-gen"
-import { apiConfig } from "@/lib/api-client"
+import { getSubsidiaryLedger, type SubsidiaryLedgerRowView } from "@/api/ledger-subsidiary"
 import { fmtAmount } from "@/lib/format"
 import { kindRowClass } from "@/components/ledger/format"
 import { AMOUNT_COL } from "@/components/page/styles"
@@ -15,14 +14,14 @@ import { LedgerPageShell } from "@/components/ledger/LedgerPageShell"
 import { SubsidiaryLedgerFilter } from "@/components/ledger/SubsidiaryLedgerFilter"
 import { LedgerPrintButton, LedgerExportButton } from "@/components/ledger/LedgerExportButton"
 import { QuickAccountSwitch } from "@/components/ledger/QuickAccountSwitch"
-import { useAccounts } from "@/components/ledger/useLedgerOptions"
-import { ROW_KIND, SORT_BY, asDate, type LedgerConditions } from "@/components/ledger/types"
+import { useAccounts, useCurrencies } from "@/components/ledger/useLedgerOptions"
+import { ROW_KIND, type LedgerConditions } from "@/components/ledger/types"
 import { useLedgerQuery } from "@/components/ledger/useLedgerQuery"
 import { useVoucherLookup } from "@/components/ledger/useVoucherLookup"
 import { VoucherDetailSheet } from "@/components/ledger/VoucherDetailSheet"
 
 /** 明细账的一行了加上稳定行键与所属科目。 */
-type SubRow = SubsidiaryLedgerRowDto & { rowKey: string; accountLabel: string }
+type SubRow = SubsidiaryLedgerRowView & { rowKey: string; accountLabel: string }
 
 /** 数量列格式化：去掉多余的尾随零，最多保留录入精度。 */
 function fmtQty(value?: number): string {
@@ -33,7 +32,7 @@ function fmtQty(value?: number): string {
 const QTY_COL = { width: 88, align: "right" as const }
 const PRICE_COL = { width: 96, align: "right" as const }
 
-function buildColumns(showCounterAccount: boolean, showQty: boolean): TableColumnsType<SubRow> {
+function buildColumns(showCounterAccount: boolean, showQty: boolean, isCurrency: boolean): TableColumnsType<SubRow> {
     const nowrap = { style: { whiteSpace: "nowrap" as const } }
     const base: TableColumnsType<SubRow> = [
         { title: "日期", dataIndex: "date", width: 108, onCell: () => nowrap },
@@ -50,6 +49,20 @@ function buildColumns(showCounterAccount: boolean, showQty: boolean): TableColum
     ]
     if (showCounterAccount) {
         base.push({ title: "对方科目", dataIndex: "counterAccount" })
+    }
+
+    // 按币种查看：借/贷/余额各拆「原币 / 本位币」两栏（数量金额式与币种口径不叠加）。
+    if (isCurrency) {
+        return [
+            ...base,
+            { title: "借方(原币)", dataIndex: "debitForeign", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+            { title: "借方(本位币)", dataIndex: "debit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+            { title: "贷方(原币)", dataIndex: "creditForeign", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+            { title: "贷方(本位币)", dataIndex: "credit", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+            { title: "方向", dataIndex: "direction", width: 64, align: "center" as const, onCell: () => nowrap },
+            { title: "余额(原币)", dataIndex: "balanceForeign", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+            { title: "余额(本位币)", dataIndex: "balance", render: (v) => fmtAmount(v), ...AMOUNT_COL },
+        ]
     }
 
     if (!showQty) {
@@ -87,37 +100,20 @@ function SubsidiaryLedger({ initial }: { initial: LedgerConditions }) {
         token,
         initial,
         fallbackError: "加载明细账失败，请重试。",
-        fetch: ({ accountSetId: id, conditions }) =>
-            new LedgersApi(apiConfig(token)).accountsetsAccountSetIdLedgersSubsidiaryGet({
-                accountSetId: id,
-                startDate: asDate(conditions.startDate),
-                endDate: asDate(conditions.endDate),
-                accountFrom: conditions.accountFrom,
-                accountTo: conditions.accountTo,
-                maxLevel: conditions.maxLevel,
-                minLevel: conditions.minLevel,
-                summaryKeyword: conditions.summaryKeyword,
-                sortBy: conditions.sortBy ?? SORT_BY.voucherNumber,
-                showAssist: conditions.showAssist,
-                showCounterAccount: conditions.showCounterAccount ?? true,
-                showOnlyLeaf: conditions.showOnlyLeaf ?? true,
-                hideZeroBalance: conditions.hideZeroBalance,
-                hideNoActivity: conditions.hideNoActivity,
-                hideTotalsNoActivity: conditions.hideTotalsNoActivity,
-                includeIdleAccounts: conditions.includeIdleAccounts,
-                showQtyAmount: conditions.showQtyAmount,
-            }),
+        fetch: ({ accountSetId: id, conditions }) => getSubsidiaryLedger(id, conditions, token),
     })
 
     const lookup = useVoucherLookup(accountSetId, token)
     const [voucherId, setVoucherId] = useState<string | null>(null)
     const allAccounts = useAccounts(accountSetId, token)
+    const currencies = useCurrencies(accountSetId, token)
 
     const showCounterAccount = query.conditions.showCounterAccount ?? false
     const showQtyAmount = query.conditions.showQtyAmount ?? false
+    const isCurrency = Boolean(query.committed.currencyId)
     const columns = useMemo(
-        () => buildColumns(showCounterAccount, showQtyAmount),
-        [showCounterAccount, showQtyAmount],
+        () => buildColumns(showCounterAccount, showQtyAmount, isCurrency),
+        [showCounterAccount, showQtyAmount, isCurrency],
     )
     const accounts = useMemo(() => query.data?.accounts ?? [], [query.data])
 
@@ -171,10 +167,12 @@ function SubsidiaryLedger({ initial }: { initial: LedgerConditions }) {
                     if (row.kind === ROW_KIND.entry) {
                         acc.debit += row.debit ?? 0
                         acc.credit += row.credit ?? 0
+                        acc.debitForeign += row.debitForeign ?? 0
+                        acc.creditForeign += row.creditForeign ?? 0
                     }
                     return acc
                 },
-                { debit: 0, credit: 0 },
+                { debit: 0, credit: 0, debitForeign: 0, creditForeign: 0 },
             ),
         [rows],
     )
@@ -189,6 +187,7 @@ function SubsidiaryLedger({ initial }: { initial: LedgerConditions }) {
                     onCancel={query.cancel}
                     onReset={query.reset}
                     accounts={allAccounts}
+                    currencies={currencies}
                     loading={query.loading}
                     disabled={!accountSetId}
                     caption={`科目：${caption}`}
@@ -246,7 +245,23 @@ function SubsidiaryLedger({ initial }: { initial: LedgerConditions }) {
                         <Table.Summary.Cell index={0} colSpan={4 + (showCounterAccount ? 1 : 0)} className="font-medium">
                             合计
                         </Table.Summary.Cell>
-                        {showQtyAmount ? (
+                        {isCurrency ? (
+                            <>
+                                <Table.Summary.Cell index={1} {...AMOUNT_COL} className="font-medium tabular-nums">
+                                    {fmtAmount(totals.debitForeign, true)}
+                                </Table.Summary.Cell>
+                                <Table.Summary.Cell index={2} {...AMOUNT_COL} className="font-medium tabular-nums">
+                                    {fmtAmount(totals.debit, true)}
+                                </Table.Summary.Cell>
+                                <Table.Summary.Cell index={3} {...AMOUNT_COL} className="font-medium tabular-nums">
+                                    {fmtAmount(totals.creditForeign, true)}
+                                </Table.Summary.Cell>
+                                <Table.Summary.Cell index={4} {...AMOUNT_COL} className="font-medium tabular-nums">
+                                    {fmtAmount(totals.credit, true)}
+                                </Table.Summary.Cell>
+                                <Table.Summary.Cell index={5} colSpan={3} />
+                            </>
+                        ) : showQtyAmount ? (
                             <>
                                 <Table.Summary.Cell index={1} />
                                 <Table.Summary.Cell index={2} />

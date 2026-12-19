@@ -44,16 +44,28 @@ namespace YunCai.Modules.Ledgers.Application
         {
             var showCounterAccount = options?.ShowCounterAccount ?? true;
             var showQty = options?.ShowQtyAmount ?? false;
+            var isCurrency = dto.CurrencyId is not null;
+            var wide = showQty || isCurrency;
             var columns = new List<PrintColumn>
             {
-                new("日期", Width: showQty ? "8%" : "11%", Align: PdfAlign.Center),
-                new("凭证字号", Width: showQty ? "7%" : "10%", Align: PdfAlign.Center),
-                new("科目", Width: showQty ? "13%" : "20%"),
+                new("日期", Width: wide ? "8%" : "11%", Align: PdfAlign.Center),
+                new("凭证字号", Width: wide ? "7%" : "10%", Align: PdfAlign.Center),
+                new("科目", Width: wide ? "13%" : "20%"),
                 new("摘要"),
             };
-            if (showCounterAccount) columns.Add(new PrintColumn("对方科目", Width: showQty ? "12%" : "14%"));
+            if (showCounterAccount) columns.Add(new PrintColumn("对方科目", Width: wide ? "12%" : "14%"));
 
-            if (showQty)
+            if (isCurrency)
+            {
+                columns.Add(new PrintColumn("原币", "借方", "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("本位币", "借方", "9%", PdfAlign.Right));
+                columns.Add(new PrintColumn("原币", "贷方", "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("本位币", "贷方", "9%", PdfAlign.Right));
+                columns.Add(new PrintColumn("方向", null, "5%", PdfAlign.Center));
+                columns.Add(new PrintColumn("原币", "余额", "8%", PdfAlign.Right));
+                columns.Add(new PrintColumn("本位币", "余额", "9%", PdfAlign.Right));
+            }
+            else if (showQty)
             {
                 columns.Add(new PrintColumn("数量", "借方", "7%", PdfAlign.Right));
                 columns.Add(new PrintColumn("单价", "借方", "8%", PdfAlign.Right));
@@ -77,6 +89,8 @@ namespace YunCai.Modules.Ledgers.Application
             var rows = new List<PrintRow>();
             decimal totalDebit = 0m;
             decimal totalCredit = 0m;
+            decimal totalDebitForeign = 0m;
+            decimal totalCreditForeign = 0m;
             foreach (var account in dto.Accounts)
             {
                 var label = $"{account.Code} {account.Name}";
@@ -86,9 +100,20 @@ namespace YunCai.Modules.Ledgers.Application
                     {
                         totalDebit += row.Debit;
                         totalCredit += row.Credit;
+                        totalDebitForeign += row.DebitForeign;
+                        totalCreditForeign += row.CreditForeign;
                     }
 
-                    if (showQty)
+                    if (isCurrency)
+                    {
+                        rows.Add(new PrintRow(CellList(row.Date, row.VoucherNo, label, row.Summary,
+                            showCounterAccount ? row.CounterAccount : null,
+                            NullIfZero(row.DebitForeign), row.Debit,
+                            NullIfZero(row.CreditForeign), row.Credit,
+                            row.Direction,
+                            NullIfZero(row.BalanceForeign), row.Balance)));
+                    }
+                    else if (showQty)
                     {
                         rows.Add(new PrintRow(CellList(
                             row.Date, row.VoucherNo, label, row.Summary,
@@ -109,7 +134,19 @@ namespace YunCai.Modules.Ledgers.Application
 
             // 合计行的借贷金额排在方向、余额之前，与页面表尾一致。
             var span = 4 + (showCounterAccount ? 1 : 0);
-            if (showQty)
+            if (isCurrency)
+            {
+                rows.Add(new PrintRow(
+                [
+                    new PrintCell("合计", ColSpan: span, Css: PdfCss.Strong),
+                    new PrintCell(totalDebitForeign, Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    new PrintCell(totalDebit, Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    new PrintCell(totalCreditForeign, Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    new PrintCell(totalCredit, Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    new PrintCell(null, ColSpan: 3),
+                ]));
+            }
+            else if (showQty)
             {
                 // 借方[数量 单价 金额] 贷方[数量 单价 金额] 方向 余额[数量 单价 金额]
                 rows.Add(new PrintRow(
@@ -133,12 +170,15 @@ namespace YunCai.Modules.Ledgers.Application
             }
 
             var single = dto.Accounts.Count == 1 ? dto.Accounts[0] : null;
+            var currencyNote = isCurrency ? $"币种：{dto.CurrencyName ?? dto.CurrencyCode}。" : string.Empty;
             return Sheet(
                 single is null ? "明细账" : $"{single.Name} 明细账",
                 dto.Meta,
                 columns,
                 rows,
-                subject: SubjectOf(options, dto.Accounts.Select(a => (a.Code, a.Name))));
+                landscape: isCurrency,
+                subject: SubjectOf(options, dto.Accounts.Select(a => (a.Code, a.Name))),
+                notes: isCurrency ? [currencyNote] : null);
         }
 
         /// <summary>数量/单价为 0 时打印留白，避免满屏 0.00。</summary>
