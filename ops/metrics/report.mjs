@@ -326,7 +326,7 @@ ${GROUPS.map(cardBlock).join('\n')}
 <div class="scroll">${table(['表名', '估算行数', '占用'], sizeRows)}</div>
 
 <div class="notes"><h3>口径说明</h3><ol>${(data.notes ?? []).map(n => `<li>${esc(String(n).replace('meta.first_op_log', '页头的「审计日志覆盖」起点'))}</li>`).join('')}</ol></div>
-<footer>数据来源：生产库 yuncai_pro 只读查询（ops/metrics/metrics.sql）· 本页由 ops/metrics/report.mjs 离线生成，不依赖外部资源。</footer>
+<footer>数据来源：生产库只读查询（ops/metrics/metrics.sql）· 本页由 ops/metrics/report.mjs 离线生成，不依赖外部资源。</footer>
 </div></body></html>`;
 
 mkdirSync(outDir, { recursive: true });

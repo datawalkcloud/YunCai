@@ -6,6 +6,18 @@ on:
   pull_request:
 
 jobs:
+  # 敏感信息扫描：通用凭据格式 + 本仓库历史误提交过的具体值（生产 IP/库名/会话名/真人姓名/厂商名）。命中即红。
+  secrets:
+    name: 敏感信息扫描
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: 扫描敏感信息
+        run: node scripts/scan-secrets.mjs
+
   backend:
     name: 后端构建
     runs-on: ubuntu-latest

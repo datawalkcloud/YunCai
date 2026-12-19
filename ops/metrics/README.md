@@ -3,7 +3,7 @@
 每天从**生产库只读查询**一批运营指标，在本地渲染成一个自包含 HTML，直接双击打开看。不发邮件、不写库、不加列。
 
 ```
-生产库 yuncai_pro ──(metrics.sql 单行 JSON)──> /root/yuncai-ops/out/latest.json
+生产库 ──(metrics.sql 单行 JSON)──> /root/yuncai-ops/out/latest.json
                                                      │ gzip + base64
                                                      ▼
                           本地 ops/metrics/out/latest.b64 ──(report.mjs)──> out/report-YYYYMMDD.html + out/latest.html
@@ -20,7 +20,7 @@
 
 ## 手动跑一次
 
-1. 取数（OneCRT 会话 `101.37.166.120 数从-阿里云`，只读）：
+1. 取数（登录生产数据库所在的运维堡垒机，只读操作；主机地址、会话名等环境信息见内部部署文档，勿写进本仓库）：
 
    ```bash
    bash /root/yuncai-ops/daily.sh

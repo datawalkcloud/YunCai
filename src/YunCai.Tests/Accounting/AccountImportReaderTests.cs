@@ -67,7 +67,7 @@ public sealed class AccountImportReaderTests : IDisposable
         var sheet = workbook.CreateSheet("科目");
 
         var title = sheet.CreateRow(0);
-        title.CreateCell(0).SetCellValue("杭州数从科技有限公司 科目表");
+        title.CreateCell(0).SetCellValue("示例科技有限公司 科目表");
 
         var header = sheet.CreateRow(1);
         var headerNames = new[] { "编码", "名称", "科目类别", "借贷方向", "状态" };

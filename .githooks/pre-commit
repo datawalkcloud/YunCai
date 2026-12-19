@@ -1,0 +1,10 @@
+#!/bin/sh
+# 提交前敏感信息扫描（防回归）。
+# 启用（一次性，克隆后执行）：git config core.hooksPath .githooks
+# 逻辑与 CI 的「敏感信息扫描」作业一致，只扫描暂存区。
+if command -v node >/dev/null 2>&1; then
+  node "$(git rev-parse --show-toplevel)/scripts/scan-secrets.mjs" --staged || exit 1
+else
+  echo "pre-commit: 未找到 node，跳过本地扫描（CI 仍会拦截，请确保 node 可用）" >&2
+fi
+exit 0

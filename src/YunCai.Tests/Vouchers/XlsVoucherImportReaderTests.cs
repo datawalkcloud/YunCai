@@ -95,7 +95,7 @@ public sealed class XlsVoucherImportReaderTests
     public void Read_TitledExport_LocatesHeaderBelowTitles()
     {
         var rows = Read(Workbook(
-            ["凭证列表", "账套：杭州数从科技有限公司　期间：20251001-20260930"],
+            ["凭证列表", "账套：示例科技有限公司　期间：20251001-20260930"],
             ["日期", "凭证号", "摘要", "科目编码", "借方本币", "贷方本币"],
             ["2026-11-03", "记-2", "支付办公费", "660201", "350", "0"],
             ["2026-11-03", "记-2", "支付办公费", "1002", "0", "350"]));

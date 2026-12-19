@@ -825,7 +825,7 @@ public sealed class SalaryServiceTests : IDisposable
         var result = await _service.ImportEmployeesAsync(_accountSet.Id, [
             new EmployeeImportRow
             {
-                Row = 2, Code = "E001", Name = "韩柯钦",
+                Row = 2, Code = "E001", Name = "张三",
                 BirthDate = "1965-03-01", LeaveDate = "2026-06-30",
                 EmployTypeText = "雇员", IsDisabled = true, IsMartyrFamily = false, IsSoloElder = false,
                 BankName = "招商银行", BankAccountNo = "6225880000000000", Education = "本科",

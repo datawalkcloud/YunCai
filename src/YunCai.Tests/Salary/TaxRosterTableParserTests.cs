@@ -25,28 +25,28 @@ public sealed class TaxRosterTableParserTests
     {
         var sheet = new List<Dictionary<string, string?>>
         {
-            Row(("姓名", "韩柯钦"), ("证照号码", "330102196503011234"), ("联系电话", "13400005680")),
+            Row(("姓名", "张三"), ("证照号码", "330102199001011234"), ("联系电话", "13800001234")),
         };
 
         var result = TaxRosterTableParser.Parse(sheet);
 
         var row = Assert.Single(result.Rows);
-        Assert.Equal("韩柯钦", row.Name);
-        Assert.Equal("13400005680", row.Phone);
-        Assert.Equal("330102196503011234", row.IdNo);
+        Assert.Equal("张三", row.Name);
+        Assert.Equal("13800001234", row.Phone);
+        Assert.Equal("330102199001011234", row.IdNo);
     }
 
     [Fact]
     public void Derives_GenderAndBirth_FromPlainId_WhenColumnsMissing()
     {
-        // 330102 19650301 1 23 4：第7-14位=19650301，第17位=1（奇）→ 男。
+        // 330102 19900101 1 23 4：第7-14位=19900101，第17位=1（奇）→ 男。
         var sheet = new List<Dictionary<string, string?>>
         {
-            Row(("姓名", "男职员"), ("证件号码", "330102196503011234")),
+            Row(("姓名", "男职员"), ("证件号码", "330102199001011234")),
         };
 
         var row = Assert.Single(TaxRosterTableParser.Parse(sheet).Rows);
-        Assert.Equal("1965-03-01", row.BirthDate);
+        Assert.Equal("1990-01-01", row.BirthDate);
         Assert.Equal("男", row.GenderText);
     }
 
@@ -55,11 +55,11 @@ public sealed class TaxRosterTableParserTests
     {
         var sheet = new List<Dictionary<string, string?>>
         {
-            Row(("姓名", "甲"), ("证照号码", "330102196503011234"), ("出生日期", "1965/03/01"), ("性别", "女")),
+            Row(("姓名", "甲"), ("证照号码", "330102199001011234"), ("出生日期", "1990/01/01"), ("性别", "女")),
         };
 
         var row = Assert.Single(TaxRosterTableParser.Parse(sheet).Rows);
-        Assert.Equal("1965-03-01", row.BirthDate);
+        Assert.Equal("1990-01-01", row.BirthDate);
         Assert.Equal("女", row.GenderText);
     }
 
@@ -113,18 +113,18 @@ public sealed class TaxRosterTableParserTests
         var sheet = new List<Dictionary<string, string?>>
         {
             Row(
-                ("工号", ""), ("姓名", "韩柯钦"), ("证件类型", "居民身份证"), ("证件号码", "341204196503012197"),
-                ("性别", "男"), ("出生日期", "1965-03-01"), ("手机号码", "13485585680"),
+                ("工号", ""), ("姓名", "张三"), ("证件类型", "居民身份证"), ("证件号码", "341204199001012197"),
+                ("性别", "男"), ("出生日期", "1990-01-01"), ("手机号码", "13800005678"),
                 ("任职受雇从业日期", "2025-10-22"), ("是否残疾", "否"), ("是否烈属", "否"), ("是否孤老", "否"),
                 ("任职受雇从业类型", "雇员")),
         };
 
         var row = Assert.Single(TaxRosterTableParser.Parse(sheet).Rows);
-        Assert.Equal("韩柯钦", row.Name);
-        Assert.Equal("341204196503012197", row.IdNo);
-        Assert.Equal("13485585680", row.Phone);
+        Assert.Equal("张三", row.Name);
+        Assert.Equal("341204199001012197", row.IdNo);
+        Assert.Equal("13800005678", row.Phone);
         Assert.Equal("男", row.GenderText);
-        Assert.Equal("1965-03-01", row.BirthDate);
+        Assert.Equal("1990-01-01", row.BirthDate);
         Assert.Equal("居民身份证", row.IdTypeText);
         Assert.Equal("雇员", row.EmployTypeText);
         Assert.Equal("2025-10-22", row.HireDate);
@@ -136,15 +136,15 @@ public sealed class TaxRosterTableParserTests
         // 办税大厅A表采集表：真实人员行 + 子表头行(姓名…) + 列号行(1.0|2.0…)，后两者必须被丢弃。
         var sheet = new List<Dictionary<string, string?>>
         {
-            Row(("纳税人姓名（中文）", "韩柯钦"), ("身份证件号码", "341204196503012197"), ("手机号码", "13485585680"),
-                ("性别", "男"), ("出生日期", "1965-03-01"), ("身份证件类型", "__201__居民身份证")),
+            Row(("纳税人姓名（中文）", "张三"), ("身份证件号码", "341204199001012197"), ("手机号码", "13800005678"),
+                ("性别", "男"), ("出生日期", "1990-01-01"), ("身份证件类型", "__201__居民身份证")),
             Row(("纳税人姓名（中文）", "姓名"), ("身份证件号码", "身份证件号码"), ("手机号码", "手机号码")), // 子表头
             Row(("纳税人姓名（中文）", "2.0"), ("身份证件号码", "5.0"), ("手机号码", "21.0")), // 列号行
         };
 
         var row = Assert.Single(TaxRosterTableParser.Parse(sheet).Rows);
-        Assert.Equal("韩柯钦", row.Name);
-        Assert.Equal("13485585680", row.Phone);
+        Assert.Equal("张三", row.Name);
+        Assert.Equal("13800005678", row.Phone);
         // 「__201__居民身份证」剥编码前缀成「居民身份证」。
         Assert.Equal("居民身份证", row.IdTypeText);
     }
@@ -162,8 +162,8 @@ public sealed class TaxRosterTableParserTests
         // 居民：证件号码与纳税人识别号都在 → 用证件号码（纳税人识别号不覆盖）。
         var resident = new List<Dictionary<string, string?>>
         {
-            Row(("姓名", "韩柯钦"), ("证件号码", "341204196503012197"), ("纳税人识别号", "999999999999999999")),
+            Row(("姓名", "张三"), ("证件号码", "341204199001012197"), ("纳税人识别号", "999999999999999999")),
         };
-        Assert.Equal("341204196503012197", Assert.Single(TaxRosterTableParser.Parse(resident).Rows).IdNo);
+        Assert.Equal("341204199001012197", Assert.Single(TaxRosterTableParser.Parse(resident).Rows).IdNo);
     }
 }

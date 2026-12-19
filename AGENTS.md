@@ -153,6 +153,8 @@ docker compose --profile tax up -d   # 需要智能报税时再加启 tax（yunc
 - 前端请求统一走 `/api` 前缀（Vite 代理会剥掉该前缀转发到后端）。
 - 不要复制粘贴大段相似代码，优先抽取复用。
 - **对外内容不留对标痕迹**：本仓库公开分发。调研外部同类产品得到的口径，落到代码、注释、测试名、数据文件名、UI 文案、文档时一律改写成中性技术表述（说明「怎么做」而不是「参照谁」），不出现外部产品名称、品牌标识或其域名；外部产品专名也不得进入提交信息与历史。对照调研资料、真实账套快照等只放仓库目录之外。提交前跑本机自检：`node <仓库外路径>/check-traces.mjs --staged`（可装 pre-commit 钩子，钩子文件属本机 `.git/`，不入库）。
+- **敏感信息防回归（入库扫描）**：本仓库公开分发，严禁提交真实机密与隐私——密钥/口令只走环境变量 / K8s Secret / `.env`（已 gitignore），生产 IP、生产库名、运维会话名、真人姓名、厂商公司名等不得出现在跟踪文件里，测试夹具一律用明显假名与假号段。提交/PR 由 `scripts/scan-secrets.mjs` 把关：它既查通用凭据格式（LTAI/AKIA/ghp_/私钥/webhook/带明文口令的连接串与 URL），也把**历史泄露过的具体值**列进 `FORBIDDEN_LITERALS` 禁止再出现；`.github/workflows/ci.yml` 的「敏感信息扫描」作业会拦截，本地一次性启用钩子：`git config core.hooksPath .githooks`（`.githooks/pre-commit` 跑 `--staged`）。新发现一类泄露，清完现存的后把其特征值补进 `FORBIDDEN_LITERALS`。
+
 
 ## 领域须知（会计）
 

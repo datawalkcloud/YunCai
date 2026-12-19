@@ -41,14 +41,14 @@ public sealed class TaxPaymentPayloadParserTests
            "skssqq":"2025-01-01 00:00:00","skssqz":"2025-12-31 00:00:00","skzlDm":"10","skzlMc":"正税",
            "sjje":2.51,"jkrq":"2026-01-12 19:49:22","skjnfsDm":"99","skjnfsMc":"其他缴费方式",
            "pzzlDm":"000006010","pzzlMc":"税收电子缴款书","pzhm":null,
-           "dzsphm":"333016260100314673","zkwszmbz":null}]}}}
+           "dzsphm":"333016260100000001","zkwszmbz":null}]}}}
         """;
 
     /// <summary>浙江数字账户 DescribeWszmxx 的真实响应。</summary>
     private const string DigitalAccountCertificatePayload = """
         {"Response":{"RequestId":"bc721991bbb96388","Error":null,"Data":{"PageNumber":1,"PageSize":500,"Total":1,
          "List":[{"zmmx":"税收完税证明","kjrq":"2026-01-12 00:00:00","kjje":2.51,"pzzg":null,
-           "pzhm":"333015260100105600","kjswjgDm":null,
+           "pzhm":"333015260100000002","kjswjgDm":null,
            "kjswjgMc":"国家税务总局杭州市拱墅区税务局纳税服务科","pzzlDm":null,
            "pzzl":"税收完税证明（非印刷）","gjhdqszDm":null,"gjhdqszMc":null,"bh":null,
            "sqrq":null,"nsnd":null,"shrq":null,"wszmhm":null}]}}}
@@ -148,7 +148,7 @@ public sealed class TaxPaymentPayloadParserTests
         Assert.Equal("2026-01-12", row.PaidOn);
         Assert.Equal("其他缴费方式", row.Method);
         Assert.Equal("税收电子缴款书", row.VoucherKind);
-        Assert.Equal("333016260100314673", row.ETicketNo);
+        Assert.Equal("333016260100000001", row.ETicketNo);
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public sealed class TaxPaymentPayloadParserTests
 
         var row = Assert.Single(result.Rows);
         Assert.Equal("税收完税证明", row.Name);
-        Assert.Equal("333015260100105600", row.VoucherNo);
+        Assert.Equal("333015260100000002", row.VoucherNo);
         Assert.Equal("国家税务总局杭州市拱墅区税务局纳税服务科", row.Authority);
         Assert.Equal(2.51m, row.Amount);
         Assert.Equal("2026-01-12", row.IssuedOn);

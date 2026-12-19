@@ -13,7 +13,7 @@ namespace YunCai.Tests.Invoices;
 /// </summary>
 public sealed class InvoiceExportTemplateTests
 {
-    // 与桌面「销项发票_…_数从科技.xls」第一张 sheet 表头逐列一致。
+    // 与桌面「销项发票_…_示例科技.xls」第一张 sheet 表头逐列一致。
     private static readonly string[] SalesHeader =
     [
         "发票种类", "录入日期", "开票日期", "发票代码", "发票号码", "发票状态", "客户名称",

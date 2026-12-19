@@ -85,7 +85,7 @@ public sealed class IitPersonnelPayloadParserTests
         => [new CapturedJsonPayload(Url, body)];
 
     /// <summary>
-    /// 真机样本（杭州数从科技 · 韩柯钦 · 2026-12-17 抓自 etax.chinatax.gov.cn 的 queryRyxxcjList）。
+    /// 真机样本（示例科技 · 张三 · 2026-12-17 抓自 etax.chinatax.gov.cn 的 queryRyxxcjList）。
     /// 锁死四件事：
     ///   ① 主字段用拼音缩写 sfzjhm/xm/sjhm/rzsgcyrq，不是门户那套 zjhm/xm；
     ///   ② 证件类型走 mc 名（居民身份证），不是 201 码；
@@ -103,13 +103,13 @@ public sealed class IitPersonnelPayloadParserTests
               "data": {
                 "content": [
                   {
-                    "cjxh": "200000019625808396",
-                    "zrrdah": "200000000523473660",
+                    "cjxh": "100000000000000001",
+                    "zrrdah": "100000000000000002",
                     "sfzjlxDm": "201",
                     "sfzjlxmc": "居民身份证",
                     "sfzjhm": "3****************7",
-                    "xm": "韩柯钦",
-                    "zwxm": "韩柯钦",
+                    "xm": "张三",
+                    "zwxm": "张三",
                     "sjhm": "",
                     "rzsgcylxDm": "10",
                     "rzsgcylxmc": "雇员",
@@ -127,7 +127,7 @@ public sealed class IitPersonnelPayloadParserTests
 
         var row = Assert.Single(IitPersonnelPayloadParser.Parse(Payload(body), out _));
 
-        Assert.Equal("韩柯钦", row.Name);
+        Assert.Equal("张三", row.Name);
         Assert.Equal("3****************7", row.IdNo);
         Assert.Equal("居民身份证", row.IdTypeText);
         Assert.Equal("雇员", row.EmployTypeText);
@@ -171,7 +171,7 @@ public sealed class IitPersonnelPayloadParserTests
     }
 
     /// <summary>
-    /// 真机单人详情接口 queryJnwRyxx（杭州数从 · 韩柯钦）：data 是扁平对象，带 csrq/xbDm/sjhm（脱敏）。
+    /// 真机单人详情接口 queryJnwRyxx（示例科技 · 张三）：data 是扁平对象，带 csrq/xbDm/sjhm（脱敏）。
     /// 与插件解析器同一口径——列表行 + 详情行同名同证号合并成一条：手机号/生日/性别从详情补上，脱敏号不猜。
     /// </summary>
     [Fact]
@@ -181,8 +181,8 @@ public sealed class IitPersonnelPayloadParserTests
             {
               "code": "SUCCESS",
               "data": {
-                "zwxm": "韩柯钦", "sfzjhm": "3****************7", "sfzjlxDm": "201", "sfzjlxmc": "居民身份证",
-                "csrq": "1965-03-01", "xbDm": "1", "sjhm": "134****5680",
+                "zwxm": "张三", "sfzjhm": "3****************7", "sfzjlxDm": "201", "sfzjlxmc": "居民身份证",
+                "csrq": "1990-01-01", "xbDm": "1", "sjhm": "138****0000",
                 "rzsgcylxDm": "10", "rzsgcyrq": 1761062400000, "cjbz": "N", "lsbz": "N", "glbz": "N"
               }
             }
@@ -190,8 +190,8 @@ public sealed class IitPersonnelPayloadParserTests
 
         var row = Assert.Single(IitPersonnelPayloadParser.Parse(Payload(body), out _));
 
-        Assert.Equal("134****5680", row.Phone);
-        Assert.Equal("1965-03-01", row.BirthDate);
+        Assert.Equal("138****0000", row.Phone);
+        Assert.Equal("1990-01-01", row.BirthDate);
         Assert.Equal("男", row.GenderText);
     }
 
@@ -203,8 +203,8 @@ public sealed class IitPersonnelPayloadParserTests
               "code": "SUCCESS",
               "data": {
                 "content": [
-                  { "cjxh": "200000019625808396", "zrrdah": "200000000523473660", "sfzjlxDm": "201",
-                    "sfzjlxmc": "居民身份证", "sfzjhm": "3****************7", "xm": "韩柯钦", "zwxm": "韩柯钦",
+                  { "cjxh": "100000000000000001", "zrrdah": "100000000000000002", "sfzjlxDm": "201",
+                    "sfzjlxmc": "居民身份证", "sfzjhm": "3****************7", "xm": "张三", "zwxm": "张三",
                     "sjhm": "", "rzsgcylxDm": "10", "rzsgcylxmc": "雇员", "rzsgcyrq": 1761062400000,
                     "sfyzzt": "1", "sfyzztmc": "验证通过" }
                 ],
@@ -216,8 +216,8 @@ public sealed class IitPersonnelPayloadParserTests
             {
               "code": "SUCCESS",
               "data": {
-                "zwxm": "韩柯钦", "sfzjhm": "3****************7", "sfzjlxDm": "201", "sfzjlxmc": "居民身份证",
-                "csrq": "1965-03-01", "xbDm": "1", "sjhm": "134****5680"
+                "zwxm": "张三", "sfzjhm": "3****************7", "sfzjlxDm": "201", "sfzjlxmc": "居民身份证",
+                "csrq": "1990-01-01", "xbDm": "1", "sjhm": "138****0000"
               }
             }
             """;
@@ -230,8 +230,8 @@ public sealed class IitPersonnelPayloadParserTests
 
         var row = Assert.Single(IitPersonnelPayloadParser.Parse(payloads, out _));
 
-        Assert.Equal("134****5680", row.Phone);
-        Assert.Equal("1965-03-01", row.BirthDate);
+        Assert.Equal("138****0000", row.Phone);
+        Assert.Equal("1990-01-01", row.BirthDate);
         Assert.Equal("男", row.GenderText);
         // 列表独有的字段仍在。
         Assert.Equal("雇员", row.EmployTypeText);

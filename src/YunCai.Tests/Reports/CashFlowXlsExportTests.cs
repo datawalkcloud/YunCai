@@ -18,7 +18,7 @@ public sealed class CashFlowXlsExportTests
     public void Build_SmallBusinessLayout_WritesLegacySoftwareStyleHeaderAndBlankSectionRows()
     {
         var model = new CashFlowXlsModel(
-            "杭州数从科技有限公司",
+            "示例科技有限公司",
             "2026年10月",
             "会小企03表",
             "本期金额",
@@ -41,7 +41,7 @@ public sealed class CashFlowXlsExportTests
         // 抬头：标题合并整行、表格编号、编制单位/期间/单位。
         Assert.Equal("现金流量表", sheet.GetRow(0).GetCell(0).StringCellValue);
         Assert.Equal("会小企03表", sheet.GetRow(1).GetCell(0).StringCellValue);
-        Assert.Equal("编制单位：杭州数从科技有限公司", sheet.GetRow(2).GetCell(0).StringCellValue);
+        Assert.Equal("编制单位：示例科技有限公司", sheet.GetRow(2).GetCell(0).StringCellValue);
         Assert.Equal("2026年10月", sheet.GetRow(2).GetCell(1).StringCellValue);
         Assert.Equal("单位：元", sheet.GetRow(2).GetCell(3).StringCellValue);
 

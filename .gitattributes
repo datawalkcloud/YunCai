@@ -1,0 +1,2 @@
+# Git 钩子必须用 LF，否则 shebang 行（#!/bin/sh\r）在非 Linux 上会失效。
+.githooks/** text eol=lf

@@ -1,4 +1,4 @@
--- 云财运营指标取数（生产库 yuncai_pro，只读）
+-- 云财运营指标取数（生产库，只读）
 -- 输出单行 JSON：meta / daily / scalar / tables / notes。
 -- daily = 按北京自然日的明细（近 60 天），scalar = 存量快照与比率；
 -- 「昨日 / 近 7 日 / 上一个 7 日 / 环比」由 ops/metrics/report.mjs 计算，指标口径见 notes。
