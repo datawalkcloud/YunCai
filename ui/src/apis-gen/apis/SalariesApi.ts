@@ -75,7 +75,33 @@ export interface AccountsetsAccountSetIdSalaryAccrueViewGetRequest {
     period?: number;
 }
 
+export interface AccountsetsAccountSetIdSalaryBillsBulkDeletePostRequest {
+    accountSetId: string;
+    salaryBulkIdsRequest: SalaryBulkIdsRequest;
+    period?: number;
+}
+
+export interface AccountsetsAccountSetIdSalaryBillsClearPostRequest {
+    accountSetId: string;
+    period?: number;
+}
+
+export interface AccountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRequest {
+    accountSetId: string;
+    period?: number;
+}
+
+export interface AccountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRequest {
+    accountSetId: string;
+    period?: number;
+}
+
 export interface AccountsetsAccountSetIdSalaryBillsExportGetRequest {
+    accountSetId: string;
+    period?: number;
+}
+
+export interface AccountsetsAccountSetIdSalaryBillsGenerateZeroPostRequest {
     accountSetId: string;
     period?: number;
 }
@@ -248,6 +274,100 @@ export interface SalariesApiInterface {
     accountsetsAccountSetIdSalaryAccrueViewGet(requestParameters: AccountsetsAccountSetIdSalaryAccrueViewGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AccrueViewDto>;
 
     /**
+     * Creates request options for accountsetsAccountSetIdSalaryBillsBulkDeletePost without sending the request
+     * @param {string} accountSetId 
+     * @param {SalaryBulkIdsRequest} salaryBulkIdsRequest 
+     * @param {number} [period] 
+     * @throws {RequiredError}
+     * @memberof SalariesApiInterface
+     */
+    accountsetsAccountSetIdSalaryBillsBulkDeletePostRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryBillsBulkDeletePostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {SalaryBulkIdsRequest} salaryBulkIdsRequest 
+     * @param {number} [period] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SalariesApiInterface
+     */
+    accountsetsAccountSetIdSalaryBillsBulkDeletePostRaw(requestParameters: AccountsetsAccountSetIdSalaryBillsBulkDeletePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SalaryBulkResultDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdSalaryBillsBulkDeletePost(requestParameters: AccountsetsAccountSetIdSalaryBillsBulkDeletePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SalaryBulkResultDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdSalaryBillsClearPost without sending the request
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @throws {RequiredError}
+     * @memberof SalariesApiInterface
+     */
+    accountsetsAccountSetIdSalaryBillsClearPostRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryBillsClearPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SalariesApiInterface
+     */
+    accountsetsAccountSetIdSalaryBillsClearPostRaw(requestParameters: AccountsetsAccountSetIdSalaryBillsClearPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SalaryBulkResultDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdSalaryBillsClearPost(requestParameters: AccountsetsAccountSetIdSalaryBillsClearPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SalaryBulkResultDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePost without sending the request
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @throws {RequiredError}
+     * @memberof SalariesApiInterface
+     */
+    accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SalariesApiInterface
+     */
+    accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRaw(requestParameters: AccountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SalaryBulkResultDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePost(requestParameters: AccountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SalaryBulkResultDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdSalaryBillsCopyLastPeriodPost without sending the request
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @throws {RequiredError}
+     * @memberof SalariesApiInterface
+     */
+    accountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SalariesApiInterface
+     */
+    accountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRaw(requestParameters: AccountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SalaryBulkResultDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdSalaryBillsCopyLastPeriodPost(requestParameters: AccountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SalaryBulkResultDto>;
+
+    /**
      * Creates request options for accountsetsAccountSetIdSalaryBillsExportGet without sending the request
      * @param {string} accountSetId 
      * @param {number} [period] 
@@ -269,6 +389,29 @@ export interface SalariesApiInterface {
     /**
      */
     accountsetsAccountSetIdSalaryBillsExportGet(requestParameters: AccountsetsAccountSetIdSalaryBillsExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdSalaryBillsGenerateZeroPost without sending the request
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @throws {RequiredError}
+     * @memberof SalariesApiInterface
+     */
+    accountsetsAccountSetIdSalaryBillsGenerateZeroPostRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryBillsGenerateZeroPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SalariesApiInterface
+     */
+    accountsetsAccountSetIdSalaryBillsGenerateZeroPostRaw(requestParameters: AccountsetsAccountSetIdSalaryBillsGenerateZeroPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SalaryBulkResultDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdSalaryBillsGenerateZeroPost(requestParameters: AccountsetsAccountSetIdSalaryBillsGenerateZeroPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SalaryBulkResultDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdSalaryBillsGet without sending the request
@@ -950,6 +1093,204 @@ export class SalariesApi extends runtime.BaseAPI implements SalariesApiInterface
     }
 
     /**
+     * Creates request options for accountsetsAccountSetIdSalaryBillsBulkDeletePost without sending the request
+     */
+    async accountsetsAccountSetIdSalaryBillsBulkDeletePostRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryBillsBulkDeletePostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdSalaryBillsBulkDeletePost().'
+            );
+        }
+
+        if (requestParameters['salaryBulkIdsRequest'] == null) {
+            throw new runtime.RequiredError(
+                'salaryBulkIdsRequest',
+                'Required parameter "salaryBulkIdsRequest" was null or undefined when calling accountsetsAccountSetIdSalaryBillsBulkDeletePost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['period'] != null) {
+            queryParameters['period'] = requestParameters['period'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/salary/bills/bulk-delete`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: SalaryBulkIdsRequestToJSON(requestParameters['salaryBulkIdsRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdSalaryBillsBulkDeletePostRaw(requestParameters: AccountsetsAccountSetIdSalaryBillsBulkDeletePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SalaryBulkResultDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdSalaryBillsBulkDeletePostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => SalaryBulkResultDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdSalaryBillsBulkDeletePost(requestParameters: AccountsetsAccountSetIdSalaryBillsBulkDeletePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SalaryBulkResultDto> {
+        const response = await this.accountsetsAccountSetIdSalaryBillsBulkDeletePostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdSalaryBillsClearPost without sending the request
+     */
+    async accountsetsAccountSetIdSalaryBillsClearPostRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryBillsClearPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdSalaryBillsClearPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['period'] != null) {
+            queryParameters['period'] = requestParameters['period'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/salary/bills/clear`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdSalaryBillsClearPostRaw(requestParameters: AccountsetsAccountSetIdSalaryBillsClearPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SalaryBulkResultDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdSalaryBillsClearPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => SalaryBulkResultDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdSalaryBillsClearPost(requestParameters: AccountsetsAccountSetIdSalaryBillsClearPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SalaryBulkResultDto> {
+        const response = await this.accountsetsAccountSetIdSalaryBillsClearPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePost without sending the request
+     */
+    async accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['period'] != null) {
+            queryParameters['period'] = requestParameters['period'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/salary/bills/confirm-deduct-expense`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRaw(requestParameters: AccountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SalaryBulkResultDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => SalaryBulkResultDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePost(requestParameters: AccountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SalaryBulkResultDto> {
+        const response = await this.accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdSalaryBillsCopyLastPeriodPost without sending the request
+     */
+    async accountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdSalaryBillsCopyLastPeriodPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['period'] != null) {
+            queryParameters['period'] = requestParameters['period'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/salary/bills/copy-last-period`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRaw(requestParameters: AccountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SalaryBulkResultDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => SalaryBulkResultDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdSalaryBillsCopyLastPeriodPost(requestParameters: AccountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SalaryBulkResultDto> {
+        const response = await this.accountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
      * Creates request options for accountsetsAccountSetIdSalaryBillsExportGet without sending the request
      */
     async accountsetsAccountSetIdSalaryBillsExportGetRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryBillsExportGetRequest): Promise<runtime.RequestOpts> {
@@ -993,6 +1334,53 @@ export class SalariesApi extends runtime.BaseAPI implements SalariesApiInterface
      */
     async accountsetsAccountSetIdSalaryBillsExportGet(requestParameters: AccountsetsAccountSetIdSalaryBillsExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.accountsetsAccountSetIdSalaryBillsExportGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdSalaryBillsGenerateZeroPost without sending the request
+     */
+    async accountsetsAccountSetIdSalaryBillsGenerateZeroPostRequestOpts(requestParameters: AccountsetsAccountSetIdSalaryBillsGenerateZeroPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdSalaryBillsGenerateZeroPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['period'] != null) {
+            queryParameters['period'] = requestParameters['period'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/salary/bills/generate-zero`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdSalaryBillsGenerateZeroPostRaw(requestParameters: AccountsetsAccountSetIdSalaryBillsGenerateZeroPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SalaryBulkResultDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdSalaryBillsGenerateZeroPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => SalaryBulkResultDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdSalaryBillsGenerateZeroPost(requestParameters: AccountsetsAccountSetIdSalaryBillsGenerateZeroPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SalaryBulkResultDto> {
+        const response = await this.accountsetsAccountSetIdSalaryBillsGenerateZeroPostRaw(requestParameters, initOverrides);
+        return await response.value();
     }
 
     /**

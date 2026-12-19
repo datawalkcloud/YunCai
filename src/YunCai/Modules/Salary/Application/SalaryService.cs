@@ -396,6 +396,263 @@ namespace YunCai.Modules.Salary.Application
             return true;
         }
 
+        // —— 工资表快捷操作：删除 / 清空 / 复制上月 / 生成零工资 / 减除费用扣除确认 ——
+        // 共同口径：已生成计提或发放凭证的工资单受保护，一律跳过并在结果里说明，避免与凭证金额不一致。
+
+        /// <summary>
+        /// 批量删除当期工资单（按工资单标识，前端勾选后调用）。
+        /// 仅删除属于 <paramref name="period" /> 的工资单；已生成凭证的计入跳过。
+        /// </summary>
+        public async Task<SalaryBulkResultDto> DeleteBillsAsync(
+            Guid accountSetId,
+            int period,
+            IReadOnlyList<Guid> ids,
+            CancellationToken cancellationToken = default)
+        {
+            await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
+
+            var affected = 0;
+            var skipped = 0;
+            var vouchered = 0;
+            foreach (var id in ids.Distinct())
+            {
+                var bill = await _salaryRepository.GetBillByIdAsync(accountSetId, id, cancellationToken);
+                if (bill is null || bill.Period != period)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                if (bill.AccruedVoucherId is not null || bill.PaidVoucherId is not null)
+                {
+                    vouchered++;
+                    continue;
+                }
+
+                _salaryRepository.RemoveBill(bill);
+                affected++;
+            }
+
+            if (affected > 0)
+            {
+                await _salaryRepository.SaveChangesAsync(cancellationToken);
+            }
+
+            var messages = new List<string>();
+            if (vouchered > 0)
+            {
+                messages.Add($"{vouchered} 张工资单已生成凭证，未删除（请先删除对应凭证）。");
+            }
+
+            return new SalaryBulkResultDto { Affected = affected, Skipped = skipped + vouchered, Messages = messages };
+        }
+
+        /// <summary>清空当期工资单：删除本期全部工资单；已生成凭证的计入跳过。</summary>
+        public async Task<SalaryBulkResultDto> ClearPeriodAsync(Guid accountSetId, int period, CancellationToken cancellationToken = default)
+        {
+            await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
+            var bills = await _salaryRepository.GetBillsForUpdateAsync(accountSetId, period, cancellationToken);
+
+            var affected = 0;
+            var vouchered = 0;
+            foreach (var bill in bills)
+            {
+                if (bill.AccruedVoucherId is not null || bill.PaidVoucherId is not null)
+                {
+                    vouchered++;
+                    continue;
+                }
+
+                _salaryRepository.RemoveBill(bill);
+                affected++;
+            }
+
+            if (affected > 0)
+            {
+                await _salaryRepository.SaveChangesAsync(cancellationToken);
+            }
+
+            var messages = new List<string>();
+            if (affected == 0 && bills.Count == 0)
+            {
+                throw new SalaryException($"{FormatPeriod(period)} 还没有工资单，无需清空。");
+            }
+
+            if (vouchered > 0)
+            {
+                messages.Add($"{vouchered} 张工资单已生成凭证，未清空（请先删除对应凭证）。");
+            }
+
+            return new SalaryBulkResultDto { Affected = affected, Skipped = vouchered, Messages = messages };
+        }
+
+        /// <summary>
+        /// 复制上月工资单到本期：上月有、本期没有则新建；本期已有且未生成凭证则用上月金额覆盖；已生成凭证的跳过。
+        /// 复制过来的个税一律清零，由本期重新计算，不把上月的应缴税额带过来。
+        /// </summary>
+        public async Task<SalaryBulkResultDto> CopyFromLastPeriodAsync(Guid accountSetId, int period, CancellationToken cancellationToken = default)
+        {
+            await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
+            var prev = PrevPeriod(period);
+            var prevBills = await _salaryRepository.GetBillsAsync(accountSetId, prev, cancellationToken);
+            if (prevBills.Count == 0)
+            {
+                throw new SalaryException($"{FormatPeriod(prev)} 还没有工资单，无法复制上月数据。");
+            }
+
+            var affected = 0;
+            var vouchered = 0;
+            foreach (var src in prevBills)
+            {
+                var existing = await _salaryRepository.FindBillAsync(accountSetId, period, src.EmployeeId, cancellationToken);
+                if (existing is { AccruedVoucherId: not null } || existing is { PaidVoucherId: not null })
+                {
+                    vouchered++;
+                    continue;
+                }
+
+                if (existing is null)
+                {
+                    await _salaryRepository.AddBillAsync(
+                        SalaryBill.Create(
+                            accountSetId, period, src.EmployeeId,
+                            src.Gross, src.Deductible, src.PersonalDeduction, src.TaxThreshold,
+                            0m, src.Adjust, src.CompanyPart),
+                        cancellationToken);
+                }
+                else
+                {
+                    var tracked = await _salaryRepository.GetBillForUpdateAsync(accountSetId, existing.Id, cancellationToken);
+                    tracked?.Update(
+                        src.Gross, src.Deductible, src.PersonalDeduction, src.TaxThreshold,
+                        0m, src.Adjust, src.CompanyPart);
+                }
+
+                affected++;
+            }
+
+            if (affected > 0)
+            {
+                await _salaryRepository.SaveChangesAsync(cancellationToken);
+            }
+
+            var messages = new List<string>();
+            if (vouchered > 0)
+            {
+                messages.Add($"{vouchered} 人本期已生成凭证，未覆盖。");
+            }
+
+            return new SalaryBulkResultDto { Affected = affected, Skipped = vouchered, Messages = messages };
+        }
+
+        /// <summary>
+        /// 生成零工资：为本期尚无工资单的在职员工各建一条全 0 工资单，个税免征额按档案「是否扣除减除费用」取 5000 / 0。
+        /// 用于全员申报场景——即使本月不发工资也要有申报记录。
+        /// </summary>
+        public async Task<SalaryBulkResultDto> GenerateZeroBillsAsync(Guid accountSetId, int period, CancellationToken cancellationToken = default)
+        {
+            await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
+            var employees = await _salaryRepository.GetEmployeesAsync(accountSetId, cancellationToken);
+            var active = employees.Where(e => e.Status == EmployeeStatus.Active).ToList();
+            if (active.Count == 0)
+            {
+                throw new SalaryException("没有在职员工，无法生成零工资。");
+            }
+
+            var affected = 0;
+            var already = 0;
+            foreach (var employee in active)
+            {
+                var existing = await _salaryRepository.FindBillAsync(accountSetId, period, employee.Id, cancellationToken);
+                if (existing is not null)
+                {
+                    already++;
+                    continue;
+                }
+
+                await _salaryRepository.AddBillAsync(
+                    SalaryBill.Create(
+                        accountSetId, period, employee.Id,
+                        0m, 0m, 0m, employee.DeductBasicExpense ? 5000m : 0m,
+                        0m, 0m, 0m),
+                    cancellationToken);
+                affected++;
+            }
+
+            if (affected > 0)
+            {
+                await _salaryRepository.SaveChangesAsync(cancellationToken);
+            }
+
+            var messages = new List<string>();
+            if (affected == 0)
+            {
+                messages.Add($"本期全部在职员工已有工资单，未新增零工资。");
+            }
+            else if (already > 0)
+            {
+                messages.Add($"{already} 人本期已有工资单，未重复生成。");
+            }
+
+            return new SalaryBulkResultDto { Affected = affected, Skipped = already, Messages = messages };
+        }
+
+        /// <summary>
+        /// 减除费用扣除确认：按每位员工档案「是否扣除减除费用」，把本期工资单的个税免征额同步为 5000 / 0。
+        /// 已生成凭证的工资单跳过，避免与凭证金额不一致。
+        /// </summary>
+        public async Task<SalaryBulkResultDto> ConfirmDeductBasicExpenseAsync(Guid accountSetId, int period, CancellationToken cancellationToken = default)
+        {
+            await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
+            var employees = (await _salaryRepository.GetEmployeesAsync(accountSetId, cancellationToken))
+                .ToDictionary(e => e.Id, e => e);
+            var bills = await _salaryRepository.GetBillsForUpdateAsync(accountSetId, period, cancellationToken);
+            if (bills.Count == 0)
+            {
+                throw new SalaryException($"{FormatPeriod(period)} 还没有工资单，请先录入或生成工资。");
+            }
+
+            var affected = 0;
+            var vouchered = 0;
+            foreach (var bill in bills)
+            {
+                if (bill.AccruedVoucherId is not null || bill.PaidVoucherId is not null)
+                {
+                    vouchered++;
+                    continue;
+                }
+
+                if (!employees.TryGetValue(bill.EmployeeId, out var employee))
+                {
+                    continue;
+                }
+
+                var desired = employee.DeductBasicExpense ? 5000m : 0m;
+                if (bill.TaxThreshold == desired)
+                {
+                    continue;
+                }
+
+                bill.Update(
+                    bill.Gross, bill.Deductible, bill.PersonalDeduction, desired,
+                    bill.Tax, bill.Adjust, bill.CompanyPart);
+                affected++;
+            }
+
+            if (affected > 0)
+            {
+                await _salaryRepository.SaveChangesAsync(cancellationToken);
+            }
+
+            var messages = new List<string>();
+            if (vouchered > 0)
+            {
+                messages.Add($"{vouchered} 张工资单已生成凭证，未调整免征额。");
+            }
+
+            return new SalaryBulkResultDto { Affected = affected, Skipped = vouchered, Messages = messages };
+        }
+
         /// <summary>工资统计表：按部门汇总指定期间工资单。</summary>
         public async Task<IReadOnlyList<SalarySummaryRowDto>> GetSummaryAsync(Guid accountSetId, int startPeriod, int endPeriod, CancellationToken cancellationToken = default)
         {
@@ -1278,6 +1535,14 @@ namespace YunCai.Modules.Salary.Application
             var year = period / 100;
             var month = period % 100;
             return month == 12 ? (year + 1) * 100 + 1 : period + 1;
+        }
+
+        /// <summary>上一个工资期间（yyyyMM），与 <see cref="NextPeriod" /> 互逆，跨年时回退到上年 12 月。</summary>
+        private static int PrevPeriod(int period)
+        {
+            var year = period / 100;
+            var month = period % 100;
+            return month == 1 ? (year - 1) * 100 + 12 : period - 1;
         }
 
         private static string FormatPeriod(int period) => $"{period / 100:D4}-{period % 100:D2}";

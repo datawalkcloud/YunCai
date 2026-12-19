@@ -887,4 +887,130 @@ public sealed class SalaryServiceTests : IDisposable
         var remaining = await _service.GetEmployeesAsync(_accountSet.Id);
         Assert.Equal("张三", Assert.Single(remaining).Name);
     }
+
+    // ===================== 工资表快捷操作 =====================
+
+    [Fact]
+    public async Task DeleteBills_RemovesSelectedAndSkipsVouchered()
+    {
+        // 勾选删除：仅删属于本期且未生成凭证的工资单；已计提的与不存在的 Id 计入跳过。
+        var empA = await AddEmployee("E001", "张三");
+        var empB = await AddEmployee("E002", "李四");
+        var billA = await SeedBillRaw(202602, empA.Id, gross: 8000m);
+        var billB = await SeedBillRaw(202602, empB.Id, gross: 9000m);
+        billB.MarkAccrued(Guid.NewGuid());
+        await _db.Context.SaveChangesAsync();
+        _db.DetachAll();
+
+        var result = await _service.DeleteBillsAsync(_accountSet.Id, 202602, [billA.Id, billB.Id, Guid.NewGuid()]);
+
+        Assert.Equal(1, result.Affected);   // 张三
+        Assert.Equal(2, result.Skipped);    // 李四（已计提）+ 随机 Id（不存在）
+        var remaining = await _service.GetBillsAsync(_accountSet.Id, 202602);
+        Assert.Equal("李四", Assert.Single(remaining).EmployeeName);
+    }
+
+    [Fact]
+    public async Task ClearPeriod_RemovesAllExceptVouchered()
+    {
+        // 清空本期：删除全部未生成凭证的工资单，已发放的保留。
+        var empA = await AddEmployee("E001", "张三");
+        var empB = await AddEmployee("E002", "李四");
+        await SeedBillRaw(202602, empA.Id, gross: 8000m);
+        var billB = await SeedBillRaw(202602, empB.Id, gross: 9000m);
+        billB.MarkPaid(Guid.NewGuid());
+        await _db.Context.SaveChangesAsync();
+        _db.DetachAll();
+
+        var result = await _service.ClearPeriodAsync(_accountSet.Id, 202602);
+
+        Assert.Equal(1, result.Affected);
+        Assert.Equal(1, result.Skipped);
+        var remaining = await _service.GetBillsAsync(_accountSet.Id, 202602);
+        Assert.Equal("李四", Assert.Single(remaining).EmployeeName);
+    }
+
+    [Fact]
+    public async Task ClearPeriod_NoBills_ThrowsSalaryException()
+    {
+        await Assert.ThrowsAsync<SalaryException>(() => _service.ClearPeriodAsync(_accountSet.Id, 202602));
+    }
+
+    [Fact]
+    public async Task CopyFromLastPeriod_CreatesMissingResetsTaxAndSkipsVouchered()
+    {
+        // 复制上月：上月有本期无 → 新建且个税清零；本期已计提 → 跳过不覆盖。
+        var empA = await AddEmployee("E001", "张三");
+        var empB = await AddEmployee("E002", "李四");
+        await SeedBillRaw(202601, empA.Id, gross: 10000m, tax: 300m);
+        await SeedBillRaw(202601, empB.Id, gross: 12000m, tax: 500m);
+        var curB = await SeedBillRaw(202602, empB.Id, gross: 1m);
+        curB.MarkAccrued(Guid.NewGuid());
+        await _db.Context.SaveChangesAsync();
+        _db.DetachAll();
+
+        var result = await _service.CopyFromLastPeriodAsync(_accountSet.Id, 202602);
+
+        Assert.Equal(1, result.Affected);   // 只复制了张三
+        Assert.Equal(1, result.Skipped);    // 李四本期已计提
+        var bills = await _service.GetBillsAsync(_accountSet.Id, 202602);
+        var zhang = bills.Single(b => b.EmployeeName == "张三");
+        Assert.Equal(10000m, zhang.Gross);
+        Assert.Equal(0m, zhang.Tax);        // 个税不带过来
+        Assert.Equal(5000m, zhang.TaxThreshold);
+        Assert.Equal(1m, bills.Single(b => b.EmployeeName == "李四").Gross);   // 未被覆盖
+    }
+
+    [Fact]
+    public async Task CopyFromLastPeriod_NoPreviousBills_ThrowsSalaryException()
+    {
+        await Assert.ThrowsAsync<SalaryException>(() => _service.CopyFromLastPeriodAsync(_accountSet.Id, 202602));
+    }
+
+    [Fact]
+    public async Task GenerateZero_CreatesForActiveWithoutBill_UsesDeductFlag()
+    {
+        // 生成零工资：在职且本期无工资单者各建一条全 0，免征额按档案「是否扣除减除费用」取 5000 / 0；已有工资单的跳过。
+        var empA = await AddEmployee("E001", "张三");
+        var empB = await _service.CreateEmployeeAsync(_accountSet.Id, new SaveEmployeeRequest
+        {
+            Code = "E002", Name = "李四", Gender = 1, IdType = 1, Status = 1, DeductBasicExpense = false,
+        });
+        var empC = await AddEmployee("E003", "王五");
+        await SeedBillRaw(202602, empC.Id, gross: 7000m);
+        _db.DetachAll();
+
+        var result = await _service.GenerateZeroBillsAsync(_accountSet.Id, 202602);
+
+        Assert.Equal(2, result.Affected);   // 张三 + 李四
+        Assert.Equal(1, result.Skipped);    // 王五已有
+        var bills = await _service.GetBillsAsync(_accountSet.Id, 202602);
+        Assert.Equal(0m, bills.Single(b => b.EmployeeName == "张三").Gross);
+        Assert.Equal(5000m, bills.Single(b => b.EmployeeName == "张三").TaxThreshold);
+        Assert.Equal(0m, bills.Single(b => b.EmployeeName == "李四").TaxThreshold);
+    }
+
+    [Fact]
+    public async Task ConfirmDeductExpense_SyncsThresholdFromEmployeeFlagAndSkipsVouchered()
+    {
+        // 减除费用扣除确认：按档案把本期工资单免征额同步为 5000 / 0；已计提的跳过不动。
+        var empA = await _service.CreateEmployeeAsync(_accountSet.Id, new SaveEmployeeRequest
+        {
+            Code = "E001", Name = "张三", Gender = 1, IdType = 1, Status = 1, DeductBasicExpense = false,
+        });
+        var empB = await AddEmployee("E002", "李四");
+        await SeedBillRaw(202602, empA.Id, gross: 8000m);   // 默认免征额 5000 → 应改为 0
+        var billB = await SeedBillRaw(202602, empB.Id, gross: 9000m);
+        billB.MarkAccrued(Guid.NewGuid());
+        await _db.Context.SaveChangesAsync();
+        _db.DetachAll();
+
+        var result = await _service.ConfirmDeductBasicExpenseAsync(_accountSet.Id, 202602);
+
+        Assert.Equal(1, result.Affected);   // 张三
+        Assert.Equal(1, result.Skipped);    // 李四已计提
+        var bills = await _service.GetBillsAsync(_accountSet.Id, 202602);
+        Assert.Equal(0m, bills.Single(b => b.EmployeeName == "张三").TaxThreshold);
+        Assert.Equal(5000m, bills.Single(b => b.EmployeeName == "李四").TaxThreshold);   // 未动
+    }
 }

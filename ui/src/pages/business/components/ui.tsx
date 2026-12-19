@@ -478,6 +478,9 @@ export function Table({
     zebra = true,
     empty,
     scrollY,
+    selectable,
+    selectedRowKeys,
+    onSelectedRowsChange,
 }: {
     cols: Col[];
     rows: Row[];
@@ -488,6 +491,12 @@ export function Table({
      * 调用方不必再在外面包 `max-h-[…] overflow-auto`（外层 overflow 会连带算出 overflow-y，多出滚动条）。
      */
     scrollY?: number | string;
+    /** 开启行选择复选框。仅对带 `__rowKey` 的行可选，合计行等无键行自动禁用。 */
+    selectable?: boolean;
+    /** 受控选中的行键（与 `__rowKey` 对应）。 */
+    selectedRowKeys?: string[];
+    /** 选中项变化回调。 */
+    onSelectedRowsChange?: (keys: string[]) => void;
 }) {
     const toColumn = (c: Col): TableColumnsType<Row>[number] => ({
         key: c.key,
@@ -523,7 +532,7 @@ export function Table({
         }
     }
 
-    const dataRows = rows.map((r, i) => ({ ...r, __key: String(i) } as Row & { __key: string }));
+    const dataRows = rows.map((r, i) => ({ ...r, __key: String(r.__rowKey ?? i) } as Row & { __key: string }));
 
     return (
         <AntTable<Row & { __key: string }>
@@ -536,6 +545,16 @@ export function Table({
             scroll={{ x: "max-content", ...(scrollY === undefined ? {} : { y: scrollY }) }}
             rowClassName={(row) => row.__style ? "" : "transition-colors"}
             locale={empty === undefined ? undefined : { emptyText: <div className="py-6">{empty}</div> }}
+            rowSelection={
+                selectable
+                    ? {
+                          selectedRowKeys,
+                          onChange: (keys) => onSelectedRowsChange?.(keys.map(String)),
+                          // 无 __rowKey 的行（合计行等）不可勾选。
+                          getCheckboxProps: (row) => ({ disabled: row.__rowKey === undefined }),
+                      }
+                    : undefined
+            }
         />
     );
 }

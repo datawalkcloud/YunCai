@@ -1170,6 +1170,38 @@ function EmployeeDrawerForm({
     );
 }
 
+/** 工资表「更多操作」里的快捷操作类型。 */
+type QuickAction = "delete" | "clear" | "copy" | "zero" | "deduct";
+
+/** 各快捷操作的二次确认文案。 */
+const QUICK_ACTION_META: Record<QuickAction, { title: string; text: string; confirmText: string }> = {
+    delete: {
+        title: "删除工资单",
+        text: "确认删除所选员工的本期工资单？已生成计提 / 发放凭证的会被跳过。",
+        confirmText: "删除",
+    },
+    clear: {
+        title: "清空本期数据",
+        text: "确认清空本期全部工资单？此操作不可恢复，已生成凭证的会被跳过。",
+        confirmText: "清空",
+    },
+    copy: {
+        title: "复制上月数据",
+        text: "确认将上月工资单复制到本期？本期已有且未生成凭证的会被覆盖，个税一律清零重算。",
+        confirmText: "复制",
+    },
+    zero: {
+        title: "生成零工资",
+        text: "确认为本期内尚无工资单的在职员工各生成一条零工资记录？个税免征额按员工档案自动设置。",
+        confirmText: "生成",
+    },
+    deduct: {
+        title: "减除费用扣除确认",
+        text: "确认按员工档案「是否扣除减除费用」同步本期工资单的个税免征额（5000 / 0）？已生成凭证的会被跳过。",
+        confirmText: "确认",
+    },
+};
+
 export function SalaryManage() {
     const { token } = useAuth();
     const accountSetId = useCurrentAccountSetId() ?? "";
@@ -1196,6 +1228,10 @@ export function SalaryManage() {
     const fileRef = useRef<HTMLInputElement | null>(null);
     /** 显示所有信息：补出计提凭证与发放凭证两列。 */
     const [showAll, setShowAll] = useState(false);
+    // 工资表快捷操作：勾选删除 + 清空 / 复制上月 / 生成零工资 / 减除费用扣除确认。
+    const [selected, setSelected] = useState<string[]>([]);
+    const [busy, setBusy] = useState(false);
+    const [confirming, setConfirming] = useState<QuickAction | null>(null);
 
     const reload = useCallback(async () => {
         if (!accountSetId) {
@@ -1312,6 +1348,39 @@ export function SalaryManage() {
         }
     };
 
+    /** 执行工资表快捷操作：调用对应接口，回显处理 / 跳过条数，再刷新当期列表。 */
+    const runQuickAction = async (action: QuickAction) => {
+        if (!token || !accountSetId || busy) {
+            return;
+        }
+        setBusy(true);
+        try {
+            const api = new SalariesApi(apiConfig(token));
+            const p = period.period;
+            const res =
+                action === "delete"
+                    ? await api.accountsetsAccountSetIdSalaryBillsBulkDeletePost({ accountSetId, period: p, salaryBulkIdsRequest: { ids: selected } })
+                    : action === "clear"
+                      ? await api.accountsetsAccountSetIdSalaryBillsClearPost({ accountSetId, period: p })
+                      : action === "copy"
+                        ? await api.accountsetsAccountSetIdSalaryBillsCopyLastPeriodPost({ accountSetId, period: p })
+                        : action === "zero"
+                          ? await api.accountsetsAccountSetIdSalaryBillsGenerateZeroPost({ accountSetId, period: p })
+                          : await api.accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePost({ accountSetId, period: p });
+            const verb = action === "delete" ? "删除" : action === "clear" ? "清空" : action === "copy" ? "复制" : action === "zero" ? "生成零工资" : "确认";
+            const messages = res.messages ?? [];
+            const extra = messages.length > 0 ? `；${messages.slice(0, 3).join("，")}` : "";
+            setToast(`${verb}完成：处理 ${res.affected ?? 0} 条${(res.skipped ?? 0) > 0 ? `，跳过 ${res.skipped} 条` : ""}${extra}`);
+            setSelected([]);
+            setConfirming(null);
+            await reload();
+        } catch (e) {
+            setToast(await apiErrorMessage(e, "操作失败"));
+        } finally {
+            setBusy(false);
+        }
+    };
+
     if (tab === 1)
         return (
             <Page tabs={["工资列表", "计提工资、发放工资"]} active={1} onTabChange={setTab}>
@@ -1356,6 +1425,7 @@ export function SalaryManage() {
     };
     const rows: Row[] = [
         ...list.map((b) => ({
+            __rowKey: b.id,
             no: b.employeeCode,
             name: b.employeeName,
             dept: b.dept,
@@ -1433,12 +1503,36 @@ export function SalaryManage() {
                                 items: [
                                     { key: "export", label: "导出工资表" },
                                     { key: "template", label: "下载导入模板" },
+                                    { type: "divider" },
+                                    {
+                                        key: "delete",
+                                        label: `删除（已选 ${selected.length} 人）`,
+                                        disabled: selected.length === 0 || busy,
+                                        danger: true,
+                                    },
+                                    { key: "clear", label: "清空数据", disabled: list.length === 0 || busy },
+                                    { key: "copy", label: "复制上月数据", disabled: busy },
+                                    { key: "zero", label: "生成零工资", disabled: busy },
+                                    { key: "deduct", label: "减除费用扣除确认", disabled: list.length === 0 || busy },
                                 ],
-                                onClick: ({ key }) => void (key === "export" ? exportBills() : downloadBillTemplate()),
+                                onClick: ({ key }) => {
+                                    if (key === "export") void exportBills();
+                                    else if (key === "template") void downloadBillTemplate();
+                                    else if (key === "delete") {
+                                        if (selected.length === 0) {
+                                            setToast("请先勾选要删除的工资单");
+                                            return;
+                                        }
+                                        setConfirming("delete");
+                                    } else if (key === "clear") setConfirming("clear");
+                                    else if (key === "copy") setConfirming("copy");
+                                    else if (key === "zero") setConfirming("zero");
+                                    else if (key === "deduct") setConfirming("deduct");
+                                },
                             }}
                         >
                             <span>
-                                <Btn dropdown title="导出工资表 / 下载导入模板">
+                                <Btn dropdown title="导出 / 删除 / 清空 / 复制上月 / 生成零工资 / 减除费用扣除确认">
                                     更多操作
                                 </Btn>
                             </span>
@@ -1470,7 +1564,14 @@ export function SalaryManage() {
                 </div>
             )}
             <div className="flex-1 px-4">
-                <Table cols={cols} rows={rows} empty={<EmptyTip />} />
+                <Table
+                    cols={cols}
+                    rows={rows}
+                    empty={<EmptyTip />}
+                    selectable
+                    selectedRowKeys={selected}
+                    onSelectedRowsChange={setSelected}
+                />
             </div>
             <Pager total={list.length} />
             <input
@@ -1486,6 +1587,16 @@ export function SalaryManage() {
                     }
                 }}
             />
+            {confirming && (
+                <ConfirmDialog
+                    title={QUICK_ACTION_META[confirming].title}
+                    text={QUICK_ACTION_META[confirming].text}
+                    confirmText={QUICK_ACTION_META[confirming].confirmText}
+                    busy={busy}
+                    onClose={() => setConfirming(null)}
+                    onConfirm={() => void runQuickAction(confirming)}
+                />
+            )}
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
             {importResult && (
                 <Dialog
@@ -1857,13 +1968,6 @@ export function SalaryEmployee() {
                     <>
                         <CheckBox label="显示所有信息" checked={showAll} onChange={setShowAll} />
                         <Btn variant="primary" onClick={() => setDrawer("new")}>增加员工</Btn>
-                        <Btn
-                            onClick={() => void syncFromIit()}
-                            disabled={syncing}
-                            title="从自然人电子税务局取回「人员信息采集」名单并按证件号/姓名写入员工档案"
-                        >
-                            {syncing ? "同步中…" : "同步税局人员信息"}
-                        </Btn>
                         <Btn dropdown onClick={() => setImportOpen(true)} title="导入员工：支持税局人员信息采集表 / 系统模板">
                             导入
                         </Btn>

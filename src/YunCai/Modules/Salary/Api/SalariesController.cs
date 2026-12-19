@@ -168,6 +168,80 @@ namespace YunCai.Modules.Salary.Api
             return deleted ? NoContent() : NotFound();
         }
 
+        /// <summary>批量删除当期工资单（前端勾选后调用，ids 为工资单标识）。</summary>
+        [HttpPost("bills/bulk-delete")]
+        public async Task<ActionResult<SalaryBulkResultDto>> BulkDeleteBills(
+            Guid accountSetId,
+            [FromQuery] int period,
+            [FromBody] SalaryBulkIdsRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _salaryService.DeleteBillsAsync(accountSetId, period, request.Ids ?? [], cancellationToken));
+            }
+            catch (SalaryException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>清空当期工资单。</summary>
+        [HttpPost("bills/clear")]
+        public async Task<ActionResult<SalaryBulkResultDto>> ClearBills(Guid accountSetId, [FromQuery] int period, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _salaryService.ClearPeriodAsync(accountSetId, period, cancellationToken));
+            }
+            catch (SalaryException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>复制上月工资单到本期。</summary>
+        [HttpPost("bills/copy-last-period")]
+        public async Task<ActionResult<SalaryBulkResultDto>> CopyLastPeriodBills(Guid accountSetId, [FromQuery] int period, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _salaryService.CopyFromLastPeriodAsync(accountSetId, period, cancellationToken));
+            }
+            catch (SalaryException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>为本期尚无工资单的在职员工生成零工资。</summary>
+        [HttpPost("bills/generate-zero")]
+        public async Task<ActionResult<SalaryBulkResultDto>> GenerateZeroBills(Guid accountSetId, [FromQuery] int period, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _salaryService.GenerateZeroBillsAsync(accountSetId, period, cancellationToken));
+            }
+            catch (SalaryException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>减除费用扣除确认：按员工档案同步本期工资单的个税免征额。</summary>
+        [HttpPost("bills/confirm-deduct-expense")]
+        public async Task<ActionResult<SalaryBulkResultDto>> ConfirmDeductExpense(Guid accountSetId, [FromQuery] int period, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _salaryService.ConfirmDeductBasicExpenseAsync(accountSetId, period, cancellationToken));
+            }
+            catch (SalaryException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
         /// <summary>工资统计表（按部门汇总期间区间）。</summary>
         [HttpGet("summary")]
         public async Task<ActionResult<IReadOnlyList<SalarySummaryRowDto>>> GetSummary(

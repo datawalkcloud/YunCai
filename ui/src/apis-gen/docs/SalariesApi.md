@@ -5,7 +5,12 @@ All URIs are relative to *http://localhost:5271*
 | Method | HTTP request | Description |
 |------------- | ------------- | -------------|
 | [**accountsetsAccountSetIdSalaryAccrueViewGet**](SalariesApi.md#accountsetsaccountsetidsalaryaccrueviewget) | **GET** /accountsets/{accountSetId}/salary/accrue-view |  |
+| [**accountsetsAccountSetIdSalaryBillsBulkDeletePost**](SalariesApi.md#accountsetsaccountsetidsalarybillsbulkdeletepost) | **POST** /accountsets/{accountSetId}/salary/bills/bulk-delete |  |
+| [**accountsetsAccountSetIdSalaryBillsClearPost**](SalariesApi.md#accountsetsaccountsetidsalarybillsclearpost) | **POST** /accountsets/{accountSetId}/salary/bills/clear |  |
+| [**accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePost**](SalariesApi.md#accountsetsaccountsetidsalarybillsconfirmdeductexpensepost) | **POST** /accountsets/{accountSetId}/salary/bills/confirm-deduct-expense |  |
+| [**accountsetsAccountSetIdSalaryBillsCopyLastPeriodPost**](SalariesApi.md#accountsetsaccountsetidsalarybillscopylastperiodpost) | **POST** /accountsets/{accountSetId}/salary/bills/copy-last-period |  |
 | [**accountsetsAccountSetIdSalaryBillsExportGet**](SalariesApi.md#accountsetsaccountsetidsalarybillsexportget) | **GET** /accountsets/{accountSetId}/salary/bills/export |  |
+| [**accountsetsAccountSetIdSalaryBillsGenerateZeroPost**](SalariesApi.md#accountsetsaccountsetidsalarybillsgeneratezeropost) | **POST** /accountsets/{accountSetId}/salary/bills/generate-zero |  |
 | [**accountsetsAccountSetIdSalaryBillsGet**](SalariesApi.md#accountsetsaccountsetidsalarybillsget) | **GET** /accountsets/{accountSetId}/salary/bills |  |
 | [**accountsetsAccountSetIdSalaryBillsIdDelete**](SalariesApi.md#accountsetsaccountsetidsalarybillsiddelete) | **DELETE** /accountsets/{accountSetId}/salary/bills/{id} |  |
 | [**accountsetsAccountSetIdSalaryBillsImportPost**](SalariesApi.md#accountsetsaccountsetidsalarybillsimportpost) | **POST** /accountsets/{accountSetId}/salary/bills/import |  |
@@ -104,6 +109,281 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 
 
+## accountsetsAccountSetIdSalaryBillsBulkDeletePost
+
+> SalaryBulkResultDto accountsetsAccountSetIdSalaryBillsBulkDeletePost(accountSetId, salaryBulkIdsRequest, period)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  SalariesApi,
+} from '';
+import type { AccountsetsAccountSetIdSalaryBillsBulkDeletePostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new SalariesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // SalaryBulkIdsRequest
+    salaryBulkIdsRequest: ...,
+    // number (optional)
+    period: 56,
+  } satisfies AccountsetsAccountSetIdSalaryBillsBulkDeletePostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdSalaryBillsBulkDeletePost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **salaryBulkIdsRequest** | [SalaryBulkIdsRequest](SalaryBulkIdsRequest.md) |  | |
+| **period** | `number` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**SalaryBulkResultDto**](SalaryBulkResultDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdSalaryBillsClearPost
+
+> SalaryBulkResultDto accountsetsAccountSetIdSalaryBillsClearPost(accountSetId, period)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  SalariesApi,
+} from '';
+import type { AccountsetsAccountSetIdSalaryBillsClearPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new SalariesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    period: 56,
+  } satisfies AccountsetsAccountSetIdSalaryBillsClearPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdSalaryBillsClearPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **period** | `number` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**SalaryBulkResultDto**](SalaryBulkResultDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePost
+
+> SalaryBulkResultDto accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePost(accountSetId, period)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  SalariesApi,
+} from '';
+import type { AccountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new SalariesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    period: 56,
+  } satisfies AccountsetsAccountSetIdSalaryBillsConfirmDeductExpensePostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdSalaryBillsConfirmDeductExpensePost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **period** | `number` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**SalaryBulkResultDto**](SalaryBulkResultDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdSalaryBillsCopyLastPeriodPost
+
+> SalaryBulkResultDto accountsetsAccountSetIdSalaryBillsCopyLastPeriodPost(accountSetId, period)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  SalariesApi,
+} from '';
+import type { AccountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new SalariesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    period: 56,
+  } satisfies AccountsetsAccountSetIdSalaryBillsCopyLastPeriodPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdSalaryBillsCopyLastPeriodPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **period** | `number` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**SalaryBulkResultDto**](SalaryBulkResultDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
 ## accountsetsAccountSetIdSalaryBillsExportGet
 
 > accountsetsAccountSetIdSalaryBillsExportGet(accountSetId, period)
@@ -162,6 +442,74 @@ No authorization required
 
 - **Content-Type**: Not defined
 - **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdSalaryBillsGenerateZeroPost
+
+> SalaryBulkResultDto accountsetsAccountSetIdSalaryBillsGenerateZeroPost(accountSetId, period)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  SalariesApi,
+} from '';
+import type { AccountsetsAccountSetIdSalaryBillsGenerateZeroPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new SalariesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    period: 56,
+  } satisfies AccountsetsAccountSetIdSalaryBillsGenerateZeroPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdSalaryBillsGenerateZeroPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **period** | `number` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**SalaryBulkResultDto**](SalaryBulkResultDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
 
 
 ### HTTP response details
