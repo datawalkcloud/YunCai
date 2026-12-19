@@ -840,6 +840,23 @@ public sealed class JournalServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SmartVoucherPreview_MatchesKeywordOnlyInRemark()
+    {
+        // 对标布袋云：智能记账靠「摘要 + 备注」关键词命中对方科目——
+        // 摘要「0030130|软件服务费」不含关键词「基础软件服务费」，仅备注命中，仍应匹配到配置的科目。
+        var category = SeedCategory(EntryCategoryType.Income, "软件服务收入", _incomeAccount.Id);
+        category.SetSmartKeywords("基础软件服务费");
+        _db.Context.SaveChanges();
+        var journal = SeedJournal(JournalType.Cash, "现金", _cashAccount, seedEntries: j =>
+            j.AddEntry(Mar(2), "0030130|软件服务费", 4.85m, 0m, remark: "基础软件服务费(5125796642600014624)扣款"));
+        var entryId = Assert.Single(journal.Entries).Id;
+
+        var preview = await _service.PreviewVouchersAsync(_accountSet.Id, journal.Id, [entryId]);
+
+        Assert.Equal(_incomeAccount.Id, Assert.Single(preview.Suggestions).AccountId);
+    }
+
+    [Fact]
     public async Task SmartVoucherPreview_RejectsStalePlanAndDoesNotChangePreviouslyUsedLeaf()
     {
         var parent = SeedExpenseAccount("5603", "财务费用");
@@ -1307,5 +1324,186 @@ public sealed class JournalServiceTests : IDisposable
         var ex = await Assert.ThrowsAsync<JournalException>(() => _service.ListAsync(Guid.NewGuid()));
 
         Assert.Equal("指定的账套不存在。", ex.Message);
+    }
+
+    // —— 外币日记账出票：对方科目也可为同币别外币科目 ——
+
+    /// <summary>把已入库科目设为外币核算（启用指定币别）。</summary>
+    private void EnableForeign(Account account, Currency currency)
+    {
+        var tracked = _db.Context.Accounts.Find(account.Id)
+                      ?? throw new InvalidOperationException($"科目「{account.Code}」尚未入库。");
+        tracked.SetForeignCurrencyAccounting(true, new[] { currency.Id });
+        _db.Context.SaveChanges();
+        _db.DetachAll();
+    }
+
+    private Currency AddUsd()
+    {
+        var usd = Currency.Create(_accountSet.Id, "USD", "美元", 6.7146m, CurrencyConvertType.Multiply, isBase: false);
+        _db.Context.Currencies.Add(usd);
+        _db.Context.SaveChanges();
+        _db.DetachAll();
+        return usd;
+    }
+
+    private Account AddMoneyAccount(string code, string name)
+    {
+        var account = Account.CreateRoot(_accountSet.Id, code, name, AccountCategory.Asset, BalanceDirection.Debit);
+        _db.Context.Accounts.Add(account);
+        _db.Context.SaveChanges();
+        _db.DetachAll();
+        return account;
+    }
+
+    private Account AddPayableAccount(string code, string name)
+    {
+        var account = Account.CreateRoot(_accountSet.Id, code, name, AccountCategory.Liability, BalanceDirection.Credit);
+        _db.Context.Accounts.Add(account);
+        _db.Context.SaveChanges();
+        _db.DetachAll();
+        return account;
+    }
+
+    [Fact]
+    public async Task GenerateVoucherAsync_ForeignJournal_ForeignCounter_BothEntriesCarryForeign()
+    {
+        var usd = AddUsd();
+        var money = AddMoneyAccount("10120101", "国际支付宝（A店）");
+        var payable = AddPayableAccount("220202", "应付账款-国外美金");
+        EnableForeign(money, usd);
+        EnableForeign(payable, usd);
+
+        var journal = Journal.Create(_accountSet.Id, JournalType.BankDeposit, "速卖通美金", money.Id, 0m, "008", "美元");
+        journal.AddEntry(Mar(6), "扣款", 0m, 0.24m); // 支出 0.24 美元
+        _db.Context.Journals.Add(journal);
+        _db.Context.SaveChanges();
+        _db.DetachAll();
+
+        var voucherId = await _service.GenerateVoucherAsync(_accountSet.Id, journal.Id, journal.Entries[0].Id, "出纳",
+            new GenerateVoucherRequest { CounterAccountId = payable.Id, Word = "付" });
+
+        var voucher = await _db.Context.Vouchers.Include(v => v.Entries).SingleAsync(v => v.Id == voucherId);
+        var local = Math.Round(0.24m * 6.7146m, 2, MidpointRounding.AwayFromZero); // 1.61
+
+        // 支出：借 应付账款（外币）/ 贷 货币资金（外币）。两侧都挂 USD 原币 0.24、本位币 1.61。
+        var moneyLine = voucher.Entries.Single(e => e.AccountId == money.Id);
+        var payableLine = voucher.Entries.Single(e => e.AccountId == payable.Id);
+        Assert.Equal(usd.Id, moneyLine.CurrencyId);
+        Assert.Equal(0.24m, moneyLine.ForeignAmount);
+        Assert.Equal(local, moneyLine.Credit);
+        Assert.Equal(usd.Id, payableLine.CurrencyId);
+        Assert.Equal(0.24m, payableLine.ForeignAmount);
+        Assert.Equal(local, payableLine.Debit);
+        Assert.True(voucher.IsBalanced);
+    }
+
+    [Fact]
+    public async Task GenerateVoucherAsync_ForeignJournal_BaseCounter_CounterBookedInLocalOnly()
+    {
+        var usd = AddUsd();
+        var money = AddMoneyAccount("10120101", "国际支付宝（A店）");
+        EnableForeign(money, usd);
+        var revenue = _incomeAccount; // 600101 本位币收入科目
+
+        var journal = Journal.Create(_accountSet.Id, JournalType.BankDeposit, "速卖通美金", money.Id, 0m, "008", "美元");
+        journal.AddEntry(Mar(6), "收款", 10m, 0m); // 收入 10 美元
+        _db.Context.Journals.Add(journal);
+        _db.Context.SaveChanges();
+        _db.DetachAll();
+
+        var voucherId = await _service.GenerateVoucherAsync(_accountSet.Id, journal.Id, journal.Entries[0].Id, "出纳",
+            new GenerateVoucherRequest { CounterAccountId = revenue.Id });
+
+        var voucher = await _db.Context.Vouchers.Include(v => v.Entries).SingleAsync(v => v.Id == voucherId);
+        var local = Math.Round(10m * 6.7146m, 2, MidpointRounding.AwayFromZero); // 67.15
+
+        var moneyLine = voucher.Entries.Single(e => e.AccountId == money.Id);
+        var revenueLine = voucher.Entries.Single(e => e.AccountId == revenue.Id);
+        Assert.Equal(usd.Id, moneyLine.CurrencyId); // 货币资金侧挂外币
+        Assert.Equal(10m, moneyLine.ForeignAmount);
+        Assert.Equal(local, moneyLine.Debit);
+        Assert.Null(revenueLine.CurrencyId); // 本位币对方科目不挂外币
+        Assert.Equal(local, revenueLine.Credit);
+        Assert.True(voucher.IsBalanced);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RebindAccountWhenNoEntries_Succeeds()
+    {
+        var journal = SeedJournal(JournalType.BankDeposit, "工行", _cashAccount);
+
+        var updated = await _service.UpdateAsync(_accountSet.Id, journal.Id, new UpdateJournalRequest
+        {
+            Name = "工行",
+            AccountId = _bankAccount.Id,
+        });
+
+        Assert.NotNull(updated);
+        Assert.Equal(_bankAccount.Id, updated!.AccountId);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RebindAccountWithEntries_Rejected()
+    {
+        var journal = SeedJournal(JournalType.BankDeposit, "工行", _cashAccount, seedEntries: j =>
+        {
+            j.AddEntry(Mar(2), "收款", 20m, 0m);
+        });
+
+        var ex = await Assert.ThrowsAsync<JournalException>(() => _service.UpdateAsync(_accountSet.Id, journal.Id, new UpdateJournalRequest
+        {
+            Name = "工行",
+            AccountId = _bankAccount.Id,
+        }));
+
+        Assert.Contains("已有流水", ex.Message);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RebindToNonMoneyAccount_Rejected()
+    {
+        var journal = SeedJournal(JournalType.BankDeposit, "工行", _cashAccount);
+
+        var ex = await Assert.ThrowsAsync<JournalException>(() => _service.UpdateAsync(_accountSet.Id, journal.Id, new UpdateJournalRequest
+        {
+            Name = "工行",
+            AccountId = _incomeAccount.Id, // 600101 损益类，非货币资金
+        }));
+
+        Assert.Contains("货币资金", ex.Message);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RebindToAlreadyBoundAccount_Rejected()
+    {
+        SeedJournal(JournalType.BankDeposit, "工行", _bankAccount); // 100201 已被占用
+        var journal = SeedJournal(JournalType.Cash, "现金", _cashAccount);
+
+        var ex = await Assert.ThrowsAsync<JournalException>(() => _service.UpdateAsync(_accountSet.Id, journal.Id, new UpdateJournalRequest
+        {
+            Name = "现金",
+            AccountId = _bankAccount.Id,
+        }));
+
+        Assert.Contains("已建立日记账", ex.Message);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_SameAccount_NoRebind_NoThrow()
+    {
+        var journal = SeedJournal(JournalType.BankDeposit, "工行", _cashAccount, seedEntries: j =>
+        {
+            j.AddEntry(Mar(2), "收款", 20m, 0m); // 有流水，但目标科目与当前相同 → 不触发改绑
+        });
+
+        var updated = await _service.UpdateAsync(_accountSet.Id, journal.Id, new UpdateJournalRequest
+        {
+            Name = "工行",
+            AccountId = _cashAccount.Id,
+        });
+
+        Assert.NotNull(updated);
+        Assert.Equal(_cashAccount.Id, updated!.AccountId);
     }
 }

@@ -97,12 +97,15 @@ function AccountFormFields({
     type,
     hideBank,
     accountReadOnly,
+    subjectText,
 }: {
     form: FormInstance;
     accounts: AccountDto[];
     type: number;
     hideBank?: boolean;
     accountReadOnly?: boolean;
+    /** 只读态直接展示的已绑定科目文本（编辑态账户科目不可改，用列表已知的编码+名称，避免反查失败显示「—」）。 */
+    subjectText?: string;
 }) {
     const accountId = Form.useWatch("accountId", form);
     const currentSubject = accounts.find((a) => a.id === accountId);
@@ -124,9 +127,9 @@ function AccountFormFields({
             <Form.Item label="币别" name="currency">
                 <AntSelect options={CURRENCIES.map((v) => ({ value: v, label: v }))} />
             </Form.Item>
-            <Form.Item label="会计科目">
+            <Form.Item label="会计科目" extra={accountReadOnly ? "该账户已有流水，绑定的会计科目不可更改" : undefined}>
                 {accountReadOnly ? (
-                    <FakeInput className="w-full" text={currentSubject ? `${currentSubject.code} ${currentSubject.name}` : "—"} />
+                    <FakeInput className="w-full" text={subjectText || (currentSubject ? `${currentSubject.code} ${currentSubject.name}` : "—")} />
                 ) : (
                     <Form.Item name="accountId" noStyle>
                         <AntSelect
@@ -263,6 +266,7 @@ export function AccountSettings() {
                     name: String(v.name).trim(),
                     code: String(v.code ?? "").trim() || null,
                     currency: String(v.currency ?? "").trim() || null,
+                    accountId: v.accountId ? v.accountId : null,
                     openingBalance: Number(v.openingBalance) || 0,
                     bankName: editTarget.type === 2 ? String(v.bankName ?? "").trim() || null : null,
                     bankAccountNo: editTarget.type === 2 ? String(v.bankAccountNo ?? "").trim() || null : null,
@@ -452,7 +456,14 @@ export function AccountSettings() {
                         </div>
                     }
                 >
-                    <AccountFormFields form={editForm} accounts={accounts} type={editTarget.type ?? 1} hideBank={editTarget.type !== 2} accountReadOnly />
+                    <AccountFormFields
+                        form={editForm}
+                        accounts={accounts}
+                        type={editTarget.type ?? 1}
+                        hideBank={editTarget.type !== 2}
+                        accountReadOnly={(editTarget.entryCount ?? 0) > 0}
+                        subjectText={`${editTarget.accountCode ?? ""} ${editTarget.accountName ?? ""}`.trim()}
+                    />
                 </Dialog>
             )}
             {/* 新增账户弹窗 */}

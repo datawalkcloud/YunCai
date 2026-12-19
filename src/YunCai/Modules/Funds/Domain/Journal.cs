@@ -291,6 +291,25 @@ namespace YunCai.Modules.Funds.Domain
         /// <summary>启用/停用账户。</summary>
         public void SetEnabled(bool enabled) => IsEnabled = enabled;
 
+        /// <summary>
+        /// 改绑会计科目：仅当账户尚无任何流水（分录）时允许——已有流水说明凭证已按旧科目生成，
+        /// 改绑会让历史与未来口径割裂，故拒绝。新科目的合法性（末级、货币资金、未被占用）由服务层校验。
+        /// </summary>
+        public void RebindAccount(Guid accountId)
+        {
+            if (accountId == Guid.Empty)
+            {
+                throw new ArgumentException("必须指定会计科目。");
+            }
+
+            if (_entries.Count > 0)
+            {
+                throw new InvalidOperationException("该账户已有流水，不能更改绑定的会计科目。");
+            }
+
+            AccountId = accountId;
+        }
+
         /// <summary>设置银行开户信息（仅银行存款账户使用）；传入空白则清除。</summary>
         public void SetBankInfo(string? bankName, string? bankAccountNo)
         {

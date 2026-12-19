@@ -39,6 +39,12 @@ export interface UpdateJournalRequest {
     currency?: string | null;
     /**
      * 
+     * @type {string}
+     * @memberof UpdateJournalRequest
+     */
+    accountId?: string | null;
+    /**
+     * 
      * @type {number}
      * @memberof UpdateJournalRequest
      */
@@ -83,6 +89,7 @@ export function UpdateJournalRequestFromJSONTyped(json: any, ignoreDiscriminator
         'name': json['name'] == null ? undefined : json['name'],
         'code': json['code'] == null ? undefined : json['code'],
         'currency': json['currency'] == null ? undefined : json['currency'],
+        'accountId': json['accountId'] == null ? undefined : json['accountId'],
         'openingBalance': json['openingBalance'] == null ? undefined : json['openingBalance'],
         'isEnabled': json['isEnabled'] == null ? undefined : json['isEnabled'],
         'bankName': json['bankName'] == null ? undefined : json['bankName'],
@@ -104,6 +111,7 @@ export function UpdateJournalRequestToJSONTyped(value?: UpdateJournalRequest | n
         'name': value['name'],
         'code': value['code'],
         'currency': value['currency'],
+        'accountId': value['accountId'],
         'openingBalance': value['openingBalance'],
         'isEnabled': value['isEnabled'],
         'bankName': value['bankName'],

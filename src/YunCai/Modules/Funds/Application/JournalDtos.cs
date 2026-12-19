@@ -267,6 +267,9 @@ namespace YunCai.Modules.Funds.Application
         /// <summary>币别；null 表示保持不变。</summary>
         public string? Currency { get; init; }
 
+        /// <summary>改绑的会计科目；null 或与原值相同表示不变。仅当账户无流水时允许改，校验见 <see cref="JournalService.UpdateAsync"/>。</summary>
+        public Guid? AccountId { get; init; }
+
         public decimal OpeningBalance { get; init; }
 
         /// <summary>启用/停用；null 表示保持不变。</summary>

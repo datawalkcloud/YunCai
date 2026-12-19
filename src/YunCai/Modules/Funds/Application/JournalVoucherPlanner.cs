@@ -43,6 +43,32 @@ internal static class JournalVoucherPlanner
     internal static bool CanUse(Account account) =>
         account.IsEnabled && account.IsLeaf && HasSimpleAccounting(account);
 
+    /// <summary>
+    /// 能否作为日记账出票的「对方科目」：普通末级科目直接可用；
+    /// 外币核算科目仅当已启用「与日记账同一币别」时可用（数量/辅助核算科目仍排除，流水不承载这些附加信息）。
+    /// 外币对方科目出票时会与货币资金行同样挂原币，保证两侧原币与本位币都平衡。
+    /// </summary>
+    internal static bool CanUseAsCounter(Account account, Guid? journalCurrencyId)
+    {
+        if (!account.IsEnabled || !account.IsLeaf)
+        {
+            return false;
+        }
+
+        if (account.IsQuantityAccounted || account.AssistTypes.Count > 0)
+        {
+            return false;
+        }
+
+        if (account.IsForeignCurrencyAccounted)
+        {
+            return journalCurrencyId is { } currencyId
+                   && account.Currencies.Any(c => c.CurrencyId == currencyId);
+        }
+
+        return true;
+    }
+
     private static bool HasSimpleAccounting(Account account) =>
         !account.IsQuantityAccounted && !account.IsForeignCurrencyAccounted && account.AssistTypes.Count == 0;
 
@@ -61,20 +87,22 @@ internal static class JournalVoucherPlanner
         {
             var isIncome = entry.Income > 0m;
             var type = isIncome ? EntryCategoryType.Income : EntryCategoryType.Expense;
+            // 关键词匹配同时看摘要与备注（对齐成熟系统：模板靠摘要和备注关键词命中）。
+            var text = MatchText(entry);
             var subjectId = string.IsNullOrWhiteSpace(entry.Category)
-                ? MatchKeywordSubject(categories, entry.Summary, type)
+                ? MatchKeywordSubject(categories, text, type)
                 : categories.FirstOrDefault(c => c.Type == type && c.Name == entry.Category)?.VoucherSubjectId;
             if (subjectId is { } subject)
             {
                 var account = accountsById.GetValueOrDefault(subject);
                 result.Add(account is not null && account.Id != journal.AccountId && CanUse(account)
-                    ? new(entry, account, null, string.IsNullOrWhiteSpace(entry.Category) ? "摘要命中收支类别的默认科目" : "收支类别的默认科目")
+                    ? new(entry, account, null, string.IsNullOrWhiteSpace(entry.Category) ? "摘要/备注命中收支类别的默认科目" : "收支类别的默认科目")
                     : new(entry, null, null, "收支类别的默认科目当前无法直接使用，请改选科目"));
                 continue;
             }
 
             var rules = Rules.Where(r => (r.JournalType is null || r.JournalType == journal.Type)
-                && r.IsIncome == isIncome && r.Keywords.Any(word => entry.Summary.Contains(word, StringComparison.Ordinal))).ToList();
+                && r.IsIncome == isIncome && r.Keywords.Any(word => text.Contains(word, StringComparison.Ordinal))).ToList();
             if (rules.Count == 1)
             {
                 var rule = rules[0];
@@ -87,7 +115,7 @@ internal static class JournalVoucherPlanner
                         && (a.Name == rule.Name || rule.Aliases.Contains(a.Name))).ToList();
                     if (existing.Count == 1 && CanUse(existing[0]))
                     {
-                        result.Add(new(entry, existing[0], null, $"摘要匹配「{rule.Parent}」下的明细科目"));
+                        result.Add(new(entry, existing[0], null, $"摘要/备注匹配「{rule.Parent}」下的明细科目"));
                         continue;
                     }
 
@@ -108,7 +136,7 @@ internal static class JournalVoucherPlanner
 
                         if (proposal is not null)
                         {
-                            result.Add(new(entry, null, proposal, "摘要匹配，确认后新建明细科目"));
+                            result.Add(new(entry, null, proposal, "摘要/备注匹配，确认后新建明细科目"));
                             continue;
                         }
                     }
@@ -154,10 +182,14 @@ internal static class JournalVoucherPlanner
         return next.Length == width ? parent.Code + next : null;
     }
 
-    private static Guid? MatchKeywordSubject(IReadOnlyList<EntryCategory> categories, string summary, EntryCategoryType type)
+    /// <summary>匹配文本：摘要与备注合并（备注为空时只用摘要），使关键词命中不局限于摘要。</summary>
+    private static string MatchText(JournalEntry entry) =>
+        string.IsNullOrWhiteSpace(entry.Remark) ? entry.Summary : entry.Summary + " " + entry.Remark;
+
+    private static Guid? MatchKeywordSubject(IReadOnlyList<EntryCategory> categories, string text, EntryCategoryType type)
     {
         var matches = categories.Where(c => c.Type == type && c.IsEnabled)
-            .SelectMany(c => c.KeywordList().Where(word => summary.Contains(word, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(c => c.KeywordList().Where(word => text.Contains(word, StringComparison.OrdinalIgnoreCase))
                 .Select(word => (Length: word.Length, c.VoucherSubjectId)))
             .ToList();
         if (matches.Count == 0)
