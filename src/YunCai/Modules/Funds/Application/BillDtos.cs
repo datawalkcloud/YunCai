@@ -214,5 +214,11 @@ namespace YunCai.Modules.Funds.Application
         public int Skipped { get; init; }
 
         public IReadOnlyList<string> Warnings { get; init; } = [];
+
+        /// <summary>本次成功导入票据的最早出票日，供前端把列表期间自动切到数据所在月份；无成功导入时为空。</summary>
+        public DateOnly? FirstDate { get; init; }
+
+        /// <summary>本次成功导入票据的最晚出票日，供前端把列表期间自动切到数据所在月份；无成功导入时为空。</summary>
+        public DateOnly? LastDate { get; init; }
     }
 }

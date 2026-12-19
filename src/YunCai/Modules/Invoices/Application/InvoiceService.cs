@@ -381,12 +381,17 @@ namespace YunCai.Modules.Invoices.Application
             var warnings = new List<string>();
             var skipped = 0;
             var imported = 0;
+            // 成功导入发票的开票日期范围，供前端把列表期间自动切到数据所在月份。
+            DateOnly? firstDate = null;
+            DateOnly? lastDate = null;
 
-            // 同一方向内已有的发票号，避免与库中数据冲突。
-            var existing = new HashSet<string>(
-                (await _invoiceRepository.GetRangeAsync(accountSetId, direction, null, null, null, cancellationToken))
-                    .Select(i => i.InvoiceNo),
-                StringComparer.OrdinalIgnoreCase);
+            // 同一方向内已有的发票号 → 开票日期，既避免与库中数据冲突，
+            // 又能在「已存在」时把视图定位到那张票真正所在的月份。
+            var existing = new Dictionary<string, DateOnly>(StringComparer.OrdinalIgnoreCase);
+            foreach (var i in await _invoiceRepository.GetRangeAsync(accountSetId, direction, null, null, null, cancellationToken))
+            {
+                existing[i.InvoiceNo] = i.IssueDate;
+            }
 
             // 按发票号聚合（保持首次出现的顺序）。
             var grouped = new List<(string InvoiceNo, List<InvoiceImportRow> Lines)>();
@@ -433,10 +438,22 @@ namespace YunCai.Modules.Invoices.Application
                     continue;
                 }
 
-                if (existing.Contains(invoiceNo))
+                if (existing.TryGetValue(invoiceNo, out var dupDate))
                 {
                     skipped += lines.Count;
                     warnings.Add($"发票号码「{invoiceNo}」已存在，已跳过。");
+                    // 记录已存在发票的日期，让前端把视图切到那张票所在月份，
+                    // 否则会出现「提示已存在、列表里却看不到」。
+                    if (firstDate is null || dupDate < firstDate)
+                    {
+                        firstDate = dupDate;
+                    }
+
+                    if (lastDate is null || dupDate > lastDate)
+                    {
+                        lastDate = dupDate;
+                    }
+
                     continue;
                 }
 
@@ -488,8 +505,18 @@ namespace YunCai.Modules.Invoices.Application
                     }
 
                     await _invoiceRepository.AddAsync(invoice, cancellationToken);
-                    existing.Add(invoiceNo);
+                    existing[invoiceNo] = issueDate.Value;
                     imported++;
+                    var issued = issueDate.Value;
+                    if (firstDate is null || issued < firstDate)
+                    {
+                        firstDate = issued;
+                    }
+
+                    if (lastDate is null || issued > lastDate)
+                    {
+                        lastDate = issued;
+                    }
                 }
                 catch (ArgumentException ex)
                 {
@@ -510,6 +537,8 @@ namespace YunCai.Modules.Invoices.Application
                 Imported = imported,
                 Skipped = skipped,
                 Warnings = warnings.Distinct().Take(20).ToList(),
+                FirstDate = firstDate,
+                LastDate = lastDate,
             };
 
             static string directionText(InvoiceDirection direction)

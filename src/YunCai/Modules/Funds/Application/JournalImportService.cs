@@ -43,6 +43,9 @@ namespace YunCai.Modules.Funds.Application
             var warnings = new List<string>();
             var imported = 0;
             var skipped = 0;
+            // 成功导入分录的日期范围，供前端把日记账期间自动切到数据所在月份。
+            DateOnly? firstDate = null;
+            DateOnly? lastDate = null;
 
             foreach (var row in rows)
             {
@@ -90,6 +93,8 @@ namespace YunCai.Modules.Funds.Application
                 {
                     journal.AddEntry(row.Date, row.Summary, row.Income, row.Expense, category, row.Counterparty, source: "Excel导入", transactionNo: row.TransactionNo);
                     imported++;
+                    if (firstDate is null || row.Date < firstDate) firstDate = row.Date;
+                    if (lastDate is null || row.Date > lastDate) lastDate = row.Date;
                 }
                 catch (ArgumentException ex)
                 {
@@ -109,6 +114,8 @@ namespace YunCai.Modules.Funds.Application
                 ImportedEntries = imported,
                 SkippedRows = skipped,
                 Warnings = warnings,
+                FirstDate = firstDate,
+                LastDate = lastDate,
             };
         }
 

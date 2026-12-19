@@ -363,6 +363,14 @@ export default function TransferPage() {
             }
             setImportOpen(false)
             setImportFile(null)
+            // 导入转账的日期取自文件，可能落在当前期间之外；列表按期间过滤，
+            // 不切期间会「导入成功却看不到」。把期间扩到数据所在月份范围。
+            if (!showAll && (payload?.imported ?? 0) > 0 && payload?.firstDate && payload?.lastDate) {
+                setPeriod([
+                    dayjs(payload.firstDate).startOf("month").format("YYYY-MM-DD"),
+                    dayjs(payload.lastDate).endOf("month").format("YYYY-MM-DD"),
+                ])
+            }
             setNotice(`共 ${payload.totalRows} 行，成功导入 ${payload.imported} 笔，跳过 ${payload.skipped} 行。`)
             await loadTransfers()
         } catch (err) {

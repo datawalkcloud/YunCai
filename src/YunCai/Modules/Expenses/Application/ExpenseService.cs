@@ -342,6 +342,14 @@ namespace YunCai.Modules.Expenses.Application
             var failures = new List<ExpenseImportFailureDto>();
             var imported = 0;
             var updated = 0;
+            // 本次写入单据的日期范围，供前端把列表期间自动切到数据所在月份。
+            DateOnly? firstDate = null;
+            DateOnly? lastDate = null;
+            void Track(DateOnly d)
+            {
+                if (firstDate is null || d < firstDate) firstDate = d;
+                if (lastDate is null || d > lastDate) lastDate = d;
+            }
 
             foreach (var row in rows)
             {
@@ -376,6 +384,7 @@ namespace YunCai.Modules.Expenses.Application
                         if (billNo.Length > 0 && staged.TryGetValue(billNo, out var pending))
                         {
                             pending.Update(billDate, row.Reason ?? string.Empty, row.ExpenseType ?? string.Empty, row.Payee, row.SettleMethod, amount, deductibleTax);
+                            Track(billDate);
                             updated++;
                             continue;
                         }
@@ -397,11 +406,13 @@ namespace YunCai.Modules.Expenses.Application
 
                         await _expenseRepository.AddBillAsync(bill, cancellationToken);
                         staged[bill.BillNo] = bill;
+                        Track(billDate);
                         imported++;
                     }
                     else
                     {
                         tracked.Update(billDate, row.Reason ?? string.Empty, row.ExpenseType ?? string.Empty, row.Payee, row.SettleMethod, amount, deductibleTax);
+                        Track(billDate);
                         updated++;
                     }
                 }
@@ -416,7 +427,7 @@ namespace YunCai.Modules.Expenses.Application
                 await _expenseRepository.SaveChangesAsync(cancellationToken);
             }
 
-            return new ExpenseImportResultDto { Imported = imported, Updated = updated, Failures = failures };
+            return new ExpenseImportResultDto { Imported = imported, Updated = updated, Failures = failures, FirstDate = firstDate, LastDate = lastDate };
         }
 
         /// <summary>按「FY-序号」生成下一个可用单据编号，库中已有与本批已占用的编号一并排除。</summary>

@@ -45,6 +45,18 @@ export interface ExpenseImportResultDto {
      * @memberof ExpenseImportResultDto
      */
     failures?: Array<ExpenseImportFailureDto>;
+    /**
+     * 本次写入单据的最早单据日期，供前端把列表期间自动切到数据所在月份；无写入时为空。
+     * @type {Date}
+     * @memberof ExpenseImportResultDto
+     */
+    firstDate?: Date | null;
+    /**
+     * 本次写入单据的最晚单据日期，供前端把列表期间自动切到数据所在月份；无写入时为空。
+     * @type {Date}
+     * @memberof ExpenseImportResultDto
+     */
+    lastDate?: Date | null;
 }
 
 /**
@@ -67,6 +79,8 @@ export function ExpenseImportResultDtoFromJSONTyped(json: any, ignoreDiscriminat
         'imported': json['imported'] == null ? undefined : json['imported'],
         'updated': json['updated'] == null ? undefined : json['updated'],
         'failures': json['failures'] == null ? undefined : ((json['failures'] as Array<any>).map(ExpenseImportFailureDtoFromJSON)),
+        'firstDate': json['firstDate'] == null ? undefined : (new Date(json['firstDate'])),
+        'lastDate': json['lastDate'] == null ? undefined : (new Date(json['lastDate'])),
     };
 }
 
@@ -84,6 +98,8 @@ export function ExpenseImportResultDtoToJSONTyped(value?: ExpenseImportResultDto
         'imported': value['imported'],
         'updated': value['updated'],
         'failures': value['failures'] == null ? undefined : ((value['failures'] as Array<any>).map(ExpenseImportFailureDtoToJSON)),
+        'firstDate': value['firstDate'] == null ? value['firstDate'] : value['firstDate'].toISOString().substring(0,10),
+        'lastDate': value['lastDate'] == null ? value['lastDate'] : value['lastDate'].toISOString().substring(0,10),
     };
 }
 

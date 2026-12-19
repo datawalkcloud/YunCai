@@ -468,6 +468,14 @@ export function BillLedgerPage() {
             }
             setImportOpen(false)
             setImportFile(null)
+            // 导入票据（或与库中重复的票据）出票日取自文件/库，可能落在当前区间之外；
+            // 列表按区间过滤，不调整区间会「导入成功/已存在却看不到」。把区间扩到数据所在月份范围。
+            if (!showAll && payload?.firstDate && payload?.lastDate) {
+                setRange([
+                    dayjs(payload.firstDate).startOf("month").format("YYYY-MM-DD"),
+                    dayjs(payload.lastDate).endOf("month").format("YYYY-MM-DD"),
+                ])
+            }
             const warnings: string[] = payload?.warnings ?? []
             if (warnings.length > 0) {
                 modal.info({

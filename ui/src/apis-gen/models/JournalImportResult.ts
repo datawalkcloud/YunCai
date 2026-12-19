@@ -43,6 +43,18 @@ export interface JournalImportResult {
      * @memberof JournalImportResult
      */
     warnings?: Array<string>;
+    /**
+     * 本次成功导入分录的最早日期，供前端把日记账期间自动切到数据所在月份；无成功导入时为空。
+     * @type {Date}
+     * @memberof JournalImportResult
+     */
+    firstDate?: Date | null;
+    /**
+     * 本次成功导入分录的最晚日期，供前端把日记账期间自动切到数据所在月份；无成功导入时为空。
+     * @type {Date}
+     * @memberof JournalImportResult
+     */
+    lastDate?: Date | null;
 }
 
 /**
@@ -66,6 +78,8 @@ export function JournalImportResultFromJSONTyped(json: any, ignoreDiscriminator:
         'importedEntries': json['importedEntries'] == null ? undefined : json['importedEntries'],
         'skippedRows': json['skippedRows'] == null ? undefined : json['skippedRows'],
         'warnings': json['warnings'] == null ? undefined : json['warnings'],
+        'firstDate': json['firstDate'] == null ? undefined : (new Date(json['firstDate'])),
+        'lastDate': json['lastDate'] == null ? undefined : (new Date(json['lastDate'])),
     };
 }
 
@@ -84,6 +98,8 @@ export function JournalImportResultToJSONTyped(value?: JournalImportResult | nul
         'importedEntries': value['importedEntries'],
         'skippedRows': value['skippedRows'],
         'warnings': value['warnings'],
+        'firstDate': value['firstDate'] == null ? value['firstDate'] : value['firstDate'].toISOString().substring(0,10),
+        'lastDate': value['lastDate'] == null ? value['lastDate'] : value['lastDate'].toISOString().substring(0,10),
     };
 }
 

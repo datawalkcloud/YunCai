@@ -139,6 +139,12 @@ namespace YunCai.Modules.Expenses.Application
         public int Updated { get; init; }
 
         public IReadOnlyList<ExpenseImportFailureDto> Failures { get; init; } = [];
+
+        /// <summary>本次写入单据的最早单据日期，供前端把列表期间自动切到数据所在月份；无写入时为空。</summary>
+        public DateOnly? FirstDate { get; init; }
+
+        /// <summary>本次写入单据的最晚单据日期，供前端把列表期间自动切到数据所在月份；无写入时为空。</summary>
+        public DateOnly? LastDate { get; init; }
     }
 
     /// <summary>费用单据导入失败明细。</summary>

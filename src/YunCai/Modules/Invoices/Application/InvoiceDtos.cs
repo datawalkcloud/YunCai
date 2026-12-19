@@ -330,6 +330,12 @@ namespace YunCai.Modules.Invoices.Application
 
         /// <summary>告警信息（重复发票号、金额非法等）。</summary>
         public IReadOnlyList<string> Warnings { get; init; } = [];
+
+        /// <summary>本次成功导入发票的最早开票日期，供前端把列表期间自动切到数据所在月份；无成功导入时为空。</summary>
+        public DateOnly? FirstDate { get; init; }
+
+        /// <summary>本次成功导入发票的最晚开票日期，供前端把列表期间自动切到数据所在月份；无成功导入时为空。</summary>
+        public DateOnly? LastDate { get; init; }
     }
 
     /// <summary>按标识批量操作发票的请求。</summary>

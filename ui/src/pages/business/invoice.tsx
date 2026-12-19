@@ -567,6 +567,16 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
             setImportResult(result);
             setImportFile(null);
             setShowImport(false);
+            // 导入的发票（或与库中重复的发票）开票日期取自文件/库，可能落在当前期间之外；
+            // 列表按期间过滤，不切期间会出现「导入成功/已存在却看不到」。
+            // 只要返回的日期范围与当前视图不重叠，就切到数据所在月份（新增与重复同规则）。
+            const first = result.firstDate ? fmtDate(result.firstDate) : "";
+            const last = result.lastDate ? fmtDate(result.lastDate) : "";
+            const outside = !!last && !!first && (last < period.startDate || first > period.endDate);
+            if (outside) {
+                const [y, m] = last.split("-").map(Number);
+                if (y && m) setUserPeriod(makePeriod(y, m));
+            }
             await data.reload();
             const warn = result.warnings?.length ? `，${result.warnings[0]}` : "";
             setAddToast(`导入完成：成功 ${result.imported ?? 0} 张，跳过 ${result.skipped ?? 0} 行${warn}`);
@@ -1644,7 +1654,17 @@ export function ExpenseBill() {
             if (res.error) {
                 setToast(res.error);
             } else {
-                setImportResult(res.data ?? null);
+                const result = res.data ?? null;
+                setImportResult(result);
+                // 导入单据的日期取自文件，可能落在当前期间之外；列表按期间过滤，
+                // 不切期间会「导入成功却看不到」。切到数据所在月份后再刷新。
+                const first = result?.firstDate ? fmtDate(result.firstDate) : "";
+                const last = result?.lastDate ? fmtDate(result.lastDate) : "";
+                const written = (result?.imported ?? 0) + (result?.updated ?? 0);
+                if (written > 0 && !!last && (last < period.startDate || first > period.endDate)) {
+                    const [y, m] = last.split("-").map(Number);
+                    if (y && m) setUserPeriod(makePeriod(y, m));
+                }
                 await reload();
             }
         } finally {

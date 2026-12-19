@@ -43,6 +43,18 @@ export interface InvoiceImportResult {
      * @memberof InvoiceImportResult
      */
     warnings?: Array<string>;
+    /**
+     * 本次成功导入发票的最早开票日期，供前端把列表期间自动切到数据所在月份；无成功导入时为空。
+     * @type {Date}
+     * @memberof InvoiceImportResult
+     */
+    firstDate?: Date | null;
+    /**
+     * 本次成功导入发票的最晚开票日期，供前端把列表期间自动切到数据所在月份；无成功导入时为空。
+     * @type {Date}
+     * @memberof InvoiceImportResult
+     */
+    lastDate?: Date | null;
 }
 
 /**
@@ -66,6 +78,8 @@ export function InvoiceImportResultFromJSONTyped(json: any, ignoreDiscriminator:
         'imported': json['imported'] == null ? undefined : json['imported'],
         'skipped': json['skipped'] == null ? undefined : json['skipped'],
         'warnings': json['warnings'] == null ? undefined : json['warnings'],
+        'firstDate': json['firstDate'] == null ? undefined : (new Date(json['firstDate'])),
+        'lastDate': json['lastDate'] == null ? undefined : (new Date(json['lastDate'])),
     };
 }
 
@@ -84,6 +98,8 @@ export function InvoiceImportResultToJSONTyped(value?: InvoiceImportResult | nul
         'imported': value['imported'],
         'skipped': value['skipped'],
         'warnings': value['warnings'],
+        'firstDate': value['firstDate'] == null ? value['firstDate'] : value['firstDate'].toISOString().substring(0,10),
+        'lastDate': value['lastDate'] == null ? value['lastDate'] : value['lastDate'].toISOString().substring(0,10),
     };
 }
 

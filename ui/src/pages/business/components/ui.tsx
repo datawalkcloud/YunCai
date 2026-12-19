@@ -531,6 +531,8 @@ export function Table({
             dataSource={dataRows}
             rowKey={(r) => r.__key}
             pagination={false}
+            // 固定布局：表头与表体共用同一套列宽，避免 rc-table 按内容各自测量导致的最后一列错位（如「操作」表头没对齐到「编辑/删除」）。
+            tableLayout="fixed"
             scroll={{ x: "max-content", ...(scrollY === undefined ? {} : { y: scrollY }) }}
             rowClassName={(row) => row.__style ? "" : "transition-colors"}
             locale={empty === undefined ? undefined : { emptyText: <div className="py-6">{empty}</div> }}

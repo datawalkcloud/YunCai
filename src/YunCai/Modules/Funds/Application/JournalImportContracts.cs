@@ -55,5 +55,11 @@ namespace YunCai.Modules.Funds.Application
 
         /// <summary>过程中的告警信息（如被跳过的行），不阻断导入。</summary>
         public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
+
+        /// <summary>本次成功导入分录的最早日期，供前端把日记账期间自动切到数据所在月份；无成功导入时为空。</summary>
+        public DateOnly? FirstDate { get; init; }
+
+        /// <summary>本次成功导入分录的最晚日期，供前端把日记账期间自动切到数据所在月份；无成功导入时为空。</summary>
+        public DateOnly? LastDate { get; init; }
     }
 }

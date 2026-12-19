@@ -1208,6 +1208,14 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 id: journalId,
                 file,
             })
+            // 导入分录的日期取自文件，可能落在当前期间之外；列表按期间过滤，
+            // 不切期间会「导入成功却看不到」。把期间扩到数据所在月份范围后再刷新。
+            if ((result.importedEntries ?? 0) > 0 && result.firstDate && result.lastDate) {
+                setPeriod([
+                    dayjs(result.firstDate).startOf("month").format("YYYY-MM-DD"),
+                    dayjs(result.lastDate).endOf("month").format("YYYY-MM-DD"),
+                ])
+            }
             await loadDetail(journalId)
             const summary = `共 ${result.totalRows ?? 0} 行，成功导入 ${result.importedEntries ?? 0} 条，跳过 ${result.skippedRows ?? 0} 行。`
             if ((result.skippedRows ?? 0) > 0) {

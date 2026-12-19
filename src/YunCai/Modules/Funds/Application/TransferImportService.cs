@@ -22,6 +22,12 @@ namespace YunCai.Modules.Funds.Application
 
         /// <summary>逐行告警（跳过原因）。</summary>
         public IReadOnlyList<string> Warnings { get; init; } = [];
+
+        /// <summary>本次成功导入转账的最早日期，供前端把列表期间自动切到数据所在月份；无成功导入时为空。</summary>
+        public DateOnly? FirstDate { get; init; }
+
+        /// <summary>本次成功导入转账的最晚日期，供前端把列表期间自动切到数据所在月份；无成功导入时为空。</summary>
+        public DateOnly? LastDate { get; init; }
     }
 
     /// <summary>
@@ -64,6 +70,9 @@ namespace YunCai.Modules.Funds.Application
             var warnings = new List<string>();
             var imported = 0;
             var skipped = 0;
+            // 成功导入转账的日期范围，供前端把列表期间自动切到数据所在月份。
+            DateOnly? firstDate = null;
+            DateOnly? lastDate = null;
 
             foreach (var row in rows)
             {
@@ -119,8 +128,10 @@ namespace YunCai.Modules.Funds.Application
                         ToJournalId = toId,
                         Amount = row.Amount,
                         Remark = string.IsNullOrWhiteSpace(row.Remark) ? null : row.Remark.Trim(),
-                    }, cancellationToken);
-                    imported++;
+                     }, cancellationToken);
+                     imported++;
+                     if (firstDate is null || row.Date < firstDate) firstDate = row.Date;
+                     if (lastDate is null || row.Date > lastDate) lastDate = row.Date;
                 }
                 catch (JournalException ex)
                 {
@@ -135,6 +146,8 @@ namespace YunCai.Modules.Funds.Application
                 Imported = imported,
                 Skipped = skipped,
                 Warnings = warnings,
+                FirstDate = firstDate,
+                LastDate = lastDate,
             };
         }
 

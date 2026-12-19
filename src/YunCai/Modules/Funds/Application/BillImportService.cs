@@ -47,6 +47,17 @@ namespace YunCai.Modules.Funds.Application
             var warnings = new List<string>();
             var imported = 0;
             var skipped = 0;
+            // 成功导入票据的出票日范围，供前端把列表期间自动切到数据所在月份。
+            DateOnly? firstDate = null;
+            DateOnly? lastDate = null;
+
+            // 预载已有票据号 → 出票日。重复票据在跳过时把视图定位到原票所在月份，
+            // 否则会出现「提示已存在、列表里却看不到」。
+            var existingBillDates = new Dictionary<string, DateOnly>(StringComparer.OrdinalIgnoreCase);
+            foreach (var b in await _billService.GetRangeAsync(accountSetId, null, null, cancellationToken))
+            {
+                existingBillDates[b.BillNo] = b.IssueDate;
+            }
 
             foreach (var row in rows)
             {
@@ -68,6 +79,17 @@ namespace YunCai.Modules.Funds.Application
                 {
                     skipped++;
                     warnings.Add($"第 {row.RowNumber} 行：票据金额须大于 0，已跳过。");
+                    continue;
+                }
+
+                // 票据号已登记：跳过，但把出票日纳入范围，让前端切到该票所在月份。
+                var billNoKey = row.BillNo.Trim();
+                if (existingBillDates.TryGetValue(billNoKey, out var dupIssueDate))
+                {
+                    skipped++;
+                    warnings.Add($"票据号「{billNoKey}」已存在，已跳过。");
+                    if (firstDate is null || dupIssueDate < firstDate) firstDate = dupIssueDate;
+                    if (lastDate is null || dupIssueDate > lastDate) lastDate = dupIssueDate;
                     continue;
                 }
 
@@ -93,8 +115,10 @@ namespace YunCai.Modules.Funds.Application
                         Transferable = row.Transferable,
                         Status = row.Status,
                         Remark = row.Remark,
-                    }, cancellationToken);
-                    imported++;
+                     }, cancellationToken);
+                     imported++;
+                     if (firstDate is null || row.IssueDate < firstDate) firstDate = row.IssueDate;
+                     if (lastDate is null || row.IssueDate > lastDate) lastDate = row.IssueDate;
                 }
                 catch (BillException ex)
                 {
@@ -109,6 +133,8 @@ namespace YunCai.Modules.Funds.Application
                 Imported = imported,
                 Skipped = skipped,
                 Warnings = warnings,
+                FirstDate = firstDate,
+                LastDate = lastDate,
             };
         }
 
