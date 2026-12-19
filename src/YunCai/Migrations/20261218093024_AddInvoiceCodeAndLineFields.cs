@@ -8,54 +8,26 @@ namespace YunCai.Migrations
     public partial class AddInvoiceCodeAndLineFields : Migration
     {
         /// <inheritdoc />
+        // 幂等迁移：开发库可能已由手工/半途中建好这些列，用 IF NOT EXISTS 只补真正缺失的部分，避免 42701 重复列冲突。
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<string>(
-                name: "invoice_code",
-                table: "invoices",
-                type: "character varying(20)",
-                maxLength: 20,
-                nullable: true);
-
-            migrationBuilder.AddColumn<decimal>(
-                name: "quantity",
-                table: "invoice_lines",
-                type: "numeric(18,8)",
-                nullable: true);
-
-            migrationBuilder.AddColumn<string>(
-                name: "spec",
-                table: "invoice_lines",
-                type: "character varying(100)",
-                maxLength: 100,
-                nullable: true);
-
-            migrationBuilder.AddColumn<string>(
-                name: "unit",
-                table: "invoice_lines",
-                type: "character varying(20)",
-                maxLength: 20,
-                nullable: true);
+            migrationBuilder.Sql(@"
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS invoice_code character varying(20);
+ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS quantity numeric(18,8);
+ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS spec character varying(100);
+ALTER TABLE invoice_lines ADD COLUMN IF NOT EXISTS unit character varying(20);
+");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "invoice_code",
-                table: "invoices");
-
-            migrationBuilder.DropColumn(
-                name: "quantity",
-                table: "invoice_lines");
-
-            migrationBuilder.DropColumn(
-                name: "spec",
-                table: "invoice_lines");
-
-            migrationBuilder.DropColumn(
-                name: "unit",
-                table: "invoice_lines");
+            migrationBuilder.Sql(@"
+ALTER TABLE invoices DROP COLUMN IF EXISTS invoice_code;
+ALTER TABLE invoice_lines DROP COLUMN IF EXISTS quantity;
+ALTER TABLE invoice_lines DROP COLUMN IF EXISTS spec;
+ALTER TABLE invoice_lines DROP COLUMN IF EXISTS unit;
+");
         }
     }
 }
