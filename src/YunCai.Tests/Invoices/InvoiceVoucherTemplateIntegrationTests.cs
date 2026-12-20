@@ -42,6 +42,7 @@ public sealed class InvoiceVoucherTemplateIntegrationTests : IDisposable
             new JournalRepository(_db.Context),
             new AccountRepository(_db.Context),
             _vouchers,
+            new InvoiceAttachmentRepository(_db.Context),
             _templateService);
     }
 

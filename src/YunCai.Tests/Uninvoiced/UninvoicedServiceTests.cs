@@ -36,7 +36,8 @@ public sealed class UninvoicedServiceTests : IDisposable
             new AccountSetRepository(_db.Context),
             _docs,
             new AccountRepository(_db.Context),
-            _vouchers);
+            _vouchers,
+            new UninvoicedAttachmentRepository(_db.Context));
     }
 
     public void Dispose() => _db.Dispose();

@@ -8,6 +8,9 @@ namespace YunCai.Modules.Uninvoiced.Domain
         /// <summary>列出某张单据的全部附件元数据（不含文件内容）。</summary>
         Task<IReadOnlyList<UninvoicedAttachmentInfo>> ListByDocAsync(Guid docId, CancellationToken cancellationToken = default);
 
+        /// <summary>按单据标识批量统计附件数量（一次查询，供列表「附件(N)」用）；无附件的单据不出现在结果里。</summary>
+        Task<Dictionary<Guid, int>> CountByDocIdsAsync(IReadOnlyCollection<Guid> docIds, CancellationToken cancellationToken = default);
+
         /// <summary>获取单个附件（含文件内容）。</summary>
         Task<UninvoicedAttachment?> GetAsync(Guid docId, Guid attachmentId, CancellationToken cancellationToken = default);
 

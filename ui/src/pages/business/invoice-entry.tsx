@@ -21,8 +21,24 @@ import {
     Toast,
 } from "./components/ui";
 import { apiErrorMessage } from "@/lib/api-client";
+import type { InvoiceDto } from "@/apis-gen";
 
 type Kind = "sales" | "purchase";
+
+/**
+ * 表单实际支持的票种（按方向）。
+ * 录入表单对所有票种都是同一套字段，只有无票记录（未开具发票 / 未取得发票）有专门逻辑：
+ * 免填票号、后端生成占位号、进项税率锁 0。因此菜单只列真正有区分意义的几类，
+ * 机动车 / 二手车 / 通行费 / 客票等细分票种统一由「其他发票」兜底——它们走同一张表单，
+ * 硬列出来只会让人误以为系统为每种票种做了专门字段。
+ */
+export const invoiceTypesFor = (kind: Kind): string[] => [
+    "增值税专用发票",
+    "增值税普通发票",
+    "电子发票",
+    kind === "sales" ? "未开具发票" : "未取得发票",
+    "其他发票",
+];
 
 /** 明细行草稿：金额 / 税率按字符串暂存，提交时转数字并算税额。 */
 type EntryLine = {
@@ -103,34 +119,58 @@ async function fetchTemplates(token: string, accountSetId: string, direction: nu
 
 export function InvoiceEntryDialog({
     kind,
+    initialInvoiceType,
+    editing,
     token,
     accountSetId,
     onClose,
     onSaved,
 }: {
     kind: Kind;
+    /** 从悬浮菜单选中的票种；快速新增时为空，按方向给默认值。 */
+    initialInvoiceType?: string;
+    /** 传入则为编辑既有发票（回填并走 PUT），为空则为新增。 */
+    editing?: InvoiceDto | null;
     token: string;
     accountSetId: string;
     onClose: () => void;
     onSaved: () => void;
 }) {
     const isSales = kind === "sales";
-    const typeOptions = isSales
-        ? ["增值税专用发票", "增值税普通发票", "电子发票", "未开具发票"]
-        : ["增值税专用发票", "增值税普通发票", "电子发票", "未取得发票"];
+    const isEdit = !!editing?.id;
+    // 完整票种清单与悬浮菜单同源；方向只决定无票记录用哪个名称，不裁掉其他票种。
+    const typeOptions: string[] = invoiceTypesFor(kind);
 
-    const [invoiceType, setInvoiceType] = useState("增值税专用发票");
-    const [issueDate, setIssueDate] = useState("");
-    const [inputDate, setInputDate] = useState(today());
-    const [partnerName, setPartnerName] = useState("");
-    const [partnerTaxNo, setPartnerTaxNo] = useState("");
-    const [invoiceNo, setInvoiceNo] = useState("");
-    const [projectId, setProjectId] = useState("");
-    const [departmentId, setDepartmentId] = useState("");
-    const [employeeId, setEmployeeId] = useState("");
-    const [voucherTemplateId, setVoucherTemplateId] = useState("");
-    const [remark, setRemark] = useState("");
-    const [lines, setLines] = useState<EntryLine[]>([emptyLine()]);
+    // 税率兼容后端小数（0.13）与百分数（13）两种口径，回填统一成百分数字符串。
+    const rateToPercent = (v?: number | null): string => (v == null ? "" : String(v > 0 && v < 1 ? Math.round(v * 100) : v));
+    const dayOnly = (v?: Date | string | null): string => (v ? new Date(v).toISOString().substring(0, 10) : "");
+
+    const [invoiceType, setInvoiceType] = useState<string>(
+        editing?.invoiceType || (initialInvoiceType && typeOptions.includes(initialInvoiceType) ? initialInvoiceType : "增值税专用发票"),
+    );
+    const [issueDate, setIssueDate] = useState(dayOnly(editing?.issueDate));
+    const [inputDate, setInputDate] = useState(dayOnly(editing?.inputDate) || today());
+    const [partnerName, setPartnerName] = useState(editing?.partnerName ?? "");
+    const [partnerTaxNo, setPartnerTaxNo] = useState(editing?.partnerTaxNo ?? "");
+    const [invoiceNo, setInvoiceNo] = useState(editing?.invoiceNo ?? "");
+    const [projectId, setProjectId] = useState(editing?.projectId ?? "");
+    const [departmentId, setDepartmentId] = useState(editing?.departmentId ?? "");
+    const [employeeId, setEmployeeId] = useState(editing?.employeeId ?? "");
+    const [voucherTemplateId, setVoucherTemplateId] = useState(editing?.voucherTemplateId ?? "");
+    const [remark, setRemark] = useState(editing?.remark ?? "");
+    const [lines, setLines] = useState<EntryLine[]>(
+        editing?.lines && editing.lines.length > 0
+            ? editing.lines.map((l) => ({
+                  goodsName: l.goodsName ?? "",
+                  amount: String(l.amount ?? ""),
+                  taxRate: rateToPercent(l.taxRate),
+                  taxItem: l.taxItem ?? "",
+                  taxMethod: l.taxMethod == null ? "" : String(l.taxMethod),
+                  stampTaxItem: l.stampTaxItem ?? "",
+                  stampTaxSubitem: l.stampTaxSubitem ?? "",
+              }))
+            : [emptyLine()],
+    );
     const [busy, setBusy] = useState(false);
     const [toast, setToast] = useState<{ text: string; type: "success" | "error" | "warning" } | null>(null);
 
@@ -237,17 +277,22 @@ export function InvoiceEntryDialog({
                     stampTaxSubitem: l.stampTaxSubitem.trim() || null,
                 })),
             };
-            const res = await fetch(`/api/accountsets/${accountSetId}/invoices?direction=${isSales ? 1 : 2}`, {
-                method: "POST",
-                headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-            });
+            const res = await fetch(
+                isEdit
+                    ? `/api/accountsets/${accountSetId}/invoices/${editing!.id}`
+                    : `/api/accountsets/${accountSetId}/invoices?direction=${isSales ? 1 : 2}`,
+                {
+                    method: isEdit ? "PUT" : "POST",
+                    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+                    body: JSON.stringify(body),
+                },
+            );
             if (!res.ok) {
-                setToast({ text: await apiErrorMessage(await res.json().catch(() => null), "登记失败"), type: "error" });
+                setToast({ text: await apiErrorMessage(await res.json().catch(() => null), isEdit ? "保存失败" : "登记失败"), type: "error" });
                 return;
             }
-            const created = (await res.json().catch(() => null)) as { id?: string } | null;
-            const invoiceId = created?.id;
+            const saved = (await res.json().catch(() => null)) as { id?: string } | null;
+            const invoiceId = saved?.id ?? editing?.id;
 
             // 附件：发票保存拿到 id 后逐个上传（multipart，不设 Content-Type，交给浏览器带 boundary）。
             let uploaded = 0;
@@ -270,19 +315,20 @@ export function InvoiceEntryDialog({
                 }
             }
 
+            const doneWord = isEdit ? "发票已更新" : "发票已登记";
             if (files.length === 0) {
-                setToast({ text: "发票已登记", type: "success" });
+                setToast({ text: doneWord, type: "success" });
             } else if (!invoiceId) {
-                setToast({ text: "发票已登记，但未取到发票标识，附件未能上传。", type: "warning" });
+                setToast({ text: `${doneWord}，但未取到发票标识，附件未能上传。`, type: "warning" });
             } else if (failed > 0) {
-                setToast({ text: `发票已登记，${uploaded} 个附件已上传，${failed} 个上传失败。`, type: "warning" });
+                setToast({ text: `${doneWord}，${uploaded} 个附件已上传，${failed} 个上传失败。`, type: "warning" });
             } else {
-                setToast({ text: `发票已登记，${uploaded} 个附件已上传。`, type: "success" });
+                setToast({ text: `${doneWord}，${uploaded} 个附件已上传。`, type: "success" });
             }
             onSaved();
             onClose();
         } catch (e) {
-            setToast({ text: e instanceof Error ? e.message : "登记失败", type: "error" });
+            setToast({ text: e instanceof Error ? e.message : isEdit ? "保存失败" : "登记失败", type: "error" });
         } finally {
             setBusy(false);
         }
@@ -290,7 +336,7 @@ export function InvoiceEntryDialog({
 
     return (
         <Dialog
-            title={isSales ? "新增销项发票" : "新增进项发票"}
+            title={isEdit ? "编辑发票" : isSales ? "新增销项发票" : "新增进项发票"}
             width={920}
             onClose={onClose}
             footer={

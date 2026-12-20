@@ -107,6 +107,9 @@ namespace YunCai.Modules.Invoices.Application
 
         public string StatusText { get; init; } = null!;
 
+        /// <summary>附件数量（列表「附件(N)」用，不含文件内容）。</summary>
+        public int AttachmentCount { get; init; }
+
         public IReadOnlyList<InvoiceLineDto> Lines { get; init; } = [];
 
         public static string StatusTextOf(InvoiceStatus status) => status switch

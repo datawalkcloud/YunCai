@@ -8,6 +8,9 @@ namespace YunCai.Modules.Invoices.Domain
         /// <summary>列出某张发票的全部附件元数据（不含文件内容）。</summary>
         Task<IReadOnlyList<InvoiceAttachmentInfo>> ListByInvoiceAsync(Guid invoiceId, CancellationToken cancellationToken = default);
 
+        /// <summary>按发票标识批量统计附件数量（一次查询，供列表「附件(N)」用）；无附件的发票不出现在结果里。</summary>
+        Task<Dictionary<Guid, int>> CountByInvoiceIdsAsync(IReadOnlyCollection<Guid> invoiceIds, CancellationToken cancellationToken = default);
+
         /// <summary>获取单个附件（含文件内容）。</summary>
         Task<InvoiceAttachment?> GetAsync(Guid invoiceId, Guid attachmentId, CancellationToken cancellationToken = default);
 

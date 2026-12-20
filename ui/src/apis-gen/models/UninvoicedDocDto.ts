@@ -148,6 +148,12 @@ export interface UninvoicedDocDto {
      */
     statusText?: string;
     /**
+     * 附件数量（列表「附件(N)」用）。
+     * @type {number}
+     * @memberof UninvoicedDocDto
+     */
+    attachmentCount?: number;
+    /**
      * 
      * @type {Array<UninvoicedLineDto>}
      * @memberof UninvoicedDocDto
@@ -192,6 +198,7 @@ export function UninvoicedDocDtoFromJSONTyped(json: any, ignoreDiscriminator: bo
         'voucherText': json['voucherText'] == null ? undefined : json['voucherText'],
         'status': json['status'] == null ? undefined : json['status'],
         'statusText': json['statusText'] == null ? undefined : json['statusText'],
+        'attachmentCount': json['attachmentCount'] == null ? undefined : json['attachmentCount'],
         'lines': json['lines'] == null ? undefined : ((json['lines'] as Array<any>).map(UninvoicedLineDtoFromJSON)),
     };
 }
@@ -227,6 +234,7 @@ export function UninvoicedDocDtoToJSONTyped(value?: UninvoicedDocDto | null, ign
         'voucherText': value['voucherText'],
         'status': value['status'],
         'statusText': value['statusText'],
+        'attachmentCount': value['attachmentCount'],
         'lines': value['lines'] == null ? undefined : ((value['lines'] as Array<any>).map(UninvoicedLineDtoToJSON)),
     };
 }

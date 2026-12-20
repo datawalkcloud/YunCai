@@ -45,6 +45,7 @@ import type { Col, Row } from "./components/ui";
 import { pickToStep } from "./components/usePeriodStepper";
 import { StatusPill } from "@/components/page/status-pill";
 import { VoucherDetailSheet } from "@/components/ledger/VoucherDetailSheet";
+import { AttachmentDrawer } from "./components/AttachmentDrawer";
 import { AccountsApi, ExpensesApi, InvoicesApi, type AccountDto, type ExpenseBillDto, type ExpenseImportResultDto, type InvoiceDto, type InvoiceFundOverviewRowDto, type InvoiceImportResult, type InvoiceSummaryDto } from "@/apis-gen";
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
@@ -54,7 +55,7 @@ import { printPdf } from "@/lib/print-pdf";
 import { fmtAmount } from "@/lib/format";
 import { fetchTaxTasks, getTaxPortalLoginStatus, type TaxTaskRow } from "@/lib/tax-portal";
 import { InvoiceFetchDialog, TAX_INVOICE_SOURCE } from "./invoice-fetch-dialog";
-import { InvoiceEntryDialog } from "./invoice-entry";
+import { InvoiceEntryDialog, invoiceTypesFor } from "./invoice-entry";
 import { previewVouchers } from "@/api/invoice-templates";
 
 /** 后端日期字段运行时是 Date，统一按 yyyy-MM-dd 展示。 */
@@ -310,28 +311,16 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     const data = useInvoiceData(kind === "sales" ? 1 : 2, period.startDate, period.endDate);
     const { token } = useAuth();
     const accountSetId = useCurrentAccountSetId() ?? "";
-    const [showAdd, setShowAdd] = useState(false);
-    const [addForm] = Form.useForm();
-    /** 发票种类联动：无票种类时发票号码由系统生成、免填。 */
-    const addInvoiceType = Form.useWatch("invoiceType", addForm);
-    // 无票种类（随方向）：销项「未开具发票」/ 进项「未取得发票」。
-    const isUninvoicedType =
-        (kind === "sales" && addInvoiceType === "未开具发票") ||
-        (kind === "purchase" && addInvoiceType === "未取得发票");
-    // 进项无票费用不得抵扣进项，税率锁定 0。
-    const lockZeroTax = kind === "purchase" && isUninvoicedType;
-    // 切到进项无票时把税率清零，避免禁用框里仍显示上次的 13 造成误解。
-    useEffect(() => {
-        if (lockZeroTax) {
-            addForm.setFieldValue("taxRate", 0);
-        }
-    }, [lockZeroTax, addForm]);
-    const [addToast, setAddToast] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [addToast, setAddToast] = useState<string | null>(null);
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [showVoucher, setShowVoucher] = useState(false);
     /** 点击「关联凭证」下钻查看的凭证 id；为空表示抽屉关闭。 */
     const [detailVoucherId, setDetailVoucherId] = useState<string | null>(null);
+    /** 点击「编辑」打开录入弹窗的发票；为空表示新增。 */
+    const [editingInvoice, setEditingInvoice] = useState<InvoiceDto | null>(null);
+    /** 点击「附件」打开附件抽屉的发票；为空表示抽屉关闭。 */
+    const [attachmentInvoice, setAttachmentInvoice] = useState<InvoiceDto | null>(null);
     /** 生成凭证弹窗：三个科目留空（"auto"）时由后端按方向取默认科目；凭证字默认「记」，日期默认取开票日期。 */
     const [voucherForm, setVoucherForm] = useState({ counterAccountId: "auto", subjectAccountId: "auto", taxAccountId: "auto", word: "记", date: "" });
     /** 生成凭证弹窗的模板试算提示：命中一致模板时为模板名，多张命中不同模板时为说明文案。 */
@@ -352,6 +341,47 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     const [showFetch, setShowFetch] = useState(false);
     /** 增强录入弹窗（新组件）：分区表单，含辅助核算 / 模板 / 多行明细 / 税务字段。 */
     const [showEntry, setShowEntry] = useState(false);
+    /** 悬浮菜单选中的票种；为空表示「快速新增」，由弹窗按方向给默认票种。 */
+    const [entryInvoiceType, setEntryInvoiceType] = useState<string | undefined>(undefined);
+    const openEntry = (invoiceType?: string) => {
+        setEditingInvoice(null);
+        setEntryInvoiceType(invoiceType);
+        setShowEntry(true);
+    };
+    /** 编辑既有发票：回填录入弹窗并走 PUT。 */
+    const openEdit = (inv: InvoiceDto) => {
+        setEntryInvoiceType(undefined);
+        setEditingInvoice(inv);
+        setShowEntry(true);
+    };
+    /** 删除单张发票：走单条删除端点，已入账的由后端拒绝并回文案。 */
+    const deleteInvoice = (inv: InvoiceDto) => {
+        if (!token || !accountSetId || busy || !inv.id) {
+            return;
+        }
+        if (!window.confirm(`确定删除发票「${inv.invoiceNo || inv.partnerName || ""}」？`)) {
+            return;
+        }
+        setBusy(true);
+        void (async () => {
+            try {
+                const res = await fetch(`/api/accountsets/${accountSetId}/invoices/${inv.id}`, {
+                    method: "DELETE",
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                if (!res.ok) {
+                    setAddToast(await apiErrorMessage(await res.json().catch(() => null), "删除失败"));
+                    return;
+                }
+                setAddToast("发票已删除");
+                await data.reload();
+            } catch (e) {
+                setAddToast(await apiErrorMessage(e, "删除失败"));
+            } finally {
+                setBusy(false);
+            }
+        })();
+    };
     /** 补票冲销：真实发票与未开票收入的匹配建议（仅销项）。 */
     const [offsetSuggestions, setOffsetSuggestions] = useState<OffsetSuggestion[]>([]);
     const [showOffset, setShowOffset] = useState(false);
@@ -371,65 +401,6 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     const allSelected = data.invoices.length > 0 && data.invoices.every((inv) => selected.has(inv.id ?? ""));
     const toggleAll = () =>
         setSelected(allSelected ? new Set() : new Set(data.invoices.map((inv) => inv.id ?? "")));
-
-    const createInvoice = async () => {
-        if (!token || !accountSetId || busy) {
-            return;
-        }
-        // 必填校验交给 antd Form，错误直接显示在对应字段下方，不再用全局提示条。
-        const values = await addForm.validateFields().catch(() => null);
-        if (!values) {
-            return;
-        }
-        // 无票种类：销项「未开具发票」(未开票收入) / 进项「未取得发票」(无票费用)，均无需真实发票号码，票号由后端生成占位号。
-        const isUninvoiced =
-            (kind === "sales" && values.invoiceType === "未开具发票") ||
-            (kind === "purchase" && values.invoiceType === "未取得发票");
-        setBusy(true);
-        try {
-            const amount = Number(values.amount) || 0;
-            // 进项无票费用：没有扣税凭证不得抵扣进项，税率强制 0，全额计入成本。
-            const rate = kind === "purchase" && isUninvoiced ? 0 : Number(values.taxRate) || 0;
-            await new InvoicesApi(apiConfig(token!)).accountsetsAccountSetIdInvoicesPost({
-                accountSetId,
-                direction: kind === "sales" ? 1 : 2,
-                saveInvoiceRequest: {
-                    invoiceType: values.invoiceType,
-                    inputDate: new Date(),
-                    issueDate: new Date(values.issueDate.format("YYYY-MM-DD")),
-                    invoiceNo: isUninvoiced ? "" : String(values.invoiceNo).trim(),
-                    partnerName: String(values.partnerName).trim(),
-                    lines: [
-                        {
-                            // 商品名称留空时给个有意义的默认值：未开票收入用「未开票收入」、无票费用用「无票费用」，
-                            // 绝不能用发票种类（否则列表「商品名称」会显示成「未开具发票 / 未取得发票」）。
-                            goodsName:
-                                String(values.goodsName ?? "").trim() ||
-                                (isUninvoiced ? (kind === "sales" ? "未开票收入" : "无票费用") : values.invoiceType),
-                            amount,
-                            taxRate: rate,
-                            taxAmount: Math.round(amount * rate) / 100,
-                        },
-                    ],
-                },
-            });
-            setShowAdd(false);
-            // 开票日期若落在当前期间之外（例如账套工作期间是去年，登记本月发票），
-            // 自动把期间切到开票月份，避免「提示已登记却在列表看不见」。
-            const issued = values.issueDate.format("YYYY-MM-DD");
-            if (issued && (issued < period.startDate || issued > period.endDate)) {
-                const [y, m] = issued.split("-").map(Number);
-                if (y && m) setUserPeriod(makePeriod(y, m));
-            }
-            addForm.resetFields();
-            setAddToast("发票已登记");
-            await data.reload();
-        } catch (e) {
-            setAddToast(await apiErrorMessage(e, "登记失败"));
-        } finally {
-            setBusy(false);
-        }
-    };
 
     /** 拉取补票冲销建议（仅销项）：真实发票与未开票收入按同客户+同属期+同金额配对。 */
     const loadOffsetSuggestions = useCallback(async () => {
@@ -870,7 +841,8 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
         { key: "total", title: "价税合计", align: "right", width: "110px" },
         { key: "voucher", title: "关联凭证", width: "110px" },
         { key: "source", title: "发票来源", width: "110px" },
-        { key: "status", title: "操作", width: "80px" },
+        { key: "state", title: "状态", width: "90px" },
+        { key: "status", title: "操作", width: "170px" },
     ];
     const tabs = kind === "sales" ? ["销项发票", "商品明细"] : ["进项发票", "商品明细", "暂不入账发票"];
     return (
@@ -892,7 +864,20 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                         <CheckBox label="显示所有信息" checked={showAll} onChange={setShowAll} />
                         {kind === "sales" && <WipBtn title="开具发票建设中，后端未提供端点">开具发票</WipBtn>}
                         <Btn title="从电子税务局取回开票日期落在本期间的发票" onClick={() => setShowFetch(true)}>一键取票</Btn>
-                        <Btn variant="primary" dropdown onClick={() => setShowEntry(true)}>新增发票</Btn>
+                        <Dropdown
+                            trigger={["hover", "click"]}
+                            placement="bottomLeft"
+                            menu={{
+                                items: [
+                                    { key: "quick", label: "快速新增" },
+                                    { type: "divider" },
+                                    ...invoiceTypesFor(kind).map((type) => ({ key: type, label: type })),
+                                ],
+                                onClick: ({ key }) => openEntry(key === "quick" ? undefined : key),
+                            }}
+                        >
+                            <Btn variant="primary" dropdown>新增发票</Btn>
+                        </Dropdown>
                         <ExportBtn disabled={busy} title="导出当前期间的发票为 .xlsx" onClick={() => void exportInvoices()}>导出</ExportBtn>
                         <Btn dropdown title="从 .xlsx 导入发票" onClick={() => setShowImport(true)}>导入</Btn>
                         <PrintBtn disabled={busy} onClick={() => void printInvoices()} title="打印当前期间的发票清单（后端生成 PDF）">打印列表</PrintBtn>
@@ -991,13 +976,18 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                                         inv.voucherText
                                     ),
                                 source: inv.source,
+                                state: <StatusPill tone={invoiceStatusTone(inv.statusText)}>{inv.statusText}</StatusPill>,
                                 status: (
                                     <div className="flex flex-col items-start gap-0.5">
-                                        <StatusPill tone={invoiceStatusTone(inv.statusText)}>{inv.statusText}</StatusPill>
+                                        <div className="flex items-center gap-x-3">
+                                            <LinkAction onClick={() => openEdit(inv)} title="编辑发票">编辑</LinkAction>
+                                            <LinkAction onClick={() => deleteInvoice(inv)} title="删除发票">删除</LinkAction>
+                                            <LinkAction onClick={() => setAttachmentInvoice(inv)} title="查看 / 管理附件">附件({inv.attachmentCount ?? 0})</LinkAction>
+                                        </div>
                                         {inv.voucherId && (
                                             <div className="flex gap-1.5">
                                                 <LinkAction onClick={() => regenerateVoucher(inv)}>重新生成</LinkAction>
-                                                <LinkAction danger onClick={() => deleteVoucher(inv)}>删除凭证</LinkAction>
+                                                <LinkAction onClick={() => deleteVoucher(inv)}>删除凭证</LinkAction>
                                             </div>
                                         )}
                                     </div>
@@ -1010,74 +1000,6 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
             </div>
             {/* 真实数据不足一页时隐藏分页控件，不显示假页码 */}
             <Pager total={data.invoices.length} />
-            {/* 新增发票弹窗 */}
-            {showAdd && (
-                <Dialog
-                    title={kind === "sales" ? "新增销项发票" : "新增进项发票"}
-                    onClose={() => setShowAdd(false)}
-                    footer={
-                        <div className="flex justify-center gap-3">
-                            <Btn variant="primary" onClick={() => void createInvoice()}>
-                                保存
-                            </Btn>
-                            <Btn onClick={() => setShowAdd(false)}>取消</Btn>
-                        </div>
-                    }
-                >
-                    <Form
-                        form={addForm}
-                        layout="horizontal"
-                        labelAlign="right"
-                        labelCol={{ style: { width: 110 } }}
-                        wrapperCol={{ style: { width: 240 } }}
-                        initialValues={{ invoiceType: "增值税专用发票", taxRate: 13 }}
-                        className="px-1 text-[13px] text-(--foreground)"
-                    >
-                        <Form.Item label="发票种类" name="invoiceType">
-                            <AntSelect
-                                options={(kind === "sales"
-                                    ? ["增值税专用发票", "增值税普通发票", "电子发票", "未开具发票"]
-                                    : ["增值税专用发票", "增值税普通发票", "电子发票", "未取得发票"]
-                                ).map((v) => ({ value: v, label: v }))}
-                            />
-                        </Form.Item>
-                        {isUninvoicedType && (
-                            <Form.Item wrapperCol={{ offset: 0, style: { maxWidth: 460 } }}>
-                                <HintBox>
-                                    {kind === "sales"
-                                        ? "用于电商顾客不要票、跨境不对个人开票的未开票收入：无需填发票号码，保存后照常出现在销项列表，勾选即可生成「借 应收账款 / 贷 收入、贷 销项税额」凭证确认销售额。"
-                                        : "用于无法取得发票的费用（无票费用）：无需填发票号码；无扣税凭证不得抵扣进项，税率按 0，全额计入成本，生成「借 费用 / 贷 应付账款」凭证。"}
-                                </HintBox>
-                            </Form.Item>
-                        )}
-                        <Form.Item label="开票日期" name="issueDate" rules={[{ required: true, message: "请选择开票日期" }]}>
-                            <DatePicker className="w-full" placeholder="请选择" />
-                        </Form.Item>
-                        <Form.Item
-                            label="发票号码"
-                            name="invoiceNo"
-                            rules={[{ required: !isUninvoicedType, message: "请填写发票号码" }]}
-                        >
-                            <Input
-                                disabled={isUninvoicedType}
-                                placeholder={isUninvoicedType ? "系统自动生成" : undefined}
-                            />
-                        </Form.Item>
-                        <Form.Item label={kind === "sales" ? "客户名称" : "供应商名称"} name="partnerName" rules={[{ required: true, message: "请填写名称" }]}>
-                            <Input />
-                        </Form.Item>
-                        <Form.Item label="商品名称" name="goodsName">
-                            <Input placeholder={isUninvoicedType ? (kind === "sales" ? "未开票收入" : "无票费用") : undefined} />
-                        </Form.Item>
-                        <Form.Item label="不含税金额" name="amount">
-                            <InputNumber className="w-full" min={0} controls={false} />
-                        </Form.Item>
-                        <Form.Item label="税率(%)" name="taxRate">
-                            <InputNumber className="w-full" min={0} max={100} controls={false} disabled={lockZeroTax} />
-                        </Form.Item>
-                    </Form>
-                </Dialog>
-            )}
             {/* 补票冲销弹窗 */}
             {showOffset && (
                 <Dialog
@@ -1155,6 +1077,14 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                 token={token}
                 voucherId={detailVoucherId}
                 onOpenChange={(open) => !open && setDetailVoucherId(null)}
+            />
+            <AttachmentDrawer
+                open={!!attachmentInvoice}
+                baseUrl={attachmentInvoice?.id ? `/api/accountsets/${accountSetId}/invoices/${attachmentInvoice.id}` : ""}
+                title={`发票附件 · ${attachmentInvoice?.invoiceNo || attachmentInvoice?.partnerName || ""}`}
+                token={token}
+                onClose={() => setAttachmentInvoice(null)}
+                onChanged={() => void data.reload()}
             />
             {/* 生成凭证弹窗：科目留空由后端按发票方向取默认科目 */}
             {showVoucher && (
@@ -1272,10 +1202,16 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
             )}
             {showEntry && token && accountSetId && (
                 <InvoiceEntryDialog
+                    key={editingInvoice?.id ?? "new"}
                     kind={kind}
+                    initialInvoiceType={entryInvoiceType}
+                    editing={editingInvoice}
                     token={token}
                     accountSetId={accountSetId}
-                    onClose={() => setShowEntry(false)}
+                    onClose={() => {
+                        setShowEntry(false);
+                        setEditingInvoice(null);
+                    }}
                     onSaved={() => void data.reload()}
                 />
             )}

@@ -29,6 +29,7 @@ namespace YunCai.Modules.Invoices.Application
         private readonly BookingAccountResolver _accountResolver;
         private readonly IAccountRepository _accountRepository;
         private readonly InvoiceVoucherTemplateService? _templateService;
+        private readonly IInvoiceAttachmentRepository _attachmentRepository;
 
         public InvoiceService(
             IAccountSetRepository accountSetRepository,
@@ -36,6 +37,7 @@ namespace YunCai.Modules.Invoices.Application
             IJournalRepository journalRepository,
             IAccountRepository accountRepository,
             IVoucherRepository voucherRepository,
+            IInvoiceAttachmentRepository attachmentRepository,
             InvoiceVoucherTemplateService? templateService = null)
         {
             _accountSetRepository = accountSetRepository;
@@ -45,6 +47,7 @@ namespace YunCai.Modules.Invoices.Application
             _accountResolver = new BookingAccountResolver(accountRepository);
             _accountRepository = accountRepository;
             _templateService = templateService;
+            _attachmentRepository = attachmentRepository;
         }
 
         /// <summary>按方向与日期区间查询发票列表（含明细行）。</summary>
@@ -62,7 +65,11 @@ namespace YunCai.Modules.Invoices.Application
             // 关联凭证字号需要凭证实体；顺带自愈指向已删除凭证的残留引用。
             var vouchersById = await LoadVouchersByIdAsync(accountSetId, cancellationToken);
             await HealStaleVoucherLinksAsync(invoices, vouchersById, cancellationToken);
-            return invoices.Select(i => ToDto(i, VoucherTextOf(i, vouchersById))).ToList();
+            var attachmentCounts = await _attachmentRepository.CountByInvoiceIdsAsync(
+                invoices.Select(i => i.Id).ToList(), cancellationToken);
+            return invoices
+                .Select(i => ToDto(i, VoucherTextOf(i, vouchersById), attachmentCounts.GetValueOrDefault(i.Id)))
+                .ToList();
         }
 
         /// <summary>列表合计（金额 / 税额 / 价税合计）。</summary>
@@ -1094,7 +1101,7 @@ namespace YunCai.Modules.Invoices.Application
             return voucher is null || voucher.DeletedAt is not null ? null : $"{voucher.Word}-{voucher.Number}";
         }
 
-        private static InvoiceDto ToDto(Invoice invoice, string? voucherText = null) => new()
+        private static InvoiceDto ToDto(Invoice invoice, string? voucherText = null, int attachmentCount = 0) => new()
         {
             Id = invoice.Id,
             InvoiceType = invoice.InvoiceType,
@@ -1119,6 +1126,7 @@ namespace YunCai.Modules.Invoices.Application
             VoucherId = invoice.VoucherId,
             VoucherText = voucherText,
             StatusText = InvoiceDto.StatusTextOf(invoice.Status),
+            AttachmentCount = attachmentCount,
             Lines = invoice.Lines
                 .Select(l => new InvoiceLineDto
                 {

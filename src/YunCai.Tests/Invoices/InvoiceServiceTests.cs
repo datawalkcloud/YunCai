@@ -40,7 +40,8 @@ public sealed class InvoiceServiceTests : IDisposable
             _invoices,
             new JournalRepository(_db.Context),
             new AccountRepository(_db.Context),
-            _vouchers);
+            _vouchers,
+            new InvoiceAttachmentRepository(_db.Context));
     }
 
     public void Dispose() => _db.Dispose();

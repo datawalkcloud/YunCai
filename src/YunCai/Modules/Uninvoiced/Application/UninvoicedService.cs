@@ -23,17 +23,20 @@ namespace YunCai.Modules.Uninvoiced.Application
         private readonly IUninvoicedDocRepository _docRepository;
         private readonly BookingAccountResolver _accountResolver;
         private readonly IVoucherRepository _voucherRepository;
+        private readonly IUninvoicedAttachmentRepository _attachmentRepository;
 
         public UninvoicedService(
             IAccountSetRepository accountSetRepository,
             IUninvoicedDocRepository docRepository,
             IAccountRepository accountRepository,
-            IVoucherRepository voucherRepository)
+            IVoucherRepository voucherRepository,
+            IUninvoicedAttachmentRepository attachmentRepository)
         {
             _accountSetRepository = accountSetRepository;
             _docRepository = docRepository;
             _accountResolver = new BookingAccountResolver(accountRepository);
             _voucherRepository = voucherRepository;
+            _attachmentRepository = attachmentRepository;
         }
 
         /// <summary>按方向与业务日期区间查询单据列表（含明细行）。</summary>
@@ -51,7 +54,11 @@ namespace YunCai.Modules.Uninvoiced.Application
             // 关联凭证字号需要凭证实体；顺带自愈指向已删除凭证的残留引用。
             var vouchersById = await LoadVouchersByIdAsync(accountSetId, cancellationToken);
             await HealStaleVoucherLinksAsync(docs, vouchersById, cancellationToken);
-            return docs.Select(d => ToDto(d, VoucherTextOf(d, vouchersById))).ToList();
+            var attachmentCounts = await _attachmentRepository.CountByDocIdsAsync(
+                docs.Select(d => d.Id).ToList(), cancellationToken);
+            return docs
+                .Select(d => ToDto(d, VoucherTextOf(d, vouchersById), attachmentCounts.GetValueOrDefault(d.Id)))
+                .ToList();
         }
 
         /// <summary>按标识获取单据；不存在时返回 null。关联凭证已被删除时同样自愈回退未入账。</summary>
@@ -506,7 +513,7 @@ namespace YunCai.Modules.Uninvoiced.Application
             return voucher is null || voucher.DeletedAt is not null ? null : $"{voucher.Word}-{voucher.Number}";
         }
 
-        private static UninvoicedDocDto ToDto(UninvoicedDoc doc, string? voucherText) => new()
+        private static UninvoicedDocDto ToDto(UninvoicedDoc doc, string? voucherText, int attachmentCount = 0) => new()
         {
             Id = doc.Id,
             Direction = (int)doc.Direction,
@@ -528,6 +535,7 @@ namespace YunCai.Modules.Uninvoiced.Application
             VoucherText = voucherText,
             Status = (int)doc.Status,
             StatusText = UninvoicedDocDto.StatusTextOf(doc.Status),
+            AttachmentCount = attachmentCount,
             Lines = doc.Lines
                 .Select(l => new UninvoicedLineDto
                 {

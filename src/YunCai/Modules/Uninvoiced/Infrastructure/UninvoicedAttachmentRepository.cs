@@ -26,6 +26,22 @@ namespace YunCai.Modules.Uninvoiced.Infrastructure
             return items.OrderBy(a => a.UploadedAt).ToList();
         }
 
+        public async Task<Dictionary<Guid, int>> CountByDocIdsAsync(IReadOnlyCollection<Guid> docIds, CancellationToken cancellationToken = default)
+        {
+            if (docIds.Count == 0)
+            {
+                return [];
+            }
+
+            var rows = await _context.UninvoicedAttachments
+                .AsNoTracking()
+                .Where(a => docIds.Contains(a.DocId))
+                .GroupBy(a => a.DocId)
+                .Select(g => new { DocId = g.Key, Count = g.Count() })
+                .ToListAsync(cancellationToken);
+            return rows.ToDictionary(r => r.DocId, r => r.Count);
+        }
+
         public Task<UninvoicedAttachment?> GetAsync(Guid docId, Guid attachmentId, CancellationToken cancellationToken = default)
         {
             return _context.UninvoicedAttachments

@@ -166,6 +166,12 @@ export interface InvoiceDto {
      */
     statusText?: string;
     /**
+     * 附件数量（列表「附件(N)」用）。
+     * @type {number}
+     * @memberof InvoiceDto
+     */
+    attachmentCount?: number;
+    /**
      * 
      * @type {Array<InvoiceLineDto>}
      * @memberof InvoiceDto
@@ -213,6 +219,7 @@ export function InvoiceDtoFromJSONTyped(json: any, ignoreDiscriminator: boolean)
         'source': json['source'] == null ? undefined : json['source'],
         'remark': json['remark'] == null ? undefined : json['remark'],
         'statusText': json['statusText'] == null ? undefined : json['statusText'],
+        'attachmentCount': json['attachmentCount'] == null ? undefined : json['attachmentCount'],
         'lines': json['lines'] == null ? undefined : ((json['lines'] as Array<any>).map(InvoiceLineDtoFromJSON)),
     };
 }

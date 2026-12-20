@@ -24,6 +24,7 @@ import {
     ToolRow,
 } from "./components/ui";
 import type { Col, Row } from "./components/ui";
+import { AttachmentDrawer } from "./components/AttachmentDrawer";
 import {
     AccountsApi,
     UninvoicedApi,
@@ -158,6 +159,8 @@ export function UninvoicedDocs() {
     const [formError, setFormError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const [bookingDoc, setBookingDoc] = useState<UninvoicedDocDto | null>(null);
+    /** 点击「附件」打开附件抽屉的单据；为空表示抽屉关闭。 */
+    const [attachmentDoc, setAttachmentDoc] = useState<UninvoicedDocDto | null>(null);
     const [booking, setBooking] = useState({ counter: "", subject: "", tax: "", date: "" });
     // 附件：保存单据拿到 id 后逐个上传（附件按单据归属）。新建/编辑时先本地暂存。
     const [files, setFiles] = useState<File[]>([]);
@@ -418,21 +421,21 @@ export function UninvoicedDocs() {
         {
             key: "ops",
             title: "操作",
-            width: canEdit || canDelete ? "190px" : "1px",
+            width: canEdit || canDelete ? "340px" : "70px",
             render: (r) => {
                 const doc = r as UninvoicedDocDto;
                 const posted = doc.status === 2;
-                if (!canEdit && !canDelete) return null;
                 return (
-                    <div className="flex items-center">
+                    <div className="flex items-center gap-x-3">
+                        {canEdit && !posted && <LinkAction onClick={() => openEdit(doc)}>编辑</LinkAction>}
+                        {canDelete && <LinkAction onClick={() => void removeDoc(doc)}>删除</LinkAction>}
+                        <LinkAction onClick={() => setAttachmentDoc(doc)} title="查看 / 管理附件">附件({doc.attachmentCount ?? 0})</LinkAction>
                         {canEdit && !posted && <LinkAction onClick={() => openBooking(doc)}>生成凭证</LinkAction>}
                         {canEdit && !posted && (
                             <LinkAction onClick={() => suspend(doc, doc.status !== 3)}>
                                 {doc.status === 3 ? "恢复入账" : "暂不入账"}
                             </LinkAction>
                         )}
-                        {canEdit && !posted && <LinkAction onClick={() => openEdit(doc)}>编辑</LinkAction>}
-                        {canDelete && <LinkAction danger onClick={() => void removeDoc(doc)}>删除</LinkAction>}
                         {posted && <span className="px-2 text-[12.5px] text-(--muted-foreground)">已入账</span>}
                     </div>
                 );
@@ -705,6 +708,15 @@ export function UninvoicedDocs() {
             )}
 
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
+
+            <AttachmentDrawer
+                open={!!attachmentDoc}
+                baseUrl={attachmentDoc?.id ? `/api/accountsets/${accountSetId}/uninvoiced/${attachmentDoc.id}` : ""}
+                title={`无票单据附件 · ${attachmentDoc?.counterparty || attachmentDoc?.evidenceNo || ""}`}
+                token={token}
+                onClose={() => setAttachmentDoc(null)}
+                onChanged={() => void load()}
+            />
         </Page>
     );
 }
