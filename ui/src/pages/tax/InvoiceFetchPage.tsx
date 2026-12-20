@@ -9,7 +9,7 @@
  * 「一键取票」由服务器上的无头浏览器登录税局查询发票并落库，页面只展示取票结果；
  * 未登录时点击会先弹登录提示。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Alert, App, Button, Card, Modal, Table, Tooltip, Typography } from "antd";
 import type { TableColumnsType } from "antd";
@@ -289,6 +289,8 @@ export function InvoiceFetchPage() {
     const [portalState, setPortalState] = useState<"checking" | "valid" | "expired">("checking");
     const [loginOpen, setLoginOpen] = useState(false);
     const [syncing, setSyncing] = useState(false);
+    /** 同步锁：React state 更新是异步的，连续点击时只允许第一下真正发起取票。 */
+    const fetchLockRef = useRef(false);
 
     useEffect(() => {
         if (!accountSetId || !token) return;
@@ -575,8 +577,16 @@ export function InvoiceFetchPage() {
      * 登录态在取票途中失效时，服务器会回 needLogin，这里把状态条切回未登录并重新弹登录框。
      */
     const handleFetchInvoices = async () => {
-        if (syncing || !accountSetId) return;
+        if (fetchLockRef.current || syncing || !accountSetId) return;
+        fetchLockRef.current = true;
+        try {
+            await runFetchInvoices();
+        } finally {
+            fetchLockRef.current = false;
+        }
+    };
 
+    const runFetchInvoices = async () => {
         // 主通道：浏览器插件——在用户已登录的数电发票平台里查全量发票、解析后交主 API 落库。
         if (viaPlugin) {
             // 方向由票头 Gjbq（查询类型 取得/开具）决定，纳税人识别号仅作可选兜底。
@@ -585,6 +595,11 @@ export function InvoiceFetchPage() {
             try {
                 // 新版插件：由插件在页面上浮动引导（未登录先登录 → 询问日期区间 → 自动分批取票/导入/加附件）。
                 const started = await startInvoiceFlowViaExtension(plugin!, accountSetId, token, { taxpayerNumber });
+                if (started.resumed && started.flowId) {
+                    // 插件侧已有流程在跑（重复点击 / 多标签触发）：不新开流程，提示查看已聚焦的引导浮层。
+                    message.info("一键取票流程正在进行中，请查看页面右上角的引导浮层。");
+                    return;
+                }
                 if (started.started && started.flowId) {
                     const done = await waitInvoiceFlowDone(started.flowId);
                     if (done.phase === "cancelled") {

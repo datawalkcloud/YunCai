@@ -414,6 +414,8 @@ export interface InvoiceFlowDonePayload {
 export interface InvoiceFlowStartReply {
     started: boolean;
     flowId?: string;
+    /** 已有流程在跑：重复点击不会新开流程，插件侧会聚焦已有引导浮层。 */
+    resumed?: boolean;
     error?: string;
     /** 旧版插件不认识该消息（未响应/连接不存在），调用方可回退旧链路。 */
     unsupported?: boolean;
@@ -474,9 +476,15 @@ export function startInvoiceFlowViaExtension(
                         finish({ started: false, error: lastError, unsupported });
                         return;
                     }
-                    const reply = response as { ok?: boolean; started?: boolean; flowId?: string; error?: string } | undefined;
+                    const reply = response as
+                        | { ok?: boolean; started?: boolean; flowId?: string; resumed?: boolean; error?: string }
+                        | undefined;
                     if (reply?.ok && reply.flowId) {
-                        finish({ started: true, flowId: reply.flowId });
+                        finish({
+                            started: true,
+                            flowId: reply.flowId,
+                            resumed: reply.resumed === true,
+                        });
                         return;
                     }
                     if (reply && typeof reply === "object" && (reply.ok === false || reply.error)) {
