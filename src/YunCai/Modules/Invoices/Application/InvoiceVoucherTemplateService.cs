@@ -208,6 +208,10 @@ namespace YunCai.Modules.Invoices.Application
             return true;
         }
 
+        /// <summary>获取指定账套的全部模板（含停用，供批量试算一次加载后逐张匹配）。</summary>
+        public async Task<IReadOnlyList<InvoiceVoucherTemplate>> GetAllAsync(Guid accountSetId, CancellationToken cancellationToken = default)
+            => await _templateRepository.GetAllAsync(accountSetId, cancellationToken);
+
         /// <summary>
         /// 按发票内容匹配最佳模板：候选 = 启用 + 方向匹配 + 三组关键字至少一组命中，
         /// 命中得分取三组「最长命中关键字长度」之和；多张命中时按「优先级升序、得分降序」择一，得分再相同取先加载到的。
@@ -216,6 +220,12 @@ namespace YunCai.Modules.Invoices.Application
         public async Task<InvoiceVoucherTemplate?> MatchAsync(Guid accountSetId, Invoice invoice, CancellationToken cancellationToken = default)
         {
             var templates = await _templateRepository.GetAllAsync(accountSetId, cancellationToken);
+            return Match(invoice, templates);
+        }
+
+        /// <summary>纯匹配逻辑：在已加载的模板集合中为一张发票挑选最佳模板（规则同 <see cref="MatchAsync"/>）。</summary>
+        public static InvoiceVoucherTemplate? Match(Invoice invoice, IReadOnlyList<InvoiceVoucherTemplate> templates)
+        {
             if (templates.Count == 0)
             {
                 return null;

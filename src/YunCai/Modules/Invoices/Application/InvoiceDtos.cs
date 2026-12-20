@@ -263,8 +263,29 @@ namespace YunCai.Modules.Invoices.Application
         /// <summary>待生成凭证的发票标识集合。</summary>
         public IReadOnlyList<Guid> Ids { get; init; } = [];
 
-        /// <summary>科目与凭证字 / 日期设置，对整批生效；各项省略时按方向取默认科目。</summary>
+        /// <summary>凭证字 / 日期设置（以及非智能模式下的统一科目），对整批生效；省略时按方向取默认科目。</summary>
         public GenerateInvoiceVoucherRequest Options { get; init; } = new();
+
+        /// <summary>
+        /// 智能预览标识（由 voucher-preview 返回）。非空时启用逐张科目：
+        /// 生成前重新试算并校验建议未过期，再按逐张覆盖 / 建议科目出票。
+        /// </summary>
+        public string? PreviewToken { get; init; }
+
+        /// <summary>逐张科目覆盖（仅智能预览模式可用，且不能与统一科目同时指定）。</summary>
+        public IReadOnlyList<InvoiceVoucherAccountOverride>? Overrides { get; init; }
+    }
+
+    /// <summary>逐张发票人工改选的三档科目；未填写的档位沿用预览建议。</summary>
+    public sealed class InvoiceVoucherAccountOverride
+    {
+        public Guid InvoiceId { get; init; }
+
+        public Guid? CounterAccountId { get; init; }
+
+        public Guid? SubjectAccountId { get; init; }
+
+        public Guid? TaxAccountId { get; init; }
     }
 
     /// <summary>批量生成发票凭证的结果。</summary>
@@ -278,6 +299,9 @@ namespace YunCai.Modules.Invoices.Application
 
         /// <summary>失败明细：发票标识 → 原因。</summary>
         public IReadOnlyList<InvoiceVoucherFailureDto> Failures { get; init; } = [];
+
+        /// <summary>成功生成的凭证明细（按生成顺序），便于前端展示凭证字号。</summary>
+        public IReadOnlyList<InvoiceVoucherResultDto> Vouchers { get; init; } = [];
     }
 
     /// <summary>批量生成凭证的单条失败明细。</summary>

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Xunit;
+using YunCai.Modules.Accounting.Domain;
 
 namespace YunCai.Tests.Api;
 
@@ -138,6 +140,57 @@ public sealed class InvoicesApiTests : IDisposable
         // 未开票行状态变为「已补票」。
         var list = await _client.GetStringAsync($"{invoices}?direction=1");
         Assert.Contains("已补票", list);
+    }
+
+    // —— 智能生成凭证：HTTP 端到端（预览返回建议与标识 → 携标识批量出票 → 状态回写）——
+
+    [Fact]
+    public async Task VoucherPreview_ThenSmartGenerate_EndToEnd()
+    {
+        var accountSetId = await _h.CreateAccountSetAsync("发票智能出票");
+        _h.AddRootAccount(accountSetId, "1122", "应收账款");
+        _h.AddRootAccount(accountSetId, "5001", "主营业务收入", AccountCategory.ProfitAndLoss, BalanceDirection.Credit);
+        var taxParent = _h.AddRootAccount(accountSetId, "2221", "应交税费", AccountCategory.Liability, BalanceDirection.Credit);
+        var vat = _h.AddChildAccount(taxParent, "222101", "应交增值税");
+        _h.AddChildAccount(vat, "22210101", "销项税额");
+
+        var invoices = ApiHarness.ResourcePath(accountSetId, "invoices");
+        var created = await _client.PostAsJsonAsync($"{invoices}?direction=1", SalesInvoiceBody("SMART-01"));
+        created.EnsureSuccessStatusCode();
+        var invoiceId = JsonSerializer.Deserialize<InvoiceStub>(
+            await created.Content.ReadAsStringAsync(), JsonWeb)!.Id;
+
+        var previewResp = await _client.PostAsJsonAsync($"{invoices}/voucher-preview", new { ids = new[] { invoiceId } });
+        previewResp.EnsureSuccessStatusCode();
+        using var previewDoc = JsonDocument.Parse(await previewResp.Content.ReadAsStringAsync());
+        var token = previewDoc.RootElement.GetProperty("token").GetString()!;
+        Assert.NotEmpty(token);
+        var row = previewDoc.RootElement.GetProperty("suggestions")[0];
+        Assert.True(row.GetProperty("eligible").GetBoolean());
+        Assert.Contains("销项税额", row.GetProperty("taxAccountText").GetString());
+        Assert.True(previewDoc.RootElement.GetProperty("accounts").GetArrayLength() >= 3);
+
+        // 预览后再用相同内容生成：携预览标识逐张出票成功，返回凭证字号并回写发票为已入账。
+        var generated = await _client.PostAsJsonAsync($"{invoices}/vouchers", new
+        {
+            ids = new[] { invoiceId },
+            previewToken = token,
+            options = new { word = "记" },
+        });
+        generated.EnsureSuccessStatusCode();
+        using var genDoc = JsonDocument.Parse(await generated.Content.ReadAsStringAsync());
+        Assert.Equal(1, genDoc.RootElement.GetProperty("created").GetInt32());
+        Assert.Equal("记-1", genDoc.RootElement.GetProperty("vouchers")[0].GetProperty("voucherNo").GetString());
+        Assert.Contains("已入账", await _client.GetStringAsync($"{invoices}?direction=1"));
+
+        // 已变更的预览标识（发票已入账）必须被拒绝，不得重复出票。
+        var stale = await _client.PostAsJsonAsync($"{invoices}/vouchers", new
+        {
+            ids = new[] { invoiceId },
+            previewToken = token,
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
+        Assert.Contains("重新预览", await stale.Content.ReadAsStringAsync());
     }
 
     // —— 发票附件：HTTP 端到端（上传落库 → 列举 → 下载回原字节 → 删除）——

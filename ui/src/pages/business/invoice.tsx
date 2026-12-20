@@ -1,6 +1,6 @@
 /**
  * 复刻区发票模块：
- * 一键取票（三步向导已接通：服务端取票任务 + 最近取票任务台账）、销项发票、进项发票（期间可切换、批量认证已接后端单条认证端点、
+ * 销项发票、进项发票（期间可切换、批量认证已接后端单条认证端点、
  * 生成凭证已接后端单张 / 批量端点，科目可留空由后端按方向取默认）、
  * 费用单据（已接后端）、发票资金一览表（已接后端）、发票风险分析（建设中）。
  * 商品明细页签把发票列表接口返回的行明细直接摊平展示（真实数据）；
@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Button, DatePicker, Dropdown, Form, Input, Modal, InputNumber, Select as AntSelect } from "antd";
+import { Alert, Button, DatePicker, Dropdown, Form, Input, Modal, InputNumber, Select as AntSelect, Table as AntTable } from "antd";
 import dayjs from "dayjs";
 
 import { HelpTip } from "@/components/page/help-tip";
@@ -53,10 +53,14 @@ import { makePeriod, shiftPeriod, useDefaultAccountingPeriod, type AccountingPer
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
 import { printPdf } from "@/lib/print-pdf";
 import { fmtAmount } from "@/lib/format";
-import { fetchTaxTasks, getTaxPortalLoginStatus, type TaxTaskRow } from "@/lib/tax-portal";
-import { InvoiceFetchDialog, TAX_INVOICE_SOURCE } from "./invoice-fetch-dialog";
 import { InvoiceEntryDialog, invoiceTypesFor } from "./invoice-entry";
-import { previewVouchers } from "@/api/invoice-templates";
+import {
+    generateInvoiceVouchers,
+    previewVouchers,
+    type InvoiceVoucherAccountOverride,
+    type InvoiceVoucherPreviewDto,
+    type InvoiceVoucherPreviewResultDto,
+} from "@/api/invoice-templates";
 
 /** 后端日期字段运行时是 Date，统一按 yyyy-MM-dd 展示。 */
 const fmtDate = (v: Date | string | null | undefined): string => (v ? new Date(v).toISOString().substring(0, 10) : "");
@@ -133,152 +137,6 @@ function useFundOverview(startDate: string, endDate: string) {
     return { rows, loading, error, reload };
 }
 
-/* ---------- 一键取票（三步向导，取票任务由服务端在无头浏览器里跑） ---------- */
-
-const FETCH_POINTS = [
-    { title: "智能获取发票数据", desc: "一次取回销项与进项发票，含商品明细，开票日期区间最长 24 个月" },
-    { title: "自动归入发票池", desc: `按「账套 + 方向 + 发票号」去重落库，来源标记为「${TAX_INVOICE_SOURCE}」，重复同步只跳过不覆盖` },
-    { title: "单向取数", desc: "只从电子税务局读取发票数据，不会向税局回传本系统的任何数据" },
-];
-
-/** 最近取票任务的回看窗口。 */
-const TASK_LOOKBACK_MONTHS = 6;
-
-/** 任务状态文案与色调（与任务中心同一口径）。 */
-const TASK_STATUS: Record<string, { text: string; tone: PillTone }> = {
-    running: { text: "进行中", tone: "blue" },
-    success: { text: "成功", tone: "green" },
-    failed: { text: "失败", tone: "red" },
-};
-
-const taskStatusText = (status: string) => TASK_STATUS[status]?.text ?? status;
-
-export function InvoiceFetch() {
-    const { token } = useAuth();
-    const accountSetId = useCurrentAccountSetId() ?? "";
-    const [dialogOpen, setDialogOpen] = useState(false);
-    /** 税局登录态：true 有效、false 需登录、null 未确认（查不到状态不等于税局拒绝了登录态）。 */
-    const [loginReady, setLoginReady] = useState<boolean | null>(null);
-    const [tasks, setTasks] = useState<TaxTaskRow[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-
-    useEffect(() => {
-        if (!accountSetId || !token) return;
-        let cancelled = false;
-        // 这里只查内存里的登录会话，不为此拉起浏览器：真正的恢复发生在取票任务里。
-        void getTaxPortalLoginStatus(accountSetId, token)
-            .then((status) => {
-                if (!cancelled) setLoginReady(status.state === "success");
-            })
-            .catch(() => {
-                if (!cancelled) setLoginReady(null);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [accountSetId, token]);
-
-    const reloadTasks = useCallback(async () => {
-        if (!accountSetId) {
-            setLoading(false);
-            return;
-        }
-        setLoading(true);
-        try {
-            const result = await fetchTaxTasks(
-                accountSetId,
-                token,
-                dayjs().subtract(TASK_LOOKBACK_MONTHS, "month").format("YYYY-MM-DD"),
-                dayjs().format("YYYY-MM-DD"),
-            );
-            setTasks(result.rows.filter((row) => row.title.startsWith(TAX_INVOICE_SOURCE)));
-            setError(null);
-        } catch (err) {
-            setTasks([]);
-            setError(await apiErrorMessage(err, "加载取票任务失败。"));
-        } finally {
-            setLoading(false);
-        }
-    }, [accountSetId, token]);
-
-    useEffect(() => {
-        void reloadTasks();
-    }, [reloadTasks]);
-
-    const cols: Col[] = [
-        { key: "title", title: "任务", width: "260px" },
-        { key: "status", title: "状态", width: "90px" },
-        { key: "suggestion", title: "结果说明" },
-        { key: "submittedAt", title: "提交时间", width: "170px" },
-        { key: "operator", title: "操作人", width: "120px" },
-    ];
-    const rows: Row[] = tasks.map((task) => ({
-        title: task.title,
-        status: <StatusPill tone={TASK_STATUS[task.status]?.tone ?? "gray"}>{taskStatusText(task.status)}</StatusPill>,
-        suggestion: task.suggestion || (task.status === "success" ? "发票已写入销项 / 进项列表" : "—"),
-        submittedAt: new Date(task.submittedAt).toLocaleString("zh-CN", { hour12: false }),
-        operator: task.operator,
-    }));
-
-    return (
-        <Page>
-            <div className="flex flex-col gap-4 px-4 py-4">
-                <div className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-xl bg-(--table-zebra-bg) px-5 py-5">
-                    <div className="flex min-w-[420px] flex-1 flex-col gap-4">
-                        {FETCH_POINTS.map((p, i) => (
-                            <div key={p.title} className="flex items-start gap-3">
-                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-(--brand-fill) text-[13px] text-white">
-                                    {i + 1}
-                                </span>
-                                <div>
-                                    <div className="text-[15px] font-bold text-(--foreground)">{p.title}</div>
-                                    <div className="mt-1 text-[13px] text-(--muted-foreground)">{p.desc}</div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                    <div className="flex flex-col items-start gap-3">
-                        <Btn variant="primary" onClick={() => setDialogOpen(true)}>
-                            立即取票
-                        </Btn>
-                        {loginReady === true ? (
-                            <span className="text-[13px] text-(--success)">税局登录状态有效，可直接取票</span>
-                        ) : loginReady === false ? (
-                            <span className="text-[13px] text-(--warn-text)">税局登录状态已失效，取票时会要求重新登录</span>
-                        ) : (
-                            <span className="text-[13px] text-(--muted-foreground)">取票时服务器会自动登录税局，只有税局发来短信时才需要填验证码</span>
-                        )}
-                    </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-[14px] font-bold text-(--foreground)">最近取票任务</span>
-                    <span className="text-[12.5px] text-(--muted-foreground)">
-                        近 {TASK_LOOKBACK_MONTHS} 个月发起的取票任务；任务在服务器上执行，关掉本页不影响结果。
-                    </span>
-                    <Btn className="ml-auto" onClick={() => void reloadTasks()} disabled={loading}>
-                        刷新
-                    </Btn>
-                </div>
-
-                {error && <HintBox>{error}</HintBox>}
-                <Table cols={cols} rows={rows} scrollY="48vh" empty={<EmptyTip text={loading ? "加载中…" : "近半年还没有取票任务"} />} />
-            </div>
-
-            {dialogOpen && (
-                <InvoiceFetchDialog
-                    onClose={() => setDialogOpen(false)}
-                    onFetched={() => {
-                        setLoginReady(true);
-                        void reloadTasks();
-                    }}
-                />
-            )}
-        </Page>
-    );
-}
-
 /* ---------- 销项/进项发票列表 ---------- */
 
 /** 补票冲销建议：一张真实发票可冲销的若干未开票收入（后端 offset-suggestions 契约）。 */
@@ -321,27 +179,24 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     const [editingInvoice, setEditingInvoice] = useState<InvoiceDto | null>(null);
     /** 点击「附件」打开附件抽屉的发票；为空表示抽屉关闭。 */
     const [attachmentInvoice, setAttachmentInvoice] = useState<InvoiceDto | null>(null);
-    /** 生成凭证弹窗：三个科目留空（"auto"）时由后端按方向取默认科目；凭证字默认「记」，日期默认取开票日期。 */
-    const [voucherForm, setVoucherForm] = useState({ counterAccountId: "auto", subjectAccountId: "auto", taxAccountId: "auto", word: "记", date: "" });
-    /** 生成凭证弹窗的模板试算提示：命中一致模板时为模板名，多张命中不同模板时为说明文案。 */
-    const [voucherTemplateHint, setVoucherTemplateHint] = useState<string | null>(null);
-    /** 生成凭证弹窗：后端试算出的三档真实科目「编码 名称」，展示在自动选项上，避免写死编码误导。 */
-    const [voucherResolvedAccounts, setVoucherResolvedAccounts] = useState<{
-        counter?: string | null;
-        subject?: string | null;
-        tax?: string | null;
-    } | null>(null);
-    const [accounts, setAccounts] = useState<AccountDto[]>([]);
+    /** 智能生成凭证：加载 / 提交状态、预览结果、逐张改选与凭证字 / 日期。 */
+    const [voucherLoading, setVoucherLoading] = useState(false);
+    const [voucherSaving, setVoucherSaving] = useState(false);
+    const [voucherError, setVoucherError] = useState<string | null>(null);
+    const [voucherPreview, setVoucherPreview] = useState<InvoiceVoucherPreviewResultDto | null>(null);
+    const [voucherOverrides, setVoucherOverrides] = useState<Record<string, { counter?: string; subject?: string; tax?: string }>>({});
+    const [voucherUniform, setVoucherUniform] = useState({ counter: "", subject: "", tax: "" });
+    const [voucherWord, setVoucherWord] = useState("记");
+    const [voucherDate, setVoucherDate] = useState("");
+    const voucherPreviewReq = useRef<AbortController | null>(null);
     const [showImport, setShowImport] = useState(false);
     const [importFile, setImportFile] = useState<File | null>(null);
     /** 显示所有信息：在标准列之外展开全部商品行与商品行数。 */
     const [showAll, setShowAll] = useState(false);
     const [importResult, setImportResult] = useState<InvoiceImportResult | null>(null);
-    /** 一键取票弹窗：取票完成后刷新本页列表。 */
-    const [showFetch, setShowFetch] = useState(false);
     /** 增强录入弹窗（新组件）：分区表单，含辅助核算 / 模板 / 多行明细 / 税务字段。 */
     const [showEntry, setShowEntry] = useState(false);
-    /** 悬浮菜单选中的票种；为空表示「快速新增」，由弹窗按方向给默认票种。 */
+    /** 悬浮菜单选中的票种；为空（如编辑场景）时由弹窗按方向给默认票种。 */
     const [entryInvoiceType, setEntryInvoiceType] = useState<string | undefined>(undefined);
     const openEntry = (invoiceType?: string) => {
         setEditingInvoice(null);
@@ -618,120 +473,181 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
         }
     };
 
-    /** 生成凭证弹窗按需加载末级科目；已加载过则不再重复请求。 */
-    const ensureAccounts = async () => {
-        if (!token || !accountSetId || accounts.length > 0) {
+    /** 拉取智能预览（逐张科目建议 + 可选科目）；切换弹窗或重新匹配时中止旧请求。 */
+    const loadVoucherPreview = async (ids: string[]) => {
+        if (!token || !accountSetId) {
             return;
         }
+        voucherPreviewReq.current?.abort();
+        const controller = new AbortController();
+        voucherPreviewReq.current = controller;
+        setVoucherLoading(true);
+        setVoucherError(null);
+        setVoucherPreview(null);
+        setVoucherOverrides({});
+        setVoucherUniform({ counter: "", subject: "", tax: "" });
         try {
-            setAccounts(
-                await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsGet({
-                    accountSetId,
-                    leafOnly: true,
-                }),
-            );
-        } catch {
-            // 科目加载失败不阻断弹窗：留空由后端按编码取默认科目。
+            const preview = await previewVouchers(accountSetId, ids, token, controller.signal);
+            if (!controller.signal.aborted) {
+                setVoucherPreview(preview);
+            }
+        } catch (e) {
+            if (!controller.signal.aborted) {
+                setVoucherError(await apiErrorMessage(e, "匹配科目失败，请重试。"));
+            }
+        } finally {
+            if (!controller.signal.aborted) {
+                setVoucherLoading(false);
+            }
         }
     };
 
+    /** 打开智能生成凭证弹窗：先剔除已入账 / 暂不入账，再按未入账发票试算科目。 */
     const openVoucherDialog = () => {
-        void ensureAccounts();
-        setVoucherForm({ counterAccountId: "auto", subjectAccountId: "auto", taxAccountId: "auto", word: "记", date: "" });
-        setVoucherTemplateHint(null);
-        setVoucherResolvedAccounts(null);
-        setShowVoucher(true);
-        // 模板试算：勾选发票命中同一模板时自动预选三档科目并提示模板名；
-        // 命中不同模板则保持「自动」，由后端逐张匹配。试算失败不阻断，等同未命中。
-        if (token && accountSetId && selected.size > 0) {
-            void (async () => {
-                try {
-                    const preview = await previewVouchers(accountSetId, [...selected], token);
-                    if (preview.length === 0) {
-                        return;
-                    }
-                    // 只有勾选的发票解析结果一致时才展示具体科目，否则保持「自动」文案，避免误导。
-                    const sameText = (key: "counterAccountText" | "subjectAccountText" | "taxAccountText") =>
-                        new Set(preview.map((p) => p[key] ?? "")).size === 1;
-                    if (sameText("counterAccountText") && sameText("subjectAccountText") && sameText("taxAccountText")) {
-                        const resolved = preview[0];
-                        setVoucherResolvedAccounts({
-                            counter: resolved.counterAccountText,
-                            subject: resolved.subjectAccountText,
-                            tax: resolved.taxAccountText,
-                        });
-                    }
-                    const hits = preview.filter((p) => p.templateName);
-                    if (hits.length === 0) {
-                        return;
-                    }
-                    const consistent = (key: "counterAccountId" | "subjectAccountId" | "taxAccountId") =>
-                        new Set(preview.map((p) => p[key] ?? "")).size === 1;
-                    if (consistent("counterAccountId") && consistent("subjectAccountId") && consistent("taxAccountId")) {
-                        const first = hits[0];
-                        setVoucherForm((f) => ({
-                            ...f,
-                            counterAccountId: first.counterAccountId ?? "auto",
-                            subjectAccountId: first.subjectAccountId ?? "auto",
-                            taxAccountId: first.taxAccountId ?? "auto",
-                        }));
-                        setVoucherTemplateHint(first.templateName ?? null);
-                    } else {
-                        setVoucherTemplateHint("勾选的发票命中不同模板，将逐张自动匹配");
-                    }
-                } catch {
-                    // 试算失败保持「自动」即可。
-                }
-            })();
-        }
-    };
-
-    /**
-     * 批量生成凭证：把勾选的发票一次性提交给后端批量端点。
-     * 后端逐张出票，已入账 / 暂不入账的计入跳过，单条失败不影响其余；
-     * 科目留空（"auto"）时不传该字段，由后端按方向取默认科目。
-     */
-    const generateVouchers = async () => {
-        if (!token || !accountSetId || busy) {
+        if (!token || !accountSetId) {
             return;
         }
         if (selected.size === 0) {
             setAddToast("请先勾选要生成凭证的发票");
             return;
         }
-        setBusy(true);
-        const pick = (v: string) => (v && v !== "auto" ? v : undefined);
-        try {
-            const res = await new InvoicesApi(apiConfig(token)).accountsetsAccountSetIdInvoicesVouchersPost({
-                accountSetId,
-                generateInvoiceVouchersRequest: {
-                    ids: [...selected],
-                    options: {
-                        counterAccountId: pick(voucherForm.counterAccountId),
-                        subjectAccountId: pick(voucherForm.subjectAccountId),
-                        taxAccountId: pick(voucherForm.taxAccountId),
-                        word: voucherForm.word.trim() || undefined,
-                        date: voucherForm.date ? new Date(voucherForm.date) : undefined,
-                    },
-                },
-            });
-            setShowVoucher(false);
-            const skipped = res.skipped ?? 0;
-            const failures = res.failures ?? [];
-            const parts = [`已生成 ${res.created ?? 0} 张凭证`];
-            if (skipped > 0) {
-                parts.push(`跳过 ${skipped} 张（已入账 / 暂不入账）`);
+        const picked = data.invoices.filter((inv) => selected.has(inv.id ?? ""));
+        const eligible = picked.filter((inv) => inv.statusText === "未入账").map((inv) => inv.id ?? "");
+        if (eligible.length === 0) {
+            setAddToast("请勾选「未入账」的发票；已入账 / 暂不入账的发票无需重复生成凭证");
+            return;
+        }
+        if (eligible.length < picked.length) {
+            setAddToast(`已跳过 ${picked.length - eligible.length} 张已入账 / 暂不入账的发票`);
+            setSelected(new Set(eligible));
+        }
+        setVoucherWord("记");
+        setVoucherDate("");
+        setShowVoucher(true);
+        void loadVoucherPreview(eligible);
+    };
+
+    const closeVoucherDialog = () => {
+        if (voucherSaving) {
+            return;
+        }
+        voucherPreviewReq.current?.abort();
+        setShowVoucher(false);
+        setVoucherError(null);
+    };
+
+    const voucherRows = voucherPreview?.suggestions ?? [];
+    const voucherAccounts = voucherPreview?.accounts ?? [];
+    const voucherAccountOptions = voucherAccounts.map((a) => ({ value: a.id, label: `${a.code} ${a.name}` }));
+    const rowAccountValue = (row: InvoiceVoucherPreviewDto, field: "counter" | "subject" | "tax"): string => {
+        const override = voucherOverrides[row.invoiceId]?.[field];
+        if (override) {
+            return override;
+        }
+        return (field === "counter" ? row.counterAccountId : field === "subject" ? row.subjectAccountId : row.taxAccountId) ?? "";
+    };
+    /** 某行某档是否仍缺科目（有税额才要求税额科目；不可出票的行不参与校验）。 */
+    const rowMissing = (row: InvoiceVoucherPreviewDto): string[] => {
+        if (!row.eligible) {
+            return [];
+        }
+        const missing: string[] = [];
+        if (!rowAccountValue(row, "counter")) missing.push("对方科目");
+        if (!rowAccountValue(row, "subject")) missing.push(kind === "sales" ? "收入科目" : "商品科目");
+        if ((row.tax ?? 0) !== 0 && !rowAccountValue(row, "tax")) missing.push("税额科目");
+        return missing;
+    };
+    const voucherUnresolved = voucherRows.filter((row) => rowMissing(row).length > 0);
+    const voucherEligibleRows = voucherRows.filter((row) => row.eligible);
+
+    const setRowAccount = (invoiceId: string, field: "counter" | "subject" | "tax", accountId?: string) => {
+        setVoucherOverrides((prev) => ({
+            ...prev,
+            [invoiceId]: { ...(prev[invoiceId] ?? {}), [field]: accountId ?? "" },
+        }));
+    };
+
+    /** 统一指定某档科目：把当前选中的科目一次写入全部可出票行的对应档位。 */
+    const applyVoucherUniform = (field: "counter" | "subject" | "tax", accountId: string) => {
+        setVoucherUniform((prev) => ({ ...prev, [field]: accountId }));
+        if (!accountId) {
+            return;
+        }
+        setVoucherOverrides((prev) => {
+            const next = { ...prev };
+            for (const row of voucherRows) {
+                if (!row.eligible) {
+                    continue;
+                }
+                next[row.invoiceId] = { ...(next[row.invoiceId] ?? {}), [field]: accountId };
             }
+            return next;
+        });
+    };
+
+    /**
+     * 提交智能生成：把预览标识、凭证字 / 日期与逐张改选科目交给后端批量端点。
+     * 后端重新试算并校验预览未过期，再逐张出票；单条失败不影响其余并回传失败原因。
+     */
+    const generateVouchers = async () => {
+        if (!token || !accountSetId || voucherSaving || !voucherPreview?.token || voucherUnresolved.length > 0) {
+            return;
+        }
+        const rows = voucherEligibleRows;
+        if (rows.length === 0) {
+            setVoucherError("没有可生成凭证的发票。");
+            return;
+        }
+        const overrides: InvoiceVoucherAccountOverride[] = [];
+        for (const row of rows) {
+            const ov = voucherOverrides[row.invoiceId] ?? {};
+            const taxAccountId = (row.tax ?? 0) !== 0 ? ov.tax || undefined : undefined;
+            if (ov.counter || ov.subject || taxAccountId) {
+                overrides.push({
+                    invoiceId: row.invoiceId,
+                    counterAccountId: ov.counter || undefined,
+                    subjectAccountId: ov.subject || undefined,
+                    taxAccountId,
+                });
+            }
+        }
+        setVoucherSaving(true);
+        setVoucherError(null);
+        try {
+            const res = await generateInvoiceVouchers(
+                accountSetId,
+                {
+                    ids: rows.map((row) => row.invoiceId),
+                    previewToken: voucherPreview.token,
+                    options: {
+                        word: voucherWord.trim() || undefined,
+                        date: voucherDate || undefined,
+                    },
+                    overrides,
+                },
+                token,
+            );
+            setShowVoucher(false);
+            const labels = (res.vouchers ?? []).map((v) => v.voucherNo).filter(Boolean) as string[];
+            const parts = [`已生成 ${res.created ?? 0} 张凭证`];
+            if (labels.length > 0) {
+                parts.push(`${labels.slice(0, 8).join("、")}${labels.length > 8 ? " 等" : ""}`);
+            }
+            if ((res.skipped ?? 0) > 0) {
+                parts.push(`跳过 ${res.skipped} 张`);
+            }
+            const failures = res.failures ?? [];
             if (failures.length > 0) {
-                parts.push(`失败 ${failures.length} 张：${failures[0].reason}`);
+                const first = failures[0];
+                parts.push(`失败 ${failures.length} 张：${first.invoiceNo ? `${first.invoiceNo} ` : ""}${first.reason ?? ""}`);
             }
             setAddToast(parts.join("，"));
             setSelected(new Set());
             await data.reload();
         } catch (e) {
-            setAddToast(await apiErrorMessage(e, "生成凭证失败"));
+            setVoucherError(await apiErrorMessage(e, "生成凭证失败，请重试。"));
         } finally {
-            setBusy(false);
+            setVoucherSaving(false);
         }
     };
 
@@ -842,7 +758,7 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
         { key: "voucher", title: "关联凭证", width: "110px" },
         { key: "source", title: "发票来源", width: "110px" },
         { key: "state", title: "状态", width: "90px" },
-        { key: "status", title: "操作", width: "170px" },
+        { key: "status", title: "操作", fixed: "right", width: "170px" },
     ];
     const tabs = kind === "sales" ? ["销项发票", "商品明细"] : ["进项发票", "商品明细", "暂不入账发票"];
     return (
@@ -863,17 +779,12 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                     <>
                         <CheckBox label="显示所有信息" checked={showAll} onChange={setShowAll} />
                         {kind === "sales" && <WipBtn title="开具发票建设中，后端未提供端点">开具发票</WipBtn>}
-                        <Btn title="从电子税务局取回开票日期落在本期间的发票" onClick={() => setShowFetch(true)}>一键取票</Btn>
                         <Dropdown
                             trigger={["hover", "click"]}
                             placement="bottomLeft"
                             menu={{
-                                items: [
-                                    { key: "quick", label: "快速新增" },
-                                    { type: "divider" },
-                                    ...invoiceTypesFor(kind).map((type) => ({ key: type, label: type })),
-                                ],
-                                onClick: ({ key }) => openEntry(key === "quick" ? undefined : key),
+                                items: invoiceTypesFor(kind).map((type) => ({ key: type, label: type })),
+                                onClick: ({ key }) => openEntry(key),
                             }}
                         >
                             <Btn variant="primary" dropdown>新增发票</Btn>
@@ -1086,85 +997,207 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                 onClose={() => setAttachmentInvoice(null)}
                 onChanged={() => void data.reload()}
             />
-            {/* 生成凭证弹窗：科目留空由后端按发票方向取默认科目 */}
+            {/* 智能生成凭证：逐张发票确认科目（参考日记账智能出票的预览 + 改选模式） */}
             {showVoucher && (
                 <Dialog
-                    title="生成凭证"
-                    width={520}
-                    onClose={() => setShowVoucher(false)}
+                    title="智能生成凭证"
+                    width={1120}
+                    onClose={closeVoucherDialog}
                     footer={
-                        <div className="flex justify-center gap-3">
-                            <Btn variant="primary" onClick={() => void generateVouchers()}>
-                                确定
-                            </Btn>
-                            <Btn onClick={() => setShowVoucher(false)}>取消</Btn>
+                        <div className="flex items-center justify-between gap-3">
+                            <span className="text-[12px] text-(--muted-foreground)">
+                                凭证日期留空时取各发票开票日期；确认后逐张生成已过账凭证并回写「已入账」。
+                            </span>
+                            <div className="flex gap-3">
+                                <Btn onClick={closeVoucherDialog} disabled={voucherSaving}>取消</Btn>
+                                <Btn
+                                    variant="primary"
+                                    onClick={() => void generateVouchers()}
+                                    disabled={voucherLoading || voucherSaving || !voucherPreview?.token || voucherEligibleRows.length === 0 || voucherUnresolved.length > 0}
+                                >
+                                    {voucherSaving ? "生成中…" : `确认生成${voucherEligibleRows.length > 0 ? `（${voucherEligibleRows.length} 张）` : ""}`}
+                                </Btn>
+                            </div>
                         </div>
                     }
                 >
                     <div className="flex flex-col gap-3 px-1 text-[13px] text-(--foreground)">
                         <HintBox>
-                            已勾选 {selected.size} 张发票。销项生成「借 应收账款 价税合计 / 贷 收入 金额、贷 销项税额 税额」，进项生成「借 商品 金额、借 进项税额 税额 / 贷 应付账款 价税合计」。
+                            已勾选 {selected.size} 张未入账发票。系统按凭证模板与科目角色逐张匹配三档科目；可直接修改任意一行，或先统一指定某一档科目再单独调整。
                         </HintBox>
-                        {voucherTemplateHint && (
-                            <div className="pl-[122px] text-[12px] text-(--success)">
-                                {voucherTemplateHint.includes("逐张") ? voucherTemplateHint : `已按凭证模板「${voucherTemplateHint}」预选科目，可手动调整`}
-                            </div>
-                        )}
-                        {([
-                            [
-                                "对方科目：",
-                                <Select
-                                    key="c"
-                                    className={FORM_CONTROL_W}
-                                    value={voucherForm.counterAccountId}
-                                    onChange={(v) => setVoucherForm({ ...voucherForm, counterAccountId: v })}
-                                    options={[
-                                        { value: "auto", label: `自动：${voucherResolvedAccounts?.counter ?? (kind === "sales" ? "应收账款 1122" : "应付账款 2202")}` },
-                                        ...accounts.map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` })),
-                                    ]}
-                                />,
-                            ],
-                            [
-                                kind === "sales" ? "收入科目：" : "商品科目：",
-                                <Select
-                                    key="s"
-                                    className={FORM_CONTROL_W}
-                                    value={voucherForm.subjectAccountId}
-                                    onChange={(v) => setVoucherForm({ ...voucherForm, subjectAccountId: v })}
-                                    options={[
-                                        { value: "auto", label: `自动：${voucherResolvedAccounts?.subject ?? (kind === "sales" ? "主营业务收入 5001" : "库存商品 1405")}` },
-                                        ...accounts.map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` })),
-                                    ]}
-                                />,
-                            ],
-                            [
-                                "税额科目：",
-                                <Select
-                                    key="t"
-                                    className={FORM_CONTROL_W}
-                                    value={voucherForm.taxAccountId}
-                                    onChange={(v) => setVoucherForm({ ...voucherForm, taxAccountId: v })}
-                                    options={[
-                                        { value: "auto", label: `自动：${voucherResolvedAccounts?.tax ?? (kind === "sales" ? "按科目体系匹配销项税额" : "按科目体系匹配进项税额")}` },
-                                        ...accounts.map((a) => ({ value: a.id ?? "", label: `${a.code} ${a.name}` })),
-                                    ]}
-                                />,
-                            ],
-                            [
-                                "凭证字：",
-                                <TextInput key="w" className={FORM_CONTROL_W} value={voucherForm.word} onChange={(v) => setVoucherForm({ ...voucherForm, word: v })} />,
-                            ],
-                            [
-                                "凭证日期：",
-                                <DateInput key="d" className={FORM_CONTROL_W} value={voucherForm.date} onChange={(v) => setVoucherForm({ ...voucherForm, date: v })} />,
-                            ],
-                        ] as Array<[string, ReactNode]>).map(([label, control]) => (
-                            <label key={label} className="flex items-center gap-3">
-                                <span className={`${FORM_LABEL_W} text-right`}>{label}</span>
-                                {control}
+                        <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+                            <label className="flex items-center gap-2">
+                                <span className="text-[12.5px] text-(--muted-foreground)">凭证字：</span>
+                                <TextInput className={FORM_CONTROL_W} value={voucherWord} onChange={setVoucherWord} disabled={voucherSaving} />
                             </label>
-                        ))}
-                        <div className="pl-[122px] text-[12px] text-(--muted-foreground)">凭证日期留空时取发票开票日期。</div>
+                            <label className="flex items-center gap-2">
+                                <span className="text-[12.5px] text-(--muted-foreground)">凭证日期：</span>
+                                <DateInput className={FORM_CONTROL_W} value={voucherDate} onChange={setVoucherDate} disabled={voucherSaving} />
+                            </label>
+                            <div className="ml-auto flex flex-wrap items-center gap-2">
+                                <AntSelect
+                                    className="w-[190px]"
+                                    placeholder="统一指定对方科目"
+                                    allowClear
+                                    showSearch={{ optionFilterProp: "label" }}
+                                    value={voucherUniform.counter || undefined}
+                                    options={voucherAccountOptions}
+                                    disabled={voucherLoading || voucherSaving || voucherAccounts.length === 0}
+                                    onChange={(v) => applyVoucherUniform("counter", v ?? "")}
+                                />
+                                <AntSelect
+                                    className="w-[190px]"
+                                    placeholder={kind === "sales" ? "统一指定收入科目" : "统一指定商品科目"}
+                                    allowClear
+                                    showSearch={{ optionFilterProp: "label" }}
+                                    value={voucherUniform.subject || undefined}
+                                    options={voucherAccountOptions}
+                                    disabled={voucherLoading || voucherSaving || voucherAccounts.length === 0}
+                                    onChange={(v) => applyVoucherUniform("subject", v ?? "")}
+                                />
+                                <AntSelect
+                                    className="w-[190px]"
+                                    placeholder="统一指定税额科目"
+                                    allowClear
+                                    showSearch={{ optionFilterProp: "label" }}
+                                    value={voucherUniform.tax || undefined}
+                                    options={voucherAccountOptions}
+                                    disabled={voucherLoading || voucherSaving || voucherAccounts.length === 0}
+                                    onChange={(v) => applyVoucherUniform("tax", v ?? "")}
+                                />
+                                <Btn
+                                    size="small"
+                                    disabled={voucherLoading || voucherSaving || selected.size === 0}
+                                    onClick={() => void loadVoucherPreview([...selected])}
+                                >
+                                    重新匹配
+                                </Btn>
+                            </div>
+                        </div>
+                        {voucherError && <Alert type="error" showIcon title={voucherError} />}
+                        {!voucherLoading && voucherUnresolved.length > 0 && (
+                            <Alert
+                                type="warning"
+                                showIcon
+                                title={`还有 ${voucherUnresolved.length} 张发票缺少科目，请补齐后再生成。`}
+                            />
+                        )}
+                        <AntTable<InvoiceVoucherPreviewDto>
+                            rowKey={(row) => row.invoiceId}
+                            dataSource={voucherRows}
+                            loading={voucherLoading}
+                            pagination={voucherRows.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
+                            size="small"
+                            scroll={{ x: 1040, y: 360 }}
+                            locale={{ emptyText: voucherLoading ? "正在匹配科目…" : "暂无可生成凭证的发票" }}
+                            columns={[
+                                {
+                                    title: "发票",
+                                    width: 170,
+                                    render: (_, row) => (
+                                        <div className="flex flex-col">
+                                            <span className="font-medium">{row.invoiceNo || "—"}</span>
+                                            <span className="text-[12px] text-(--muted-foreground)">{row.partnerName}</span>
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    title: "开票日期",
+                                    width: 100,
+                                    render: (_, row) => fmtDate(row.issueDate),
+                                },
+                                {
+                                    title: "价税合计",
+                                    width: 110,
+                                    align: "right",
+                                    render: (_, row) => (
+                                        <div className="flex flex-col items-end">
+                                            <span className="tabular-nums">{fmtAmount(row.totalWithTax)}</span>
+                                            <span className="text-[12px] text-(--muted-foreground)">税额 {fmtAmount(row.tax)}</span>
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    title: "对方科目",
+                                    width: 220,
+                                    render: (_, row) => (
+                                        <AntSelect<string>
+                                            className="w-full"
+                                            placeholder="选择科目"
+                                            showSearch={{ optionFilterProp: "label" }}
+                                            disabled={!row.eligible || voucherSaving}
+                                            status={row.eligible && !rowAccountValue(row, "counter") ? "error" : undefined}
+                                            value={rowAccountValue(row, "counter") || undefined}
+                                            options={voucherAccounts.some((a) => a.id === row.counterAccountId)
+                                                ? voucherAccountOptions
+                                                : row.counterAccountId
+                                                    ? [{ value: row.counterAccountId, label: row.counterAccountText ?? row.counterAccountId }, ...voucherAccountOptions]
+                                                    : voucherAccountOptions}
+                                            onChange={(v) => setRowAccount(row.invoiceId, "counter", v)}
+                                        />
+                                    ),
+                                },
+                                {
+                                    title: kind === "sales" ? "收入科目" : "商品科目",
+                                    width: 220,
+                                    render: (_, row) => (
+                                        <AntSelect<string>
+                                            className="w-full"
+                                            placeholder="选择科目"
+                                            showSearch={{ optionFilterProp: "label" }}
+                                            disabled={!row.eligible || voucherSaving}
+                                            status={row.eligible && !rowAccountValue(row, "subject") ? "error" : undefined}
+                                            value={rowAccountValue(row, "subject") || undefined}
+                                            options={voucherAccounts.some((a) => a.id === row.subjectAccountId)
+                                                ? voucherAccountOptions
+                                                : row.subjectAccountId
+                                                    ? [{ value: row.subjectAccountId, label: row.subjectAccountText ?? row.subjectAccountId }, ...voucherAccountOptions]
+                                                    : voucherAccountOptions}
+                                            onChange={(v) => setRowAccount(row.invoiceId, "subject", v)}
+                                        />
+                                    ),
+                                },
+                                {
+                                    title: "税额科目",
+                                    width: 210,
+                                    render: (_, row) => {
+                                        if ((row.tax ?? 0) === 0) {
+                                            return <span className="text-[12px] text-(--muted-foreground)">无税额行</span>;
+                                        }
+                                        return (
+                                            <AntSelect<string>
+                                                className="w-full"
+                                                placeholder="选择科目"
+                                                showSearch={{ optionFilterProp: "label" }}
+                                                disabled={!row.eligible || voucherSaving}
+                                                status={row.eligible && !rowAccountValue(row, "tax") ? "error" : undefined}
+                                                value={rowAccountValue(row, "tax") || undefined}
+                                                options={voucherAccounts.some((a) => a.id === row.taxAccountId)
+                                                    ? voucherAccountOptions
+                                                    : row.taxAccountId
+                                                        ? [{ value: row.taxAccountId, label: row.taxAccountText ?? row.taxAccountId }, ...voucherAccountOptions]
+                                                        : voucherAccountOptions}
+                                                onChange={(v) => setRowAccount(row.invoiceId, "tax", v)}
+                                            />
+                                        );
+                                    },
+                                },
+                                {
+                                    title: "匹配说明",
+                                    width: 200,
+                                    render: (_, row) => {
+                                        if (!row.eligible) {
+                                            return <span className="text-[12px] text-(--tone-amber)">{row.ineligibleReason ?? "不可生成凭证"}</span>;
+                                        }
+                                        const missing = rowMissing(row);
+                                        if (missing.length > 0) {
+                                            return <span className="text-[12px] text-(--tone-red)">请选择{missing.join("、")}</span>;
+                                        }
+                                        return <span className="text-[12px] text-(--muted-foreground)">{row.reason}</span>;
+                                    },
+                                },
+                            ]}
+                        />
                     </div>
                 </Dialog>
             )}
@@ -1197,9 +1230,6 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                     </div>
                 )}
             </Modal>
-            {showFetch && (
-                <InvoiceFetchDialog onClose={() => setShowFetch(false)} onFetched={() => void data.reload()} />
-            )}
             {showEntry && token && accountSetId && (
                 <InvoiceEntryDialog
                     key={editingInvoice?.id ?? "new"}
@@ -1619,8 +1649,8 @@ export function ExpenseBill() {
         { key: "deductTax", title: "可抵扣税额", align: "right", width: "120px" },
         { key: "amount", title: "单据金额（含税）", align: "right", width: "120px" },
         { key: "voucher", title: "关联凭证", width: "110px" },
-        { key: "ops", title: "操作", width: "120px" },
         { key: "no", title: "单据编号", width: "130px" },
+        { key: "ops", title: "操作", fixed: "right", width: "120px" },
     ];
 
     return (
@@ -1990,7 +2020,7 @@ export function InvoiceSummary() {
         { key: "received", title: "收款金额", align: "right", group: "资金" },
         { key: "notInvoiced", title: "未开发票金额（含税）", align: "right", group: "差异" },
         { key: "notReceived", title: "未收款金额", align: "right", group: "差异" },
-        { key: "ops", title: "操作", width: "110px" },
+        { key: "ops", title: "操作", fixed: "right", width: "110px" },
     ];
     const tableRows: Row[] = rows.map((r) => ({
         partner: <span className="text-(--brand)">{r.partnerName}</span>,
@@ -2312,7 +2342,7 @@ function InvoicePendingTable({ period, onTab, onStep }: { period: AccountingPeri
         { key: "tax", title: "合计税额", align: "right", width: "100px" },
         { key: "total", title: "价税合计", align: "right", width: "110px" },
         { key: "source", title: "发票来源", width: "100px" },
-        { key: "ops", title: "操作", width: "80px" },
+        { key: "ops", title: "操作", fixed: "right", width: "80px" },
     ];
     const rows: Row[] = data.invoices.map(
         (inv) =>

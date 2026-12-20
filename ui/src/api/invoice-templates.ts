@@ -54,17 +54,76 @@ export interface UpdateInvoiceVoucherTemplateRequest {
   priority?: number | null;
 }
 
-/** 单张发票的生成凭证模板试算结果（供弹窗预选）。 */
+/** 单张发票的生成凭证智能试算结果（含来源说明与解析后的真实科目）。 */
 export interface InvoiceVoucherPreviewDto {
   invoiceId: string;
+  invoiceNo?: string | null;
+  partnerName?: string | null;
+  issueDate?: string | null;
+  direction?: number;
+  amount?: number;
+  tax?: number;
+  totalWithTax?: number;
+  /** 是否可出票；false 时计入跳过并展示 ineligibleReason。 */
+  eligible?: boolean;
+  ineligibleReason?: string | null;
   templateName?: string | null;
   counterAccountId?: string | null;
   subjectAccountId?: string | null;
   taxAccountId?: string | null;
-  /** 后端按业务角色解析后的真实科目「编码 名称」，用于确认前展示。 */
+  /** 后端按模板 / 业务角色解析后的真实科目「编码 名称」，用于确认前展示。 */
   counterAccountText?: string | null;
   subjectAccountText?: string | null;
   taxAccountText?: string | null;
+  /** 科目来源或解析失败提示。 */
+  reason?: string | null;
+}
+
+/** 智能预览结果：科目建议 + 可改选科目 + 提交校验用的预览标识。 */
+export interface InvoiceVoucherPreviewResultDto {
+  token: string;
+  suggestions: InvoiceVoucherPreviewDto[];
+  accounts: InvoiceVoucherAccountOptionDto[];
+}
+
+export interface InvoiceVoucherAccountOptionDto {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/** 逐张发票人工改选的三档科目；未填写的档位沿用预览建议。 */
+export interface InvoiceVoucherAccountOverride {
+  invoiceId: string;
+  counterAccountId?: string | null;
+  subjectAccountId?: string | null;
+  taxAccountId?: string | null;
+}
+
+export interface GenerateInvoiceVouchersPayload {
+  ids: string[];
+  options?: { word?: string; date?: string };
+  previewToken?: string;
+  overrides?: InvoiceVoucherAccountOverride[];
+}
+
+export interface InvoiceVoucherRefDto {
+  invoiceId?: string;
+  voucherId?: string;
+  voucherNo?: string;
+}
+
+export interface InvoiceVoucherFailureDto {
+  invoiceId?: string;
+  invoiceNo?: string | null;
+  reason?: string;
+}
+
+export interface InvoiceVoucherBatchResultDto {
+  created?: number;
+  skipped?: number;
+  failures?: InvoiceVoucherFailureDto[];
+  vouchers?: InvoiceVoucherRefDto[];
 }
 
 function templatesPath(accountSetId: string, suffix = ""): string {
@@ -111,14 +170,28 @@ export function deleteTemplate(accountSetId: string, id: string, token?: string 
   return apiRequest(templatesPath(accountSetId, `/${id}`), token, { method: "DELETE" });
 }
 
-/** 生成凭证前的模板试算（只读）。 */
+/** 生成凭证前的智能试算（只读）：返回逐张科目建议、可改选科目与预览标识。 */
 export function previewVouchers(
   accountSetId: string,
   ids: string[],
   token?: string | null,
-): Promise<InvoiceVoucherPreviewDto[]> {
+  signal?: AbortSignal,
+): Promise<InvoiceVoucherPreviewResultDto> {
   return apiRequest(`/accountsets/${accountSetId}/invoices/voucher-preview`, token, {
     method: "POST",
     body: JSON.stringify({ ids }),
+    signal,
+  });
+}
+
+/** 批量生成发票凭证：带预览标识时按智能预览逐张科目出票。 */
+export function generateInvoiceVouchers(
+  accountSetId: string,
+  body: GenerateInvoiceVouchersPayload,
+  token?: string | null,
+): Promise<InvoiceVoucherBatchResultDto> {
+  return apiRequest(`/accountsets/${accountSetId}/invoices/vouchers`, token, {
+    method: "POST",
+    body: JSON.stringify(body),
   });
 }

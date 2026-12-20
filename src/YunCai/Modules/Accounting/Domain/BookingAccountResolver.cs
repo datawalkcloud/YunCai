@@ -39,19 +39,38 @@ namespace YunCai.Modules.Accounting.Domain
             string roleName,
             CancellationToken cancellationToken = default)
         {
+            var all = await _accounts.GetAllAsync(accountSetId, cancellationToken);
+            var (account, error) = TryResolve(all, explicitId, defaultCode, roleName);
+            if (account is null)
+            {
+                throw new InvalidOperationException(error);
+            }
+
+            return account;
+        }
+
+        /// <summary>
+        /// 在已加载的科目集合内解析科目，与 <see cref="ResolveAsync"/> 共用同一套规则与提示；
+        /// 失败时返回中文原因而不抛异常，供「生成凭证预览」逐张给出可操作提示。
+        /// </summary>
+        public (Account? Account, string? Error) TryResolve(
+            IReadOnlyCollection<Account> allAccounts,
+            Guid? explicitId,
+            string defaultCode,
+            string roleName)
+        {
             Account? account;
             if (explicitId is { } id)
             {
-                account = await _accounts.GetByIdAsync(accountSetId, id, cancellationToken);
+                account = allAccounts.FirstOrDefault(a => a.Id == id);
             }
             else
             {
                 // 先按角色名精确命中账套内唯一的末级启用科目，避免不同准则下默认编码指向错误科目；
                 // 往来等非税额角色命中多个时回落到默认编码，税额角色绝不按编码猜测。
-                var all = await _accounts.GetAllAsync(accountSetId, cancellationToken);
-                var byName = all
+                var byName = allAccounts
                     .Where(a => a.IsLeaf && a.IsEnabled &&
-                                string.Equals(a.Name, roleName, System.StringComparison.Ordinal))
+                                string.Equals(a.Name, roleName, StringComparison.Ordinal))
                     .Take(2)
                     .ToList();
 
@@ -66,40 +85,40 @@ namespace YunCai.Modules.Accounting.Domain
                     }
                     else
                     {
-                        throw new InvalidOperationException(
+                        return (null,
                             $"存在多个「{roleName}」科目（{string.Join("、", byName.Select(a => a.Code))}），请在生成凭证时手动指定。");
                     }
                 }
                 if (account is null && TaxRoleCodes.ContainsKey(roleName))
                 {
                     // 税额科目只有按名称确认后才可用；固定编码在别的账套可能指向「减免税款」等错误科目。
-                    throw new InvalidOperationException(
+                    return (null,
                         $"未找到「{roleName}」科目，请在生成凭证时手动指定（各准则参考编码：{string.Join("、", TaxRoleCodes[roleName])}）。");
                 }
 
-                account ??= await _accounts.GetByCodeAsync(accountSetId, defaultCode, cancellationToken);
+                account ??= allAccounts.FirstOrDefault(a =>
+                    string.Equals(a.Code, defaultCode, StringComparison.Ordinal));
             }
 
             if (account is null)
             {
-                throw new InvalidOperationException(
-                    explicitId is null
-                        ? $"未找到{roleName}科目（编码 {defaultCode}），请在生成凭证时手动指定科目。"
-                        : $"指定的{roleName}科目不存在。");
+                return (null, explicitId is null
+                    ? $"未找到{roleName}科目（编码 {defaultCode}），请在生成凭证时手动指定科目。"
+                    : $"指定的{roleName}科目不存在。");
             }
 
             if (!account.IsLeaf)
             {
-                throw new InvalidOperationException(
+                return (null,
                     $"科目「{account.Code} {account.Name}」不是末级科目，不能用于记账，请在生成凭证时手动指定其下级末级科目。");
             }
 
             if (!account.IsEnabled)
             {
-                throw new InvalidOperationException($"科目「{account.Code} {account.Name}」已停用，不能用于记账。");
+                return (null, $"科目「{account.Code} {account.Name}」已停用，不能用于记账。");
             }
 
-            return account;
+            return (account, null);
         }
     }
 }

@@ -153,12 +153,33 @@ namespace YunCai.Modules.Invoices.Application
     }
 
     /// <summary>
-    /// 单张发票的「生成凭证」模板试算结果：命中模板时给出模板名与三档科目标识（供弹窗预选），
-    /// 未命中则三档为空、模板名为空（弹窗保持「自动」，由后端按默认编码处理）。
+    /// 单张发票的「生成凭证」试算结果：命中模板时给出模板名与三档科目标识，并给出按业务角色解析后的真实科目；
+    /// 不满足出票条件（已入账 / 暂不入账 / 零金额）时 <see cref="Eligible"/> 为 false 并说明原因。只读试算，不写库。
     /// </summary>
     public sealed class InvoiceVoucherPreviewDto
     {
         public Guid InvoiceId { get; init; }
+
+        public string? InvoiceNo { get; init; }
+
+        public string? PartnerName { get; init; }
+
+        public DateOnly IssueDate { get; init; }
+
+        /// <summary>方向（1=销项，2=进项）。</summary>
+        public int Direction { get; init; }
+
+        public decimal Amount { get; init; }
+
+        public decimal Tax { get; init; }
+
+        public decimal TotalWithTax { get; init; }
+
+        /// <summary>是否可出票；false 时计入跳过并展示 <see cref="IneligibleReason"/>。</summary>
+        public bool Eligible { get; init; }
+
+        /// <summary>不可出票的原因（已入账 / 暂不入账 / 已补票冲销 / 金额为零）。</summary>
+        public string? IneligibleReason { get; init; }
 
         /// <summary>命中的模板名；未命中为 null。</summary>
         public string? TemplateName { get; init; }
@@ -172,13 +193,37 @@ namespace YunCai.Modules.Invoices.Application
         /// <summary>模板给出的税额科目；未命中或该档留空为 null。</summary>
         public Guid? TaxAccountId { get; init; }
 
-        /// <summary>对方科目最终会用的「编码 名称」；解析失败为 null（弹窗继续显示自动）。</summary>
+        /// <summary>对方科目最终会用的「编码 名称」；解析失败为 null（需人工选择）。</summary>
         public string? CounterAccountText { get; init; }
 
         /// <summary>收入 / 商品科目最终会用的「编码 名称」；解析失败为 null。</summary>
         public string? SubjectAccountText { get; init; }
 
-        /// <summary>税额科目最终会用的「编码 名称」；解析失败为 null。用于确认前展示真实科目。</summary>
+        /// <summary>税额科目最终会用的「编码 名称」；无税额或解析失败为 null。</summary>
         public string? TaxAccountText { get; init; }
+
+        /// <summary>科目来源 / 解析失败提示（如「模板「销售货物」」或缺失科目的原因）。</summary>
+        public string? Reason { get; init; }
+    }
+
+    /// <summary>发票生成凭证的智能预览结果：一次性返回建议、科目下拉与用于提交校验的预览标识。</summary>
+    public sealed class InvoiceVoucherPreviewResultDto
+    {
+        public string Token { get; init; } = null!;
+
+        public IReadOnlyList<InvoiceVoucherPreviewDto> Suggestions { get; init; } = [];
+
+        /// <summary>可改选的末级启用科目（按编码排序）。</summary>
+        public IReadOnlyList<InvoiceVoucherAccountOptionDto> Accounts { get; init; } = [];
+    }
+
+    /// <summary>智能预览弹窗里的科目下拉选项。</summary>
+    public sealed class InvoiceVoucherAccountOptionDto
+    {
+        public Guid Id { get; init; }
+
+        public string Code { get; init; } = null!;
+
+        public string Name { get; init; } = null!;
     }
 }

@@ -597,35 +597,359 @@ namespace YunCai.Modules.Invoices.Application
             var date = request.Date ?? invoice.IssueDate;
 
             // 凭证过账后即进入账簿与报表，已结账期间与凭证字列表必须与手工制单同样受控。
-            try
-            {
-                accountSet.GuardVoucherBookable(word, date);
-            }
-            catch (InvalidOperationException ex)
-            {
-                throw new InvoiceException(ex.Message);
-            }
+            EnsureBookable(accountSet, word, date);
 
             // 未显式指定科目时，先按发票内容命中凭证模板；未命中则由科目解析器按业务角色解析（税额绝不只按编码猜）。
-            var template = _templateService is null
-                ? null
-                : await _templateService.MatchAsync(accountSetId, invoice, cancellationToken);
+            var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
+            var templates = _templateService is null
+                ? []
+                : await _templateService.GetAllAsync(accountSetId, cancellationToken);
+            var template = InvoiceVoucherTemplateService.Match(invoice, templates);
 
-            var counter = await ResolveAccountAsync(accountSetId, request.CounterAccountId ?? template?.CounterAccountId,
-                isSales ? "1122" : "2202", isSales ? "应收账款" : "应付账款", cancellationToken);
-            var subject = await ResolveAccountAsync(accountSetId, request.SubjectAccountId ?? template?.SubjectAccountId,
-                isSales ? "5001" : "1405", isSales ? "主营业务收入" : "库存商品", cancellationToken);
+            var counter = ResolveRequiredAccount(accounts, request.CounterAccountId ?? template?.CounterAccountId,
+                isSales ? "1122" : "2202", isSales ? "应收账款" : "应付账款");
+            var subject = ResolveRequiredAccount(accounts, request.SubjectAccountId ?? template?.SubjectAccountId,
+                isSales ? "5001" : "1405", isSales ? "主营业务收入" : "库存商品");
 
             Account? taxAccount = null;
             if (tax != 0m)
             {
-                taxAccount = await ResolveAccountAsync(accountSetId, request.TaxAccountId ?? template?.TaxAccountId,
-                    isSales ? "222100105" : "222100101", isSales ? "销项税额" : "进项税额", cancellationToken);
+                taxAccount = ResolveRequiredAccount(accounts, request.TaxAccountId ?? template?.TaxAccountId,
+                    isSales ? "222100105" : "222100101", isSales ? "销项税额" : "进项税额");
             }
 
-            var number = await _voucherRepository.GetMaxNumberAsync(accountSetId, word, cancellationToken) + 1;
+            return await CreateVoucherAsync(accountSet, invoice, preparer, counter, subject, taxAccount, word, date, cancellationToken);
+        }
 
-            var voucher = Voucher.Create(accountSetId, word, number, date, preparer);
+        /// <summary>
+        /// 生成凭证前的智能试算（只读）：逐张发票给出可出票性、命中的模板、按角色解析后的真实三档科目
+        /// 以及预览标识；失败项保留原因而不抛错，供弹窗逐张提示并改选科目。
+        /// </summary>
+        public async Task<InvoiceVoucherPreviewResultDto> PreviewVouchersAsync(
+            Guid accountSetId,
+            IReadOnlyList<Guid> ids,
+            CancellationToken cancellationToken = default)
+        {
+            var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
+                             ?? throw new InvoiceException("指定的账套不存在。");
+            var accounts = await _accountRepository.GetAllAsync(accountSet.Id, cancellationToken);
+            var templates = _templateService is null
+                ? []
+                : await _templateService.GetAllAsync(accountSet.Id, cancellationToken);
+
+            var invoices = new List<Invoice>();
+            foreach (var id in (ids ?? []).Distinct())
+            {
+                var invoice = await _invoiceRepository.GetByIdAsync(accountSet.Id, id, cancellationToken);
+                if (invoice is not null)
+                {
+                    invoices.Add(invoice);
+                }
+            }
+
+            var suggestions = invoices.Select(i => BuildSuggestion(i, accounts, templates)).ToList();
+            return new InvoiceVoucherPreviewResultDto
+            {
+                Token = InvoiceVoucherPlanner.Token(accountSet.Id, suggestions),
+                Suggestions = suggestions.Select(InvoiceVoucherPlanner.ToDto).ToList(),
+                Accounts = accounts
+                    .Where(a => a.IsEnabled && a.IsLeaf)
+                    .OrderBy(a => a.Code, StringComparer.Ordinal)
+                    .Select(a => new InvoiceVoucherAccountOptionDto { Id = a.Id, Code = a.Code, Name = a.Name })
+                    .ToList(),
+            };
+        }
+
+        /// <summary>
+        /// 批量由发票生成凭证：逐条出票，单条失败不影响其余。
+        /// 已入账 / 暂不入账的发票计入跳过而非失败（幂等，重复勾选不报错）。
+        /// 兼容旧调用：无预览标识时按统一科目 / 模板 / 默认科目逐张出票。
+        /// </summary>
+        public Task<InvoiceVoucherBatchResultDto> GenerateVouchersAsync(
+            Guid accountSetId,
+            IReadOnlyList<Guid> ids,
+            string preparer,
+            GenerateInvoiceVoucherRequest options,
+            CancellationToken cancellationToken = default)
+            => GenerateVouchersAsync(
+                accountSetId,
+                ids ?? [],
+                preparer,
+                new GenerateInvoiceVouchersRequest { Ids = ids ?? [], Options = options ?? new GenerateInvoiceVoucherRequest() },
+                cancellationToken);
+
+        /// <summary>
+        /// 批量由发票生成凭证（智能模式）：带预览标识时先重新试算并校验科目建议未过期，
+        /// 再按逐张改选 / 建议科目出票；同一请求内既有逐张改选又有统一科目视为非法。
+        /// </summary>
+        public async Task<InvoiceVoucherBatchResultDto> GenerateVouchersAsync(
+            Guid accountSetId,
+            IReadOnlyList<Guid> ids,
+            string preparer,
+            GenerateInvoiceVouchersRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            var options = request.Options ?? new GenerateInvoiceVoucherRequest();
+            var smart = !string.IsNullOrWhiteSpace(request.PreviewToken);
+            var uniformGiven = options.CounterAccountId is not null
+                               || options.SubjectAccountId is not null
+                               || options.TaxAccountId is not null;
+            if (request.Overrides is { Count: > 0 } && (!smart || uniformGiven))
+            {
+                throw new InvoiceException("逐张指定科目需要使用智能预览，且不能同时指定统一科目。");
+            }
+
+            if (smart && uniformGiven)
+            {
+                throw new InvoiceException("使用智能预览时不能同时指定统一科目。");
+            }
+
+            return smart
+                ? await GenerateSmartBatchAsync(accountSetId, ids ?? [], preparer, request, options, cancellationToken)
+                : await GenerateLegacyBatchAsync(accountSetId, ids ?? [], preparer, options, cancellationToken);
+        }
+
+        private async Task<InvoiceVoucherBatchResultDto> GenerateLegacyBatchAsync(
+            Guid accountSetId,
+            IReadOnlyList<Guid> ids,
+            string preparer,
+            GenerateInvoiceVoucherRequest options,
+            CancellationToken cancellationToken)
+        {
+            var skipped = 0;
+            var failures = new List<InvoiceVoucherFailureDto>();
+            var vouchers = new List<InvoiceVoucherResultDto>();
+
+            foreach (var id in ids.Distinct())
+            {
+                var invoice = await _invoiceRepository.GetByIdAsync(accountSetId, id, cancellationToken);
+
+                // 不存在、已入账、暂不入账：不重复出票，计入跳过。
+                if (invoice is null || invoice.Status != InvoiceStatus.Pending)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                try
+                {
+                    vouchers.Add(await GenerateVoucherAsync(accountSetId, id, preparer, options, cancellationToken));
+                }
+                catch (InvoiceException ex)
+                {
+                    failures.Add(new InvoiceVoucherFailureDto
+                    {
+                        InvoiceId = id,
+                        InvoiceNo = invoice.InvoiceNo,
+                        Reason = ex.Message,
+                    });
+                }
+            }
+
+            return new InvoiceVoucherBatchResultDto
+            {
+                Created = vouchers.Count,
+                Skipped = skipped,
+                Failures = failures,
+                Vouchers = vouchers,
+            };
+        }
+
+        private async Task<InvoiceVoucherBatchResultDto> GenerateSmartBatchAsync(
+            Guid accountSetId,
+            IReadOnlyList<Guid> ids,
+            string preparer,
+            GenerateInvoiceVouchersRequest request,
+            GenerateInvoiceVoucherRequest options,
+            CancellationToken cancellationToken)
+        {
+            var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
+                              ?? throw new InvoiceException("指定的账套不存在。");
+            var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
+            var accountsById = accounts.ToDictionary(a => a.Id);
+            var templates = _templateService is null
+                ? []
+                : await _templateService.GetAllAsync(accountSetId, cancellationToken);
+
+            var invoices = new List<Invoice>();
+            foreach (var id in ids.Distinct())
+            {
+                var invoice = await _invoiceRepository.GetByIdAsync(accountSetId, id, cancellationToken);
+                if (invoice is not null)
+                {
+                    invoices.Add(invoice);
+                }
+            }
+
+            var suggestions = invoices.Select(i => BuildSuggestion(i, accounts, templates)).ToList();
+            if (!string.Equals(
+                    InvoiceVoucherPlanner.Token(accountSetId, suggestions),
+                    request.PreviewToken,
+                    StringComparison.Ordinal))
+            {
+                throw new InvoiceException("发票或科目建议已变化，请重新预览后确认。");
+            }
+
+            var selectedIds = invoices.Select(i => i.Id).ToHashSet();
+            var overrides = new Dictionary<Guid, InvoiceVoucherAccountOverride>();
+            foreach (var item in request.Overrides ?? [])
+            {
+                if (item is null || !selectedIds.Contains(item.InvoiceId) || !overrides.TryAdd(item.InvoiceId, item))
+                {
+                    throw new InvoiceException("存在无效的逐张科目选择，请重新预览。");
+                }
+
+                ValidateOverrideAccount(accountsById, item.CounterAccountId, "对方");
+                ValidateOverrideAccount(accountsById, item.SubjectAccountId, "收入或商品");
+                ValidateOverrideAccount(accountsById, item.TaxAccountId, "税额");
+            }
+
+            var word = string.IsNullOrWhiteSpace(options.Word) ? "记" : options.Word.Trim();
+            var skipped = 0;
+            var failures = new List<InvoiceVoucherFailureDto>();
+            var vouchers = new List<InvoiceVoucherResultDto>();
+
+            foreach (var suggestion in suggestions)
+            {
+                var invoice = suggestion.Invoice;
+                if (invoice.Status != InvoiceStatus.Pending)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                if (!suggestion.Eligible)
+                {
+                    failures.Add(Failure(invoice, suggestion.IneligibleReason ?? "不满足出票条件。"));
+                    continue;
+                }
+
+                overrides.TryGetValue(invoice.Id, out var item);
+                var counter = item?.CounterAccountId is { } counterId
+                    ? accountsById[counterId]
+                    : suggestion.Counter;
+                if (counter is null)
+                {
+                    failures.Add(Failure(invoice, suggestion.CounterError ?? "未能确定对方科目，请改选科目。"));
+                    continue;
+                }
+
+                var subject = item?.SubjectAccountId is { } subjectId
+                    ? accountsById[subjectId]
+                    : suggestion.Subject;
+                if (subject is null)
+                {
+                    failures.Add(Failure(invoice, suggestion.SubjectError ?? "未能确定收入或商品科目，请改选科目。"));
+                    continue;
+                }
+
+                Account? taxAccount = null;
+                if (invoice.TotalTax != 0m)
+                {
+                    taxAccount = item?.TaxAccountId is { } taxId ? accountsById[taxId] : suggestion.Tax;
+                    if (taxAccount is null)
+                    {
+                        failures.Add(Failure(invoice, suggestion.TaxError ?? "未能确定税额科目，请改选科目。"));
+                        continue;
+                    }
+                }
+
+                var date = options.Date ?? invoice.IssueDate;
+                try
+                {
+                    EnsureBookable(accountSet, word, date);
+                    vouchers.Add(await CreateVoucherAsync(
+                        accountSet, invoice, preparer, counter, subject, taxAccount, word, date, cancellationToken));
+                }
+                catch (InvoiceException ex)
+                {
+                    failures.Add(Failure(invoice, ex.Message));
+                }
+            }
+
+            return new InvoiceVoucherBatchResultDto
+            {
+                Created = vouchers.Count,
+                Skipped = skipped,
+                Failures = failures,
+                Vouchers = vouchers,
+            };
+        }
+
+        /// <summary>逐张试算一张发票：不可出票的返回原因；可出票的解析模板与三档科目（失败项保留中文提示）。</summary>
+        private InvoiceVoucherPlanner.Suggestion BuildSuggestion(
+            Invoice invoice,
+            IReadOnlyCollection<Account> accounts,
+            IReadOnlyList<InvoiceVoucherTemplate> templates)
+        {
+            var statusReason = invoice.Status switch
+            {
+                InvoiceStatus.Pending => null,
+                InvoiceStatus.Posted => "已入账，跳过（不重复生成凭证）。",
+                InvoiceStatus.Suspended => "暂不入账，跳过。",
+                InvoiceStatus.Offset => "已补票冲销，收入改由真实发票确认，无需再单独生成凭证。",
+                _ => "当前状态不可生成凭证。",
+            };
+            if (statusReason is null && invoice.TotalAmount == 0m && invoice.TotalTax == 0m)
+            {
+                statusReason = "发票金额为 0，无法生成凭证。";
+            }
+
+            if (statusReason is not null)
+            {
+                return new(invoice, false, statusReason, null, null, null, null, null, null, null, statusReason);
+            }
+
+            var isSales = invoice.Direction == InvoiceDirection.Sales;
+            var template = InvoiceVoucherTemplateService.Match(invoice, templates);
+            var (counter, counterError) = _accountResolver.TryResolve(accounts, template?.CounterAccountId,
+                isSales ? "1122" : "2202", isSales ? "应收账款" : "应付账款");
+            var (subject, subjectError) = _accountResolver.TryResolve(accounts, template?.SubjectAccountId,
+                isSales ? "5001" : "1405", isSales ? "主营业务收入" : "库存商品");
+            Account? taxAccount = null;
+            string? taxError = null;
+            if (invoice.TotalTax != 0m)
+            {
+                (taxAccount, taxError) = _accountResolver.TryResolve(accounts, template?.TaxAccountId,
+                    isSales ? "222100105" : "222100101", isSales ? "销项税额" : "进项税额");
+            }
+
+            var source = template is null ? "自动匹配默认科目" : $"模板「{template.Name}」";
+            var errors = new[] { counterError, subjectError, taxError }
+                .Where(e => !string.IsNullOrWhiteSpace(e))
+                .Distinct()
+                .ToList();
+            var reason = errors.Count == 0 ? source : $"{source}；{string.Join("；", errors)}";
+            return new(invoice, true, null, template?.Name, counter, counterError, subject, subjectError, taxAccount, taxError, reason);
+        }
+
+        /// <summary>按统一规则创建一张已过账凭证并回写发票；调用方负责确认发票状态、金额与期间可记账。</summary>
+        private async Task<InvoiceVoucherResultDto> CreateVoucherAsync(
+            AccountSet accountSet,
+            Invoice invoice,
+            string preparer,
+            Account counter,
+            Account subject,
+            Account? taxAccount,
+            string word,
+            DateOnly date,
+            CancellationToken cancellationToken)
+        {
+            var isSales = invoice.Direction == InvoiceDirection.Sales;
+            var amount = invoice.TotalAmount;
+            var tax = invoice.TotalTax;
+            var number = await _voucherRepository.GetMaxNumberAsync(accountSet.Id, word, cancellationToken) + 1;
+
+            Voucher voucher;
+            try
+            {
+                voucher = Voucher.Create(accountSet.Id, word, number, date, preparer);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new InvoiceException(ex.Message);
+            }
+
             var summary = $"{invoice.PartnerName}{(string.IsNullOrWhiteSpace(invoice.BizType) ? "" : $"-{invoice.BizType}")}";
 
             // 表头辅助核算（项目 / 部门 / 职员）挂到收入 / 成本行，往来行与税额行不带。
@@ -670,122 +994,53 @@ namespace YunCai.Modules.Invoices.Application
             };
         }
 
-        /// <summary>
-        /// 生成凭证前的模板试算：逐张发票按内容匹配凭证模板，返回命中的模板名与三档科目标识，
-        /// 供前端弹窗预选。未配置模板服务或未命中时对应字段为空（前端保持「自动」）。只读，不写库。
-        /// </summary>
-        public async Task<IReadOnlyList<InvoiceVoucherPreviewDto>> PreviewVouchersAsync(
-            Guid accountSetId,
-            IReadOnlyList<Guid> ids,
-            CancellationToken cancellationToken = default)
+        private static void EnsureBookable(AccountSet accountSet, string word, DateOnly date)
         {
-            var result = new List<InvoiceVoucherPreviewDto>(ids.Count);
-            foreach (var id in ids)
-            {
-                var invoice = await _invoiceRepository.GetByIdAsync(accountSetId, id, cancellationToken);
-                if (invoice is null)
-                {
-                    continue;
-                }
-
-                var template = _templateService is null
-                    ? null
-                    : await _templateService.MatchAsync(accountSetId, invoice, cancellationToken);
-                var isSales = invoice.Direction == InvoiceDirection.Sales;
-                result.Add(new InvoiceVoucherPreviewDto
-                {
-                    InvoiceId = invoice.Id,
-                    TemplateName = template?.Name,
-                    CounterAccountId = template?.CounterAccountId,
-                    SubjectAccountId = template?.SubjectAccountId,
-                    TaxAccountId = template?.TaxAccountId,
-                    CounterAccountText = await PreviewAccountTextAsync(accountSetId, template?.CounterAccountId,
-                        isSales ? "1122" : "2202", isSales ? "应收账款" : "应付账款", cancellationToken),
-                    SubjectAccountText = await PreviewAccountTextAsync(accountSetId, template?.SubjectAccountId,
-                        isSales ? "5001" : "1405", isSales ? "主营业务收入" : "库存商品", cancellationToken),
-                    TaxAccountText = await PreviewAccountTextAsync(accountSetId, template?.TaxAccountId,
-                        isSales ? "222100105" : "222100101", isSales ? "销项税额" : "进项税额", cancellationToken),
-                });
-            }
-
-            return result;
-        }
-
-        /// <summary>
-        /// 试算时的科目展示文本。与真正出票走同一套解析规则（显式 ID 优先，否则按业务角色再按编码回落），
-        /// 让用户在确认前看到真实「编码 名称」。解析失败只留空，不阻断试算。
-        /// </summary>
-        private async Task<string?> PreviewAccountTextAsync(
-            Guid accountSetId,
-            Guid? explicitId,
-            string defaultCode,
-            string roleName,
-            CancellationToken cancellationToken)
-        {
-            Account? account;
             try
             {
-                account = explicitId is { } id
-                    ? await _accountRepository.GetByIdAsync(accountSetId, id, cancellationToken)
-                    : await _accountResolver.ResolveAsync(accountSetId, null, defaultCode, roleName, cancellationToken);
+                accountSet.GuardVoucherBookable(word, date);
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
-                return null;
+                throw new InvoiceException(ex.Message);
             }
-
-            return account is null ? null : $"{account.Code} {account.Name}";
         }
 
-        /// <summary>
-        /// 批量由发票生成凭证：逐条出票，单条失败不影响其余。
-        /// 已入账 / 暂不入账的发票计入跳过而非失败（幂等，重复勾选不报错）。
-        /// </summary>
-        public async Task<InvoiceVoucherBatchResultDto> GenerateVouchersAsync(
-            Guid accountSetId,
-            IReadOnlyList<Guid> ids,
-            string preparer,
-            GenerateInvoiceVoucherRequest request,
-            CancellationToken cancellationToken = default)
+        private static void ValidateOverrideAccount(
+            IReadOnlyDictionary<Guid, Account> accountsById, Guid? accountId, string roleLabel)
         {
-            var created = 0;
-            var skipped = 0;
-            var failures = new List<InvoiceVoucherFailureDto>();
-
-            foreach (var id in ids.Distinct())
+            if (accountId is not { } id)
             {
-                var invoice = await _invoiceRepository.GetByIdAsync(accountSetId, id, cancellationToken);
-
-                // 不存在、已入账、暂不入账：不重复出票，计入跳过。
-                if (invoice is null || invoice.Status != InvoiceStatus.Pending)
-                {
-                    skipped++;
-                    continue;
-                }
-
-                try
-                {
-                    await GenerateVoucherAsync(accountSetId, id, preparer, request, cancellationToken);
-                    created++;
-                }
-                catch (InvoiceException ex)
-                {
-                    failures.Add(new InvoiceVoucherFailureDto
-                    {
-                        InvoiceId = id,
-                        InvoiceNo = invoice.InvoiceNo,
-                        Reason = ex.Message,
-                    });
-                }
+                return;
             }
 
-            return new InvoiceVoucherBatchResultDto
+            if (id == Guid.Empty)
             {
-                Created = created,
-                Skipped = skipped,
-                Failures = failures,
-            };
+                throw new InvoiceException($"逐张指定的{roleLabel}科目无效，请重新选择。");
+            }
+
+            if (!accountsById.TryGetValue(id, out var account))
+            {
+                throw new InvoiceException($"逐张指定的{roleLabel}科目不存在，请重新选择。");
+            }
+
+            if (!account.IsLeaf)
+            {
+                throw new InvoiceException($"{roleLabel}科目「{account.Code} {account.Name}」不是末级科目，不能用于记账。");
+            }
+
+            if (!account.IsEnabled)
+            {
+                throw new InvoiceException($"{roleLabel}科目「{account.Code} {account.Name}」已停用，不能用于记账。");
+            }
         }
+
+        private static InvoiceVoucherFailureDto Failure(Invoice invoice, string reason) => new()
+        {
+            InvoiceId = invoice.Id,
+            InvoiceNo = invoice.InvoiceNo,
+            Reason = reason,
+        };
 
         /// <summary>
         /// 补票冲销建议：找出「真实发票」与「未开具发票」中同客户 + 同属期（开票年月）+ 同价税合计、
@@ -902,24 +1157,22 @@ namespace YunCai.Modules.Invoices.Application
 
         /// <summary>
         /// 解析科目：显式指定时按 Id 取（须为末级且未停用）；
-        /// 未指定时按科目编码取默认科目，取不到则给出可操作的提示。
+        /// 未指定时按业务角色 / 科目编码解析，失败时抛出可操作的提示。
         /// 规则本身由 <see cref="BookingAccountResolver"/> 承载，与无票业务入账共用一套默认编码与提示口径。
         /// </summary>
-        private async Task<Account> ResolveAccountAsync(
-            Guid accountSetId,
+        private Account ResolveRequiredAccount(
+            IReadOnlyCollection<Account> accounts,
             Guid? explicitId,
             string defaultCode,
-            string roleName,
-            CancellationToken cancellationToken)
+            string roleName)
         {
-            try
+            var (account, error) = _accountResolver.TryResolve(accounts, explicitId, defaultCode, roleName);
+            if (account is null)
             {
-                return await _accountResolver.ResolveAsync(accountSetId, explicitId, defaultCode, roleName, cancellationToken);
+                throw new InvoiceException(error ?? $"未能确定{roleName}科目，请在生成凭证时手动指定。");
             }
-            catch (InvalidOperationException ex)
-            {
-                throw new InvoiceException(ex.Message);
-            }
+
+            return account;
         }
 
         /// <summary>

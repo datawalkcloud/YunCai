@@ -862,9 +862,153 @@ public sealed class InvoiceServiceTests : IDisposable
 
         var preview = await _service.PreviewVouchersAsync(_accountSet.Id, [invoice.Id]);
 
-        var row = Assert.Single(preview);
+        var row = Assert.Single(preview.Suggestions);
         Assert.Equal($"{tax.Code} {tax.Name}", row.TaxAccountText);
+        Assert.Equal(tax.Id, row.TaxAccountId);
         Assert.Null(row.TemplateName);
+        Assert.True(row.Eligible);
+        Assert.NotEmpty(preview.Token);
+        Assert.Contains(preview.Accounts, a => a.Id == tax.Id && a.Code == tax.Code && a.Name == tax.Name);
+    }
+
+    [Fact]
+    public async Task PreviewVouchers_TemplateHit_ResolvesTemplateAccountsWithReason()
+    {
+        var counter = _db.AddAccount(_accountSet, "1122", "应收账款");
+        var income = _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        var tax = _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var template = InvoiceVoucherTemplate.Create(_accountSet.Id, "销售货物", TemplateDirection.Sales, 10);
+        template.SetGoodsKeywords("商品");
+        template.SetCounterAccount(counter.Id);
+        template.SetSubjectAccount(income.Id);
+        template.SetTaxAccount(tax.Id);
+        _db.Context.InvoiceVoucherTemplates.Add(template);
+        await _db.Context.SaveChangesAsync();
+        var service = new InvoiceService(
+            new AccountSetRepository(_db.Context),
+            _invoices,
+            new JournalRepository(_db.Context),
+            new AccountRepository(_db.Context),
+            _vouchers,
+            new InvoiceAttachmentRepository(_db.Context),
+            new InvoiceVoucherTemplateService(
+                new AccountSetRepository(_db.Context),
+                new InvoiceVoucherTemplateRepository(_db.Context),
+                new AccountRepository(_db.Context)));
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801");
+
+        var preview = await service.PreviewVouchersAsync(_accountSet.Id, [invoice.Id]);
+
+        var row = Assert.Single(preview.Suggestions);
+        Assert.Equal("销售货物", row.TemplateName);
+        Assert.Equal(counter.Id, row.CounterAccountId);
+        Assert.Equal(income.Id, row.SubjectAccountId);
+        Assert.Equal(tax.Id, row.TaxAccountId);
+        Assert.Contains("模板「销售货物」", row.Reason);
+    }
+
+    [Fact]
+    public async Task GenerateVouchers_SmartPreview_AppliesPerInvoiceOverrides()
+    {
+        var counter = _db.AddAccount(_accountSet, "1122", "应收账款");
+        var income = _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        var otherIncome = _db.AddAccount(_accountSet, "6051", "其他业务收入");
+        var tax = _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var first = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801", amount: 100m, taxAmount: 13m);
+        var second = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8802", amount: 200m, taxAmount: 26m);
+        _db.DetachAll();
+
+        var preview = await _service.PreviewVouchersAsync(_accountSet.Id, [first.Id, second.Id]);
+        Assert.Equal(2, preview.Suggestions.Count);
+        Assert.All(preview.Suggestions, s => Assert.Equal(income.Id, s.SubjectAccountId));
+
+        var result = await _service.GenerateVouchersAsync(
+            _accountSet.Id,
+            [first.Id, second.Id],
+            "制单人",
+            new GenerateInvoiceVouchersRequest
+            {
+                Ids = [first.Id, second.Id],
+                PreviewToken = preview.Token,
+                Overrides =
+                [
+                    new InvoiceVoucherAccountOverride { InvoiceId = second.Id, SubjectAccountId = otherIncome.Id },
+                ],
+            });
+
+        Assert.Equal(2, result.Created);
+        Assert.Empty(result.Failures);
+        Assert.Equal(2, result.Vouchers.Count);
+        _db.DetachAll();
+        var firstVoucher = await LoadVoucherAsync(result.Vouchers[0].VoucherId);
+        var secondVoucher = await LoadVoucherAsync(result.Vouchers[1].VoucherId);
+        Assert.Contains(firstVoucher.Entries, e => e.AccountId == income.Id && e.Credit == 100m);
+        Assert.Contains(secondVoucher.Entries, e => e.AccountId == otherIncome.Id && e.Credit == 200m);
+        Assert.Equal(2, await _db.Context.Invoices.CountAsync(i => i.Status == InvoiceStatus.Posted));
+    }
+
+    [Fact]
+    public async Task GenerateVouchers_SmartPreview_StaleTokenRejectedWithoutVouchers()
+    {
+        _db.AddAccount(_accountSet, "1122", "应收账款");
+        _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801");
+        _db.DetachAll();
+        await _service.PreviewVouchersAsync(_accountSet.Id, [invoice.Id]);
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(() => _service.GenerateVouchersAsync(
+            _accountSet.Id,
+            [invoice.Id],
+            "制单人",
+            new GenerateInvoiceVouchersRequest { Ids = [invoice.Id], PreviewToken = "stale-token" }));
+
+        Assert.Contains("重新预览", ex.Message);
+        _db.DetachAll();
+        Assert.Equal(0, await _db.Context.Vouchers.CountAsync(v => v.AccountSetId == _accountSet.Id));
+        Assert.Equal(InvoiceStatus.Pending, (await _invoices.GetByIdAsync(_accountSet.Id, invoice.Id))!.Status);
+    }
+
+    [Fact]
+    public async Task GenerateVouchers_SmartPreview_InvalidOverrideAccountRejected()
+    {
+        _db.AddAccount(_accountSet, "1122", "应收账款");
+        _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801");
+        _db.DetachAll();
+        var preview = await _service.PreviewVouchersAsync(_accountSet.Id, [invoice.Id]);
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(() => _service.GenerateVouchersAsync(
+            _accountSet.Id,
+            [invoice.Id],
+            "制单人",
+            new GenerateInvoiceVouchersRequest
+            {
+                Ids = [invoice.Id],
+                PreviewToken = preview.Token,
+                Overrides =
+                [
+                    new InvoiceVoucherAccountOverride { InvoiceId = invoice.Id, CounterAccountId = Guid.NewGuid() },
+                ],
+            }));
+
+        Assert.Contains("对方科目不存在", ex.Message);
+        _db.DetachAll();
+        Assert.Equal(0, await _db.Context.Vouchers.CountAsync(v => v.AccountSetId == _accountSet.Id));
+    }
+
+    [Fact]
+    public async Task PreviewVouchers_NonPendingInvoice_MarkedIneligibleWithReason()
+    {
+        var posted = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801", status: InvoiceStatus.Posted);
+        _db.DetachAll();
+
+        var preview = await _service.PreviewVouchersAsync(_accountSet.Id, [posted.Id]);
+
+        var row = Assert.Single(preview.Suggestions);
+        Assert.False(row.Eligible);
+        Assert.Contains("已入账", row.IneligibleReason);
     }
 
     [Fact]

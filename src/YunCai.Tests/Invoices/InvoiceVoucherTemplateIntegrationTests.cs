@@ -151,12 +151,15 @@ public sealed class InvoiceVoucherTemplateIntegrationTests : IDisposable
 
         var preview = await _service.PreviewVouchersAsync(_accountSet.Id, [hit.Id, miss.Id]);
 
-        var hitRow = Assert.Single(preview, p => p.InvoiceId == hit.Id);
+        var hitRow = Assert.Single(preview.Suggestions, p => p.InvoiceId == hit.Id);
         Assert.Equal("运费模板", hitRow.TemplateName);
         Assert.Equal(income.Id, hitRow.SubjectAccountId);
 
-        var missRow = Assert.Single(preview, p => p.InvoiceId == miss.Id);
+        var missRow = Assert.Single(preview.Suggestions, p => p.InvoiceId == miss.Id);
         Assert.Null(missRow.TemplateName);
-        Assert.Null(missRow.SubjectAccountId);
+        Assert.NotNull(missRow.SubjectAccountId);
+        Assert.Contains("主营业务收入", missRow.SubjectAccountText);
+        Assert.NotNull(preview.Token);
+        Assert.NotEmpty(preview.Accounts);
     }
 }

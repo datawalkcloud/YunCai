@@ -505,15 +505,24 @@ namespace YunCai.Modules.Invoices.Api
         }
 
         /// <summary>
-        /// 生成凭证前的模板试算（只读）：逐张发票按内容匹配凭证模板，返回命中的模板名与三档科目，供弹窗预选。
+        /// 生成凭证前的智能试算（只读）：逐张发票返回可出票性、命中的模板与解析后的真实三档科目，
+        /// 并返回科目下拉与预览标识（提交批量生成时校验建议未过期）。
         /// </summary>
         [HttpPost("voucher-preview")]
-        public async Task<ActionResult<IReadOnlyList<InvoiceVoucherPreviewDto>>> PreviewVouchers(
+        public async Task<ActionResult<InvoiceVoucherPreviewResultDto>> PreviewVouchers(
             Guid accountSetId,
             [FromBody] GenerateInvoiceVouchersRequest request,
             CancellationToken cancellationToken)
         {
-            return Ok(await _invoiceService.PreviewVouchersAsync(accountSetId, request.Ids, cancellationToken));
+            try
+            {
+                return Ok(await _invoiceService.PreviewVouchersAsync(
+                    accountSetId, request.Ids ?? [], cancellationToken));
+            }
+            catch (InvoiceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         /// <summary>
@@ -535,8 +544,8 @@ namespace YunCai.Modules.Invoices.Api
         }
 
         /// <summary>
-        /// 批量生成发票凭证：逐条出票，已入账 / 暂不入账的计入跳过，
-        /// 单条失败不影响其余，返回成功张数与失败明细。
+        /// 批量生成发票凭证：带预览标识时按智能预览逐张科目出票，否则按统一科目 / 模板 / 默认科目逐张出票。
+        /// 已入账 / 暂不入账的计入跳过，单条失败不影响其余，返回成功张数、失败明细与生成的凭证字号。
         /// </summary>
         [HttpPost("vouchers")]
         public async Task<ActionResult<InvoiceVoucherBatchResultDto>> GenerateVouchers(
@@ -547,12 +556,19 @@ namespace YunCai.Modules.Invoices.Api
             var preparer = User.FindFirst("displayName")?.Value
                            ?? User.FindFirst("unique_name")?.Value
                            ?? "未知";
-            return Ok(await _invoiceService.GenerateVouchersAsync(
-                accountSetId,
-                request.Ids ?? [],
-                preparer,
-                request.Options ?? new GenerateInvoiceVoucherRequest(),
-                cancellationToken));
+            try
+            {
+                return Ok(await _invoiceService.GenerateVouchersAsync(
+                    accountSetId,
+                    request.Ids ?? [],
+                    preparer,
+                    request,
+                    cancellationToken));
+            }
+            catch (InvoiceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         /// <summary>变更入账状态（1 未入账 / 2 已入账 / 3 暂不入账）。</summary>
