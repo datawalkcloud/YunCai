@@ -46,6 +46,12 @@ builder.Services.AddControllers(options =>
     // 全局账套访问控制：路由带账套标识的接口只放行该账套的启用成员。
     options.Filters.AddService<YunCai.Modules.AccountSets.Api.AccountSetAccessFilter>();
 });
+// 发票 / 无票附件单文件上限 20 MB：抬高表单读取的多部分体上限（默认 128 MB 已够，这里显式对齐业务上限，
+// 仅在带 [RequestSizeLimit] 的上传端点实际生效，其余端点仍受 Kestrel 默认请求体上限保护）。
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = YunCai.Modules.Invoices.Application.InvoiceAttachmentService.MaxAttachmentBytes + 64 * 1024;
+});
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi(options =>
 {
@@ -191,10 +197,14 @@ builder.Services.AddScoped<YunCai.Modules.Funds.Application.BillService>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.FixedAssetService>();
 builder.Services.AddScoped<YunCai.Modules.Expenses.Application.ExpenseService>();
         builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceService>();
+        builder.Services.AddScoped<YunCai.Modules.Invoices.Domain.IInvoiceAttachmentRepository, YunCai.Modules.Invoices.Infrastructure.InvoiceAttachmentRepository>();
+        builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceAttachmentService>();
         builder.Services.AddScoped<YunCai.Modules.Invoices.Domain.IInvoiceVoucherTemplateRepository, YunCai.Modules.Invoices.Infrastructure.InvoiceVoucherTemplateRepository>();
         builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceVoucherTemplateService>();
 builder.Services.AddScoped<YunCai.Modules.Uninvoiced.Domain.IUninvoicedDocRepository, YunCai.Modules.Uninvoiced.Infrastructure.UninvoicedDocRepository>();
 builder.Services.AddScoped<YunCai.Modules.Uninvoiced.Application.UninvoicedService>();
+builder.Services.AddScoped<YunCai.Modules.Uninvoiced.Domain.IUninvoicedAttachmentRepository, YunCai.Modules.Uninvoiced.Infrastructure.UninvoicedAttachmentRepository>();
+builder.Services.AddScoped<YunCai.Modules.Uninvoiced.Application.UninvoicedAttachmentService>();
 builder.Services.AddScoped<YunCai.Modules.Salary.Application.SalaryService>();
 builder.Services.AddScoped<YunCai.Modules.Archives.Application.ArchiveService>();
 builder.Services.AddScoped<YunCai.Modules.Archives.Application.ArchiveCategoryService>();

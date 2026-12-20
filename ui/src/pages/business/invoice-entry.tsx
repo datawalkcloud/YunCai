@@ -8,7 +8,7 @@
  * - 无票种类：销项「未开具发票」/ 进项「未取得发票」，发票号码免填、后端生成占位号；
  *   进项无票税率锁 0（无扣税凭证不得抵扣进项）。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import {
@@ -58,6 +58,16 @@ function kind_defaultRate(): string {
 }
 
 const today = (): string => new Date().toISOString().substring(0, 10);
+
+/** 单个附件上限 20 MB，与后端 InvoiceAttachmentService.MaxAttachmentBytes 一致。 */
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+/** 文件大小展示：按 MB / KB 保留一位小数。 */
+const fmtSize = (bytes: number): string => {
+    if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${bytes} B`;
+};
 
 /** 取数：账套内某类辅助核算项（AssistType：项目 5 / 部门 4 / 职员 3）。 */
 async function fetchAssistItems(token: string, accountSetId: string, type: number): Promise<AssistOption[]> {
@@ -129,6 +139,10 @@ export function InvoiceEntryDialog({
     const [employees, setEmployees] = useState<AssistOption[]>([]);
     const [templates, setTemplates] = useState<AssistOption[]>([]);
 
+    // 附件：新建时先本地暂存，发票保存拿到 id 后再逐个上传（附件按发票归属）。
+    const [files, setFiles] = useState<File[]>([]);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
     const isUninvoiced = (isSales && invoiceType === "未开具发票") || (!isSales && invoiceType === "未取得发票");
     const lockZeroTax = !isSales && isUninvoiced;
 
@@ -158,6 +172,26 @@ export function InvoiceEntryDialog({
         setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
     const addLine = () => setLines((prev) => [...prev, emptyLine()]);
     const removeLine = (idx: number) => setLines((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
+
+    // 选择附件：过滤超过 20MB 的文件，按文件名+大小去重后追加。
+    const pickFiles = (picked: FileList | null) => {
+        if (!picked || picked.length === 0) return;
+        const incoming = Array.from(picked);
+        const oversize = incoming.filter((f) => f.size > MAX_FILE_BYTES);
+        if (oversize.length > 0) {
+            setToast({ text: `以下文件超过 20MB，已忽略：${oversize.map((f) => f.name).join("、")}`, type: "warning" });
+        }
+        setFiles((prev) => {
+            const next = [...prev];
+            for (const f of incoming) {
+                if (f.size > MAX_FILE_BYTES) continue;
+                if (next.some((x) => x.name === f.name && x.size === f.size)) continue;
+                next.push(f);
+            }
+            return next;
+        });
+    };
+    const removeFile = (idx: number) => setFiles((prev) => prev.filter((_, i) => i !== idx));
 
     const lineTax = (l: EntryLine): number => Math.round((Number(l.amount) || 0) * (Number(l.taxRate) || 0)) / 100;
     const totals = useMemo(() => {
@@ -212,7 +246,39 @@ export function InvoiceEntryDialog({
                 setToast({ text: await apiErrorMessage(await res.json().catch(() => null), "登记失败"), type: "error" });
                 return;
             }
-            setToast({ text: "发票已登记", type: "success" });
+            const created = (await res.json().catch(() => null)) as { id?: string } | null;
+            const invoiceId = created?.id;
+
+            // 附件：发票保存拿到 id 后逐个上传（multipart，不设 Content-Type，交给浏览器带 boundary）。
+            let uploaded = 0;
+            let failed = 0;
+            if (invoiceId) {
+                for (const f of files) {
+                    try {
+                        const form = new FormData();
+                        form.append("file", f);
+                        const up = await fetch(`/api/accountsets/${accountSetId}/invoices/${invoiceId}/attachments`, {
+                            method: "POST",
+                            headers: { Authorization: `Bearer ${token}` },
+                            body: form,
+                        });
+                        if (up.ok) uploaded += 1;
+                        else failed += 1;
+                    } catch {
+                        failed += 1;
+                    }
+                }
+            }
+
+            if (files.length === 0) {
+                setToast({ text: "发票已登记", type: "success" });
+            } else if (!invoiceId) {
+                setToast({ text: "发票已登记，但未取到发票标识，附件未能上传。", type: "warning" });
+            } else if (failed > 0) {
+                setToast({ text: `发票已登记，${uploaded} 个附件已上传，${failed} 个上传失败。`, type: "warning" });
+            } else {
+                setToast({ text: `发票已登记，${uploaded} 个附件已上传。`, type: "success" });
+            }
             onSaved();
             onClose();
         } catch (e) {
@@ -351,8 +417,43 @@ export function InvoiceEntryDialog({
 
                 {/* 附件 */}
                 <section>
-                    <div className="mb-2 text-[14px] font-medium">附件</div>
-                    <HintBox>附件上传即将开放（发票留存单据影像，单个不超过 100M）。</HintBox>
+                    <div className="mb-2 flex items-center gap-3">
+                        <span className="text-[14px] font-medium">附件</span>
+                        <Btn onClick={() => fileInputRef.current?.click()} disabled={busy}>
+                            + 选择文件
+                        </Btn>
+                        <span className="text-[12.5px] text-(--muted-foreground)">发票留存单据影像，单个不超过 20M，可多选；保存后随发票上传。</span>
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => {
+                                pickFiles(e.target.files);
+                                e.target.value = "";
+                            }}
+                        />
+                    </div>
+                    {files.length === 0 ? (
+                        <HintBox>尚未选择附件。支持发票影像、回单等单据，单个不超过 20M。</HintBox>
+                    ) : (
+                        <div className="flex flex-col gap-1 rounded-lg border border-(--border) px-3 py-2">
+                            {files.map((f, i) => (
+                                <div key={`${f.name}-${i}`} className="flex items-center gap-2 text-[12.5px]">
+                                    <span className="truncate text-(--foreground)">{f.name}</span>
+                                    <span className="shrink-0 tabular-nums text-(--muted-foreground)">{fmtSize(f.size)}</span>
+                                    <button
+                                        type="button"
+                                        className="ml-auto shrink-0 text-(--danger) hover:underline"
+                                        onClick={() => removeFile(i)}
+                                        disabled={busy}
+                                    >
+                                        移除
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </section>
             </div>
 

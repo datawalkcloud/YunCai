@@ -24,7 +24,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
 import { resumeTaxPortalLogin, syncTaxInvoices } from "@/lib/tax-portal";
 import { describeChannel, probeExtension, resolveTaxChannel, type ExtensionPresence } from "@/lib/tax-extension";
-import { browserInvoicesViaPlugin } from "@/lib/plugin-bridge";
+import { browserInvoicesViaPlugin, startInvoiceFlowViaExtension, waitInvoiceFlowDone } from "@/lib/plugin-bridge";
 import { AMOUNT_COL } from "@/components/page/styles";
 import { cn } from "@/lib/utils";
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
@@ -579,13 +579,47 @@ export function InvoiceFetchPage() {
 
         // 主通道：浏览器插件——在用户已登录的数电发票平台里查全量发票、解析后交主 API 落库。
         if (viaPlugin) {
+            // 方向由票头 Gjbq（查询类型 取得/开具）决定，纳税人识别号仅作可选兜底。
             const taxpayerNumber = accountSet?.taxpayerNumber?.trim() ?? "";
-            if (!taxpayerNumber) {
-                message.error("请先在账套的税务信息里补全统一社会信用代码，再一键取票。");
-                return;
-            }
             setSyncing(true);
             try {
+                // 新版插件：由插件在页面上浮动引导（未登录先登录 → 询问日期区间 → 自动分批取票/导入/加附件）。
+                const started = await startInvoiceFlowViaExtension(plugin!, accountSetId, token, { taxpayerNumber });
+                if (started.started && started.flowId) {
+                    const done = await waitInvoiceFlowDone(started.flowId);
+                    if (done.phase === "cancelled") {
+                        message.info("已取消一键取票。");
+                        return;
+                    }
+                    if (done.phase !== "done") {
+                        message.error(done.error ?? "一键取票失败，请查看插件浮层中的日志。");
+                        return;
+                    }
+                    const result = done.result;
+                    if (!result || result.fetched === 0) {
+                        message.info("所选时间范围内没有取到发票。");
+                    } else {
+                        const skipped = result.skipped > 0 ? `，跳过 ${result.skipped} 张` : "";
+                        const attached =
+                            typeof result.attached === "number" && result.attached > 0
+                                ? `，已添加 ${result.attached} 张原件附件`
+                                : "";
+                        const failed = result.attachFailed
+                            ? `（${result.attachFailed} 张附件添加失败，详见插件浮层）`
+                            : "";
+                        message.success(`已取回 ${result.fetched} 张发票，新增 ${result.imported} 张${skipped}${attached}${failed}。`);
+                        if (result.warnings?.length) {
+                            message.warning(result.warnings.slice(0, 3).join("；"));
+                        }
+                    }
+                    await reload();
+                    return;
+                }
+                if (!started.unsupported) {
+                    message.error(started.error ?? "插件未能启动一键取票流程，请稍后重试。");
+                    return;
+                }
+                // 旧版插件不认识完整流程消息：回退旧链路（按当前页面所选期间取票，由本页导入）。
                 const run = await browserInvoicesViaPlugin(plugin!, accountSetId, token, {
                     start: period.startDate,
                     end: period.endDate,

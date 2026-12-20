@@ -4,7 +4,7 @@
  * 成本费用端——取得的是境外形式发票、付汇水单等非扣税凭证，只作列支依据，不计进项税额。
  * 生成的凭证按「制单即入账」直接过账，因此会立即体现在账簿与利润表里。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
     Btn,
@@ -55,6 +55,16 @@ const dayText = (v?: Date | string | null): string => (v ? new Date(v).toISOStri
 
 const periodText = (p?: number | null): string =>
     p ? `${Math.floor(p / 100)}-${String(p % 100).padStart(2, "0")}` : "";
+
+/** 单个附件上限 20 MB，与后端 UninvoicedAttachmentService.MaxAttachmentBytes 一致。 */
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+/** 文件大小展示：按 MB / KB 保留一位小数。 */
+const fmtSize = (bytes: number): string => {
+    if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${bytes} B`;
+};
 
 /** 编辑中的一张单据；明细行按字符串暂存，提交时再转数字。 */
 type DraftLine = { name: string; amount: string; taxRate: string; taxAmount: string };
@@ -149,6 +159,9 @@ export function UninvoicedDocs() {
     const [saving, setSaving] = useState(false);
     const [bookingDoc, setBookingDoc] = useState<UninvoicedDocDto | null>(null);
     const [booking, setBooking] = useState({ counter: "", subject: "", tax: "", date: "" });
+    // 附件：保存单据拿到 id 后逐个上传（附件按单据归属）。新建/编辑时先本地暂存。
+    const [files, setFiles] = useState<File[]>([]);
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
     const api = useMemo(() => new UninvoicedApi(apiConfig(token)), [token]);
     const direction = tab === 0 ? undefined : tab;
@@ -195,11 +208,13 @@ export function UninvoicedDocs() {
 
     const openCreate = () => {
         setFormError(null);
+        setFiles([]);
         setDraft({ ...emptyDraft(), direction: tab === 2 ? 2 : 1, taxTreatment: tab === 2 ? 3 : 1 });
     };
 
     const openEdit = (doc: UninvoicedDocDto) => {
         setFormError(null);
+        setFiles([]);
         setDraft(draftOf(doc));
     };
 
@@ -226,6 +241,26 @@ export function UninvoicedDocs() {
             };
         });
 
+    // 选择附件：过滤超过 20MB 的文件，按文件名+大小去重后追加。
+    const pickFiles = (picked: FileList | null) => {
+        if (!picked || picked.length === 0) return;
+        const incoming = Array.from(picked);
+        const oversize = incoming.filter((f) => f.size > MAX_FILE_BYTES);
+        if (oversize.length > 0) {
+            setToast(`以下文件超过 20MB，已忽略：${oversize.map((f) => f.name).join("、")}`);
+        }
+        setFiles((prev) => {
+            const next = [...prev];
+            for (const f of incoming) {
+                if (f.size > MAX_FILE_BYTES) continue;
+                if (next.some((x) => x.name === f.name && x.size === f.size)) continue;
+                next.push(f);
+            }
+            return next;
+        });
+    };
+    const removeFile = (idx: number) => setFiles((prev) => prev.filter((_, i) => i !== idx));
+
     const submitDraft = async () => {
         if (!draft) return;
         const invalid = validateDraft(draft);
@@ -233,7 +268,6 @@ export function UninvoicedDocs() {
             setFormError(invalid);
             return;
         }
-
         setSaving(true);
         setError(null);
         try {
@@ -255,10 +289,43 @@ export function UninvoicedDocs() {
                     taxAmount: Number(l.taxAmount || 0),
                 })),
             };
-            if (draft.id) await api.accountsetsAccountSetIdUninvoicedIdPut({ accountSetId, id: draft.id, saveUninvoicedDocRequest: request });
-            else await api.accountsetsAccountSetIdUninvoicedPost({ accountSetId, saveUninvoicedDocRequest: request });
+            const saved = draft.id
+                ? await api.accountsetsAccountSetIdUninvoicedIdPut({ accountSetId, id: draft.id, saveUninvoicedDocRequest: request })
+                : await api.accountsetsAccountSetIdUninvoicedPost({ accountSetId, saveUninvoicedDocRequest: request });
+            const docId = saved?.id ?? draft.id;
+
+            // 附件：单据保存拿到 id 后逐个上传（multipart，不设 Content-Type，交给浏览器带 boundary）。
+            let uploaded = 0;
+            let failed = 0;
+            if (docId) {
+                for (const f of files) {
+                    try {
+                        const form = new FormData();
+                        form.append("file", f);
+                        const up = await fetch(`/api/accountsets/${accountSetId}/uninvoiced/${docId}/attachments`, {
+                            method: "POST",
+                            headers: { Authorization: `Bearer ${token}` },
+                            body: form,
+                        });
+                        if (up.ok) uploaded += 1;
+                        else failed += 1;
+                    } catch {
+                        failed += 1;
+                    }
+                }
+            }
+
             setDraft(null);
-            setToast(draft.id ? "单据已更新。" : "单据已录入，可继续生成凭证。");
+            setFiles([]);
+            if (files.length === 0) {
+                setToast(draft.id ? "单据已更新。" : "单据已录入，可继续生成凭证。");
+            } else if (!docId) {
+                setToast("单据已保存，但未取到单据标识，附件未能上传。");
+            } else if (failed > 0) {
+                setToast(`单据已保存，${uploaded} 个附件已上传，${failed} 个上传失败。`);
+            } else {
+                setToast(`单据已保存，${uploaded} 个附件已上传。`);
+            }
             await load();
         } catch (e) {
             setFormError(e instanceof Error ? e.message : "保存失败");
@@ -549,6 +616,47 @@ export function UninvoicedDocs() {
                         <Btn onClick={() => setDraft({ ...draft, lines: [...draft.lines, { name: "", amount: "", taxRate: "0", taxAmount: "0" }] })}>
                             增加一行
                         </Btn>
+                    </div>
+
+                    {/* 附件 */}
+                    <div className="mt-4">
+                        <div className="mb-2 flex items-center gap-3">
+                            <span className="text-[13px] font-medium">附件</span>
+                            <Btn onClick={() => fileInputRef.current?.click()} disabled={saving}>
+                                + 选择文件
+                            </Btn>
+                            <span className="text-[12.5px] text-(--muted-foreground)">记账依据影像（结算单 / 水单 / 账单等），单个不超过 20M，可多选；保存后随单据上传。</span>
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                multiple
+                                className="hidden"
+                                onChange={(e) => {
+                                    pickFiles(e.target.files);
+                                    e.target.value = "";
+                                }}
+                            />
+                        </div>
+                        {files.length === 0 ? (
+                            <HintBox>尚未选择附件。可上传境外形式发票、付汇水单、平台账单等单据影像，单个不超过 20M。</HintBox>
+                        ) : (
+                            <div className="flex flex-col gap-1 rounded-lg border border-(--border) px-3 py-2">
+                                {files.map((f, i) => (
+                                    <div key={`${f.name}-${i}`} className="flex items-center gap-2 text-[12.5px]">
+                                        <span className="truncate text-(--foreground)">{f.name}</span>
+                                        <span className="shrink-0 tabular-nums text-(--muted-foreground)">{fmtSize(f.size)}</span>
+                                        <button
+                                            type="button"
+                                            className="ml-auto shrink-0 text-(--danger) hover:underline"
+                                            onClick={() => removeFile(i)}
+                                            disabled={saving}
+                                        >
+                                            移除
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
 
                     {formError && <div className="mt-3 text-[12.5px] text-(--danger)">{formError}</div>}

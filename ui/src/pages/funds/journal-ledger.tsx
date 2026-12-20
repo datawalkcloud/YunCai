@@ -14,6 +14,7 @@ import {
     Card,
     Checkbox,
     DatePicker,
+    Drawer,
     Dropdown,
     Empty,
     Flex,
@@ -49,7 +50,7 @@ import dayjs from "dayjs"
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
 import { setPath } from "@/accountSets/url-id"
-import { VoucherDetailSheet } from "@/components/ledger/VoucherDetailSheet"
+import VoucherSheet from "@/components/voucher/voucher-sheet"
 import {
     AccountsApi,
     CurrenciesApi,
@@ -354,8 +355,10 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
     const [sortInfo, setSortInfo] = useState<{ field: string; order: "ascend" | "descend" } | null>(null)
 
     const [editingId, setEditingId] = useState<string | null>(null)
-    /** 行内「关联凭证」下钻查看的凭证 id；为空表示抽屉关闭。 */
+    /** 行内「关联凭证」下钻编辑的凭证 id；为空表示抽屉关闭。 */
     const [detailVoucherId, setDetailVoucherId] = useState<string | null>(null)
+    /** 下钻编辑凭证的凭证号，仅用于抽屉标题。 */
+    const [detailVoucherNo, setDetailVoucherNo] = useState("")
     const [form, setForm] = useState<DraftValues>(blankDraft)
     const [saving, setSaving] = useState(false)
 
@@ -1586,12 +1589,15 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 row.kind === "entry" && row.entry?.voucherNo ? (
                     <Typography.Link
                         className="whitespace-nowrap"
-                        onClick={() =>
-                            row.entry?.voucherId
-                                ? setDetailVoucherId(row.entry.voucherId)
-                                : navigate(setPath(accountSetId, "/vouchers/manage"))
-                        }
-                        title={row.entry?.voucherId ? "点击查看凭证详情" : "前往凭证管理查看"}
+                        onClick={() => {
+                            if (row.entry?.voucherId) {
+                                setDetailVoucherId(row.entry.voucherId)
+                                setDetailVoucherNo(row.entry.voucherNo ?? "")
+                            } else {
+                                navigate(setPath(accountSetId, "/vouchers/manage"))
+                            }
+                        }}
+                        title={row.entry?.voucherId ? "点击编辑凭证" : "前往凭证管理查看"}
                     >
                         {row.entry.voucherNo}
                     </Typography.Link>
@@ -2592,13 +2598,34 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 </Form>
             </Modal>
 
-            {/* 行内「关联凭证」下钻：整张凭证抽屉，账页同款组件 */}
-            <VoucherDetailSheet
-                accountSetId={accountSetId}
-                token={token}
-                voucherId={detailVoucherId}
-                onOpenChange={(open) => !open && setDetailVoucherId(null)}
-            />
+            {/* 行内「关联凭证」下钻：直接打开可编辑凭证抽屉，与凭证管理页共用同一套纸样组件 */}
+            <Drawer
+                open={Boolean(detailVoucherId)}
+                size={1152}
+                title={`编辑凭证 ${detailVoucherNo}`}
+                onClose={() => {
+                    setDetailVoucherId(null)
+                    setDetailVoucherNo("")
+                }}
+                styles={{ body: { padding: 0, display: "flex", flexDirection: "column" } }}
+            >
+                {detailVoucherId && (
+                    <VoucherSheet
+                        key={detailVoucherId}
+                        voucherId={detailVoucherId}
+                        embedded
+                        onSaved={() => {
+                            setDetailVoucherId(null)
+                            setDetailVoucherNo("")
+                            if (journalId) void loadDetail(journalId)
+                        }}
+                        onCancel={() => {
+                            setDetailVoucherId(null)
+                            setDetailVoucherNo("")
+                        }}
+                    />
+                )}
+            </Drawer>
         </div>
     )
 }

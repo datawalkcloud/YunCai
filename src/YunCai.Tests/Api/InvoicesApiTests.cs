@@ -139,4 +139,73 @@ public sealed class InvoicesApiTests : IDisposable
         var list = await _client.GetStringAsync($"{invoices}?direction=1");
         Assert.Contains("已补票", list);
     }
+
+    // —— 发票附件：HTTP 端到端（上传落库 → 列举 → 下载回原字节 → 删除）——
+
+    [Fact]
+    public async Task Attachments_Invoice_CanBeAddedDownloadedAndRemoved()
+    {
+        var accountSetId = await _h.CreateAccountSetAsync("发票附件");
+        var invoices = ApiHarness.ResourcePath(accountSetId, "invoices");
+
+        var created = await _client.PostAsJsonAsync($"{invoices}?direction=1", SalesInvoiceBody("ATTACH-01"));
+        created.EnsureSuccessStatusCode();
+        var invoiceId = System.Text.Json.JsonSerializer.Deserialize<InvoiceStub>(
+            await created.Content.ReadAsStringAsync(), JsonWeb)!.Id;
+
+        // 上传前列表为空。
+        Assert.Empty(await ListAttachmentsAsync(invoices, invoiceId));
+
+        var payload = System.Text.Encoding.UTF8.GetBytes("发票留存单据影像");
+        using (var form = new MultipartFormDataContent())
+        {
+            var file = new ByteArrayContent(payload);
+            file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+            form.Add(file, "file", "发票.png");
+            var uploaded = await _client.PostAsync($"{invoices}/{invoiceId}/attachments", form);
+            Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+            var attachment = await uploaded.Content.ReadFromJsonAsync<AttachmentStub>();
+            Assert.Equal("发票.png", attachment!.FileName);
+
+            var listed = await ListAttachmentsAsync(invoices, invoiceId);
+            var saved = Assert.Single(listed);
+            Assert.Equal(attachment.Id, saved.Id);
+
+            // 下载应原样取回字节（真实落库，非内存回带）。
+            var fetched = await _client.GetAsync($"{invoices}/{invoiceId}/attachments/{attachment.Id}/file");
+            Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
+            Assert.Equal("image/png", fetched.Content.Headers.ContentType?.MediaType);
+            Assert.Equal(payload, await fetched.Content.ReadAsByteArrayAsync());
+
+            // 删除后列表为空。
+            var deleted = await _client.DeleteAsync($"{invoices}/{invoiceId}/attachments/{attachment.Id}");
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+            Assert.Empty(await ListAttachmentsAsync(invoices, invoiceId));
+        }
+    }
+
+    [Fact]
+    public async Task Attachments_EmptyFile_IsRejected()
+    {
+        var accountSetId = await _h.CreateAccountSetAsync("发票空附件");
+        var invoices = ApiHarness.ResourcePath(accountSetId, "invoices");
+        var created = await _client.PostAsJsonAsync($"{invoices}?direction=1", SalesInvoiceBody("ATTACH-EMPTY"));
+        created.EnsureSuccessStatusCode();
+        var invoiceId = System.Text.Json.JsonSerializer.Deserialize<InvoiceStub>(
+            await created.Content.ReadAsStringAsync(), JsonWeb)!.Id;
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent([]), "file", "空.png");
+        var uploaded = await _client.PostAsync($"{invoices}/{invoiceId}/attachments", form);
+        Assert.Equal(HttpStatusCode.BadRequest, uploaded.StatusCode);
+    }
+
+    private async Task<List<AttachmentStub>> ListAttachmentsAsync(string invoices, Guid invoiceId)
+    {
+        var resp = await _client.GetAsync($"{invoices}/{invoiceId}/attachments");
+        resp.EnsureSuccessStatusCode();
+        return (await resp.Content.ReadFromJsonAsync<List<AttachmentStub>>(JsonWeb))!;
+    }
+
+    private sealed record AttachmentStub(Guid Id, string FileName, string ContentType, long SizeBytes);
 }

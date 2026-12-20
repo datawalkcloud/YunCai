@@ -18,6 +18,12 @@ const API = "/api";
 /** 与插件 types.ts 的 MESSAGE.start 对齐的派发消息；值必须完全一致。 */
 const START_TYPE = "YUNCAI_START";
 
+/** 新版「一键取票」完整流程消息：插件接管登录引导、日期询问、分批取票、导入与附件。 */
+const INVOICE_FLOW_TYPE = "YUNCAI_INVOICE_FLOW";
+/** 插件引导浮层到达终态时 postMessage 给网页的事件（source 与扩展侧 POST_SOURCE 一致）。 */
+const BRIDGE_SOURCE = "yuncai-extension-bridge";
+const INVOICE_FLOW_DONE_TYPE = "YUNCAI_INVOICE_FLOW_DONE";
+
 /**
  * 与后端 TaxExtensionTaskKind 对齐的任务种类。插件里已落地的动作：
  *  - Probe = 1：读 DOM / 明文报文快照（自检）。
@@ -334,14 +340,12 @@ export async function browserInvoicesViaPlugin(
     presence: ExtensionPresence,
     accountSetId: string,
     token: string | null,
-    options: { start: string; end: string; taxpayerNumber: string },
+    options: { start: string; end: string; taxpayerNumber?: string },
 ): Promise<InvoicePluginResult> {
     if (!presence.ready || !presence.extensionId) {
         throw new Error("未检测到浏览器插件，无法用浏览器取票。");
     }
-    if (!options.taxpayerNumber) {
-        throw new Error("请先在账套的税务信息里补全统一社会信用代码，再一键取票。");
-    }
+    // 方向由票头 Gjbq（查询类型 取得/开具）直接决定，纳税人识别号只作可选兜底，不再强制。
     const extensionId = presence.extensionId;
     const ticket = await issuePluginTicket(accountSetId, token, extensionId);
     const payload = JSON.stringify({
@@ -374,4 +378,151 @@ export async function browserInvoicesViaPlugin(
         { rows, start: options.start, end: options.end },
     );
     return { status: status.status, fetched: rows.length, result, suggestion: status.suggestion };
+}
+
+// ---------- 新版「一键取票」：插件接管登录引导、日期询问、分批取票、导入与附件 ----------
+
+export interface InvoiceFlowSummaryRow {
+    direction: string;
+    periodStart?: string;
+    periodEnd?: string;
+    count: number;
+    amount?: number;
+    tax?: number;
+    total?: number;
+}
+
+export interface InvoiceFlowResult {
+    fetched: number;
+    imported: number;
+    skipped: number;
+    attached?: number;
+    attachFailed?: number;
+    warnings?: string[];
+    summary?: InvoiceFlowSummaryRow[];
+}
+
+export interface InvoiceFlowDonePayload {
+    type: typeof INVOICE_FLOW_DONE_TYPE;
+    flowId: string;
+    phase: string;
+    ok: boolean;
+    result?: InvoiceFlowResult;
+    error?: string;
+}
+
+export interface InvoiceFlowStartReply {
+    started: boolean;
+    flowId?: string;
+    error?: string;
+    /** 旧版插件不认识该消息（未响应/连接不存在），调用方可回退旧链路。 */
+    unsupported?: boolean;
+}
+
+/**
+ * 通知插件启动「一键取票」完整流程：插件在云财页面上渲染引导浮层（登录 → 日期区间 → 进度 → 结果），
+ * 并直接调用主 API 导入发票与上传附件，不依赖网页轮询任务或自行导入。
+ * 旧版插件不识别该消息时返回 `unsupported: true`，由调用方回退到旧链路。
+ */
+export function startInvoiceFlowViaExtension(
+    presence: ExtensionPresence,
+    accountSetId: string,
+    token: string | null,
+    options?: { taxpayerNumber?: string; province?: string },
+): Promise<InvoiceFlowStartReply> {
+    return new Promise((resolve) => {
+        if (!presence.ready || !presence.extensionId) {
+            resolve({ started: false, error: "未检测到浏览器插件，无法用浏览器取票。" });
+            return;
+        }
+        if (!token) {
+            resolve({ started: false, error: "登录状态已失效，请重新登录后再试。" });
+            return;
+        }
+        const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
+        if (!runtime?.sendMessage) {
+            resolve({ started: false, error: "当前浏览器环境无法与插件通信，请确认插件已安装并启用。" });
+            return;
+        }
+        let settled = false;
+        let timer = 0;
+        const finish = (reply: InvoiceFlowStartReply): void => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(reply);
+        };
+        timer = setTimeout(
+            () => finish({ started: false, error: "插件无响应，请确认已安装并启用「云财报税助手」后重试。" }),
+            15_000,
+        );
+        try {
+            runtime.sendMessage(
+                presence.extensionId,
+                {
+                    type: INVOICE_FLOW_TYPE,
+                    baseUrl: `${window.location.origin}${API}`,
+                    jwt: token,
+                    accountSetId,
+                    ownTaxpayerNumber: options?.taxpayerNumber?.trim() || undefined,
+                    province: options?.province?.trim() || undefined,
+                },
+                (response: unknown) => {
+                    const lastError = runtime.lastError ? String(runtime.lastError) : "";
+                    if (lastError) {
+                        const unsupported = /receiving end does not exist|message port closed|could not establish connection/i.test(lastError);
+                        finish({ started: false, error: lastError, unsupported });
+                        return;
+                    }
+                    const reply = response as { ok?: boolean; started?: boolean; flowId?: string; error?: string } | undefined;
+                    if (reply?.ok && reply.flowId) {
+                        finish({ started: true, flowId: reply.flowId });
+                        return;
+                    }
+                    if (reply && typeof reply === "object" && (reply.ok === false || reply.error)) {
+                        finish({ started: false, error: reply.error ?? "插件未能启动一键取票流程。" });
+                        return;
+                    }
+                    // 没有任何应答体：按旧版插件处理（没有处理该消息类型）。
+                    finish({ started: false, error: "插件未响应一键取票请求。", unsupported: true });
+                },
+            );
+        } catch (error) {
+            finish({
+                started: false,
+                error: error instanceof Error ? error.message : String(error),
+                unsupported: true,
+            });
+        }
+    });
+}
+
+/** 等待插件引导浮层发来的流程终态事件（done / error / cancelled）。 */
+export function waitInvoiceFlowDone(flowId: string, timeoutMs = 30 * 60_000): Promise<InvoiceFlowDonePayload> {
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        let timer = 0;
+        const cleanup = (): void => {
+            window.removeEventListener("message", onMessage);
+            clearTimeout(timer);
+        };
+        const onMessage = (event: MessageEvent): void => {
+            if (event.source !== window) return;
+            const data = event.data as { source?: string; payload?: InvoiceFlowDonePayload } | null;
+            if (!data || data.source !== BRIDGE_SOURCE) return;
+            const payload = data.payload;
+            if (!payload || payload.type !== INVOICE_FLOW_DONE_TYPE) return;
+            if (payload.flowId !== flowId) return;
+            settled = true;
+            cleanup();
+            resolve(payload);
+        };
+        timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            reject(new Error("等待插件一键取票流程结果超时，请查看插件浮层或稍后刷新页面。"));
+        }, timeoutMs);
+        window.addEventListener("message", onMessage);
+    });
 }

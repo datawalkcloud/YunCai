@@ -377,4 +377,85 @@ public sealed class UninvoicedApiTests : IDisposable
             Assert.Equal(1, result.RootElement.GetProperty("affected").GetInt32());
         }
     }
+
+    // —— 无票业务附件：HTTP 端到端（上传落库 → 列举 → 下载回原字节 → 删除）——
+
+    [Fact]
+    public async Task Attachments_UninvoicedDoc_CanBeAddedDownloadedAndRemoved()
+    {
+        var accountSetId = await SeedAccountSetAsync("无票附件");
+        var uninvoiced = ApiHarness.ResourcePath(accountSetId, "uninvoiced");
+        var docId = IdOf(await PostAsync(accountSetId, IncomeBody()));
+
+        // 上传前列表为空。
+        Assert.Empty(await ListAttachmentsAsync(uninvoiced, docId));
+
+        var payload = System.Text.Encoding.UTF8.GetBytes("记账依据影像");
+        using (var form = new MultipartFormDataContent())
+        {
+            var file = new ByteArrayContent(payload);
+            file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+            form.Add(file, "file", "水单.png");
+            var uploaded = await _client.PostAsync($"{uninvoiced}/{docId}/attachments", form);
+            Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+
+            using var attachment = await JsonDocument.ParseAsync(await uploaded.Content.ReadAsStreamAsync());
+            var attachmentId = attachment.RootElement.GetProperty("id").GetGuid();
+            Assert.Equal("水单.png", attachment.RootElement.GetProperty("fileName").GetString());
+
+            var listed = await ListAttachmentsAsync(uninvoiced, docId);
+            var saved = Assert.Single(listed);
+            Assert.Equal(attachmentId, saved.RootElement.GetProperty("id").GetGuid());
+
+            // 下载应原样取回字节（真实落库，非内存回带）。
+            var fetched = await _client.GetAsync($"{uninvoiced}/{docId}/attachments/{attachmentId}/file");
+            Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
+            Assert.Equal("image/png", fetched.Content.Headers.ContentType?.MediaType);
+            Assert.Equal(payload, await fetched.Content.ReadAsByteArrayAsync());
+
+            // 删除后列表为空。
+            var deleted = await _client.DeleteAsync($"{uninvoiced}/{docId}/attachments/{attachmentId}");
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+            Assert.Empty(await ListAttachmentsAsync(uninvoiced, docId));
+        }
+    }
+
+    [Fact]
+    public async Task Attachments_UninvoicedDoc_EmptyFile_IsRejected()
+    {
+        var accountSetId = await SeedAccountSetAsync("无票空附件");
+        var uninvoiced = ApiHarness.ResourcePath(accountSetId, "uninvoiced");
+        var docId = IdOf(await PostAsync(accountSetId, IncomeBody()));
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent([]), "file", "空.png");
+        var uploaded = await _client.PostAsync($"{uninvoiced}/{docId}/attachments", form);
+        Assert.Equal(HttpStatusCode.BadRequest, uploaded.StatusCode);
+    }
+
+    [Fact]
+    public async Task Attachments_UninvoicedDoc_MissingDoc_IsRejected()
+    {
+        // 越权隔离：附件必须归属真实存在的单据，否则拒绝而非静默落库。
+        var accountSetId = await SeedAccountSetAsync("无票附件越权");
+        var uninvoiced = ApiHarness.ResourcePath(accountSetId, "uninvoiced");
+
+        using var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent("x"u8.ToArray());
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+        form.Add(file, "file", "orphan.png");
+        var uploaded = await _client.PostAsync($"{uninvoiced}/{Guid.NewGuid()}/attachments", form);
+        Assert.Equal(HttpStatusCode.BadRequest, uploaded.StatusCode);
+    }
+
+    private async Task<List<JsonDocument>> ListAttachmentsAsync(string uninvoiced, Guid docId)
+    {
+        var resp = await _client.GetAsync($"{uninvoiced}/{docId}/attachments");
+        resp.EnsureSuccessStatusCode();
+        using var arr = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        // 每个元素脱离父文档独立保存，父文档 dispose 后仍可读取。
+        return arr.RootElement.EnumerateArray()
+            .Select(e => JsonDocument.Parse(e.GetRawText()))
+            .ToList();
+    }
 }

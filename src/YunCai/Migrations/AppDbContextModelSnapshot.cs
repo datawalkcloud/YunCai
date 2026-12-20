@@ -15368,6 +15368,48 @@ namespace YunCai.Migrations
                     b.ToTable("invoices", (string)null);
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Invoices.Domain.InvoiceAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("file_name");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invoice_id");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.ToTable("invoice_attachments", (string)null);
+                });
+
             modelBuilder.Entity("YunCai.Modules.Invoices.Domain.InvoiceLine", b =>
                 {
                     b.Property<Guid>("Id")
@@ -16271,6 +16313,48 @@ namespace YunCai.Migrations
                     b.ToTable("ticket_messages", (string)null);
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Uninvoiced.Domain.UninvoicedAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("content_type");
+
+                    b.Property<Guid>("DocId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("doc_id");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("file_name");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocId");
+
+                    b.ToTable("uninvoiced_attachments", (string)null);
+                });
+
             modelBuilder.Entity("YunCai.Modules.Uninvoiced.Domain.UninvoicedDoc", b =>
                 {
                     b.Property<Guid>("Id")
@@ -16955,6 +17039,15 @@ namespace YunCai.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Invoices.Domain.InvoiceAttachment", b =>
+                {
+                    b.HasOne("YunCai.Modules.Invoices.Domain.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("YunCai.Modules.Invoices.Domain.InvoiceLine", b =>
                 {
                     b.HasOne("YunCai.Modules.Invoices.Domain.Invoice", null)
@@ -17101,6 +17194,15 @@ namespace YunCai.Migrations
                     b.HasOne("YunCai.Modules.Tickets.Domain.Ticket", null)
                         .WithMany("Messages")
                         .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Uninvoiced.Domain.UninvoicedAttachment", b =>
+                {
+                    b.HasOne("YunCai.Modules.Uninvoiced.Domain.UninvoicedDoc", null)
+                        .WithMany()
+                        .HasForeignKey("DocId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

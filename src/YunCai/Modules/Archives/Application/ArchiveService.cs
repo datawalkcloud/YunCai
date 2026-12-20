@@ -132,7 +132,7 @@ namespace YunCai.Modules.Archives.Application
                 var used = await _archiveRepository.GetTotalSizeAsync(accountSetId, cancellationToken);
                 if (used + content.LongLength > ArchiveItem.MaxFileBytes)
                 {
-                    throw new ArchiveException("归档空间不足（免费版总量 10 MB），请升级扩容或清理档案。");
+                    throw new ArchiveException("归档空间不足（上限 10 MB），请清理档案后重试。");
                 }
             }
 

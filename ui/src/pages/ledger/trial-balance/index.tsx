@@ -471,17 +471,26 @@ export default function TrialBalancePage() {
                     }
                 />
 
-                {rows.length > 0 && (
-                    <Alert
-                        type={balanced ? "success" : "error"}
-                        showIcon
-                        title={
-                            balanced
-                                ? `试算平衡：借方合计 = 贷方合计（${periodText}）`
-                                : "试算不平衡，请核对数据"
-                        }
-                    />
-                )}
+                {rows.length > 0 &&
+                    (committed.currencyId ? (
+                        // 按币种查看（含仅人民币）时，借贷只列该口径、与之配平的另一币种分录被排除，
+                        // 合计本就不相等，不能判「试算不平衡」——平衡只在综合本位币下成立。
+                        <Alert
+                            type="info"
+                            showIcon
+                            title={`按币种查看：借贷按该币种口径列示，试算平衡仅在「综合本位币」下判定（${periodText}）`}
+                        />
+                    ) : (
+                        <Alert
+                            type={balanced ? "success" : "error"}
+                            showIcon
+                            title={
+                                balanced
+                                    ? `试算平衡：借方合计 = 贷方合计（${periodText}）`
+                                    : "试算不平衡，请核对数据"
+                            }
+                        />
+                    ))}
             </SectionCard>
         </div>
     )

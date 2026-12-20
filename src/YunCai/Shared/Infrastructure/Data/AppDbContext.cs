@@ -118,6 +118,9 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
         public DbSet<InvoiceLine> InvoiceLines { get; set; } = null!;
 
+        /// <summary>发票附件（原始单据影像）。</summary>
+        public DbSet<InvoiceAttachment> InvoiceAttachments { get; set; } = null!;
+
         /// <summary>发票凭证模板：按关键字把发票内容映射到生成凭证的三档科目。</summary>
         public DbSet<InvoiceVoucherTemplate> InvoiceVoucherTemplates { get; set; } = null!;
 
@@ -126,6 +129,9 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
         /// <summary>无票业务单据明细行。</summary>
         public DbSet<UninvoicedDocLine> UninvoicedDocLines { get; set; } = null!;
+
+        /// <summary>无票业务附件（记账依据影像）。</summary>
+        public DbSet<UninvoicedAttachment> UninvoicedAttachments { get; set; } = null!;
 
         public DbSet<Employee> Employees { get; set; } = null!;
 
@@ -1313,6 +1319,27 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.HasIndex(e => e.InvoiceId);
             });
 
+            modelBuilder.Entity<InvoiceAttachment>(entity =>
+            {
+                entity.ToTable("invoice_attachments");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.InvoiceId).HasColumnName("invoice_id").IsRequired();
+                entity.Property(e => e.FileName).HasColumnName("file_name").IsRequired().HasMaxLength(200);
+                entity.Property(e => e.ContentType).HasColumnName("content_type").IsRequired().HasMaxLength(120);
+                entity.Property(e => e.SizeBytes).HasColumnName("size_bytes").IsRequired();
+                entity.Property(e => e.UploadedAt).HasColumnName("uploaded_at").IsRequired();
+                entity.Property(e => e.Content).HasColumnName("content").IsRequired();
+
+                entity.HasIndex(e => e.InvoiceId);
+
+                entity.HasOne<Invoice>()
+                      .WithMany()
+                      .HasForeignKey(e => e.InvoiceId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
             modelBuilder.Entity<InvoiceVoucherTemplate>(entity =>
             {
                 entity.ToTable("invoice_voucher_templates");
@@ -1397,6 +1424,28 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.TaxAmount).HasColumnName("tax_amount").HasColumnType("numeric(18,2)").IsRequired();
 
                 entity.HasIndex(e => e.DocId);
+            });
+
+            modelBuilder.Entity<UninvoicedAttachment>(entity =>
+            {
+                entity.ToTable("uninvoiced_attachments");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.DocId).HasColumnName("doc_id").IsRequired();
+                entity.Property(e => e.FileName).HasColumnName("file_name").IsRequired().HasMaxLength(200);
+                entity.Property(e => e.ContentType).HasColumnName("content_type").IsRequired().HasMaxLength(120);
+                entity.Property(e => e.SizeBytes).HasColumnName("size_bytes").IsRequired();
+                entity.Property(e => e.UploadedAt).HasColumnName("uploaded_at").IsRequired();
+                entity.Property(e => e.Content).HasColumnName("content").IsRequired();
+
+                entity.HasIndex(e => e.DocId);
+
+                // 附件随无票单据留存，删除单据时级联清理。
+                entity.HasOne<UninvoicedDoc>()
+                      .WithMany()
+                      .HasForeignKey(e => e.DocId)
+                      .OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<Employee>(entity =>

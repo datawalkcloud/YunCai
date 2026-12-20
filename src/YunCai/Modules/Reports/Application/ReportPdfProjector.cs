@@ -184,16 +184,28 @@ namespace YunCai.Modules.Reports.Application
 
             rows.Add(new PrintRow(totalCells, PdfCss.Strong));
 
-            // 试算平衡只看本位币：每组借方合计 = 贷方合计（原币借贷本就不一定相等，不参与判定）。
-            var balanced = true;
-            for (var g = 0; g < groups.Length; g++)
+            // 试算平衡只在「综合本位币」口径（未选币种）下成立：每组借方合计 = 贷方合计。
+            // 一旦按币种筛选——无论选本位币（仅人民币，扣减全部外币）还是选具体外币——借贷都只列该口径，
+            // 与之配平的另一币种分录被排除在外，合计本就不相等，此时不能判「试算不平衡」。
+            string balanceNote;
+            if (dto.CurrencyId is not null)
             {
-                if (g == 2)
+                balanceNote = "按币种查看：借贷按该币种口径列示，试算平衡仅在「综合本位币」下判定。";
+            }
+            else
+            {
+                var balanced = true;
+                for (var g = 0; g < groups.Length; g++)
                 {
-                    continue; // 本年累计发生额借贷不一定相等，不参与试算平衡判定。
+                    if (g == 2)
+                    {
+                        continue; // 本年累计发生额借贷不一定相等，不参与试算平衡判定。
+                    }
+
+                    balanced &= SameMoney(totals[g, 0], totals[g, 1]);
                 }
 
-                balanced &= SameMoney(totals[g, 0], totals[g, 1]);
+                balanceNote = balanced ? "试算平衡：借方合计 = 贷方合计。" : "试算不平衡，请核对数据。";
             }
 
             var currencyNote = isCurrency ? $"币种：{dto.CurrencyName ?? dto.CurrencyCode}。" : string.Empty;
@@ -207,7 +219,7 @@ namespace YunCai.Modules.Reports.Application
                 subject: SubjectOf(options),
                 notes:
                 [
-                    balanced ? "试算平衡：借方合计 = 贷方合计。" : "试算不平衡，请核对数据。",
+                    balanceNote,
                     currencyNote + "仅统计正常凭证。",
                 ]);
         }

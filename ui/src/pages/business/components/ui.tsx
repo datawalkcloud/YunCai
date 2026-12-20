@@ -617,9 +617,15 @@ export function Page({
     );
 }
 
-/** 刷新图标按钮。 */
-export function RefreshIcon({ onClick }: { onClick?: () => void } = {}) {
-    return <TdRefreshIcon className={`text-[15px] ${onClick ? "cursor-pointer" : ""}`} style={ICON_STYLE.muted} onClick={onClick} />;
+/** 刷新图标按钮。loading 时图标转圈并屏蔽重复点击，给用户明确的「正在刷新」反馈。 */
+export function RefreshIcon({ onClick, loading }: { onClick?: () => void; loading?: boolean } = {}) {
+    return (
+        <TdRefreshIcon
+            className={`text-[15px] ${onClick && !loading ? "cursor-pointer" : ""} ${loading ? "animate-spin" : ""}`}
+            style={ICON_STYLE.muted}
+            onClick={loading ? undefined : onClick}
+        />
+    );
 }
 
 /** 页内子页签（主色字 + 主色下划线激活态）。传 active/on.onChange 即为受控模式。 */

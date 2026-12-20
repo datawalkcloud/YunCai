@@ -16,10 +16,12 @@ namespace YunCai.Modules.Uninvoiced.Api
     public class UninvoicedController : ControllerBase
     {
         private readonly UninvoicedService _service;
+        private readonly UninvoicedAttachmentService _attachmentService;
 
-        public UninvoicedController(UninvoicedService service)
+        public UninvoicedController(UninvoicedService service, UninvoicedAttachmentService attachmentService)
         {
             _service = service;
+            _attachmentService = attachmentService;
         }
 
         /// <summary>查询单据列表（含明细行；方向 1 收入 / 2 成本费用，省略为全部）。</summary>
@@ -204,6 +206,102 @@ namespace YunCai.Modules.Uninvoiced.Api
                 preparer,
                 request.Options ?? new GenerateUninvoicedVoucherRequest(),
                 cancellationToken));
+        }
+
+        /// <summary>列出某张无票单据的附件。</summary>
+        [HttpGet("{id:guid}/attachments")]
+        public async Task<ActionResult<IReadOnlyList<UninvoicedAttachmentDto>>> ListAttachments(
+            Guid accountSetId, Guid id, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _attachmentService.ListAsync(accountSetId, id, cancellationToken));
+            }
+            catch (UninvoicedException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>上传无票单据附件（记账依据影像），单文件上限 20 MB。</summary>
+        [HttpPost("{id:guid}/attachments")]
+        [RequestSizeLimit(UninvoicedAttachmentService.MaxAttachmentBytes + 64 * 1024)]
+        public async Task<ActionResult<UninvoicedAttachmentDto>> UploadAttachment(
+            Guid accountSetId, Guid id, IFormFile? file, CancellationToken cancellationToken)
+        {
+            if (file is null || file.Length == 0)
+            {
+                return BadRequest(new { message = "请选择要上传的附件。" });
+            }
+
+            if (file.Length > UninvoicedAttachmentService.MaxAttachmentBytes)
+            {
+                return BadRequest(new { message = "附件过大，请上传不超过 20MB 的文件。" });
+            }
+
+            try
+            {
+                // 直接按声明长度分配单块缓冲读满，避免 MemoryStream 增长 + ToArray 的二次拷贝（峰值从数倍文件大小降到一份）。
+                var content = new byte[file.Length];
+                await using (var stream = file.OpenReadStream())
+                {
+                    await stream.ReadExactlyAsync(content, cancellationToken);
+                }
+
+                var dto = await _attachmentService.UploadAsync(
+                    accountSetId, id, file.FileName, file.ContentType, content, cancellationToken);
+                return Ok(dto);
+            }
+            catch (UninvoicedException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>下载（预览）某个无票单据附件。</summary>
+        [HttpGet("{id:guid}/attachments/{attachmentId:guid}/file")]
+        public async Task<IActionResult> DownloadAttachment(
+            Guid accountSetId, Guid id, Guid attachmentId, [FromQuery] bool download = false, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var found = await _attachmentService.DownloadAsync(accountSetId, id, attachmentId, cancellationToken);
+                if (found is null)
+                {
+                    return NotFound();
+                }
+
+                var (attachment, content) = found.Value;
+                // 预览时不加 attachment 头，避免浏览器直接下载；?download=true 时强制下载。
+                // 以流式响应写出（enableRangeProcessing 支持图片/PDF 分段预览）；流由 FileResult 负责释放。
+                if (download)
+                {
+                    return File(content, attachment.ContentType, attachment.FileName);
+                }
+
+                Response.Headers.ContentDisposition = $"inline; filename*=UTF-8''{Uri.EscapeDataString(attachment.FileName)}";
+                return File(content, attachment.ContentType, enableRangeProcessing: true);
+            }
+            catch (UninvoicedException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>删除某个无票单据附件。</summary>
+        [HttpDelete("{id:guid}/attachments/{attachmentId:guid}")]
+        public async Task<IActionResult> DeleteAttachment(Guid accountSetId, Guid id, Guid attachmentId, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await _attachmentService.DeleteAsync(accountSetId, id, attachmentId, cancellationToken)
+                    ? NoContent()
+                    : NotFound();
+            }
+            catch (UninvoicedException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
     }
 

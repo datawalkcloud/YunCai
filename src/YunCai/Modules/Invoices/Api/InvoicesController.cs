@@ -21,11 +21,13 @@ namespace YunCai.Modules.Invoices.Api
     public class InvoicesController : ControllerBase
     {
         private readonly InvoiceService _invoiceService;
+        private readonly InvoiceAttachmentService _attachmentService;
         private readonly IAccountSetRepository _accountSetRepository;
 
-        public InvoicesController(InvoiceService invoiceService, IAccountSetRepository accountSetRepository)
+        public InvoicesController(InvoiceService invoiceService, InvoiceAttachmentService attachmentService, IAccountSetRepository accountSetRepository)
         {
             _invoiceService = invoiceService;
+            _attachmentService = attachmentService;
             _accountSetRepository = accountSetRepository;
         }
 
@@ -255,6 +257,102 @@ namespace YunCai.Modules.Invoices.Api
         {
             var deleted = await _invoiceService.DeleteAsync(accountSetId, id, cancellationToken);
             return deleted ? NoContent() : NotFound();
+        }
+
+        /// <summary>列出某张发票的附件。</summary>
+        [HttpGet("{id:guid}/attachments")]
+        public async Task<ActionResult<IReadOnlyList<InvoiceAttachmentDto>>> ListAttachments(
+            Guid accountSetId, Guid id, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _attachmentService.ListAsync(accountSetId, id, cancellationToken));
+            }
+            catch (InvoiceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>上传发票附件（发票留存单据影像），单文件上限 20 MB。</summary>
+        [HttpPost("{id:guid}/attachments")]
+        [RequestSizeLimit(InvoiceAttachmentService.MaxAttachmentBytes + 64 * 1024)]
+        public async Task<ActionResult<InvoiceAttachmentDto>> UploadAttachment(
+            Guid accountSetId, Guid id, IFormFile? file, CancellationToken cancellationToken)
+        {
+            if (file is null || file.Length == 0)
+            {
+                return BadRequest(new { message = "请选择要上传的附件。" });
+            }
+
+            if (file.Length > InvoiceAttachmentService.MaxAttachmentBytes)
+            {
+                return BadRequest(new { message = "附件过大，请上传不超过 20MB 的文件。" });
+            }
+
+            try
+            {
+                // 直接按声明长度分配单块缓冲读满，避免 MemoryStream 增长 + ToArray 的二次拷贝（峰值从数倍文件大小降到一份）。
+                var content = new byte[file.Length];
+                await using (var stream = file.OpenReadStream())
+                {
+                    await stream.ReadExactlyAsync(content, cancellationToken);
+                }
+
+                var dto = await _attachmentService.UploadAsync(
+                    accountSetId, id, file.FileName, file.ContentType, content, cancellationToken);
+                return Ok(dto);
+            }
+            catch (InvoiceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>下载（预览）某个发票附件。</summary>
+        [HttpGet("{id:guid}/attachments/{attachmentId:guid}/file")]
+        public async Task<IActionResult> DownloadAttachment(
+            Guid accountSetId, Guid id, Guid attachmentId, [FromQuery] bool download = false, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var found = await _attachmentService.DownloadAsync(accountSetId, id, attachmentId, cancellationToken);
+                if (found is null)
+                {
+                    return NotFound();
+                }
+
+                var (attachment, content) = found.Value;
+                // 预览时不加 attachment 头，避免浏览器直接下载；?download=true 时强制下载。
+                // 以流式响应写出（enableRangeProcessing 支持图片/PDF 分段预览）；流由 FileResult 负责释放。
+                if (download)
+                {
+                    return File(content, attachment.ContentType, attachment.FileName);
+                }
+
+                Response.Headers.ContentDisposition = $"inline; filename*=UTF-8''{Uri.EscapeDataString(attachment.FileName)}";
+                return File(content, attachment.ContentType, enableRangeProcessing: true);
+            }
+            catch (InvoiceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>删除某个发票附件。</summary>
+        [HttpDelete("{id:guid}/attachments/{attachmentId:guid}")]
+        public async Task<IActionResult> DeleteAttachment(Guid accountSetId, Guid id, Guid attachmentId, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await _attachmentService.DeleteAsync(accountSetId, id, attachmentId, cancellationToken)
+                    ? NoContent()
+                    : NotFound();
+            }
+            catch (InvoiceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         /// <summary>导入发票（支持 .xlsx 与税局导出的 .xls，按发票号码聚合明细行）。</summary>

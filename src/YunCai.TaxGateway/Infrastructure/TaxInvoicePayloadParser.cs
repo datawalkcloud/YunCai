@@ -40,6 +40,9 @@ namespace YunCai.TaxGateway.Infrastructure
         private static readonly string[] SellerTaxNoHints =
             ["xsfnsrsbh", "xsfsh", "xsfnsr", "xfnsrsbh", "xfsh", "sellertaxno", "销售方纳税人识别号", "销方纳税人识别号", "销售方识别号", "销方识别号"];
 
+        // 数电全量发票查询票头的进/销标识字段（值 1=开具/销项，2=取得/进项）。
+        private static readonly string[] GjbqHints = ["gjbq"];
+
         private static readonly string[] AmountHints = ["hjje", "je", "hemje", "amount", "合计金额", "金额"];
 
         private static readonly string[] TaxHints = ["hjse", "se", "taxamount", "合计税额", "税额"];
@@ -359,6 +362,19 @@ namespace YunCai.TaxGateway.Infrastructure
 
         private static TaxInvoiceDirection? ResolveDirection(JsonObject obj, string own)
         {
+            // 票头自带的 Gjbq 查询标识（数电全量发票查询「查询类型」）：2=取得/进项，1=开具/销项。
+            // 这是页面直接决定的，比按税号反推更可靠，且无需本企业税号。
+            var flag = (FieldText(obj, GjbqHints) ?? string.Empty).Trim();
+            if (flag == "2")
+            {
+                return TaxInvoiceDirection.Purchase;
+            }
+
+            if (flag == "1")
+            {
+                return TaxInvoiceDirection.Sales;
+            }
+
             if (own.Length == 0)
             {
                 return null;

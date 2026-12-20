@@ -10,7 +10,6 @@ import { App, Button, DatePicker, Dropdown, Empty, Form, Input, InputNumber, Pop
 import {
     ChevronDownIcon,
     ChevronRightIcon,
-    UserVipIcon,
     DeleteIcon,
     EditIcon,
     FileIcon,
@@ -33,7 +32,6 @@ import {
     Btn,
     CheckBox,
     Dialog,
-    HintBox,
     Page,
     RefreshIcon,
     Select,
@@ -412,6 +410,8 @@ export default function ERecord() {
     const [pageSize, setPageSize] = useState(20);
     const [toast, setToast] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    /** 刷新中：驱动顶部/底部刷新图标转圈，并屏蔽重复点击。 */
+    const [refreshing, setRefreshing] = useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [pickIds, setPickIds] = useState<Set<string>>(new Set());
     /** 电脑上传弹窗：文件路径（分类树节点全路径）、待上传文件、是否标记为纸质档案。 */
@@ -439,10 +439,11 @@ export default function ERecord() {
     const expandedInitRef = useRef(false);
     const voucherLoadedRef = useRef(false);
 
-    const load = useCallback(async () => {
+    const load = useCallback(async (): Promise<{ ok: boolean; count: number }> => {
         if (!token || !accountSetId) {
-            return;
+            return { ok: false, count: 0 };
         }
+        setRefreshing(true);
         try {
             const api = new ArchivesApi(apiConfig(token));
             const [list, archivedList, u] = await Promise.all([
@@ -450,14 +451,34 @@ export default function ERecord() {
                 api.accountsetsAccountSetIdArchivesArchivedGet({ accountSetId }),
                 api.accountsetsAccountSetIdArchivesUsageGet({ accountSetId }),
             ]);
-            setItems(list ?? []);
+            const safe = list ?? [];
+            setItems(safe);
             setArchived(archivedList ?? []);
             setSelected(new Set());
             setUsage({ used: u.usedBytes ?? 0, total: u.totalBytes ?? 0 });
+            return { ok: true, count: safe.length };
         } catch (e) {
             setToast(await apiErrorMessage(e, "加载电子档案失败"));
+            return { ok: false, count: 0 };
+        } finally {
+            setRefreshing(false);
         }
     }, [token, accountSetId]);
+
+    /** 用户主动点击刷新：给出可感知的反馈——转圈由 load 驱动，这里补充未就绪与空数据的明确提示。 */
+    const manualRefresh = useCallback(async () => {
+        if (refreshing) {
+            return;
+        }
+        if (!token || !accountSetId) {
+            setToast("请先登录并选择账套后再刷新");
+            return;
+        }
+        const { ok, count } = await load();
+        if (ok && count === 0) {
+            setToast("当前账套暂无电子档案，可点击「电脑上传」添加");
+        }
+    }, [refreshing, token, accountSetId, load]);
 
     /** 加载分类树（后端首次访问自动播种内置节点），并把旧版本机自建目录迁移过来。 */
     const loadCategories = useCallback(async () => {
@@ -1121,8 +1142,12 @@ export default function ERecord() {
                 value={keyword}
                 onChange={setKeyword}
             />
-            <span className="cursor-pointer" onClick={() => void load()} title="刷新">
-                <RefreshIcon />
+            <span
+                className={refreshing ? "cursor-default" : "cursor-pointer"}
+                onClick={() => void manualRefresh()}
+                title="刷新"
+            >
+                <RefreshIcon loading={refreshing} />
             </span>
         </div>
     );
@@ -1505,8 +1530,12 @@ export default function ERecord() {
                                     disabled={current >= pageCount}
                                     onClick={() => setPage(current + 1)}
                                 />
-                                <span className="cursor-pointer" onClick={() => void load()} title="刷新">
-                                    <RefreshIcon />
+                                <span
+                                    className={refreshing ? "cursor-default" : "cursor-pointer"}
+                                    onClick={() => void manualRefresh()}
+                                    title="刷新"
+                                >
+                                    <RefreshIcon loading={refreshing} />
                                 </span>
                             </span>
                         </div>
@@ -1519,9 +1548,6 @@ export default function ERecord() {
                             已用空间( <span className="text-(--brand)">{usage ? fmtBytes(usage.used) : "…"}</span> /{" "}
                             {usage ? fmtBytes(usage.total) : "10.00 MB"} )
                         </div>
-                        <HintBox className="mt-2 inline-flex cursor-pointer items-center gap-1">
-                            <UserVipIcon className="text-[14px]" /> 升级扩容
-                        </HintBox>
                         <div className="mt-4 flex flex-col text-[13px]">
                             {categoryTree.length === 0 ? (
                                 <div className="px-2 py-3 text-[12.5px] text-(--muted-foreground)">分类加载中…</div>
