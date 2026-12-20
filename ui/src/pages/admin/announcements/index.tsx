@@ -192,7 +192,7 @@ export default function AnnouncementsPage() {
             },
             { title: "优先级", dataIndex: "priority", width: 80 },
             {
-                title: "操作",
+                title: "操作", fixed: "right",
                 key: "actions",
                 width: 200,
                 render: (_, row) => (

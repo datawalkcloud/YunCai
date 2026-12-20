@@ -69,7 +69,6 @@ const columns: TableColumnsType<DeclareRow> = [
     { title: "所属期起", dataIndex: "periodStart", key: "periodStart", width: 110 },
     { title: "所属期止", dataIndex: "periodEnd", key: "periodEnd", width: 110 },
     { title: "申报期限", dataIndex: "deadline", key: "deadline", width: 110 },
-    { title: "操作", key: "op", width: 80, render: () => <span className="text-(--muted-foreground)">—</span> },
     {
         title: "申报状态",
         dataIndex: "status",
@@ -98,6 +97,7 @@ const columns: TableColumnsType<DeclareRow> = [
         key: "feedback",
         render: (feedback: string) => feedback || "-",
     },
+    { title: "操作", fixed: "right", key: "op", width: 80, render: () => <span className="text-(--muted-foreground)">—</span> },
 ];
 
 export function TaxDeclarePage() {

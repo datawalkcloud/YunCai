@@ -345,7 +345,7 @@ export function AccountSettings() {
     };
     const opsCol: Col = {
         key: "ops",
-        title: "操作",
+        title: "操作", fixed: "right",
         width: "150px",
         render: (row) => {
             const j = asJournal(row);

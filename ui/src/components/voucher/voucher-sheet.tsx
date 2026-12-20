@@ -201,6 +201,9 @@ const TEMPLATE_TYPES = [
     { value: 4, label: "其他" },
 ]
 
+/** 凭证附件可选的格式：PDF / 图片 / Office 文档 / 表格文件（xls、xlsx、csv）。 */
+const ATTACH_ACCEPT = ".pdf,image/*,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv"
+
 function downloadShortcuts() {
     const escape = (text: string) => `"${text.replace(/"/g, '""')}"`
     const csv = ["功能,快捷键,功能,快捷键", ...SHORTCUTS.map((r) => r.map(escape).join(","))].join("\r\n")
@@ -2637,7 +2640,7 @@ export default function VoucherSheet({
                 onCancel={() => setAttachOpen(false)}
                 footer={
                     <div className="flex items-center justify-between">
-                        <span className="text-[12px] text-(--muted-foreground)">支持 PDF / 图片 / Office 文档，单个文件不超过 10MB</span>
+                        <span className="text-[12px] text-(--muted-foreground)">支持 PDF / 图片 / Office 文档 / 表格文件，单个文件不超过 10MB</span>
                         <Button onClick={() => setAttachOpen(false)}>关闭</Button>
                     </div>
                 }
@@ -2649,6 +2652,7 @@ export default function VoucherSheet({
                         <input
                             type="file"
                             className="hidden"
+                            accept={ATTACH_ACCEPT}
                             disabled={attachUploading}
                             onChange={(e) => {
                                 const file = e.target.files?.[0]

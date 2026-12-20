@@ -156,7 +156,7 @@ export default function SettlementPage() {
             render: (v: number) => (v ?? 0).toFixed(2),
         },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             width: 120,
             render: (_, r) => <Button type="link" size="small" icon={<SearchIcon />} onClick={() => void openItem(r)}>核销</Button>,
         },
@@ -170,7 +170,7 @@ export default function SettlementPage() {
         { title: "核销金额", dataIndex: "totalAmount", width: 140, align: "right", render: (v: number) => (v ?? 0).toFixed(2) },
         { title: "分摊分录数", width: 110, align: "right", render: (_, r) => (r.allocations ?? []).length },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             width: 90,
             render: (_, r) => <Button type="text" danger title="删除" icon={<DeleteIcon />} onClick={() => void deleteRecord(r)} />,
         },

@@ -897,7 +897,7 @@ function AssistItemPanel({
             ),
         },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             width: 190,
             align: "right",
             render: (_, { node }) => {

@@ -9,7 +9,7 @@
  *
  * 弹窗两步① 确认公司信息（含报税地区）② 填写税局登录信息。
  * 已填过一次的话第二步整页预填，密码不回显、留空即沿用已保存的那份。
- * 第二步的流程与「一键取票」弹窗共用 useTaxPortalLogin + TaxLoginStepFields，本页只管资料字段。
+ * 第二步的流程用 useTaxPortalLogin + TaxLoginStepFields，本页只管资料字段。
  */
 import { useCallback, useEffect, useState } from "react";
 

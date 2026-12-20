@@ -255,7 +255,7 @@ export default function InvoiceTemplatePage() {
             render: (_, r) => <Switch checked={r.isEnabled} onChange={(v) => void toggleEnabled(r, v)} />,
         },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             width: 130,
             render: (_, r) => (
                 <Space size={10}>

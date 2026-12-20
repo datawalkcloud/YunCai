@@ -457,6 +457,8 @@ export type Col = {
     title: ReactNode;
     align?: "left" | "center" | "right";
     width?: string;
+    /** 固定列；「操作」列默认固定到右侧，横向滚动时始终可见 */
+    fixed?: "left" | "right";
     /** 自定义单元格 */
     render?: (row: Record<string, unknown>, i: number) => ReactNode;
     /** 二级表头分组（组下列） */
@@ -503,6 +505,8 @@ export function Table({
         title: c.title,
         align: c.align ?? "left",
         width: c.width,
+        // 「操作」列统一固定在右侧：所有用本通用表的页面一次生效，横向滚动时操作按钮始终可见。
+        fixed: c.fixed ?? (c.title === "操作" ? "right" : undefined),
         onCell: (row, index) => {
             const v = row[c.key];
             const isNeg = c.neg && typeof v === "string" && v.startsWith("-");

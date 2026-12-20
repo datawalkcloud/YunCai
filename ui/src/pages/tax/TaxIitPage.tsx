@@ -595,7 +595,7 @@ export function TaxIitPage() {
         }
 
         base.push({
-            title: "操作",
+            title: "操作", fixed: "right",
             key: "op",
             width: 130,
             render: (_, row) =>

@@ -183,7 +183,7 @@ export function TaxSettingsPage() {
         },
         { title: "应用说明", dataIndex: "description", width: 455 },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             key: "op",
             width: 205,
             render: (_, __, index) => (

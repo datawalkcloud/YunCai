@@ -660,7 +660,7 @@ function buildVoucherColumns(x: VoucherColumnActions): TableColumnsType<VoucherR
         { key: "preparer", title: "制单人", width: 84, onCell: metaCell, render: (_, row) => row.voucher.preparer ?? "—" },
         {
             key: "ops",
-            title: "操作",
+            title: "操作", fixed: "right",
             width: 200,
             onCell: metaCell,
             render: (_, row) => {

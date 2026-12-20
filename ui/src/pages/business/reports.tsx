@@ -2214,7 +2214,7 @@ export function Pivot() {
         { key: "modifyTime", title: "修改时间", width: "170px" },
         {
             key: "ops",
-            title: "操作",
+            title: "操作", fixed: "right",
             width: "100px",
             render: (row: Row) => (
                 <span className="flex gap-2 text-[13px] text-(--brand)">

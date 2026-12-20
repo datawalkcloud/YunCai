@@ -167,7 +167,7 @@ export default function AdminTicketsPage() {
             render: (v: string | null, r) => waitLabel(v, r.status),
         },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             key: "actions",
             width: 90,
             render: (_, r) => (

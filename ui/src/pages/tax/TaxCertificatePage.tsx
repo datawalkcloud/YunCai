@@ -39,7 +39,7 @@ const columns: TableColumnsType<CertificateRow> = [
         align: "right",
         render: (value: number) => fmtMoney(value),
     },
-    { title: "操作", key: "op", width: "7%", render: () => <span className="text-(--muted-foreground)">--</span> },
+    { title: "操作", fixed: "right", key: "op", width: "7%", render: () => <span className="text-(--muted-foreground)">--</span> },
 ];
 
 export function TaxCertificatePage() {

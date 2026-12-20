@@ -383,6 +383,7 @@ type ListColumn = {
     key: string;
     title: string;
     width?: number;
+    fixed?: "left" | "right";
     render: (it: ArchiveItemDto) => React.ReactNode;
 };
 
@@ -1443,7 +1444,7 @@ export default function ERecord() {
         { key: "archivedBy", title: "归档人", width: 130, render: (it) => it.archivedBy },
         {
             key: "ops",
-            title: "操作",
+            title: "操作", fixed: "right",
             width: 120,
             render: (it) => (
                 <span className="flex gap-2 text-(--brand)">
@@ -1477,6 +1478,7 @@ export default function ERecord() {
                             key: c.key,
                             title: c.title,
                             width: c.width,
+                            fixed: c.fixed,
                             render: (_: unknown, it: ArchiveItemDto) => c.render(it),
                         }))}
                         dataSource={paged}

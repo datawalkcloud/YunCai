@@ -258,7 +258,7 @@ export function Currency() {
         { key: "local", title: "是否本位币", width: "120px", render: (_, i) => (rows[i]?.isBase ? "是" : "否") },
         {
             key: "ops",
-            title: "操作",
+            title: "操作", fixed: "right",
             width: "120px",
             render: (_, i) => {
                 const c = rows[i];
@@ -413,7 +413,7 @@ export function VoucherWord() {
         { key: "def", title: "是否默认", width: "120px" },
         {
             key: "ops",
-            title: "操作",
+            title: "操作", fixed: "right",
             width: "120px",
             render: (_, i) => {
                 const w = rows[i];
@@ -1263,7 +1263,7 @@ export function Permission() {
                                 ),
                             },
                             {
-                                title: "操作",
+                                title: "操作", fixed: "right",
                                 width: 160,
                                 render: (_, m) =>
                                     m.isOwner ? (
@@ -1698,7 +1698,7 @@ export function Backup() {
                                 { title: "日期" },
                                 { title: "文件大小" },
                                 { title: "操作人" },
-                                { title: "操作" },
+                                { title: "操作", fixed: "right" },
                             ]}
                         />
                         <div className="mt-8 flex flex-col gap-2 pb-8 text-[12px] leading-5 text-(--muted-foreground)">
@@ -1748,7 +1748,7 @@ export function Backup() {
                                 { title: "日期" },
                                 { title: "文件大小" },
                                 { title: "操作人" },
-                                { title: "操作" },
+                                { title: "操作", fixed: "right" },
                             ]}
                         />
                     </div>
@@ -1949,7 +1949,7 @@ function RelationTable({ cols2 }: { cols2: string }) {
                 { title: "关联状态", width: 130, render: () => <StatusPill tone="gray">未关联</StatusPill> },
                 { title: "财务软件账套", width: 240, dataIndex: "account" },
                 { title: cols2 },
-                { title: "操作", width: 100, render: () => <span className="text-[12px] text-(--muted-foreground)">关联功能建设中 <WipTag /></span> },
+                { title: "操作", fixed: "right", width: 100, render: () => <span className="text-[12px] text-(--muted-foreground)">关联功能建设中 <WipTag /></span> },
             ]}
         />
     );

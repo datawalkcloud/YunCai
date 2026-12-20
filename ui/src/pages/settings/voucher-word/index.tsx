@@ -230,7 +230,7 @@ export default function VoucherWordPage() {
                 w.isDefault ? <StatusPill tone="blue">默认</StatusPill> : <span className="text-(--muted-foreground)">—</span>,
         },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             width: 200,
             render: (_, w) => {
                 const id = w.id ?? ""

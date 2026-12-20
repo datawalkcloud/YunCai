@@ -338,7 +338,7 @@ export default function AmortizationPage() {
                                     r.done ? <Tag color="green">已生成 {r.voucherLabel}</Tag> : <Tag>未生成</Tag>,
                             },
                             {
-                                title: "操作",
+                                title: "操作", fixed: "right",
                                 width: 120,
                                 render: (_, r) =>
                                     r.done ? (

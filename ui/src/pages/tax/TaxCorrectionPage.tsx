@@ -144,7 +144,7 @@ export function TaxCorrectionPage() {
         },
         { title: "申报状态", dataIndex: "status", key: "status", width: "8%" },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             key: "op",
             width: "12%",
             render: (_, row) =>

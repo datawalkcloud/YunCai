@@ -1209,7 +1209,7 @@ export function AssetManage() {
                             },
                             {
                                 key: "ops",
-                                title: "操作",
+                                title: "操作", fixed: "right",
                                 render: () => (
                                     <span className="inline-flex items-center gap-2">
                                         <Btn variant={busy ? "disabled" : "primary"} onClick={() => void depreciate()}>
@@ -1281,7 +1281,7 @@ export function AssetManage() {
         // 原值 / 本期折旧 / 资产净值（累计折旧与状态不单列）
         { key: "dep", title: "本期折旧", align: "right" },
         { key: "net", title: "资产净值", align: "right" },
-        { key: "ops", title: "操作", width: "150px" },
+        { key: "ops", title: "操作", fixed: "right", width: "150px" },
     ];
     return (
         <Page tabs={ASSET_TABS} active={1} onTabChange={setTab}>
@@ -1952,7 +1952,7 @@ export function AssetCategory() {
         { key: "remark", title: "备注" },
         {
             key: "ops",
-            title: "操作",
+            title: "操作", fixed: "right",
             width: "110px",
             render: (row: Row) => (
                 <span className="flex gap-2">

@@ -354,7 +354,7 @@ export default function EntryCategoriesPage() {
             render: (_, r) => <Switch checked={r.isEnabled} onChange={(v) => void toggleEnabled(r, v)} />,
         },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             width: 190,
             render: (_, r) => (
                 <Space size={10}>

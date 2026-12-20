@@ -1903,7 +1903,7 @@ export function SalaryEmployee() {
             : []),
         { key: "subject", title: "计提工资科目", width: "240px" },
         { key: "status", title: "员工状态", width: "90px" },
-        { key: "ops", title: "操作", width: "110px" },
+        { key: "ops", title: "操作", fixed: "right", width: "110px" },
     ];
     const rows: Row[] = employees.map((e) => ({
         ck: <CheckBox label="" checked={selected.has(e.id ?? "")} onChange={(c) => toggleOne(e.id ?? "", c)} />,
@@ -2393,7 +2393,7 @@ export function SalaryInsurance() {
         { key: "personalAmt", title: "个人缴纳金额", width: "140px", render: () => "--" },
         {
             key: "ops",
-            title: "操作",
+            title: "操作", fixed: "right",
             render: (row: Row) => (
                 <span className="flex gap-2">
                     <LinkAction onClick={() => setEditing((row.__item as InsuranceItemDto) ?? null)}>编辑</LinkAction>

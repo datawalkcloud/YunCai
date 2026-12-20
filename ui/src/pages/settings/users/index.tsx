@@ -141,7 +141,7 @@ export default function UsersPage() {
                 ),
             },
             {
-                title: "操作",
+                title: "操作", fixed: "right",
                 key: "actions",
                 width: 210,
                 render: (_, row) => {

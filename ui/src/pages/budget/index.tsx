@@ -290,7 +290,7 @@ export default function BudgetPage() {
             render: (_, row) => <span className="tabular-nums">{formatDateTime(row.updatedAt)}</span>,
         },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             key: "actions",
             width: 220,
             render: (_, row) => (

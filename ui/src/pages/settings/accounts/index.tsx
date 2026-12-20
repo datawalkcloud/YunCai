@@ -836,7 +836,7 @@ export default function AccountsPage() {
                 node.isEnabled ? <span className="text-(--foreground)">启用</span> : <span className="text-(--muted-foreground)">停用</span>,
         },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             width: 176,
             render: (_, { node }) => {
                 const canAddChild = (node.level ?? 0) < schemeSegments.length

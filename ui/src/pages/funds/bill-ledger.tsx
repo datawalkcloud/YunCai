@@ -683,7 +683,7 @@ export function BillLedgerPage() {
             filterIcon: filterIcon((filters.transferableText ?? []).length > 0),
         },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             key: "actions",
             width: 208,
             render: (_value, row) => (

@@ -297,7 +297,7 @@ export function TaxIitDeclarePage() {
             render: moneyCell,
         },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             key: "action",
             width: 90,
             render: () => (

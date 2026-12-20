@@ -160,7 +160,7 @@ export function TaxPaymentPayPage() {
             render: (value: string) => value || "未确认",
         },
         {
-            title: "操作",
+            title: "操作", fixed: "right",
             key: "op",
             width: 90,
             render: (_, row) => (
