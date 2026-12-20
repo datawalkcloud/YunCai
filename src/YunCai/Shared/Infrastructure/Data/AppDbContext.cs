@@ -18,7 +18,6 @@ using YunCai.TaxGateway.Contracts;
 using YunCai.Modules.Identity.Domain;
 using YunCai.Modules.Announcements.Domain;
 using YunCai.Modules.Tickets.Domain;
-using YunCai.Modules.Uninvoiced.Domain;
 using YunCai.Modules.Vouchers.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -123,15 +122,6 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
         /// <summary>发票凭证模板：按关键字把发票内容映射到生成凭证的三档科目。</summary>
         public DbSet<InvoiceVoucherTemplate> InvoiceVoucherTemplates { get; set; } = null!;
-
-        /// <summary>无票业务单据（不依赖发票的收入确认与成本费用列支）。</summary>
-        public DbSet<UninvoicedDoc> UninvoicedDocs { get; set; } = null!;
-
-        /// <summary>无票业务单据明细行。</summary>
-        public DbSet<UninvoicedDocLine> UninvoicedDocLines { get; set; } = null!;
-
-        /// <summary>无票业务附件（记账依据影像）。</summary>
-        public DbSet<UninvoicedAttachment> UninvoicedAttachments { get; set; } = null!;
 
         public DbSet<Employee> Employees { get; set; } = null!;
 
@@ -1366,85 +1356,6 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.HasOne<AccountSet>()
                       .WithMany()
                       .HasForeignKey(e => e.AccountSetId)
-                      .OnDelete(DeleteBehavior.Cascade);
-            });
-
-            modelBuilder.Entity<UninvoicedDoc>(entity =>
-            {
-                entity.ToTable("uninvoiced_docs");
-                entity.HasKey(e => e.Id);
-
-                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
-                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
-                entity.Property(e => e.Direction).HasColumnName("direction").HasConversion<int>().IsRequired();
-                entity.Property(e => e.TaxTreatment).HasColumnName("tax_treatment").HasConversion<int>().IsRequired();
-                entity.Property(e => e.InputDate).HasColumnName("input_date").IsRequired();
-                entity.Property(e => e.BizDate).HasColumnName("biz_date").IsRequired();
-                entity.Property(e => e.TaxPeriod).HasColumnName("tax_period").IsRequired();
-                entity.Property(e => e.Counterparty).HasColumnName("counterparty").IsRequired().HasMaxLength(UninvoicedDoc.MaxCounterpartyLength);
-                entity.Property(e => e.EvidenceType).HasColumnName("evidence_type").IsRequired().HasMaxLength(UninvoicedDoc.MaxEvidenceTypeLength);
-                entity.Property(e => e.EvidenceNo).HasColumnName("evidence_no").HasMaxLength(UninvoicedDoc.MaxEvidenceNoLength);
-                entity.Property(e => e.BizType).HasColumnName("biz_type").HasMaxLength(50);
-                entity.Property(e => e.Source).HasColumnName("source").HasMaxLength(50);
-                entity.Property(e => e.Remark).HasColumnName("remark").HasMaxLength(500);
-                entity.Property(e => e.Status).HasColumnName("status").HasConversion<int>().IsRequired();
-                entity.Property(e => e.VoucherId).HasColumnName("voucher_id");
-
-                // 无真实发票号，故不按票号判重；所属期与业务日期是列表与归集的主筛选项。
-                entity.HasIndex(e => new { e.AccountSetId, e.Direction, e.TaxPeriod });
-                entity.HasIndex(e => new { e.AccountSetId, e.BizDate });
-                entity.HasIndex(e => new { e.AccountSetId, e.Status });
-
-                entity.HasOne<AccountSet>()
-                      .WithMany()
-                      .HasForeignKey(e => e.AccountSetId)
-                      .OnDelete(DeleteBehavior.Restrict);
-
-                entity.HasMany(e => e.Lines)
-                      .WithOne()
-                      .HasForeignKey(l => l.DocId)
-                      .OnDelete(DeleteBehavior.Cascade);
-
-                entity.Metadata
-                      .FindNavigation(nameof(UninvoicedDoc.Lines))!
-                      .SetPropertyAccessMode(PropertyAccessMode.Field);
-            });
-
-            modelBuilder.Entity<UninvoicedDocLine>(entity =>
-            {
-                entity.ToTable("uninvoiced_doc_lines");
-                entity.HasKey(e => e.Id);
-
-                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
-                entity.Property(e => e.DocId).HasColumnName("doc_id").IsRequired();
-                entity.Property(e => e.LineNumber).HasColumnName("line_number").IsRequired();
-                entity.Property(e => e.GoodsName).HasColumnName("goods_name").IsRequired().HasMaxLength(200);
-                entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("numeric(18,2)").IsRequired();
-                entity.Property(e => e.TaxRate).HasColumnName("tax_rate").HasColumnType("numeric(5,2)").IsRequired();
-                entity.Property(e => e.TaxAmount).HasColumnName("tax_amount").HasColumnType("numeric(18,2)").IsRequired();
-
-                entity.HasIndex(e => e.DocId);
-            });
-
-            modelBuilder.Entity<UninvoicedAttachment>(entity =>
-            {
-                entity.ToTable("uninvoiced_attachments");
-                entity.HasKey(e => e.Id);
-
-                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
-                entity.Property(e => e.DocId).HasColumnName("doc_id").IsRequired();
-                entity.Property(e => e.FileName).HasColumnName("file_name").IsRequired().HasMaxLength(200);
-                entity.Property(e => e.ContentType).HasColumnName("content_type").IsRequired().HasMaxLength(120);
-                entity.Property(e => e.SizeBytes).HasColumnName("size_bytes").IsRequired();
-                entity.Property(e => e.UploadedAt).HasColumnName("uploaded_at").IsRequired();
-                entity.Property(e => e.Content).HasColumnName("content").IsRequired();
-
-                entity.HasIndex(e => e.DocId);
-
-                // 附件随无票单据留存，删除单据时级联清理。
-                entity.HasOne<UninvoicedDoc>()
-                      .WithMany()
-                      .HasForeignKey(e => e.DocId)
                       .OnDelete(DeleteBehavior.Cascade);
             });
 

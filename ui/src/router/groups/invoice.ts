@@ -6,7 +6,6 @@
  * 仅供 router 动态 import，禁止静态引入。
  */
 export {
-    InvoiceFetch,
     SalesInvoice,
     PurchaseInvoice,
     ExpenseBill,
@@ -21,5 +20,3 @@ export { TaxLogin } from "@/pages/business/tax";
 export { VatCalc } from "@/pages/business/vat-calc";
 
 export { default as InvoiceVoucherTemplate } from "@/pages/business/invoice-template";
-
-export { UninvoicedDocs } from "@/pages/business/uninvoiced";
