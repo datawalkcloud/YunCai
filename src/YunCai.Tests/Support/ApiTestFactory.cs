@@ -23,7 +23,7 @@ namespace YunCai.Tests.Support;
 /// 让用例有一个可登录、且对默认账套有权限的身份。
 /// 每个实例一套独立库与宿主，测试类各自 new，用完即弃。
 /// </summary>
-public sealed class ApiTestFactory : WebApplicationFactory<Program>
+public class ApiTestFactory : WebApplicationFactory<Program>
 {
     /// <summary>签名密钥仅测试用；生产环境缺失会直接启动失败，这里给足 32 位避免踩闸门。</summary>
     public const string TestJwtKey = "yuncai-integration-test-signing-key-not-for-production";

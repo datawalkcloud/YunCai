@@ -13,7 +13,7 @@
  */
 
 
-export const BASE_PATH = "http://localhost:5271".replace(/\/+$/, "");
+export const BASE_PATH = "http://localhost".replace(/\/+$/, "");
 
 export interface ConfigurationParameters {
     basePath?: string; // override base path

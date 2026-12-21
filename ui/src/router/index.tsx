@@ -217,7 +217,6 @@ const router = createBrowserRouter([
                     { path: "invoices/summary", ...lazyRoute(() => import("./groups/invoice"), "InvoiceSummary") },
                     { path: "invoices/vat-calc", ...lazyRoute(() => import("./groups/invoice"), "VatCalc") },
                     { path: "invoices/risk", ...lazyRoute(() => import("./groups/invoice"), "InvoiceRisk") },
-                    { path: "invoices/voucher-template", ...lazyRoute(() => import("./groups/invoice"), "InvoiceVoucherTemplate") },
                     { path: "salary/manage", ...lazyRoute(() => import("./groups/salary"), "SalaryManage") },
                     { path: "salary/employee", ...lazyRoute(() => import("./groups/salary"), "SalaryEmployee") },
                     { path: "salary/summary", ...lazyRoute(() => import("./groups/salary"), "SalarySummary") },

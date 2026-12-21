@@ -198,9 +198,7 @@ builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.FixedAssetServ
 builder.Services.AddScoped<YunCai.Modules.Expenses.Application.ExpenseService>();
         builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceService>();
         builder.Services.AddScoped<YunCai.Modules.Invoices.Domain.IInvoiceAttachmentRepository, YunCai.Modules.Invoices.Infrastructure.InvoiceAttachmentRepository>();
-        builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceAttachmentService>();
-        builder.Services.AddScoped<YunCai.Modules.Invoices.Domain.IInvoiceVoucherTemplateRepository, YunCai.Modules.Invoices.Infrastructure.InvoiceVoucherTemplateRepository>();
-        builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceVoucherTemplateService>();
+         builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceAttachmentService>();
 builder.Services.AddScoped<YunCai.Modules.Salary.Application.SalaryService>();
 builder.Services.AddScoped<YunCai.Modules.Archives.Application.ArchiveService>();
 builder.Services.AddScoped<YunCai.Modules.Archives.Application.ArchiveCategoryService>();

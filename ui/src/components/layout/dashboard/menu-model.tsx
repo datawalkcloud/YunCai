@@ -106,7 +106,6 @@ const accountingGroups: MenuGroup[] = [
             { label: "进项发票", to: "invoices/purchase", icon: <DownloadIcon className={leafIcon} /> },
             { label: "费用单据", to: "invoices/expense", icon: <FileIcon className={leafIcon} /> },
             { label: "增值税测算", to: "invoices/vat-calc", icon: <Calculator1Icon className={leafIcon} /> },
-            { label: "凭证模板", to: "invoices/voucher-template", icon: <ViewListIcon className={leafIcon} /> },
             { label: "发票资金一览表", to: "invoices/summary", icon: <TableIcon className={leafIcon} /> },
         ],
     },

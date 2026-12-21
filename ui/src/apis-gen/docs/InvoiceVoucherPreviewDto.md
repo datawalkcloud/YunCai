@@ -7,6 +7,15 @@
 Name | Type
 ------------ | -------------
 `invoiceId` | string
+`invoiceNo` | string
+`partnerName` | string
+`issueDate` | Date
+`direction` | number
+`amount` | number
+`tax` | number
+`totalWithTax` | number
+`eligible` | boolean
+`ineligibleReason` | string
 `templateName` | string
 `counterAccountId` | string
 `subjectAccountId` | string
@@ -14,6 +23,8 @@ Name | Type
 `counterAccountText` | string
 `subjectAccountText` | string
 `taxAccountText` | string
+`reason` | string
+`entries` | [Array&lt;InvoiceVoucherEntryPreviewDto&gt;](InvoiceVoucherEntryPreviewDto.md)
 
 ## Example
 
@@ -23,6 +34,15 @@ import type { InvoiceVoucherPreviewDto } from ''
 // TODO: Update the object below with actual values
 const example = {
   "invoiceId": null,
+  "invoiceNo": null,
+  "partnerName": null,
+  "issueDate": null,
+  "direction": null,
+  "amount": null,
+  "tax": null,
+  "totalWithTax": null,
+  "eligible": null,
+  "ineligibleReason": null,
   "templateName": null,
   "counterAccountId": null,
   "subjectAccountId": null,
@@ -30,6 +50,8 @@ const example = {
   "counterAccountText": null,
   "subjectAccountText": null,
   "taxAccountText": null,
+  "reason": null,
+  "entries": null,
 } satisfies InvoiceVoucherPreviewDto
 
 console.log(example)

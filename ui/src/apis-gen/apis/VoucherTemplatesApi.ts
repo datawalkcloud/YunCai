@@ -16,12 +16,15 @@
 import * as runtime from '../runtime';
 import type {
   SaveVoucherTemplateRequest,
+  SetVoucherTemplateEnabledRequest,
   VoucherTemplateDto,
   VoucherTemplateImportResultDto,
 } from '../models/index';
 import {
     SaveVoucherTemplateRequestFromJSON,
     SaveVoucherTemplateRequestToJSON,
+    SetVoucherTemplateEnabledRequestFromJSON,
+    SetVoucherTemplateEnabledRequestToJSON,
     VoucherTemplateDtoFromJSON,
     VoucherTemplateDtoToJSON,
     VoucherTemplateImportResultDtoFromJSON,
@@ -39,6 +42,12 @@ export interface AccountsetsAccountSetIdVouchertemplatesGetRequest {
 export interface AccountsetsAccountSetIdVouchertemplatesIdDeleteRequest {
     accountSetId: string;
     id: string;
+}
+
+export interface AccountsetsAccountSetIdVouchertemplatesIdEnabledPutRequest {
+    accountSetId: string;
+    id: string;
+    setVoucherTemplateEnabledRequest: SetVoucherTemplateEnabledRequest;
 }
 
 export interface AccountsetsAccountSetIdVouchertemplatesIdPutRequest {
@@ -132,6 +141,31 @@ export interface VoucherTemplatesApiInterface {
     /**
      */
     accountsetsAccountSetIdVouchertemplatesIdDelete(requestParameters: AccountsetsAccountSetIdVouchertemplatesIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdVouchertemplatesIdEnabledPut without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {SetVoucherTemplateEnabledRequest} setVoucherTemplateEnabledRequest 
+     * @throws {RequiredError}
+     * @memberof VoucherTemplatesApiInterface
+     */
+    accountsetsAccountSetIdVouchertemplatesIdEnabledPutRequestOpts(requestParameters: AccountsetsAccountSetIdVouchertemplatesIdEnabledPutRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {SetVoucherTemplateEnabledRequest} setVoucherTemplateEnabledRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof VoucherTemplatesApiInterface
+     */
+    accountsetsAccountSetIdVouchertemplatesIdEnabledPutRaw(requestParameters: AccountsetsAccountSetIdVouchertemplatesIdEnabledPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<VoucherTemplateDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdVouchertemplatesIdEnabledPut(requestParameters: AccountsetsAccountSetIdVouchertemplatesIdEnabledPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<VoucherTemplateDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdVouchertemplatesIdPut without sending the request
@@ -365,6 +399,67 @@ export class VoucherTemplatesApi extends runtime.BaseAPI implements VoucherTempl
      */
     async accountsetsAccountSetIdVouchertemplatesIdDelete(requestParameters: AccountsetsAccountSetIdVouchertemplatesIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.accountsetsAccountSetIdVouchertemplatesIdDeleteRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdVouchertemplatesIdEnabledPut without sending the request
+     */
+    async accountsetsAccountSetIdVouchertemplatesIdEnabledPutRequestOpts(requestParameters: AccountsetsAccountSetIdVouchertemplatesIdEnabledPutRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdVouchertemplatesIdEnabledPut().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdVouchertemplatesIdEnabledPut().'
+            );
+        }
+
+        if (requestParameters['setVoucherTemplateEnabledRequest'] == null) {
+            throw new runtime.RequiredError(
+                'setVoucherTemplateEnabledRequest',
+                'Required parameter "setVoucherTemplateEnabledRequest" was null or undefined when calling accountsetsAccountSetIdVouchertemplatesIdEnabledPut().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/vouchertemplates/{id}/enabled`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'PUT',
+            headers: headerParameters,
+            query: queryParameters,
+            body: SetVoucherTemplateEnabledRequestToJSON(requestParameters['setVoucherTemplateEnabledRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdVouchertemplatesIdEnabledPutRaw(requestParameters: AccountsetsAccountSetIdVouchertemplatesIdEnabledPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<VoucherTemplateDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdVouchertemplatesIdEnabledPutRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => VoucherTemplateDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdVouchertemplatesIdEnabledPut(requestParameters: AccountsetsAccountSetIdVouchertemplatesIdEnabledPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<VoucherTemplateDto> {
+        const response = await this.accountsetsAccountSetIdVouchertemplatesIdEnabledPutRaw(requestParameters, initOverrides);
+        return await response.value();
     }
 
     /**

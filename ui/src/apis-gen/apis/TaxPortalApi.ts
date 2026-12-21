@@ -23,7 +23,9 @@ import type {
   TaxIitJobDto,
   TaxIitLoginRequest,
   TaxIitReportResultDto,
+  TaxInvoiceExtensionImportRequest,
   TaxInvoiceSyncJobDto,
+  TaxInvoiceSyncResultDto,
   TaxKindsResultDto,
   TaxPayablesResultDto,
   TaxPaymentsResultDto,
@@ -50,8 +52,12 @@ import {
     TaxIitLoginRequestToJSON,
     TaxIitReportResultDtoFromJSON,
     TaxIitReportResultDtoToJSON,
+    TaxInvoiceExtensionImportRequestFromJSON,
+    TaxInvoiceExtensionImportRequestToJSON,
     TaxInvoiceSyncJobDtoFromJSON,
     TaxInvoiceSyncJobDtoToJSON,
+    TaxInvoiceSyncResultDtoFromJSON,
+    TaxInvoiceSyncResultDtoToJSON,
     TaxKindsResultDtoFromJSON,
     TaxKindsResultDtoToJSON,
     TaxPayablesResultDtoFromJSON,
@@ -153,6 +159,11 @@ export interface TaxPortalAccountSetIdIitPersonnelPostRequest {
 export interface TaxPortalAccountSetIdIitReportGetRequest {
     accountSetId: string;
     period?: string;
+}
+
+export interface TaxPortalAccountSetIdInvoicesImportFromExtensionPostRequest {
+    accountSetId: string;
+    taxInvoiceExtensionImportRequest: TaxInvoiceExtensionImportRequest;
 }
 
 export interface TaxPortalAccountSetIdInvoicesSyncPostRequest {
@@ -614,6 +625,29 @@ export interface TaxPortalApiInterface {
     /**
      */
     taxPortalAccountSetIdIitReportGet(requestParameters: TaxPortalAccountSetIdIitReportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxIitReportResultDto>;
+
+    /**
+     * Creates request options for taxPortalAccountSetIdInvoicesImportFromExtensionPost without sending the request
+     * @param {string} accountSetId 
+     * @param {TaxInvoiceExtensionImportRequest} taxInvoiceExtensionImportRequest 
+     * @throws {RequiredError}
+     * @memberof TaxPortalApiInterface
+     */
+    taxPortalAccountSetIdInvoicesImportFromExtensionPostRequestOpts(requestParameters: TaxPortalAccountSetIdInvoicesImportFromExtensionPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {TaxInvoiceExtensionImportRequest} taxInvoiceExtensionImportRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TaxPortalApiInterface
+     */
+    taxPortalAccountSetIdInvoicesImportFromExtensionPostRaw(requestParameters: TaxPortalAccountSetIdInvoicesImportFromExtensionPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TaxInvoiceSyncResultDto>>;
+
+    /**
+     */
+    taxPortalAccountSetIdInvoicesImportFromExtensionPost(requestParameters: TaxPortalAccountSetIdInvoicesImportFromExtensionPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxInvoiceSyncResultDto>;
 
     /**
      * Creates request options for taxPortalAccountSetIdInvoicesSyncPost without sending the request
@@ -1727,6 +1761,59 @@ export class TaxPortalApi extends runtime.BaseAPI implements TaxPortalApiInterfa
      */
     async taxPortalAccountSetIdIitReportGet(requestParameters: TaxPortalAccountSetIdIitReportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxIitReportResultDto> {
         const response = await this.taxPortalAccountSetIdIitReportGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for taxPortalAccountSetIdInvoicesImportFromExtensionPost without sending the request
+     */
+    async taxPortalAccountSetIdInvoicesImportFromExtensionPostRequestOpts(requestParameters: TaxPortalAccountSetIdInvoicesImportFromExtensionPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling taxPortalAccountSetIdInvoicesImportFromExtensionPost().'
+            );
+        }
+
+        if (requestParameters['taxInvoiceExtensionImportRequest'] == null) {
+            throw new runtime.RequiredError(
+                'taxInvoiceExtensionImportRequest',
+                'Required parameter "taxInvoiceExtensionImportRequest" was null or undefined when calling taxPortalAccountSetIdInvoicesImportFromExtensionPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/TaxPortal/{accountSetId}/invoices/import-from-extension`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: TaxInvoiceExtensionImportRequestToJSON(requestParameters['taxInvoiceExtensionImportRequest']),
+        };
+    }
+
+    /**
+     */
+    async taxPortalAccountSetIdInvoicesImportFromExtensionPostRaw(requestParameters: TaxPortalAccountSetIdInvoicesImportFromExtensionPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TaxInvoiceSyncResultDto>> {
+        const requestOptions = await this.taxPortalAccountSetIdInvoicesImportFromExtensionPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => TaxInvoiceSyncResultDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async taxPortalAccountSetIdInvoicesImportFromExtensionPost(requestParameters: TaxPortalAccountSetIdInvoicesImportFromExtensionPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxInvoiceSyncResultDto> {
+        const response = await this.taxPortalAccountSetIdInvoicesImportFromExtensionPostRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

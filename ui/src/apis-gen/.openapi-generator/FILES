@@ -21,7 +21,6 @@ apis/EntryCategoriesApi.ts
 apis/ExpensesApi.ts
 apis/FixedAssetsApi.ts
 apis/FundReportsApi.ts
-apis/InvoiceVoucherTemplatesApi.ts
 apis/InvoicesApi.ts
 apis/JournalsApi.ts
 apis/LedgersApi.ts
@@ -166,7 +165,6 @@ docs/CreateAccountSetRequest.md
 docs/CreateAssistCategoryRequest.md
 docs/CreateAssistItemRequest.md
 docs/CreateEntryCategoryRequest.md
-docs/CreateInvoiceVoucherTemplateRequest.md
 docs/CreateJournalRequest.md
 docs/CreateUserRequest.md
 docs/CreateVoucherEntryRequest.md
@@ -273,6 +271,7 @@ docs/InsightsTaxUsageDto.md
 docs/InsightsTenantRankDto.md
 docs/InsightsVoucherPointDto.md
 docs/InsuranceItemDto.md
+docs/InvoiceAttachmentDto.md
 docs/InvoiceDto.md
 docs/InvoiceFundOverviewRowDto.md
 docs/InvoiceImportResult.md
@@ -280,12 +279,14 @@ docs/InvoiceLineDto.md
 docs/InvoiceOffsetSuggestionDto.md
 docs/InvoiceQueryProbeRequest.md
 docs/InvoiceSummaryDto.md
+docs/InvoiceVoucherAccountOptionDto.md
+docs/InvoiceVoucherAccountOverride.md
 docs/InvoiceVoucherBatchResultDto.md
+docs/InvoiceVoucherEntryPreviewDto.md
 docs/InvoiceVoucherFailureDto.md
 docs/InvoiceVoucherPreviewDto.md
+docs/InvoiceVoucherPreviewResultDto.md
 docs/InvoiceVoucherResultDto.md
-docs/InvoiceVoucherTemplateDto.md
-docs/InvoiceVoucherTemplatesApi.md
 docs/InvoicesApi.md
 docs/JournalAccountImportFailureDto.md
 docs/JournalAccountImportResultDto.md
@@ -386,10 +387,10 @@ docs/SendSmsCodeRequest.md
 docs/SendSmsCodeResult.md
 docs/SetAssistItemEnabledRequest.md
 docs/SetEntryCategoryEnabledRequest.md
-docs/SetInvoiceVoucherTemplateEnabledRequest.md
 docs/SetJournalEnabledRequest.md
 docs/SetPasswordRequest.md
 docs/SetUserStatusRequest.md
+docs/SetVoucherTemplateEnabledRequest.md
 docs/SettlementAllocationDto.md
 docs/SettlementApi.md
 docs/SettlementRecordDto.md
@@ -425,6 +426,8 @@ docs/TaxIitJobDto.md
 docs/TaxIitLoginRequest.md
 docs/TaxIitReportResultDto.md
 docs/TaxIitReportRowDto.md
+docs/TaxInvoiceExtensionImportRequest.md
+docs/TaxInvoiceExtensionRowDto.md
 docs/TaxInvoiceSyncJobDto.md
 docs/TaxInvoiceSyncResultDto.md
 docs/TaxInvoiceSyncSummaryDto.md
@@ -469,7 +472,6 @@ docs/UpdateAccountSetRequest.md
 docs/UpdateAssistCategoryRequest.md
 docs/UpdateAssistItemRequest.md
 docs/UpdateEntryCategoryRequest.md
-docs/UpdateInvoiceVoucherTemplateRequest.md
 docs/UpdateJournalRequest.md
 docs/UpdateUserRequest.md
 docs/UpdateVoucherRequest.md
@@ -604,7 +606,6 @@ models/CreateAccountSetRequest.ts
 models/CreateAssistCategoryRequest.ts
 models/CreateAssistItemRequest.ts
 models/CreateEntryCategoryRequest.ts
-models/CreateInvoiceVoucherTemplateRequest.ts
 models/CreateJournalRequest.ts
 models/CreateUserRequest.ts
 models/CreateVoucherEntryRequest.ts
@@ -704,6 +705,7 @@ models/InsightsTaxUsageDto.ts
 models/InsightsTenantRankDto.ts
 models/InsightsVoucherPointDto.ts
 models/InsuranceItemDto.ts
+models/InvoiceAttachmentDto.ts
 models/InvoiceDto.ts
 models/InvoiceFundOverviewRowDto.ts
 models/InvoiceImportResult.ts
@@ -711,11 +713,14 @@ models/InvoiceLineDto.ts
 models/InvoiceOffsetSuggestionDto.ts
 models/InvoiceQueryProbeRequest.ts
 models/InvoiceSummaryDto.ts
+models/InvoiceVoucherAccountOptionDto.ts
+models/InvoiceVoucherAccountOverride.ts
 models/InvoiceVoucherBatchResultDto.ts
+models/InvoiceVoucherEntryPreviewDto.ts
 models/InvoiceVoucherFailureDto.ts
 models/InvoiceVoucherPreviewDto.ts
+models/InvoiceVoucherPreviewResultDto.ts
 models/InvoiceVoucherResultDto.ts
-models/InvoiceVoucherTemplateDto.ts
 models/JournalAccountImportFailureDto.ts
 models/JournalAccountImportResultDto.ts
 models/JournalDetailDto.ts
@@ -806,10 +811,10 @@ models/SendSmsCodeRequest.ts
 models/SendSmsCodeResult.ts
 models/SetAssistItemEnabledRequest.ts
 models/SetEntryCategoryEnabledRequest.ts
-models/SetInvoiceVoucherTemplateEnabledRequest.ts
 models/SetJournalEnabledRequest.ts
 models/SetPasswordRequest.ts
 models/SetUserStatusRequest.ts
+models/SetVoucherTemplateEnabledRequest.ts
 models/SettlementAllocationDto.ts
 models/SettlementRecordDto.ts
 models/StepUpRequest.ts
@@ -843,6 +848,8 @@ models/TaxIitJobDto.ts
 models/TaxIitLoginRequest.ts
 models/TaxIitReportResultDto.ts
 models/TaxIitReportRowDto.ts
+models/TaxInvoiceExtensionImportRequest.ts
+models/TaxInvoiceExtensionRowDto.ts
 models/TaxInvoiceSyncJobDto.ts
 models/TaxInvoiceSyncResultDto.ts
 models/TaxInvoiceSyncSummaryDto.ts
@@ -882,7 +889,6 @@ models/UpdateAccountSetRequest.ts
 models/UpdateAssistCategoryRequest.ts
 models/UpdateAssistItemRequest.ts
 models/UpdateEntryCategoryRequest.ts
-models/UpdateInvoiceVoucherTemplateRequest.ts
 models/UpdateJournalRequest.ts
 models/UpdateUserRequest.ts
 models/UpdateVoucherRequest.ts

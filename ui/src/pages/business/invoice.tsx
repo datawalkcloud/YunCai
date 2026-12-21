@@ -64,6 +64,9 @@ import {
 
 /** 后端日期字段运行时是 Date，统一按 yyyy-MM-dd 展示。 */
 const fmtDate = (v: Date | string | null | undefined): string => (v ? new Date(v).toISOString().substring(0, 10) : "");
+/** 模板分录取值来源（1=流水金额 / 2=发票金额 / 3=税额 / 4=价税合计）。 */
+const sourceLabel = (s: number): string =>
+    s === 2 ? "发票金额" : s === 3 ? "税额" : s === 4 ? "价税合计" : s === 1 ? "流水金额" : "—";
 /** 税款所属期 yyyyMM → yyyy-MM。 */
 const fmtTaxPeriod = (p: number | null | undefined): string => (p ? `${String(p).slice(0, 4)}-${String(p).slice(4)}` : "");
 /** 税率兼容小数（0.13）与百分数（13）两种口径。 */
@@ -1197,6 +1200,43 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                                     },
                                 },
                             ]}
+                            expandable={{
+                                // 命中模板且真正摊出多行分录时才可展开，让用户核对实际入账的每一行（所见即所记）。
+                                rowExpandable: (row) => (row.entries?.length ?? 0) >= 2,
+                                expandedRowRender: (row) => (
+                                    <div className="flex flex-col gap-1 py-1">
+                                        <span className="text-[12px] text-(--muted-foreground)">
+                                            模板「{row.templateName ?? "—"}」实际生成的完整分录（{row.entries?.length ?? 0} 行）：
+                                        </span>
+                                        <table className="w-full text-[12px]">
+                                            <thead>
+                                                <tr className="text-(--muted-foreground)">
+                                                    <th className="py-1 text-left font-normal">摘要</th>
+                                                    <th className="py-1 text-left font-normal">科目</th>
+                                                    <th className="py-1 text-left font-normal">方向</th>
+                                                    <th className="py-1 text-right font-normal">金额</th>
+                                                    <th className="py-1 text-right font-normal">取值来源</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {(row.entries ?? []).map((entry, i) => (
+                                                    <tr key={i} className="border-t border-(--border) align-top">
+                                                        <td className="py-1 pr-3">{entry.summary || "—"}</td>
+                                                        <td className="py-1 pr-3 tabular-nums">
+                                                            {voucherAccounts.find((a) => a.id === entry.accountId)
+                                                                ? `${voucherAccounts.find((a) => a.id === entry.accountId)!.code} ${voucherAccounts.find((a) => a.id === entry.accountId)!.name}`
+                                                                : entry.accountId}
+                                                        </td>
+                                                        <td className="py-1 pr-3">{entry.isDebit ? "借" : "贷"}</td>
+                                                        <td className="py-1 text-right tabular-nums">{fmtAmount(entry.amount)}</td>
+                                                        <td className="py-1 text-right tabular-nums">{sourceLabel(entry.source)}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ),
+                            }}
                         />
                     </div>
                 </Dialog>

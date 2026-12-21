@@ -9,6 +9,7 @@ Name | Type
 `created` | number
 `skipped` | number
 `failures` | [Array&lt;InvoiceVoucherFailureDto&gt;](InvoiceVoucherFailureDto.md)
+`vouchers` | [Array&lt;InvoiceVoucherResultDto&gt;](InvoiceVoucherResultDto.md)
 
 ## Example
 
@@ -20,6 +21,7 @@ const example = {
   "created": null,
   "skipped": null,
   "failures": null,
+  "vouchers": null,
 } satisfies InvoiceVoucherBatchResultDto
 
 console.log(example)

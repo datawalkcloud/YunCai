@@ -29,6 +29,7 @@ namespace YunCai.Modules.Funds.Application
         private readonly IEntryCategoryRepository _categoryRepository;
         private readonly ICurrencyRepository? _currencyRepository;
         private readonly ICurrencyRateRepository? _currencyRateRepository;
+        private readonly Vouchers.Domain.IVoucherTemplateRepository? _templateRepository;
 
         public JournalService(
             IAccountSetRepository accountSetRepository,
@@ -37,7 +38,8 @@ namespace YunCai.Modules.Funds.Application
             IVoucherRepository voucherRepository,
             IEntryCategoryRepository categoryRepository,
             ICurrencyRepository? currencyRepository = null,
-            ICurrencyRateRepository? currencyRateRepository = null)
+            ICurrencyRateRepository? currencyRateRepository = null,
+            Vouchers.Domain.IVoucherTemplateRepository? templateRepository = null)
         {
             _accountSetRepository = accountSetRepository;
             _accountRepository = accountRepository;
@@ -46,6 +48,7 @@ namespace YunCai.Modules.Funds.Application
             _categoryRepository = categoryRepository;
             _currencyRepository = currencyRepository;
             _currencyRateRepository = currencyRateRepository;
+            _templateRepository = templateRepository;
         }
 
         /// <summary>
@@ -667,7 +670,7 @@ namespace YunCai.Modules.Funds.Application
             // 日记账金额始终按账簿币种登记；外币账簿生成凭证时按「原币 × 汇率」折算为本位币并挂外币信息。
             var foreign = await ResolveForeignAsync(accountSet, journal, moneyAccount, cancellationToken);
             EnsureMoneyAccountAccounting(moneyAccount, foreign);
-            var counterByEntry = smart
+            var plan = smart
                 ? await ResolveSmartAccountsAsync(accountSet, journal, selected, accounts, moneyAccount, request, cancellationToken)
                 : await ResolveBatchAccountsAsync(accountSetId, selected, accounts, moneyAccount, uniformCounter, cancellationToken);
 
@@ -704,7 +707,7 @@ namespace YunCai.Modules.Funds.Application
                 }
                 nextNumbers[word] = number + 1;
 
-                var voucher = BuildBatchVoucher(accountSetId, word, number, preparer, moneyAccount, group, counterByEntry, accounts, foreign);
+                var voucher = BuildBatchVoucher(accountSetId, word, number, preparer, moneyAccount, group, plan, accounts, foreign);
                 created.Add((voucher, group));
             }
 
@@ -916,10 +919,19 @@ namespace YunCai.Modules.Funds.Application
             IReadOnlyDictionary<Guid, Account> accounts, CancellationToken cancellationToken)
         {
             var categories = await _categoryRepository.GetAllAsync(accountSet.Id, cancellationToken);
-            return await JournalVoucherPlanner.BuildAsync(accountSet, journal, selected, accounts, categories, _voucherRepository, cancellationToken);
+            var templates = _templateRepository is null
+                ? []
+                : await _templateRepository.GetAllAsync(accountSet.Id, cancellationToken);
+            return await JournalVoucherPlanner.BuildAsync(accountSet, journal, selected, accounts, categories, templates, _voucherRepository, cancellationToken);
         }
 
-        private async Task<Dictionary<Guid, Guid>> ResolveSmartAccountsAsync(
+        /// <summary>批量出票的科目方案：每笔的单一对方科目、命中模板（用于多行按比例拆分）、被人工/统一改选覆盖的笔。</summary>
+        private sealed record VoucherPlan(
+            Dictionary<Guid, Guid> CounterByEntry,
+            Dictionary<Guid, VoucherTemplate> TemplateByEntry,
+            HashSet<Guid> Overridden);
+
+        private async Task<VoucherPlan> ResolveSmartAccountsAsync(
             AccountSet accountSet, Journal journal, IReadOnlyList<JournalEntry> selected,
             IReadOnlyDictionary<Guid, Account> accounts, Account moneyAccount,
             GenerateVouchersBatchRequest request, CancellationToken cancellationToken)
@@ -944,6 +956,8 @@ namespace YunCai.Modules.Funds.Application
             }
 
             var resolved = new Dictionary<Guid, Account>();
+            var templateByEntry = new Dictionary<Guid, VoucherTemplate>();
+            var overridden = new HashSet<Guid>();
             var missing = new List<JournalEntry>();
             foreach (var suggestion in suggestions)
             {
@@ -958,10 +972,16 @@ namespace YunCai.Modules.Funds.Application
                         throw new JournalException($"对方科目「{account.Code} {account.Name}」需要数量或辅助核算，或不是本账簿币别的外币科目，请改选科目。");
                     }
                     resolved.Add(entryId, account);
+                    // 人工 / 统一改选覆盖模板：该笔按单一对方科目出票，不再走模板多行拆分。
+                    overridden.Add(entryId);
                 }
                 else if (suggestion.Account is { } account)
                 {
                     resolved.Add(entryId, account);
+                    if (suggestion.Template is { } tpl)
+                    {
+                        templateByEntry[entryId] = tpl;
+                    }
                 }
                 else if (suggestion.NewAccount is null)
                 {
@@ -990,27 +1010,44 @@ namespace YunCai.Modules.Funds.Application
                 resolved.Add(suggestion.Entry.Id, account);
             }
 
-            return resolved.ToDictionary(pair => pair.Key, pair => pair.Value.Id);
+            return new VoucherPlan(
+                resolved.ToDictionary(pair => pair.Key, pair => pair.Value.Id),
+                templateByEntry,
+                overridden);
         }
 
-        private async Task<Dictionary<Guid, Guid>> ResolveBatchAccountsAsync(
+        private async Task<VoucherPlan> ResolveBatchAccountsAsync(
             Guid accountSetId, IReadOnlyList<JournalEntry> entries, IReadOnlyDictionary<Guid, Account> accounts,
             Account moneyAccount, Guid? uniformCounter, CancellationToken cancellationToken)
         {
             if (uniformCounter is { } uniform)
             {
                 ValidateCounterAccount(accounts, moneyAccount, uniform);
-                return entries.ToDictionary(e => e.Id, _ => uniform);
+                return new VoucherPlan(
+                    entries.ToDictionary(e => e.Id, _ => uniform),
+                    [],
+                    entries.Select(e => e.Id).ToHashSet());
             }
 
             var categories = await _categoryRepository.GetAllAsync(accountSetId, cancellationToken);
+            var templates = _templateRepository is null
+                ? []
+                : await _templateRepository.GetAllAsync(accountSetId, cancellationToken);
             var result = new Dictionary<Guid, Guid>();
+            var templateByEntry = new Dictionary<Guid, VoucherTemplate>();
             var missing = new List<JournalEntry>();
             foreach (var entry in entries)
             {
-                if (ResolveCategorySubject(categories, entry) is { } subject && accounts.ContainsKey(subject))
+                // 优先按「摘要 + 备注」命中统一凭证模板（与智能试算同口径），其次回落收支类别默认对方科目。
+                var matched = JournalVoucherPlanner.MatchTemplateForEntry(entry, templates);
+                var candidate = matched?.JournalCounterAccountId(moneyAccount.Id) ?? ResolveCategorySubject(categories, entry);
+                if (candidate is { } subject && accounts.ContainsKey(subject))
                 {
                     result.Add(entry.Id, ValidateCounterAccount(accounts, moneyAccount, subject).Id);
+                    if (matched is { } tpl)
+                    {
+                        templateByEntry[entry.Id] = tpl;
+                    }
                 }
                 else
                 {
@@ -1018,7 +1055,7 @@ namespace YunCai.Modules.Funds.Application
                 }
             }
             RejectMissingAccounts(missing);
-            return result;
+            return new VoucherPlan(result, templateByEntry, []);
         }
 
         private static void RejectMissingAccounts(IReadOnlyList<JournalEntry> missing)
@@ -1083,7 +1120,7 @@ namespace YunCai.Modules.Funds.Application
             string preparer,
             Account moneyAccount,
             IReadOnlyList<JournalEntry> entries,
-            IReadOnlyDictionary<Guid, Guid> counterByEntry,
+            VoucherPlan plan,
             IReadOnlyDictionary<Guid, Account> accountsById,
             JournalForeign? foreign = null)
         {
@@ -1114,11 +1151,46 @@ namespace YunCai.Modules.Funds.Application
 
             foreach (var entry in entries)
             {
-                var counterId = counterByEntry[entry.Id];
+                var isIncome = entry.Income > 0m;
+                var baseAmount = isIncome ? entry.Income : entry.Expense;
+
+                // 命中模板且模板有多个非货币资金行（且未被人工 / 统一改选覆盖）→ 按取值比例拆成多行；
+                // 货币资金那一侧始终由流水金额全额承接，其余行按各自比例分摊到对方科目。
+                if (!plan.Overridden.Contains(entry.Id)
+                    && plan.TemplateByEntry.TryGetValue(entry.Id, out var template)
+                    && template.JournalSplitLines(moneyAccount.Id) is { Count: >= 2 } splitLines)
+                {
+                    // 与发票同一口径：拆分比例合计须恰为 100%，否则视为模板配置错误、拒绝出票，绝不按相对权重静默归一。
+                    if (template.ValidateJournalSplit(moneyAccount.Id) is { } splitError)
+                    {
+                        throw new JournalException(splitError);
+                    }
+
+                    Accumulate(moneyAccount.Id, isIncome, baseAmount, entry.Summary, foreign is not null);
+                    // 以分为单位、最大余数法把整笔流水金额按各行比例分摊：各行合计恰等于流水金额，
+                    // 与货币资金侧全额对齐，杜绝逐行四舍五入导致的尾差不平；每行与原始金额同号，正数支出不产出负数分录。
+                    var splitValues = VoucherAllocator.Allocate(baseAmount, splitLines.Select(s => s.Ratio).ToList());
+                    for (var i = 0; i < splitLines.Count; i++)
+                    {
+                        var amount = splitValues[i];
+                        if (amount == 0m)
+                        {
+                            continue; // 比例 0 或未分摊到金额，不产生零额分录
+                        }
+
+                        var (accountId, isDebit, _, lineSummary) = splitLines[i];
+                        // 逐行校验对方科目（账套归属 / 末级 / 启用 / 不与货币资金相同），补齐首行之外分摊行绕过的出票前校验。
+                        ValidateCounterAccount(accountsById, moneyAccount, accountId);
+                        Accumulate(accountId, isDebit, amount, string.IsNullOrWhiteSpace(lineSummary) ? entry.Summary : lineSummary, false);
+                    }
+                    continue;
+                }
+
+                var counterId = plan.CounterByEntry[entry.Id];
                 var counterCarries = foreign is not null
                     && accountsById.TryGetValue(counterId, out var counterAccount)
                     && CounterCarriesForeign(foreign, counterAccount);
-                if (entry.Income > 0m)
+                if (isIncome)
                 {
                     Accumulate(moneyAccount.Id, true, entry.Income, entry.Summary, foreign is not null);
                     Accumulate(counterId, false, entry.Income, entry.Summary, counterCarries);
@@ -1153,7 +1225,15 @@ namespace YunCai.Modules.Funds.Application
                 throw new JournalException(ex.Message);
             }
 
-            voucher.Post();
+            try
+            {
+                voucher.Post();
+            }
+            catch (InvalidOperationException ex)
+            {
+                // 多行模板各行取值比例之和不等于 100%（或借贷方向配错）会在此暴露，给出可操作的中文提示。
+                throw new JournalException($"凭证借贷不平衡，无法过账：请检查命中模板的多行取值比例是否合计为 100%（{ex.Message}）");
+            }
             return voucher;
         }
 

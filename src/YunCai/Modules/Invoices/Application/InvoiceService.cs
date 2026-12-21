@@ -5,6 +5,7 @@ using YunCai.Modules.Invoices.Domain;
 using YunCai.Modules.Invoices.Infrastructure;
 using YunCai.Modules.Funds.Domain;
 using YunCai.Modules.Vouchers.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace YunCai.Modules.Invoices.Application
 {
@@ -28,7 +29,7 @@ namespace YunCai.Modules.Invoices.Application
         private readonly IVoucherRepository _voucherRepository;
         private readonly BookingAccountResolver _accountResolver;
         private readonly IAccountRepository _accountRepository;
-        private readonly InvoiceVoucherTemplateService? _templateService;
+        private readonly IVoucherTemplateRepository? _templateRepository;
         private readonly IInvoiceAttachmentRepository _attachmentRepository;
 
         public InvoiceService(
@@ -38,7 +39,7 @@ namespace YunCai.Modules.Invoices.Application
             IAccountRepository accountRepository,
             IVoucherRepository voucherRepository,
             IInvoiceAttachmentRepository attachmentRepository,
-            InvoiceVoucherTemplateService? templateService = null)
+            IVoucherTemplateRepository? templateRepository = null)
         {
             _accountSetRepository = accountSetRepository;
             _invoiceRepository = invoiceRepository;
@@ -46,7 +47,7 @@ namespace YunCai.Modules.Invoices.Application
             _voucherRepository = voucherRepository;
             _accountResolver = new BookingAccountResolver(accountRepository);
             _accountRepository = accountRepository;
-            _templateService = templateService;
+            _templateRepository = templateRepository;
             _attachmentRepository = attachmentRepository;
         }
 
@@ -565,6 +566,37 @@ namespace YunCai.Modules.Invoices.Application
             GenerateInvoiceVoucherRequest request,
             CancellationToken cancellationToken = default)
         {
+            // 并发防重：在同一事务内先锁住发票行（SELECT … FOR UPDATE）再读取状态，
+            // 令「读状态 → 建凭证 → 回写已入账」整段串行——后到者会阻塞到前者提交，重读即见「已入账」而被拒，
+            // 不再出现两个并发请求各读到「未入账」、各自生成一张凭证。凭证写入共用同一 DbContext 事务。
+            await _invoiceRepository.EnsureTransactionAsync(cancellationToken);
+            try
+            {
+                await _invoiceRepository.LockForUpdateAsync(accountSetId, id, cancellationToken);
+                var result = await GenerateVoucherLockedAsync(accountSetId, id, preparer, request, cancellationToken);
+                await _invoiceRepository.CommitTransactionAsync(cancellationToken);
+                return result;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // 并发令牌冲突：该发票已被另一请求入账，回滚本次凭证，绝不重复入账。
+                await _invoiceRepository.RollbackTransactionAsync(cancellationToken);
+                throw new InvoiceException("该发票已被其他操作入账，请刷新后重试，避免重复生成凭证。");
+            }
+            catch
+            {
+                await _invoiceRepository.RollbackTransactionAsync(cancellationToken);
+                throw;
+            }
+        }
+
+        private async Task<InvoiceVoucherResultDto> GenerateVoucherLockedAsync(
+            Guid accountSetId,
+            Guid id,
+            string preparer,
+            GenerateInvoiceVoucherRequest request,
+            CancellationToken cancellationToken)
+        {
             var invoice = await _invoiceRepository.GetByIdAsync(accountSetId, id, cancellationToken)
                           ?? throw new InvoiceException("指定的发票不存在。");
 
@@ -601,10 +633,14 @@ namespace YunCai.Modules.Invoices.Application
 
             // 未显式指定科目时，先按发票内容命中凭证模板；未命中则由科目解析器按业务角色解析（税额绝不只按编码猜）。
             var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
-            var templates = _templateService is null
+            var templates = _templateRepository is null
                 ? []
-                : await _templateService.GetAllAsync(accountSetId, cancellationToken);
-            var template = InvoiceVoucherTemplateService.Match(invoice, templates);
+                : await _templateRepository.GetAllAsync(accountSetId, cancellationToken);
+            var (template, templateError) = ResolveTemplate(invoice, templates);
+            if (templateError is not null)
+            {
+                throw new InvoiceException(templateError);
+            }
 
             var counter = ResolveRequiredAccount(accounts, request.CounterAccountId ?? template?.CounterAccountId,
                 isSales ? "1122" : "2202", isSales ? "应收账款" : "应付账款");
@@ -618,7 +654,13 @@ namespace YunCai.Modules.Invoices.Application
                     isSales ? "222100105" : "222100101", isSales ? "销项税额" : "进项税额");
             }
 
-            return await CreateVoucherAsync(accountSet, invoice, preparer, counter, subject, taxAccount, word, date, cancellationToken);
+            // 请求未显式指定任一档科目时，才允许命中模板按取值来源 + 比例多行分摊；否则以手工指定的三档全额出票。
+            var honorTemplateLines = request.CounterAccountId is null && request.SubjectAccountId is null && request.TaxAccountId is null;
+            return await CreateVoucherAsync(
+                accountSet, invoice, preparer, counter, subject, taxAccount,
+                honorTemplateLines ? template : null,
+                accounts.ToDictionary(a => a.Id),
+                word, date, cancellationToken);
         }
 
         /// <summary>
@@ -633,9 +675,9 @@ namespace YunCai.Modules.Invoices.Application
             var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
                              ?? throw new InvoiceException("指定的账套不存在。");
             var accounts = await _accountRepository.GetAllAsync(accountSet.Id, cancellationToken);
-            var templates = _templateService is null
+            var templates = _templateRepository is null
                 ? []
-                : await _templateService.GetAllAsync(accountSet.Id, cancellationToken);
+                : await _templateRepository.GetAllAsync(accountSet.Id, cancellationToken);
 
             var invoices = new List<Invoice>();
             foreach (var id in (ids ?? []).Distinct())
@@ -763,17 +805,49 @@ namespace YunCai.Modules.Invoices.Application
             GenerateInvoiceVoucherRequest options,
             CancellationToken cancellationToken)
         {
+            // 批量出票同样防并发重复：整批置于一个事务内，逐张加行锁后再读状态，
+            // 与单张 <see cref="GenerateVoucherAsync" /> 同一口径，避免并发请求同时读到「未入账」各出一张。
+            await _invoiceRepository.EnsureTransactionAsync(cancellationToken);
+            try
+            {
+                var result = await GenerateSmartBatchLockedAsync(
+                    accountSetId, ids, preparer, request, options, cancellationToken);
+                await _invoiceRepository.CommitTransactionAsync(cancellationToken);
+                return result;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // 并发令牌冲突：整批回滚，避免与并发请求对同一发票重复出票（绝不留下幽灵凭证继续提交）。
+                await _invoiceRepository.RollbackTransactionAsync(cancellationToken);
+                throw new InvoiceException("存在发票已被其他操作入账，本次批量出票已回滚，请刷新后重试。");
+            }
+            catch
+            {
+                await _invoiceRepository.RollbackTransactionAsync(cancellationToken);
+                throw;
+            }
+        }
+
+        private async Task<InvoiceVoucherBatchResultDto> GenerateSmartBatchLockedAsync(
+            Guid accountSetId,
+            IReadOnlyList<Guid> ids,
+            string preparer,
+            GenerateInvoiceVouchersRequest request,
+            GenerateInvoiceVoucherRequest options,
+            CancellationToken cancellationToken)
+        {
             var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
                               ?? throw new InvoiceException("指定的账套不存在。");
             var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
             var accountsById = accounts.ToDictionary(a => a.Id);
-            var templates = _templateService is null
+            var templates = _templateRepository is null
                 ? []
-                : await _templateService.GetAllAsync(accountSetId, cancellationToken);
+                : await _templateRepository.GetAllAsync(accountSetId, cancellationToken);
 
             var invoices = new List<Invoice>();
             foreach (var id in ids.Distinct())
             {
+                await _invoiceRepository.LockForUpdateAsync(accountSetId, id, cancellationToken);
                 var invoice = await _invoiceRepository.GetByIdAsync(accountSetId, id, cancellationToken);
                 if (invoice is not null)
                 {
@@ -858,8 +932,10 @@ namespace YunCai.Modules.Invoices.Application
                 try
                 {
                     EnsureBookable(accountSet, word, date);
+                    // 未人工改选科目时沿用命中模板的多行分摊；一旦逐张改选了任一档科目，则按改选后的三档全额出票。
                     vouchers.Add(await CreateVoucherAsync(
-                        accountSet, invoice, preparer, counter, subject, taxAccount, word, date, cancellationToken));
+                        accountSet, invoice, preparer, counter, subject, taxAccount,
+                        item is null ? suggestion.Template : null, accountsById, word, date, cancellationToken));
                 }
                 catch (InvoiceException ex)
                 {
@@ -880,7 +956,7 @@ namespace YunCai.Modules.Invoices.Application
         private InvoiceVoucherPlanner.Suggestion BuildSuggestion(
             Invoice invoice,
             IReadOnlyCollection<Account> accounts,
-            IReadOnlyList<InvoiceVoucherTemplate> templates)
+            IReadOnlyList<VoucherTemplate> templates)
         {
             var statusReason = invoice.Status switch
             {
@@ -901,7 +977,12 @@ namespace YunCai.Modules.Invoices.Application
             }
 
             var isSales = invoice.Direction == InvoiceDirection.Sales;
-            var template = InvoiceVoucherTemplateService.Match(invoice, templates);
+            var (template, templateError) = ResolveTemplate(invoice, templates);
+            if (templateError is not null)
+            {
+                return new(invoice, false, templateError, null, null, null, null, null, null, null, templateError);
+            }
+
             var (counter, counterError) = _accountResolver.TryResolve(accounts, template?.CounterAccountId,
                 isSales ? "1122" : "2202", isSales ? "应收账款" : "应付账款");
             var (subject, subjectError) = _accountResolver.TryResolve(accounts, template?.SubjectAccountId,
@@ -914,13 +995,42 @@ namespace YunCai.Modules.Invoices.Application
                     isSales ? "222100105" : "222100101", isSales ? "销项税额" : "进项税额");
             }
 
+            // 预览即把模板分摊展开成完整分录行（若成立），让弹窗所见即最终入账，并供预览标识覆盖全部内容。
+            // 比例合计不为 100% 属模板配置错误：预览阶段即标记不可出票并给出原因，避免「预览显示可出票、正式生成才拒绝」。
+            var apply = VoucherTemplate.TemplateApplyResult.NotApplicable;
+            List<VoucherTemplate.VoucherTemplateAllocationLine>? allocationLines = null;
+            string? composeInvalid = null;
+            if (template is not null)
+            {
+                apply = template.TryComposeInvoiceEntries(
+                    invoice.TotalAmount, invoice.TotalTax,
+                    $"{invoice.PartnerName}{(string.IsNullOrWhiteSpace(invoice.BizType) ? "" : $"-{invoice.BizType}")}",
+                    out allocationLines, out composeInvalid);
+            }
+
+            var composed = apply == VoucherTemplate.TemplateApplyResult.Applied ? allocationLines : null;
+
             var source = template is null ? "自动匹配默认科目" : $"模板「{template.Name}」";
             var errors = new[] { counterError, subjectError, taxError }
                 .Where(e => !string.IsNullOrWhiteSpace(e))
                 .Distinct()
                 .ToList();
             var reason = errors.Count == 0 ? source : $"{source}；{string.Join("；", errors)}";
-            return new(invoice, true, null, template?.Name, counter, counterError, subject, subjectError, taxAccount, taxError, reason);
+
+            if (apply == VoucherTemplate.TemplateApplyResult.Invalid)
+            {
+                var invalidReason = composeInvalid ?? "凭证模板配置有误，无法生成凭证。";
+                return new(invoice, false, invalidReason, template?.Name, counter, counterError, subject, subjectError, taxAccount, taxError, invalidReason)
+                {
+                    Template = template,
+                };
+            }
+
+            return new(invoice, true, null, template?.Name, counter, counterError, subject, subjectError, taxAccount, taxError, reason)
+            {
+                Template = template,
+                ComposedLines = composed,
+            };
         }
 
         /// <summary>按统一规则创建一张已过账凭证并回写发票；调用方负责确认发票状态、金额与期间可记账。</summary>
@@ -931,6 +1041,8 @@ namespace YunCai.Modules.Invoices.Application
             Account counter,
             Account subject,
             Account? taxAccount,
+            VoucherTemplate? template,
+            IReadOnlyDictionary<Guid, Account> accountsById,
             string word,
             DateOnly date,
             CancellationToken cancellationToken)
@@ -962,12 +1074,51 @@ namespace YunCai.Modules.Invoices.Application
                 if (invoice.EmployeeId is { } eid) assists.Add(new AssistRef(AssistType.Employee, eid));
             }
 
-            BookingEntries.Compose(voucher,
-                isSales ? BookingDirection.Sales : BookingDirection.Purchase,
-                summary,
-                counter.Id, subject.Id, taxAccount?.Id,
-                amount, tax,
-                assists);
+            // 命中模板且构成「合法分摊」（每个用到来源比例合计 100%、借贷平衡且两侧齐备）时，按模板行逐行产出分录，
+            // 让取值比例与多行分摊真正落到凭证上；辅助核算只挂主体（发票金额）行。
+            // 比例合计不为 100% 的模板视为配置错误，直接阻止出票（绝不静默退回默认规则）；
+            // 未构成完整分摊的（如模板只覆盖一侧科目）视为合法的部分覆盖，沿用固定三档全额逻辑。
+            var composedByTemplate = false;
+            if (template is not null)
+            {
+                var apply = template.TryComposeInvoiceEntries(amount, tax, summary, out var allocationLines, out var invalidReason);
+                if (apply == VoucherTemplate.TemplateApplyResult.Invalid)
+                {
+                    throw new InvoiceException(invalidReason ?? "凭证模板配置有误，无法生成凭证。");
+                }
+
+                if (apply == VoucherTemplate.TemplateApplyResult.Applied)
+                {
+                    // 分摊行可能引用模板里除三档以外的任意科目，逐行校验账套归属 / 末级 / 启用，绕过出票前校验的缺口在此补齐。
+                    foreach (var line in allocationLines)
+                    {
+                        ValidateAllocationAccount(accountsById, line.AccountId, template.Name);
+                    }
+
+                    foreach (var line in allocationLines)
+                    {
+                        var lineAssists = line.Source == TemplateValueSource.InvoiceAmount ? assists : null;
+                        voucher.AddEntry(
+                            line.Summary,
+                            line.AccountId,
+                            line.IsDebit ? line.Amount : 0m,
+                            line.IsDebit ? 0m : line.Amount,
+                            lineAssists);
+                    }
+
+                    composedByTemplate = true;
+                }
+            }
+
+            if (!composedByTemplate)
+            {
+                BookingEntries.Compose(voucher,
+                    isSales ? BookingDirection.Sales : BookingDirection.Purchase,
+                    summary,
+                    counter.Id, subject.Id, taxAccount?.Id,
+                    amount, tax,
+                    assists);
+            }
 
             // 制单即入账，与手工凭证、日记账批量出票同一口径。
             // 草稿凭证不参与账簿与报表（只统计 VoucherStatus.Posted），
@@ -992,6 +1143,101 @@ namespace YunCai.Modules.Invoices.Application
                 VoucherId = voucher.Id,
                 VoucherNo = $"{voucher.Word}-{voucher.Number}",
             };
+        }
+
+        /// <summary>
+        /// 在已加载的统一凭证模板中为一张发票挑选最佳模板：候选＝启用 + 方向匹配 + 商品/客户/种类三组关键字至少一组命中，
+        /// 命中得分取三组「最长命中关键字长度」之和；多张命中时按「优先级升序、得分降序」择一。无命中返回 null（回落默认科目）。
+        /// </summary>
+        private static VoucherTemplate? MatchInvoiceTemplate(Invoice invoice, IReadOnlyList<VoucherTemplate> templates)
+        {
+            if (templates.Count == 0)
+            {
+                return null;
+            }
+
+            var goodsText = string.Join(' ', invoice.Lines.Select(l => l.GoodsName));
+            var typeText = $"{invoice.InvoiceType} {invoice.BizType} {invoice.Remark}";
+            var partnerText = invoice.PartnerName;
+            var direction = (int)invoice.Direction;
+
+            VoucherTemplate? best = null;
+            var bestScore = 0;
+            foreach (var template in templates)
+            {
+                if (!template.IsEnabled || !template.InvoiceDirectionMatches(direction))
+                {
+                    continue;
+                }
+
+                var score = template.InvoiceMatchScore(goodsText, partnerText, typeText);
+                if (score == 0)
+                {
+                    continue;
+                }
+
+                if (best is null
+                    || template.Priority < best.Priority
+                    || (template.Priority == best.Priority && score > bestScore))
+                {
+                    best = template;
+                    bestScore = score;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// 解析一张发票应采用的凭证模板，落实优先级：录入页手工指定的模板（<see cref="Invoice.VoucherTemplateId" />）优先于自动匹配。
+        /// 指定模板不存在 / 已停用 / 方向不符时返回错误并阻止出票，绝不悄悄改走自动匹配或默认规则；未指定时回落关键字自动匹配。
+        /// </summary>
+        private static (VoucherTemplate? Template, string? Error) ResolveTemplate(
+            Invoice invoice, IReadOnlyList<VoucherTemplate> templates)
+        {
+            if (invoice.VoucherTemplateId is { } templateId && templateId != Guid.Empty)
+            {
+                var specified = templates.FirstOrDefault(t => t.Id == templateId);
+                if (specified is null)
+                {
+                    return (null, "指定的凭证模板已不存在（可能已被删除），请在录入页重新选择或删除该指定。");
+                }
+
+                if (!specified.IsEnabled)
+                {
+                    return (null, $"指定的凭证模板「{specified.Name}」已停用，无法用于出票，请启用模板或改选其它模板。");
+                }
+
+                if (!specified.InvoiceDirectionMatches((int)invoice.Direction))
+                {
+                    var want = invoice.Direction == InvoiceDirection.Sales ? "销项" : "进项";
+                    return (null, $"指定的凭证模板「{specified.Name}」不用于{want}发票，请改选匹配方向的模板。");
+                }
+
+                return (specified, null);
+            }
+
+            return (MatchInvoiceTemplate(invoice, templates), null);
+        }
+
+        /// <summary>校验模板分摊行引用的科目：须在本账套内、末级且启用；否则阻止生成（堵住分摊行绕过出票前校验的缺口）。</summary>
+        private static void ValidateAllocationAccount(
+            IReadOnlyDictionary<Guid, Account> accountsById, Guid accountId, string templateName)
+        {
+            if (!accountsById.TryGetValue(accountId, out var account))
+            {
+                throw new InvoiceException($"模板「{templateName}」引用的科目不存在或不属于本账套，请修正模板。");
+            }
+
+            if (!account.IsLeaf)
+            {
+                throw new InvoiceException($"模板「{templateName}」中的科目「{account.Code} {account.Name}」不是末级科目，不能用于记账。");
+            }
+
+            if (!account.IsEnabled)
+            {
+                throw new InvoiceException($"模板「{templateName}」中的科目「{account.Code} {account.Name}」已停用，请启用该科目或修正模板。");
+            }
         }
 
         private static void EnsureBookable(AccountSet accountSet, string word, DateOnly date)

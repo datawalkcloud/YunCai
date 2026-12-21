@@ -67,6 +67,24 @@ export interface VoucherTemplateLineDto {
      * @memberof VoucherTemplateLineDto
      */
     isDebit?: boolean;
+    /**
+     * 
+     * @type {number}
+     * @memberof VoucherTemplateLineDto
+     */
+    valueSource?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof VoucherTemplateLineDto
+     */
+    valueSourceText?: string;
+    /**
+     * 
+     * @type {number}
+     * @memberof VoucherTemplateLineDto
+     */
+    ratio?: number;
 }
 
 /**
@@ -94,6 +112,9 @@ export function VoucherTemplateLineDtoFromJSONTyped(json: any, ignoreDiscriminat
         'accountName': json['accountName'] == null ? undefined : json['accountName'],
         'directionText': json['directionText'] == null ? undefined : json['directionText'],
         'isDebit': json['isDebit'] == null ? undefined : json['isDebit'],
+        'valueSource': json['valueSource'] == null ? undefined : json['valueSource'],
+        'valueSourceText': json['valueSourceText'] == null ? undefined : json['valueSourceText'],
+        'ratio': json['ratio'] == null ? undefined : json['ratio'],
     };
 }
 
@@ -116,6 +137,9 @@ export function VoucherTemplateLineDtoToJSONTyped(value?: VoucherTemplateLineDto
         'accountName': value['accountName'],
         'directionText': value['directionText'],
         'isDebit': value['isDebit'],
+        'valueSource': value['valueSource'],
+        'valueSourceText': value['valueSourceText'],
+        'ratio': value['ratio'],
     };
 }
 

@@ -64,6 +64,21 @@ namespace YunCai.Modules.Vouchers.Api
             }
         }
 
+        /// <summary>启用 / 停用凭证模板（控制是否参与日记账 / 发票智能匹配）。</summary>
+        [HttpPut("{id:guid}/enabled")]
+        public async Task<ActionResult<VoucherTemplateDto>> SetEnabled(Guid accountSetId, Guid id, [FromBody] SetVoucherTemplateEnabledRequest request, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var template = await _templateService.SetEnabledAsync(accountSetId, id, request.IsEnabled, cancellationToken);
+                return template is null ? NotFound() : Ok(template);
+            }
+            catch (VoucherException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
         /// <summary>删除凭证模板。</summary>
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Delete(Guid accountSetId, Guid id, CancellationToken cancellationToken)

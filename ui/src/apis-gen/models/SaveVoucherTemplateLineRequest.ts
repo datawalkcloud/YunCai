@@ -37,6 +37,18 @@ export interface SaveVoucherTemplateLineRequest {
      * @memberof SaveVoucherTemplateLineRequest
      */
     isDebit?: boolean;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveVoucherTemplateLineRequest
+     */
+    valueSource?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveVoucherTemplateLineRequest
+     */
+    ratio?: number;
 }
 
 /**
@@ -59,6 +71,8 @@ export function SaveVoucherTemplateLineRequestFromJSONTyped(json: any, ignoreDis
         'summary': json['summary'] == null ? undefined : json['summary'],
         'accountId': json['accountId'] == null ? undefined : json['accountId'],
         'isDebit': json['isDebit'] == null ? undefined : json['isDebit'],
+        'valueSource': json['valueSource'] == null ? undefined : json['valueSource'],
+        'ratio': json['ratio'] == null ? undefined : json['ratio'],
     };
 }
 
@@ -76,6 +90,8 @@ export function SaveVoucherTemplateLineRequestToJSONTyped(value?: SaveVoucherTem
         'summary': value['summary'],
         'accountId': value['accountId'],
         'isDebit': value['isDebit'],
+        'valueSource': value['valueSource'],
+        'ratio': value['ratio'],
     };
 }
 

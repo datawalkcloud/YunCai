@@ -33,5 +33,24 @@ namespace YunCai.Modules.Invoices.Domain
 
         /// <summary>提交工作单元。</summary>
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// 为「读取发票状态 → 生成凭证 → 回写已入账」这段流程开启一次事务。
+        /// 与凭证仓储共用同一请求作用域内的 DbContext，故本事务同时覆盖凭证写入。
+        /// 已处于事务中时不重复开启（供批量出票复用外层事务）。
+        /// </summary>
+        Task EnsureTransactionAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>提交当前事务（无活动事务时为空操作）。</summary>
+        Task CommitTransactionAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>回滚当前事务（无活动事务时为空操作）。</summary>
+        Task RollbackTransactionAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// 对指定发票行加数据库行锁（<c>SELECT … FOR UPDATE</c>），须在本仓储开启的事务内调用。
+        /// 并发请求处理同一张发票时在此串行：先到者提交后，后到者读到已入账状态即被拒，杜绝重复生成凭证。
+        /// </summary>
+        Task LockForUpdateAsync(Guid accountSetId, Guid id, CancellationToken cancellationToken = default);
     }
 }

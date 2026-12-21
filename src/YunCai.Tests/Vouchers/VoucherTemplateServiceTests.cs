@@ -595,6 +595,58 @@ public sealed class VoucherTemplateServiceTests : IDisposable
         Assert.Equal(child.Id, line.AccountId);
     }
 
+    [Fact]
+    public async Task Create_PersistsKeywordsDirectionAndLineValueSource()
+    {
+        var (set, parent) = AddParentWithChildren();
+        var request = new SaveVoucherTemplateRequest
+        {
+            Name = "销售商品或服务",
+            Type = (int)VoucherTemplateType.Sales,
+            Summary = "销售收入",
+            Direction = (int)TemplateDirection.Sales,
+            SummaryKeywords = "销售,收入",
+            GoodsKeywords = "游戏光盘",
+            PartnerKeywords = "光盘店",
+            TypeKeywords = "增值税",
+            Priority = 20,
+            IsEnabled = true,
+            Lines =
+            [
+                new SaveVoucherTemplateLineRequest { Summary = "销售商品", AccountId = parent.Id, IsDebit = true, ValueSource = (int)TemplateValueSource.InvoiceTotal, Ratio = 100m },
+                new SaveVoucherTemplateLineRequest { Summary = "确认收入", AccountId = parent.Id, IsDebit = false, ValueSource = (int)TemplateValueSource.InvoiceAmount, Ratio = 100m },
+            ],
+        };
+
+        var dto = await _service.CreateAsync(set.Id, request);
+
+        Assert.Equal("销售收入", dto.Summary);
+        Assert.Equal((int)TemplateDirection.Sales, dto.Direction);
+        Assert.Equal("仅销项", dto.DirectionText);
+        Assert.Equal("销售,收入", dto.SummaryKeywords);
+        Assert.Equal("游戏光盘", dto.GoodsKeywords);
+        Assert.Equal(20, dto.Priority);
+        Assert.True(dto.IsEnabled);
+        Assert.Equal(["价税合计", "发票金额"], dto.Lines.Select(l => l.ValueSourceText).ToArray());
+
+        _db.DetachAll();
+        var listed = Assert.Single(await _service.ListAsync(set.Id));
+        Assert.Equal([4, 2], listed.Lines.Select(l => l.ValueSource).ToArray());
+    }
+
+    [Fact]
+    public async Task SetEnabled_TogglesParticipation()
+    {
+        var (set, parent) = AddParentWithChildren();
+        var created = await _service.CreateAsync(set.Id, Request("停用模板", ("购入材料", parent.Id, true)));
+        Assert.True(created.IsEnabled);
+
+        var disabled = await _service.SetEnabledAsync(set.Id, created.Id, false);
+
+        Assert.NotNull(disabled);
+        Assert.False(disabled.IsEnabled);
+    }
+
     private static readonly string[] ImportColumns = ["模板名称", "模板类型", "摘要", "科目编码", "方向"];
 
     [Fact]

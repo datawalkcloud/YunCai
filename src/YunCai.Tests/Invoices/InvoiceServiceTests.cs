@@ -813,6 +813,280 @@ public sealed class InvoiceServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GenerateVoucher_TemplateCostAllocation_SplitsByRatioAcrossLines()
+    {
+        // 采购模板把发票金额按 70% / 30% 分摊到两个成本科目，往来（价税合计）全额挂应付账款。
+        // 修复前生成只取「首个同来源科目」且完全忽略比例，会把整笔 10000 记到主营业务成本；
+        // 修复后按模板行 + 取值来源 + 比例逐行分摊，且凭证借贷平衡。
+        var counter = _db.AddAccount(_accountSet, "2202", "应付账款");
+        var cogs = _db.AddAccount(_accountSet, "5401", "主营业务成本");
+        var admin = _db.AddAccount(_accountSet, "6602", "管理费用");
+
+        var template = VoucherTemplate.Create(_accountSet.Id, "采购分摊", VoucherTemplateType.Purchase);
+        template.SetDirection(TemplateDirection.Purchase);
+        template.SetGoodsKeywords("商品");
+        template.ReplaceLines(
+        [
+            ("采购入库", counter.Id, false, TemplateValueSource.InvoiceTotal, 100m),
+            ("主营业务成本", cogs.Id, true, TemplateValueSource.InvoiceAmount, 70m),
+            ("管理费用", admin.Id, true, TemplateValueSource.InvoiceAmount, 30m),
+        ]);
+        _db.Context.VoucherTemplates.Add(template);
+        await _db.Context.SaveChangesAsync();
+
+        var service = new InvoiceService(
+            new AccountSetRepository(_db.Context),
+            _invoices,
+            new JournalRepository(_db.Context),
+            new AccountRepository(_db.Context),
+            _vouchers,
+            new InvoiceAttachmentRepository(_db.Context),
+            new VoucherTemplateRepository(_db.Context));
+        var invoice = await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "8801", amount: 10000m, taxRate: 0m, taxAmount: 0m);
+
+        var result = await service.GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest());
+
+        var voucher = await LoadVoucherAsync(result.VoucherId);
+        Assert.True(voucher.IsBalanced);
+        Assert.Equal(3, voucher.Entries.Count);
+        Assert.Contains(voucher.Entries, e => e.AccountId == cogs.Id && e.Debit == 7000m && e.Credit == 0m);
+        Assert.Contains(voucher.Entries, e => e.AccountId == admin.Id && e.Debit == 3000m && e.Credit == 0m);
+        Assert.Contains(voucher.Entries, e => e.AccountId == counter.Id && e.Credit == 10000m && e.Debit == 0m);
+    }
+
+    [Fact]
+    public async Task GenerateVoucher_TemplateHit_SingleLinePerSource_UnchangedFromLegacy()
+    {
+        // 每个取值来源仅一行、比例 100% 的常见模板：分摊路径与既有三档全额逻辑结果一致，保证不回归。
+        var counter = _db.AddAccount(_accountSet, "1122", "应收账款");
+        var income = _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        var tax = _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var template = VoucherTemplate.Create(_accountSet.Id, "销售货物", VoucherTemplateType.Sales);
+        template.SetDirection(TemplateDirection.Sales);
+        template.SetGoodsKeywords("商品");
+        template.ReplaceLines(
+        [
+            ("销售商品", counter.Id, true, TemplateValueSource.InvoiceTotal, 100m),
+            ("销售收入", income.Id, false, TemplateValueSource.InvoiceAmount, 100m),
+            ("销项税额", tax.Id, false, TemplateValueSource.InvoiceTax, 100m),
+        ]);
+        _db.Context.VoucherTemplates.Add(template);
+        await _db.Context.SaveChangesAsync();
+
+        var service = new InvoiceService(
+            new AccountSetRepository(_db.Context),
+            _invoices,
+            new JournalRepository(_db.Context),
+            new AccountRepository(_db.Context),
+            _vouchers,
+            new InvoiceAttachmentRepository(_db.Context),
+            new VoucherTemplateRepository(_db.Context));
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801", amount: 100m, taxAmount: 13m);
+
+        var result = await service.GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest());
+
+        var voucher = await LoadVoucherAsync(result.VoucherId);
+        Assert.True(voucher.IsBalanced);
+        Assert.Equal(3, voucher.Entries.Count);
+        Assert.Contains(voucher.Entries, e => e.AccountId == counter.Id && e.Debit == 113m);
+        Assert.Contains(voucher.Entries, e => e.AccountId == income.Id && e.Credit == 100m);
+        Assert.Contains(voucher.Entries, e => e.AccountId == tax.Id && e.Credit == 13m);
+    }
+
+    // —— 手工指定模板优先级、错误模板阻止、预览令牌核验（缺陷 #5 / #6 / #2 / #3）——
+
+    private InvoiceService TemplateService() => new(
+        new AccountSetRepository(_db.Context),
+        _invoices,
+        new JournalRepository(_db.Context),
+        new AccountRepository(_db.Context),
+        _vouchers,
+        new InvoiceAttachmentRepository(_db.Context),
+        new VoucherTemplateRepository(_db.Context));
+
+    [Fact]
+    public async Task GenerateVoucher_ManuallySelectedTemplate_OverridesAutoMatch()
+    {
+        // 缺陷 #5：录入页手工选定的模板优先于关键字自动匹配，不再被自动匹配覆盖。
+        var autoCounter = _db.AddAccount(_accountSet, "1122", "应收账款");
+        var autoIncome = _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        var autoTax = _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var manualIncome = _db.AddAccount(_accountSet, "5002", "其他业务收入");
+        var manualTax = _db.AddAccount(_accountSet, "222100106", "销项税额抵减");
+
+        // 自动匹配模板：命中「商品」关键字，走主营业务收入。
+        var autoTpl = VoucherTemplate.Create(_accountSet.Id, "自动命中", VoucherTemplateType.Sales);
+        autoTpl.SetDirection(TemplateDirection.Sales);
+        autoTpl.SetGoodsKeywords("商品");
+        autoTpl.SetPriority(1);
+        autoTpl.ReplaceLines(
+        [
+            ("销售商品", autoCounter.Id, true, TemplateValueSource.InvoiceTotal, 100m),
+            ("确认收入", autoIncome.Id, false, TemplateValueSource.InvoiceAmount, 100m),
+            ("销项税额", autoTax.Id, false, TemplateValueSource.InvoiceTax, 100m),
+        ]);
+        // 手工指定模板：无关键字（不会被自动命中），走其他业务收入。
+        var manualTpl = VoucherTemplate.Create(_accountSet.Id, "手工指定", VoucherTemplateType.Sales);
+        manualTpl.SetDirection(TemplateDirection.Sales);
+        manualTpl.ReplaceLines(
+        [
+            ("销售商品", autoCounter.Id, true, TemplateValueSource.InvoiceTotal, 100m),
+            ("其他收入", manualIncome.Id, false, TemplateValueSource.InvoiceAmount, 100m),
+            ("销项税额", manualTax.Id, false, TemplateValueSource.InvoiceTax, 100m),
+        ]);
+        _db.Context.VoucherTemplates.AddRange([autoTpl, manualTpl]);
+        await _db.Context.SaveChangesAsync();
+
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "9001", amount: 100m, taxAmount: 13m);
+        invoice.SetBookingContext(null, null, null, null, manualTpl.Id);
+        await _db.Context.SaveChangesAsync();
+
+        var result = await TemplateService().GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest());
+        var voucher = await LoadVoucherAsync(result.VoucherId);
+
+        Assert.Contains(voucher.Entries, e => e.AccountId == manualIncome.Id && e.Credit == 100m);
+        Assert.DoesNotContain(voucher.Entries, e => e.AccountId == autoIncome.Id);
+    }
+
+    [Fact]
+    public async Task GenerateVoucher_SpecifiedTemplateMissing_ThrowsClearError()
+    {
+        var income = _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        var counter = _db.AddAccount(_accountSet, "1122", "应收账款");
+        var tax = _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "9002", amount: 100m, taxAmount: 13m);
+        invoice.SetBookingContext(null, null, null, null, Guid.NewGuid()); // 指向一个不存在 / 已删除的模板
+        await _db.Context.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(() =>
+            TemplateService().GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest()));
+        Assert.Contains("指定", ex.Message);
+        Assert.Empty(await _db.Context.Vouchers.Where(v => v.AccountSetId == _accountSet.Id).ToListAsync());
+    }
+
+    [Fact]
+    public async Task GenerateVoucher_SpecifiedTemplateDisabled_ThrowsClearError()
+    {
+        _db.AddAccount(_accountSet, "1122", "应收账款");
+        _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var tpl = VoucherTemplate.Create(_accountSet.Id, "停用模板", VoucherTemplateType.Sales);
+        tpl.Disable();
+        _db.Context.VoucherTemplates.Add(tpl);
+        await _db.Context.SaveChangesAsync();
+
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "9003", amount: 100m, taxAmount: 13m);
+        invoice.SetBookingContext(null, null, null, null, tpl.Id);
+        await _db.Context.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(() =>
+            TemplateService().GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest()));
+        Assert.Contains("停用", ex.Message);
+    }
+
+    [Fact]
+    public async Task GenerateVoucher_MatchedTemplateRatioNotHundred_BlockedWithReason()
+    {
+        // 缺陷 #6：命中模板但比例合计不等于 100% → 阻止生成并给出原因，绝不静默退回默认三档。
+        var counter = _db.AddAccount(_accountSet, "2202", "应付账款");
+        var cogs = _db.AddAccount(_accountSet, "5401", "主营业务成本");
+        var admin = _db.AddAccount(_accountSet, "6602", "管理费用");
+        var tpl = VoucherTemplate.Create(_accountSet.Id, "错误比例", VoucherTemplateType.Purchase);
+        tpl.SetDirection(TemplateDirection.Purchase);
+        tpl.SetGoodsKeywords("商品");
+        tpl.ReplaceLines(
+        [
+            ("采购入库", counter.Id, false, TemplateValueSource.InvoiceTotal, 100m),
+            ("主营业务成本", cogs.Id, true, TemplateValueSource.InvoiceAmount, 70m), // 70 + 20 = 90 ≠ 100
+            ("管理费用", admin.Id, true, TemplateValueSource.InvoiceAmount, 20m),
+        ]);
+        _db.Context.VoucherTemplates.Add(tpl);
+        await _db.Context.SaveChangesAsync();
+
+        var invoice = await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "9004", amount: 1000m, taxRate: 0m, taxAmount: 0m);
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(() =>
+            TemplateService().GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest()));
+        Assert.Contains("100%", ex.Message);
+        Assert.Empty(await _db.Context.Vouchers.Where(v => v.AccountSetId == _accountSet.Id).ToListAsync());
+    }
+
+    [Fact]
+    public async Task GenerateVoucher_TinyAmountEqualQuarters_ProducesNoNegativeEntry()
+    {
+        // 缺陷 #3：0.02 元四行各 25% 旧算法首行会变 −0.01；新分摊保证每行非负且合计精确、凭证平衡。
+        var counter = _db.AddAccount(_accountSet, "2202", "应付账款");
+        var a = _db.AddAccount(_accountSet, "6601", "费用A");
+        var b = _db.AddAccount(_accountSet, "6602", "费用B");
+        var c = _db.AddAccount(_accountSet, "6603", "费用C");
+        var d = _db.AddAccount(_accountSet, "6604", "费用D");
+        var tpl = VoucherTemplate.Create(_accountSet.Id, "四等分", VoucherTemplateType.Purchase);
+        tpl.SetDirection(TemplateDirection.Purchase);
+        tpl.SetGoodsKeywords("商品");
+        tpl.ReplaceLines(
+        [
+            ("价税合计", counter.Id, false, TemplateValueSource.InvoiceTotal, 100m),
+            ("A", a.Id, true, TemplateValueSource.InvoiceAmount, 25m),
+            ("B", b.Id, true, TemplateValueSource.InvoiceAmount, 25m),
+            ("C", c.Id, true, TemplateValueSource.InvoiceAmount, 25m),
+            ("D", d.Id, true, TemplateValueSource.InvoiceAmount, 25m),
+        ]);
+        _db.Context.VoucherTemplates.Add(tpl);
+        await _db.Context.SaveChangesAsync();
+
+        var invoice = await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "9005", amount: 0.02m, taxRate: 0m, taxAmount: 0m);
+        var result = await TemplateService().GenerateVoucherAsync(_accountSet.Id, invoice.Id, "制单人", NewVoucherRequest());
+        var voucher = await LoadVoucherAsync(result.VoucherId);
+
+        Assert.True(voucher.IsBalanced);
+        Assert.All(voucher.Entries, e => Assert.True(e.Debit >= 0m && e.Credit >= 0m));
+        Assert.Equal(0.02m, voucher.Entries.Sum(e => e.Debit));
+    }
+
+    [Fact]
+    public async Task GenerateVouchers_SmartPreview_TemplateEditedBetweenPreviewAndGenerate_InvalidatesToken()
+    {
+        // 缺陷 #2：预览后他人改了模板分摊比例 / 科目，令牌须失效并要求重新预览，不能拿旧预览入账新分摊。
+        var counter = _db.AddAccount(_accountSet, "1122", "应收账款");
+        var income = _db.AddAccount(_accountSet, "5001", "主营业务收入");
+        var cost = _db.AddAccount(_accountSet, "6401", "主营业务成本");
+        var tax = _db.AddAccount(_accountSet, "222100105", "销项税额");
+        var tpl = VoucherTemplate.Create(_accountSet.Id, "销售分摊", VoucherTemplateType.Sales);
+        tpl.SetDirection(TemplateDirection.Sales);
+        tpl.SetGoodsKeywords("商品");
+        tpl.ReplaceLines(
+        [
+            ("应收", counter.Id, true, TemplateValueSource.InvoiceTotal, 100m),
+            ("收入", income.Id, false, TemplateValueSource.InvoiceAmount, 70m),
+            ("成本", cost.Id, false, TemplateValueSource.InvoiceAmount, 30m),
+            ("税", tax.Id, false, TemplateValueSource.InvoiceTax, 100m),
+        ]);
+        _db.Context.VoucherTemplates.Add(tpl);
+        await _db.Context.SaveChangesAsync();
+
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "9006", amount: 100m, taxAmount: 13m);
+        var service = TemplateService();
+        var preview = await service.PreviewVouchersAsync(_accountSet.Id, [invoice.Id]);
+        Assert.NotNull(Assert.Single(preview.Suggestions).Entries); // 预览已展开为完整多行分录
+
+        // 改模板：收入 70/成本 30 → 收入 30/成本 70（名称、首个科目都不变）。
+        tpl.ReplaceLines(
+        [
+            ("应收", counter.Id, true, TemplateValueSource.InvoiceTotal, 100m),
+            ("收入", income.Id, false, TemplateValueSource.InvoiceAmount, 30m),
+            ("成本", cost.Id, false, TemplateValueSource.InvoiceAmount, 70m),
+            ("税", tax.Id, false, TemplateValueSource.InvoiceTax, 100m),
+        ]);
+        await _db.Context.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(() => service.GenerateVouchersAsync(
+            _accountSet.Id, [invoice.Id], "制单人",
+            new GenerateInvoiceVouchersRequest { Ids = [invoice.Id], PreviewToken = preview.Token }));
+        Assert.Contains("重新预览", ex.Message);
+        Assert.Empty(await _db.Context.Vouchers.Where(v => v.AccountSetId == _accountSet.Id).ToListAsync());
+    }
+
+    [Fact]
     public async Task GenerateVoucher_SalesSmallBusinessChart_CreditsRoleMatchedOutputTax()
     {
         // 小企业准则的销项税额编码与企业准则不同；企业准则编码位在该账套是「减免税款」。
@@ -877,12 +1151,17 @@ public sealed class InvoiceServiceTests : IDisposable
         var counter = _db.AddAccount(_accountSet, "1122", "应收账款");
         var income = _db.AddAccount(_accountSet, "5001", "主营业务收入");
         var tax = _db.AddAccount(_accountSet, "222100105", "销项税额");
-        var template = InvoiceVoucherTemplate.Create(_accountSet.Id, "销售货物", TemplateDirection.Sales, 10);
+        var template = VoucherTemplate.Create(_accountSet.Id, "销售货物", VoucherTemplateType.Sales);
+        template.SetDirection(TemplateDirection.Sales);
+        template.SetPriority(10);
         template.SetGoodsKeywords("商品");
-        template.SetCounterAccount(counter.Id);
-        template.SetSubjectAccount(income.Id);
-        template.SetTaxAccount(tax.Id);
-        _db.Context.InvoiceVoucherTemplates.Add(template);
+        template.ReplaceLines(
+        [
+            ("销售商品", counter.Id, true, TemplateValueSource.InvoiceTotal, 100m),
+            ("销售收入", income.Id, false, TemplateValueSource.InvoiceAmount, 100m),
+            ("销项税额", tax.Id, false, TemplateValueSource.InvoiceTax, 100m),
+        ]);
+        _db.Context.VoucherTemplates.Add(template);
         await _db.Context.SaveChangesAsync();
         var service = new InvoiceService(
             new AccountSetRepository(_db.Context),
@@ -891,10 +1170,7 @@ public sealed class InvoiceServiceTests : IDisposable
             new AccountRepository(_db.Context),
             _vouchers,
             new InvoiceAttachmentRepository(_db.Context),
-            new InvoiceVoucherTemplateService(
-                new AccountSetRepository(_db.Context),
-                new InvoiceVoucherTemplateRepository(_db.Context),
-                new AccountRepository(_db.Context)));
+            new VoucherTemplateRepository(_db.Context));
         var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "8801");
 
         var preview = await service.PreviewVouchersAsync(_accountSet.Id, [invoice.Id]);

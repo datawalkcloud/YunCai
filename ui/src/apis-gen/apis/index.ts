@@ -23,7 +23,6 @@ export * from './EntryCategoriesApi';
 export * from './ExpensesApi';
 export * from './FixedAssetsApi';
 export * from './FundReportsApi';
-export * from './InvoiceVoucherTemplatesApi';
 export * from './InvoicesApi';
 export * from './JournalsApi';
 export * from './LedgersApi';

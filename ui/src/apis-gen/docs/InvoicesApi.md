@@ -1,6 +1,6 @@
 # InvoicesApi
 
-All URIs are relative to *http://localhost:5271*
+All URIs are relative to *http://localhost*
 
 | Method | HTTP request | Description |
 |------------- | ------------- | -------------|
@@ -11,6 +11,10 @@ All URIs are relative to *http://localhost:5271*
 | [**accountsetsAccountSetIdInvoicesFundOverviewExportGet**](InvoicesApi.md#accountsetsaccountsetidinvoicesfundoverviewexportget) | **GET** /accountsets/{accountSetId}/invoices/fund-overview/export |  |
 | [**accountsetsAccountSetIdInvoicesFundOverviewGet**](InvoicesApi.md#accountsetsaccountsetidinvoicesfundoverviewget) | **GET** /accountsets/{accountSetId}/invoices/fund-overview |  |
 | [**accountsetsAccountSetIdInvoicesGet**](InvoicesApi.md#accountsetsaccountsetidinvoicesget) | **GET** /accountsets/{accountSetId}/invoices |  |
+| [**accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDelete**](InvoicesApi.md#accountsetsaccountsetidinvoicesidattachmentsattachmentiddelete) | **DELETE** /accountsets/{accountSetId}/invoices/{id}/attachments/{attachmentId} |  |
+| [**accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGet**](InvoicesApi.md#accountsetsaccountsetidinvoicesidattachmentsattachmentidfileget) | **GET** /accountsets/{accountSetId}/invoices/{id}/attachments/{attachmentId}/file |  |
+| [**accountsetsAccountSetIdInvoicesIdAttachmentsGet**](InvoicesApi.md#accountsetsaccountsetidinvoicesidattachmentsget) | **GET** /accountsets/{accountSetId}/invoices/{id}/attachments |  |
+| [**accountsetsAccountSetIdInvoicesIdAttachmentsPost**](InvoicesApi.md#accountsetsaccountsetidinvoicesidattachmentspost) | **POST** /accountsets/{accountSetId}/invoices/{id}/attachments |  |
 | [**accountsetsAccountSetIdInvoicesIdAuthenticatePost**](InvoicesApi.md#accountsetsaccountsetidinvoicesidauthenticatepost) | **POST** /accountsets/{accountSetId}/invoices/{id}/authenticate |  |
 | [**accountsetsAccountSetIdInvoicesIdDelete**](InvoicesApi.md#accountsetsaccountsetidinvoicesiddelete) | **DELETE** /accountsets/{accountSetId}/invoices/{id} |  |
 | [**accountsetsAccountSetIdInvoicesIdPut**](InvoicesApi.md#accountsetsaccountsetidinvoicesidput) | **PUT** /accountsets/{accountSetId}/invoices/{id} |  |
@@ -524,6 +528,290 @@ No authorization required
 ### HTTP request headers
 
 - **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDelete
+
+> accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDelete(accountSetId, id, attachmentId)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  InvoicesApi,
+} from '';
+import type { AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new InvoicesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    attachmentId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDelete(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+| **attachmentId** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGet
+
+> accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGet(accountSetId, id, attachmentId, download)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  InvoicesApi,
+} from '';
+import type { AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new InvoicesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    attachmentId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // boolean (optional)
+    download: true,
+  } satisfies AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+| **attachmentId** | `string` |  | [Defaults to `undefined`] |
+| **download** | `boolean` |  | [Optional] [Defaults to `false`] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdInvoicesIdAttachmentsGet
+
+> Array&lt;InvoiceAttachmentDto&gt; accountsetsAccountSetIdInvoicesIdAttachmentsGet(accountSetId, id)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  InvoicesApi,
+} from '';
+import type { AccountsetsAccountSetIdInvoicesIdAttachmentsGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new InvoicesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdInvoicesIdAttachmentsGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdInvoicesIdAttachmentsGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+[**Array&lt;InvoiceAttachmentDto&gt;**](InvoiceAttachmentDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdInvoicesIdAttachmentsPost
+
+> InvoiceAttachmentDto accountsetsAccountSetIdInvoicesIdAttachmentsPost(accountSetId, id, file)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  InvoicesApi,
+} from '';
+import type { AccountsetsAccountSetIdInvoicesIdAttachmentsPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new InvoicesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // Blob (optional)
+    file: BINARY_DATA_HERE,
+  } satisfies AccountsetsAccountSetIdInvoicesIdAttachmentsPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdInvoicesIdAttachmentsPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+| **file** | `Blob` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**InvoiceAttachmentDto**](InvoiceAttachmentDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `multipart/form-data`
 - **Accept**: `text/plain`, `application/json`, `text/json`
 
 
@@ -1463,7 +1751,7 @@ No authorization required
 
 ## accountsetsAccountSetIdInvoicesVoucherPreviewPost
 
-> Array&lt;InvoiceVoucherPreviewDto&gt; accountsetsAccountSetIdInvoicesVoucherPreviewPost(accountSetId, generateInvoiceVouchersRequest)
+> InvoiceVoucherPreviewResultDto accountsetsAccountSetIdInvoicesVoucherPreviewPost(accountSetId, generateInvoiceVouchersRequest)
 
 
 
@@ -1509,7 +1797,7 @@ example().catch(console.error);
 
 ### Return type
 
-[**Array&lt;InvoiceVoucherPreviewDto&gt;**](InvoiceVoucherPreviewDto.md)
+[**InvoiceVoucherPreviewResultDto**](InvoiceVoucherPreviewResultDto.md)
 
 ### Authorization
 

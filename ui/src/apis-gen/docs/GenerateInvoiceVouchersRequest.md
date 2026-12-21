@@ -8,6 +8,8 @@ Name | Type
 ------------ | -------------
 `ids` | Array&lt;string&gt;
 `options` | [GenerateInvoiceVoucherRequest](GenerateInvoiceVoucherRequest.md)
+`previewToken` | string
+`overrides` | [Array&lt;InvoiceVoucherAccountOverride&gt;](InvoiceVoucherAccountOverride.md)
 
 ## Example
 
@@ -18,6 +20,8 @@ import type { GenerateInvoiceVouchersRequest } from ''
 const example = {
   "ids": null,
   "options": null,
+  "previewToken": null,
+  "overrides": null,
 } satisfies GenerateInvoiceVouchersRequest
 
 console.log(example)

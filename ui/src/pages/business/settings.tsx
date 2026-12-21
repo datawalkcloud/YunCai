@@ -519,7 +519,7 @@ export function VoucherTemplate() {
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
     const [accounts, setAccounts] = useState<AccountDto[]>([]);
-    const [editor, setEditor] = useState<{ id: string | null } | null>(null);
+    const [editor, setEditor] = useState<{ id: string | null; original: VoucherTemplateDto | null } | null>(null);
     const [tplForm] = Form.useForm();
     const lineValues = (Form.useWatch("lines", tplForm) as { summary?: string; accountId?: string; isDebit?: boolean }[] | undefined) ?? [];
     const [saving, setSaving] = useState(false);
@@ -565,7 +565,7 @@ export function VoucherTemplate() {
                 .accountsetsAccountSetIdAccountsGet({ accountSetId })
                 .catch(() => []),
         );
-        setEditor({ id: null });
+        setEditor({ id: null, original: null });
         tplForm.setFieldsValue({ name: "", type: "1", lines: [{ summary: "", accountId: "", isDebit: true }] });
     }
 
@@ -575,7 +575,7 @@ export function VoucherTemplate() {
                 .accountsetsAccountSetIdAccountsGet({ accountSetId })
                 .catch(() => []),
         );
-        setEditor({ id: t.id ?? null });
+        setEditor({ id: t.id ?? null, original: t });
         tplForm.setFieldsValue({
             name: t.name ?? "",
             type: String(t.type ?? 1),
@@ -592,15 +592,33 @@ export function VoucherTemplate() {
         const v = await tplForm.validateFields().catch(() => null);
         if (!v) return;
         const name = String(v.name).trim();
-        const lines: SaveVoucherTemplateLineRequest[] = ((v.lines as { summary: string; accountId: string; isDebit: boolean }[]) ?? []).map((l) => ({
+        // 本页只编辑「名称 / 类型 / 行摘要 / 科目 / 方向」；智能匹配字段（摘要、方向、关键字、优先级、启用）
+        // 与行的「取值来源 / 比例」必须从原模板带过来，否则保存会把发票 / 日记账智能匹配配置清空。
+        const original = editor.original;
+        const originalLines = original?.lines ?? [];
+        const lines: SaveVoucherTemplateLineRequest[] = ((v.lines as { summary: string; accountId: string; isDebit: boolean }[]) ?? []).map((l, i) => ({
             summary: String(l.summary).trim(),
             accountId: l.accountId,
             isDebit: !!l.isDebit,
+            valueSource: (originalLines[i]?.valueSource ?? 1) as SaveVoucherTemplateLineRequest["valueSource"],
+            ratio: originalLines[i]?.ratio ?? 100,
         }));
 
         setSaving(true);
         try {
-            const request = { name, type: Number(v.type) || 1, lines };
+            const request = {
+                name,
+                type: Number(v.type) || 1,
+                summary: original?.summary ?? null,
+                direction: original?.direction ?? 0,
+                summaryKeywords: original?.summaryKeywords ?? null,
+                goodsKeywords: original?.goodsKeywords ?? null,
+                partnerKeywords: original?.partnerKeywords ?? null,
+                typeKeywords: original?.typeKeywords ?? null,
+                priority: original?.priority ?? 100,
+                isEnabled: original?.isEnabled ?? true,
+                lines,
+            };
             if (editor.id) {
                 await new VoucherTemplatesApi(apiConfig(token)).accountsetsAccountSetIdVouchertemplatesIdPut({
                     accountSetId,

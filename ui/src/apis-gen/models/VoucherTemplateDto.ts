@@ -53,6 +53,60 @@ export interface VoucherTemplateDto {
     typeText?: string;
     /**
      * 
+     * @type {string}
+     * @memberof VoucherTemplateDto
+     */
+    summary?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof VoucherTemplateDto
+     */
+    direction?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof VoucherTemplateDto
+     */
+    directionText?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VoucherTemplateDto
+     */
+    summaryKeywords?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof VoucherTemplateDto
+     */
+    goodsKeywords?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof VoucherTemplateDto
+     */
+    partnerKeywords?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof VoucherTemplateDto
+     */
+    typeKeywords?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof VoucherTemplateDto
+     */
+    priority?: number;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof VoucherTemplateDto
+     */
+    isEnabled?: boolean;
+    /**
+     * 
      * @type {Array<VoucherTemplateLineDto>}
      * @memberof VoucherTemplateDto
      */
@@ -80,6 +134,15 @@ export function VoucherTemplateDtoFromJSONTyped(json: any, ignoreDiscriminator: 
         'name': json['name'] == null ? undefined : json['name'],
         'type': json['type'] == null ? undefined : json['type'],
         'typeText': json['typeText'] == null ? undefined : json['typeText'],
+        'summary': json['summary'] == null ? undefined : json['summary'],
+        'direction': json['direction'] == null ? undefined : json['direction'],
+        'directionText': json['directionText'] == null ? undefined : json['directionText'],
+        'summaryKeywords': json['summaryKeywords'] == null ? undefined : json['summaryKeywords'],
+        'goodsKeywords': json['goodsKeywords'] == null ? undefined : json['goodsKeywords'],
+        'partnerKeywords': json['partnerKeywords'] == null ? undefined : json['partnerKeywords'],
+        'typeKeywords': json['typeKeywords'] == null ? undefined : json['typeKeywords'],
+        'priority': json['priority'] == null ? undefined : json['priority'],
+        'isEnabled': json['isEnabled'] == null ? undefined : json['isEnabled'],
         'lines': json['lines'] == null ? undefined : ((json['lines'] as Array<any>).map(VoucherTemplateLineDtoFromJSON)),
     };
 }
@@ -99,6 +162,15 @@ export function VoucherTemplateDtoToJSONTyped(value?: VoucherTemplateDto | null,
         'name': value['name'],
         'type': value['type'],
         'typeText': value['typeText'],
+        'summary': value['summary'],
+        'direction': value['direction'],
+        'directionText': value['directionText'],
+        'summaryKeywords': value['summaryKeywords'],
+        'goodsKeywords': value['goodsKeywords'],
+        'partnerKeywords': value['partnerKeywords'],
+        'typeKeywords': value['typeKeywords'],
+        'priority': value['priority'],
+        'isEnabled': value['isEnabled'],
         'lines': value['lines'] == null ? undefined : ((value['lines'] as Array<any>).map(VoucherTemplateLineDtoToJSON)),
     };
 }

@@ -178,6 +178,13 @@ namespace YunCai.Modules.Invoices.Domain
         public Guid? VoucherId { get; private set; }
 
         /// <summary>
+        /// 入账乐观并发版本：每次「关联凭证 / 改变入账状态」自增，作为数据库并发令牌。
+        /// 并发请求同时读到「未入账」并各自生成凭证时，先到者提交后本值变化，
+        /// 后到者按原值 UPDATE 影响 0 行 → EF 抛并发异常，其凭证随 SaveChanges 一并回滚，杜绝重复入账。
+        /// </summary>
+        public int BookingVersion { get; private set; }
+
+        /// <summary>
         /// 冲销本条「未开具发票」的真实发票标识（仅未开票收入被补票时有值）。
         /// 有值即表示该未开票收入已由这张真票承接，不再单独确认销售额。
         /// </summary>
@@ -364,12 +371,14 @@ namespace YunCai.Modules.Invoices.Domain
             }
 
             Status = status;
+            BookingVersion++;
         }
 
         /// <summary>回填生成凭证标识。</summary>
         public void AttachVoucher(Guid voucherId)
         {
             VoucherId = voucherId == Guid.Empty ? null : voucherId;
+            BookingVersion++;
         }
 
         /// <summary>

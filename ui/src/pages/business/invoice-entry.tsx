@@ -101,16 +101,16 @@ async function fetchAssistItems(token: string, accountSetId: string, type: numbe
     }
 }
 
-/** 取数：账套内当前方向的发票凭证模板（Direction：销项 1 / 进项 2）。 */
+/** 取数：账套内可命中当前发票方向的统一凭证模板（方向：0 不限 / 1 销项 / 2 进项）。 */
 async function fetchTemplates(token: string, accountSetId: string, direction: number): Promise<AssistOption[]> {
     try {
-        const res = await fetch(`/api/accountsets/${accountSetId}/invoice-voucher-templates`, {
+        const res = await fetch(`/api/accountsets/${accountSetId}/vouchertemplates`, {
             headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) return [];
         const items = (await res.json()) as Array<{ id?: string; name?: string; direction?: number; isEnabled?: boolean }>;
         return items
-            .filter((t) => t.id && t.direction === direction && t.isEnabled !== false)
+            .filter((t) => t.id && t.isEnabled !== false && (t.direction === 0 || t.direction === direction))
             .map((t) => ({ value: t.id!, label: t.name ?? "" }));
     } catch {
         return [];

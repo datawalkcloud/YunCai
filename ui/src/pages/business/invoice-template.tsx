@@ -1,15 +1,17 @@
 /**
- * 发票凭证模板（对应「发票 → 凭证模板」）。
+ * 统一凭证模板管理（对应「凭证模板」）。
  *
- * 布局：工具行（输入名称 + 查询｜新增 / 刷新）；表格列 名称 / 适用方向 / 商品·客户·种类关键字 /
- * 三档科目 / 优先级 / 启用状态（开关）/ 操作（编辑·删除）；新增与编辑弹窗配置匹配关键字与三档科目。
- * 命中模板的发票在「生成凭证」时自动按模板科目出凭证；未命中或该档留空则回落系统默认编码。
+ * 一张模板同时服务日记账与发票的智能出票：
+ * - 日记账按「摘要 + 备注」命中「摘要关键字」；
+ * - 发票按「商品名称 / 客户 / 种类」命中对应关键字组，方向可限定销项 / 进项；
+ * - 命中后按模板行（科目 / 方向 / 取值来源 / 比例）自动生成分录。
+ * 布局：工具行（名称查询｜新增 / 刷新）；表格列 名称 / 类型 / 方向 / 关键字 / 分录 / 优先级 / 启用 / 操作。
  */
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { ReactNode } from "react"
 import { App, Button, Card, Input, Modal, Select, Space, Switch, Table, Tooltip, Typography, InputNumber } from "antd"
 import type { TableColumnsType } from "antd"
-import { RefreshIcon, SearchIcon } from "tdesign-icons-react"
+import { AddIcon, DeleteIcon, RefreshIcon, SearchIcon } from "tdesign-icons-react"
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
@@ -21,36 +23,18 @@ import {
     listTemplates,
     setTemplateEnabled,
     updateTemplate,
-    type InvoiceVoucherTemplateDto,
+    type SaveVoucherTemplateRequest,
     type TemplateDirection,
+    type TemplateValueSource,
+    type VoucherTemplateDto,
 } from "@/api/invoice-templates"
 
-/** 清除某档科目的哨兵值（后端 Guid.Empty = 清除）。 */
-const CLEAR_ACCOUNT = "00000000-0000-0000-0000-000000000000"
-
-interface TemplateForm {
-    name: string
-    direction: TemplateDirection
-    goodsKeywords: string
-    partnerKeywords: string
-    typeKeywords: string
-    counterAccountId: string
-    subjectAccountId: string
-    taxAccountId: string
-    priority: number
-}
-
-const emptyForm: TemplateForm = {
-    name: "",
-    direction: 0,
-    goodsKeywords: "",
-    partnerKeywords: "",
-    typeKeywords: "",
-    counterAccountId: "",
-    subjectAccountId: "",
-    taxAccountId: "",
-    priority: 100,
-}
+const TYPE_OPTIONS: { value: number; label: string }[] = [
+    { value: 1, label: "日常支出" },
+    { value: 2, label: "采购" },
+    { value: 3, label: "销售" },
+    { value: 4, label: "其他" },
+]
 
 const DIRECTION_OPTIONS: { value: TemplateDirection; label: string }[] = [
     { value: 0, label: "不限" },
@@ -58,12 +42,66 @@ const DIRECTION_OPTIONS: { value: TemplateDirection; label: string }[] = [
     { value: 2, label: "仅进项" },
 ]
 
-export default function InvoiceTemplatePage() {
+const VALUE_SOURCE_OPTIONS: { value: TemplateValueSource; label: string }[] = [
+    { value: 1, label: "流水金额" },
+    { value: 2, label: "发票金额" },
+    { value: 3, label: "税额" },
+    { value: 4, label: "价税合计" },
+]
+
+interface LineForm {
+    key: number
+    summary: string
+    accountId: string
+    isDebit: boolean
+    valueSource: TemplateValueSource
+    ratio: number
+}
+
+interface TemplateForm {
+    name: string
+    type: number
+    summary: string
+    direction: TemplateDirection
+    summaryKeywords: string
+    goodsKeywords: string
+    partnerKeywords: string
+    typeKeywords: string
+    priority: number
+    isEnabled: boolean
+    lines: LineForm[]
+}
+
+let lineSeq = 1
+const newLine = (): LineForm => ({
+    key: lineSeq++,
+    summary: "",
+    accountId: "",
+    isDebit: true,
+    valueSource: 1,
+    ratio: 100,
+})
+
+const emptyForm: TemplateForm = {
+    name: "",
+    type: 1,
+    summary: "",
+    direction: 0,
+    summaryKeywords: "",
+    goodsKeywords: "",
+    partnerKeywords: "",
+    typeKeywords: "",
+    priority: 100,
+    isEnabled: true,
+    lines: [newLine()],
+}
+
+export default function VoucherTemplatePage() {
     const { message } = App.useApp()
     const { token } = useAuth()
     const accountSetId = useCurrentAccountSetId() ?? ""
 
-    const [all, setAll] = useState<InvoiceVoucherTemplateDto[]>([])
+    const [all, setAll] = useState<VoucherTemplateDto[]>([])
     const [accounts, setAccounts] = useState<AccountDto[]>([])
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -71,7 +109,7 @@ export default function InvoiceTemplatePage() {
     const [applied, setApplied] = useState("")
 
     const [formOpen, setFormOpen] = useState(false)
-    const [editing, setEditing] = useState<InvoiceVoucherTemplateDto | null>(null)
+    const [editing, setEditing] = useState<VoucherTemplateDto | null>(null)
     const [form, setForm] = useState<TemplateForm>(emptyForm)
     const [saving, setSaving] = useState(false)
 
@@ -93,7 +131,7 @@ export default function InvoiceTemplatePage() {
         void load()
     }, [load])
 
-    /** 末级科目下拉（供三档科目选择）。 */
+    /** 末级科目下拉（供模板行选择）。 */
     useEffect(() => {
         if (!accountSetId) return
         void (async () => {
@@ -122,25 +160,42 @@ export default function InvoiceTemplatePage() {
 
     const openCreate = () => {
         setEditing(null)
-        setForm(emptyForm)
+        setForm({ ...emptyForm, lines: [newLine()] })
         setFormOpen(true)
     }
 
-    const openEdit = (row: InvoiceVoucherTemplateDto) => {
+    const openEdit = (row: VoucherTemplateDto) => {
         setEditing(row)
         setForm({
             name: row.name ?? "",
+            type: row.type ?? 1,
+            summary: row.summary ?? "",
             direction: (row.direction ?? 0) as TemplateDirection,
+            summaryKeywords: row.summaryKeywords ?? "",
             goodsKeywords: row.goodsKeywords ?? "",
             partnerKeywords: row.partnerKeywords ?? "",
             typeKeywords: row.typeKeywords ?? "",
-            counterAccountId: row.counterAccountId ?? "",
-            subjectAccountId: row.subjectAccountId ?? "",
-            taxAccountId: row.taxAccountId ?? "",
             priority: row.priority ?? 100,
+            isEnabled: row.isEnabled ?? true,
+            lines: (row.lines ?? []).map((l) => ({
+                key: lineSeq++,
+                summary: l.summary ?? "",
+                accountId: l.accountId ?? "",
+                isDebit: l.isDebit,
+                valueSource: (l.valueSource ?? 1) as TemplateValueSource,
+                ratio: l.ratio ?? 100,
+            })),
         })
         setFormOpen(true)
     }
+
+    const patchLine = (key: number, patch: Partial<LineForm>) =>
+        setForm((f) => ({ ...f, lines: f.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }))
+
+    const addLine = () => setForm((f) => ({ ...f, lines: [...f.lines, newLine()] }))
+
+    const removeLine = (key: number) =>
+        setForm((f) => ({ ...f, lines: f.lines.length > 1 ? f.lines.filter((l) => l.key !== key) : f.lines }))
 
     const submitForm = async () => {
         if (!accountSetId) return
@@ -148,43 +203,38 @@ export default function InvoiceTemplatePage() {
             message.warning("请输入模板名称。")
             return
         }
+        if (form.lines.some((l) => !l.accountId)) {
+            message.warning("每一行分录都必须选择会计科目。")
+            return
+        }
+
+        const payload: SaveVoucherTemplateRequest = {
+            name: form.name.trim(),
+            type: form.type,
+            summary: form.summary.trim() || null,
+            direction: form.direction,
+            summaryKeywords: form.summaryKeywords.trim() || null,
+            goodsKeywords: form.goodsKeywords.trim() || null,
+            partnerKeywords: form.partnerKeywords.trim() || null,
+            typeKeywords: form.typeKeywords.trim() || null,
+            priority: form.priority,
+            isEnabled: form.isEnabled,
+            lines: form.lines.map((l) => ({
+                summary: l.summary.trim() || "模板分录",
+                accountId: l.accountId,
+                isDebit: l.isDebit,
+                valueSource: l.valueSource,
+                ratio: l.ratio,
+            })),
+        }
 
         setSaving(true)
         try {
             if (editing?.id) {
-                await updateTemplate(
-                    accountSetId,
-                    editing.id,
-                    {
-                        name: form.name.trim(),
-                        direction: form.direction,
-                        goodsKeywords: form.goodsKeywords,
-                        partnerKeywords: form.partnerKeywords,
-                        typeKeywords: form.typeKeywords,
-                        counterAccountId: form.counterAccountId || CLEAR_ACCOUNT,
-                        subjectAccountId: form.subjectAccountId || CLEAR_ACCOUNT,
-                        taxAccountId: form.taxAccountId || CLEAR_ACCOUNT,
-                        priority: form.priority,
-                    },
-                    token,
-                )
+                await updateTemplate(accountSetId, editing.id, payload, token)
                 message.success("模板已保存")
             } else {
-                await createTemplate(
-                    accountSetId,
-                    {
-                        name: form.name.trim(),
-                        direction: form.direction,
-                        goodsKeywords: form.goodsKeywords || undefined,
-                        partnerKeywords: form.partnerKeywords || undefined,
-                        typeKeywords: form.typeKeywords || undefined,
-                        counterAccountId: form.counterAccountId || undefined,
-                        subjectAccountId: form.subjectAccountId || undefined,
-                        taxAccountId: form.taxAccountId || undefined,
-                        priority: form.priority,
-                    },
-                    token,
-                )
+                await createTemplate(accountSetId, payload, token)
                 message.success("模板已新增")
             }
             setFormOpen(false)
@@ -196,7 +246,7 @@ export default function InvoiceTemplatePage() {
         }
     }
 
-    const removeTemplate = (row: InvoiceVoucherTemplateDto) => {
+    const removeTemplate = (row: VoucherTemplateDto) => {
         if (!row.id) return
         Modal.confirm({
             title: "删除确认",
@@ -215,7 +265,7 @@ export default function InvoiceTemplatePage() {
         })
     }
 
-    const toggleEnabled = async (row: InvoiceVoucherTemplateDto, enabled: boolean) => {
+    const toggleEnabled = async (row: VoucherTemplateDto, enabled: boolean) => {
         if (!row.id) return
         try {
             await setTemplateEnabled(accountSetId, row.id, enabled, token)
@@ -226,12 +276,19 @@ export default function InvoiceTemplatePage() {
         }
     }
 
-    const accountText = (code?: string | null, name?: string | null) =>
-        code ? `${code} ${name ?? ""}`.trim() : <span className="text-(--muted-foreground)">默认</span>
-
-    const columns: TableColumnsType<InvoiceVoucherTemplateDto> = [
-        { title: "名称", dataIndex: "name", render: (_, r) => <span className="font-medium text-(--foreground)">{r.name}</span> },
+    const columns: TableColumnsType<VoucherTemplateDto> = [
+        { title: "名称", dataIndex: "name", width: 150, render: (_, r) => <span className="font-medium text-(--foreground)">{r.name}</span> },
+        { title: "类型", dataIndex: "typeText", width: 90, align: "center" },
         { title: "适用方向", dataIndex: "directionText", width: 90, align: "center" },
+        {
+            title: (
+                <Tooltip title="命中日记账流水的「摘要 + 备注」；多个关键字用逗号隔开，取最长命中。">
+                    <span className="border-b border-dashed border-(--border)">摘要关键字</span>
+                </Tooltip>
+            ),
+            dataIndex: "summaryKeywords",
+            render: (_, r) => r.summaryKeywords || <span className="text-(--muted-foreground)">—</span>,
+        },
         {
             title: (
                 <Tooltip title="命中发票明细行的商品名称；多个关键字用逗号隔开，取最长命中。">
@@ -239,18 +296,21 @@ export default function InvoiceTemplatePage() {
                 </Tooltip>
             ),
             dataIndex: "goodsKeywords",
-            render: (_, r) => r.goodsKeywords || <span className="text-(--muted-foreground)">—</span>,
+            render: (_, r) => r.goodsKeywords || <span className="text(--muted-foreground)">—</span>,
         },
         { title: "客户关键字", dataIndex: "partnerKeywords", render: (_, r) => r.partnerKeywords || <span className="text-(--muted-foreground)">—</span> },
         { title: "种类关键字", dataIndex: "typeKeywords", render: (_, r) => r.typeKeywords || <span className="text-(--muted-foreground)">—</span> },
-        { title: "对方科目", width: 140, render: (_, r) => accountText(r.counterAccountCode, r.counterAccountName) },
-        { title: "收入/商品科目", width: 150, render: (_, r) => accountText(r.subjectAccountCode, r.subjectAccountName) },
-        { title: "税额科目", width: 140, render: (_, r) => accountText(r.taxAccountCode, r.taxAccountName) },
+        {
+            title: "分录",
+            width: 90,
+            align: "center",
+            render: (_, r) => `${r.lines?.length ?? 0} 行`,
+        },
         { title: "优先级", dataIndex: "priority", width: 80, align: "center" },
         {
-            title: "启用状态",
+            title: "启用",
             dataIndex: "isEnabled",
-            width: 100,
+            width: 80,
             align: "center",
             render: (_, r) => <Switch checked={r.isEnabled} onChange={(v) => void toggleEnabled(r, v)} />,
         },
@@ -310,7 +370,7 @@ export default function InvoiceTemplatePage() {
                         pagination={false}
                         loading={loading}
                         size="middle"
-                        scroll={{ x: 1100 }}
+                        scroll={{ x: 1200 }}
                         locale={{ emptyText: <div className="py-10 text-[13px] text-(--muted-foreground)">暂无凭证模板，点「新增」创建一条关键字匹配规则</div> }}
                     />
                 </div>
@@ -319,7 +379,7 @@ export default function InvoiceTemplatePage() {
             <Modal
                 open={formOpen}
                 title={editing ? "编辑凭证模板" : "新增凭证模板"}
-                width={560}
+                width={760}
                 onCancel={() => setFormOpen(false)}
                 footer={
                     <Space>
@@ -333,85 +393,134 @@ export default function InvoiceTemplatePage() {
                 }
             >
                 <div className="flex flex-col gap-3 py-2">
-                    <FieldRow label="模板名称" required>
-                        <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={50} />
+                    <div className="grid grid-cols-2 gap-3">
+                        <FieldRow label="模板名称" required>
+                            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={100} />
+                        </FieldRow>
+                        <FieldRow label="模板类型">
+                            <Select className="w-full" value={form.type} options={TYPE_OPTIONS} onChange={(v) => setForm({ ...form, type: v })} />
+                        </FieldRow>
+                        <FieldRow label="适用方向">
+                            <Select className="w-full" value={form.direction} options={DIRECTION_OPTIONS} onChange={(v) => setForm({ ...form, direction: v })} />
+                        </FieldRow>
+                        <FieldRow label="优先级">
+                            <InputNumber className="w-full" value={form.priority} onChange={(v) => setForm({ ...form, priority: typeof v === "number" ? v : 100 })} />
+                        </FieldRow>
+                    </div>
+
+                    <FieldRow label="模板摘要">
+                        <Input
+                            placeholder="命中自动出票时作为凭证摘要"
+                            value={form.summary}
+                            maxLength={200}
+                            onChange={(e) => setForm({ ...form, summary: e.target.value })}
+                        />
                     </FieldRow>
-                    <FieldRow label="适用方向">
-                        <Select className="w-full" value={form.direction} options={DIRECTION_OPTIONS} onChange={(v) => setForm({ ...form, direction: v })} />
-                    </FieldRow>
-                    <FieldRow label="商品关键字">
+
+                    <FieldRow label="摘要关键字">
                         <Input.TextArea
                             rows={2}
-                            placeholder="如：运费,运输服务"
-                            value={form.goodsKeywords}
+                            placeholder="命中日记账「摘要 + 备注」，如：回收,手续费"
+                            value={form.summaryKeywords}
                             maxLength={200}
-                            onChange={(e) => setForm({ ...form, goodsKeywords: e.target.value })}
+                            onChange={(e) => setForm({ ...form, summaryKeywords: e.target.value })}
                         />
                     </FieldRow>
-                    <FieldRow label="客户关键字">
-                        <Input.TextArea
-                            rows={2}
-                            placeholder="命中客户 / 供应商名称"
-                            value={form.partnerKeywords}
-                            maxLength={200}
-                            onChange={(e) => setForm({ ...form, partnerKeywords: e.target.value })}
-                        />
-                    </FieldRow>
-                    <FieldRow label="种类关键字">
-                        <Input.TextArea
-                            rows={2}
-                            placeholder="命中发票种类 / 业务类型"
-                            value={form.typeKeywords}
-                            maxLength={200}
-                            onChange={(e) => setForm({ ...form, typeKeywords: e.target.value })}
-                        />
-                    </FieldRow>
-                    <FieldRow label="对方科目">
-                        <Select
-                            className="w-full"
-                            allowClear
-                            showSearch
-                            optionFilterProp="label"
-                            placeholder="留空则按方向取默认（应收 / 应付）"
-                            value={form.counterAccountId || undefined}
-                            options={accountOptions}
-                            onChange={(v) => setForm({ ...form, counterAccountId: v ?? "" })}
-                        />
-                    </FieldRow>
-                    <FieldRow label="收入/商品科目">
-                        <Select
-                            className="w-full"
-                            allowClear
-                            showSearch
-                            optionFilterProp="label"
-                            placeholder="留空则按方向取默认（收入 / 库存商品）"
-                            value={form.subjectAccountId || undefined}
-                            options={accountOptions}
-                            onChange={(v) => setForm({ ...form, subjectAccountId: v ?? "" })}
-                        />
-                    </FieldRow>
-                    <FieldRow label="税额科目">
-                        <Select
-                            className="w-full"
-                            allowClear
-                            showSearch
-                            optionFilterProp="label"
-                            placeholder="留空则按方向取默认（销项 / 进项税额）"
-                            value={form.taxAccountId || undefined}
-                            options={accountOptions}
-                            onChange={(v) => setForm({ ...form, taxAccountId: v ?? "" })}
-                        />
-                    </FieldRow>
-                    <FieldRow label="优先级">
-                        <InputNumber
-                            className="w-full"
-                            value={form.priority}
-                            onChange={(v) => setForm({ ...form, priority: typeof v === "number" ? v : 100 })}
-                        />
-                    </FieldRow>
+
+                    <div className="grid grid-cols-3 gap-3">
+                        <FieldRow label="商品关键字" inline>
+                            <Input.TextArea
+                                rows={2}
+                                placeholder="命中发票商品名称"
+                                value={form.goodsKeywords}
+                                maxLength={200}
+                                onChange={(e) => setForm({ ...form, goodsKeywords: e.target.value })}
+                            />
+                        </FieldRow>
+                        <FieldRow label="客户关键字" inline>
+                            <Input.TextArea
+                                rows={2}
+                                placeholder="命中客户 / 供应商"
+                                value={form.partnerKeywords}
+                                maxLength={200}
+                                onChange={(e) => setForm({ ...form, partnerKeywords: e.target.value })}
+                            />
+                        </FieldRow>
+                        <FieldRow label="种类关键字" inline>
+                            <Input.TextArea
+                                rows={2}
+                                placeholder="命中发票种类 / 业务类型"
+                                value={form.typeKeywords}
+                                maxLength={200}
+                                onChange={(e) => setForm({ ...form, typeKeywords: e.target.value })}
+                            />
+                        </FieldRow>
+                    </div>
+
+                    <div>
+                        <div className="mb-2 flex items-center justify-between">
+                            <span className="text-[13px] font-medium text-(--foreground)">分录行</span>
+                            <Button size="small" icon={<AddIcon />} onClick={addLine} autoInsertSpace={false}>
+                                增加行
+                            </Button>
+                        </div>
+                        <div className="flex flex-col gap-2">
+                            {form.lines.map((l, idx) => (
+                                <div key={l.key} className="flex items-center gap-2">
+                                    <span className="w-5 shrink-0 text-center text-[12px] text-(--muted-foreground)">{idx + 1}</span>
+                                    <Input
+                                        className="flex-1"
+                                        placeholder="行摘要"
+                                        value={l.summary}
+                                        maxLength={200}
+                                        onChange={(e) => patchLine(l.key, { summary: e.target.value })}
+                                    />
+                                    <Select
+                                        className="w-[180px]"
+                                        showSearch
+                                        optionFilterProp="label"
+                                        placeholder="会计科目"
+                                        value={l.accountId || undefined}
+                                        options={accountOptions}
+                                        onChange={(v) => patchLine(l.key, { accountId: v ?? "" })}
+                                    />
+                                    <Select
+                                        className="w-[72px]"
+                                        value={l.isDebit ? "借" : "贷"}
+                                        options={[{ value: "借", label: "借" }, { value: "贷", label: "贷" }]}
+                                        onChange={(v) => patchLine(l.key, { isDebit: v === "借" })}
+                                    />
+                                    <Select
+                                        className="w-[110px]"
+                                        value={l.valueSource}
+                                        options={VALUE_SOURCE_OPTIONS}
+                                        onChange={(v) => patchLine(l.key, { valueSource: v })}
+                                    />
+                                    <InputNumber
+                                        className="w-[90px]"
+                                        min={0}
+                                        max={100}
+                                        value={l.ratio}
+                                        formatter={(v) => `${v}%`}
+                                        parser={(v) => Number((v ?? "").replace("%", ""))}
+                                        onChange={(v) => patchLine(l.key, { ratio: typeof v === "number" ? v : 100 })}
+                                    />
+                                    <Button
+                                        size="small"
+                                        danger
+                                        type="text"
+                                        icon={<DeleteIcon />}
+                                        disabled={form.lines.length <= 1}
+                                        onClick={() => removeLine(l.key)}
+                                    />
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
                     <ul className="pl-5 text-[12px] leading-6 text-(--warn-text)">
-                        <li>生成凭证时，发票的商品名称 / 客户 / 种类命中任一关键字即匹配本模板，用模板科目替代默认；多张命中时优先级数值小者优先。</li>
-                        <li>关键字之间用逗号隔开；某档科目留空则该档回落系统默认编码。</li>
+                        <li>日记账按「摘要 + 备注」命中摘要关键字；发票按商品 / 客户 / 种类命中关键字，方向可限定销项 / 进项。多张命中时优先级数值小者优先。</li>
+                        <li>取值来源：日记账流水用「流水金额」，发票三档用「价税合计（对方）/ 发票金额（收入或商品）/ 税额」。</li>
                     </ul>
                 </div>
             </Modal>
@@ -419,8 +528,19 @@ export default function InvoiceTemplatePage() {
     )
 }
 
-/** 弹窗里的一行「标签 + 控件」。 */
-function FieldRow({ label, required, children }: { label: string; required?: boolean; children: ReactNode }) {
+/** 弹窗里的一行「标签 + 控件」。inline＝标签在上、控件在下（用于三列并排的关键字）。 */
+function FieldRow({ label, required, inline, children }: { label: string; required?: boolean; inline?: boolean; children: ReactNode }) {
+    if (inline) {
+        return (
+            <div className="flex flex-col gap-1">
+                <span className="text-[13px] text-(--foreground)">
+                    {required && <span className="mr-1 text-(--danger)">*</span>}
+                    {label}
+                </span>
+                <div className="min-w-0">{children}</div>
+            </div>
+        )
+    }
     return (
         <div className="flex items-start gap-3">
             <span className="w-[104px] shrink-0 pt-1.5 text-right text-[13px] text-(--foreground)">

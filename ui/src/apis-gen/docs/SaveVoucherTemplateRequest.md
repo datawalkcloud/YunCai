@@ -8,6 +8,14 @@ Name | Type
 ------------ | -------------
 `name` | string
 `type` | number
+`summary` | string
+`direction` | number
+`summaryKeywords` | string
+`goodsKeywords` | string
+`partnerKeywords` | string
+`typeKeywords` | string
+`priority` | number
+`isEnabled` | boolean
 `lines` | [Array&lt;SaveVoucherTemplateLineRequest&gt;](SaveVoucherTemplateLineRequest.md)
 
 ## Example
@@ -19,6 +27,14 @@ import type { SaveVoucherTemplateRequest } from ''
 const example = {
   "name": null,
   "type": null,
+  "summary": null,
+  "direction": null,
+  "summaryKeywords": null,
+  "goodsKeywords": null,
+  "partnerKeywords": null,
+  "typeKeywords": null,
+  "priority": null,
+  "isEnabled": null,
   "lines": null,
 } satisfies SaveVoucherTemplateRequest
 

@@ -1,6 +1,6 @@
 # TaxPortalApi
 
-All URIs are relative to *http://localhost:5271*
+All URIs are relative to *http://localhost*
 
 | Method | HTTP request | Description |
 |------------- | ------------- | -------------|
@@ -21,6 +21,7 @@ All URIs are relative to *http://localhost:5271*
 | [**taxPortalAccountSetIdIitPaymentsPost**](TaxPortalApi.md#taxportalaccountsetidiitpaymentspost) | **POST** /TaxPortal/{accountSetId}/iit/payments |  |
 | [**taxPortalAccountSetIdIitPersonnelPost**](TaxPortalApi.md#taxportalaccountsetidiitpersonnelpost) | **POST** /TaxPortal/{accountSetId}/iit/personnel |  |
 | [**taxPortalAccountSetIdIitReportGet**](TaxPortalApi.md#taxportalaccountsetidiitreportget) | **GET** /TaxPortal/{accountSetId}/iit/report |  |
+| [**taxPortalAccountSetIdInvoicesImportFromExtensionPost**](TaxPortalApi.md#taxportalaccountsetidinvoicesimportfromextensionpost) | **POST** /TaxPortal/{accountSetId}/invoices/import-from-extension |  |
 | [**taxPortalAccountSetIdInvoicesSyncPost**](TaxPortalApi.md#taxportalaccountsetidinvoicessyncpost) | **POST** /TaxPortal/{accountSetId}/invoices/sync |  |
 | [**taxPortalAccountSetIdInvoicesSyncTaskIdGet**](TaxPortalApi.md#taxportalaccountsetidinvoicessynctaskidget) | **GET** /TaxPortal/{accountSetId}/invoices/sync/{taskId} |  |
 | [**taxPortalAccountSetIdLoginCaptchaPost**](TaxPortalApi.md#taxportalaccountsetidlogincaptchapost) | **POST** /TaxPortal/{accountSetId}/login/captcha |  |
@@ -1182,6 +1183,74 @@ No authorization required
 ### HTTP request headers
 
 - **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## taxPortalAccountSetIdInvoicesImportFromExtensionPost
+
+> TaxInvoiceSyncResultDto taxPortalAccountSetIdInvoicesImportFromExtensionPost(accountSetId, taxInvoiceExtensionImportRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  TaxPortalApi,
+} from '';
+import type { TaxPortalAccountSetIdInvoicesImportFromExtensionPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new TaxPortalApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // TaxInvoiceExtensionImportRequest
+    taxInvoiceExtensionImportRequest: ...,
+  } satisfies TaxPortalAccountSetIdInvoicesImportFromExtensionPostRequest;
+
+  try {
+    const data = await api.taxPortalAccountSetIdInvoicesImportFromExtensionPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **taxInvoiceExtensionImportRequest** | [TaxInvoiceExtensionImportRequest](TaxInvoiceExtensionImportRequest.md) |  | |
+
+### Return type
+
+[**TaxInvoiceSyncResultDto**](TaxInvoiceSyncResultDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
 - **Accept**: `text/plain`, `application/json`, `text/json`
 
 

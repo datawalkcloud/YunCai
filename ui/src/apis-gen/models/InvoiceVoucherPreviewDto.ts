@@ -13,6 +13,14 @@
  */
 
 import { mapValues } from '../runtime';
+import type { InvoiceVoucherEntryPreviewDto } from './InvoiceVoucherEntryPreviewDto';
+import {
+    InvoiceVoucherEntryPreviewDtoFromJSON,
+    InvoiceVoucherEntryPreviewDtoFromJSONTyped,
+    InvoiceVoucherEntryPreviewDtoToJSON,
+    InvoiceVoucherEntryPreviewDtoToJSONTyped,
+} from './InvoiceVoucherEntryPreviewDto';
+
 /**
  * 
  * @export
@@ -25,6 +33,60 @@ export interface InvoiceVoucherPreviewDto {
      * @memberof InvoiceVoucherPreviewDto
      */
     invoiceId?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceVoucherPreviewDto
+     */
+    invoiceNo?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceVoucherPreviewDto
+     */
+    partnerName?: string | null;
+    /**
+     * 
+     * @type {Date}
+     * @memberof InvoiceVoucherPreviewDto
+     */
+    issueDate?: Date;
+    /**
+     * 
+     * @type {number}
+     * @memberof InvoiceVoucherPreviewDto
+     */
+    direction?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof InvoiceVoucherPreviewDto
+     */
+    amount?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof InvoiceVoucherPreviewDto
+     */
+    tax?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof InvoiceVoucherPreviewDto
+     */
+    totalWithTax?: number;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof InvoiceVoucherPreviewDto
+     */
+    eligible?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceVoucherPreviewDto
+     */
+    ineligibleReason?: string | null;
     /**
      * 
      * @type {string}
@@ -67,6 +129,18 @@ export interface InvoiceVoucherPreviewDto {
      * @memberof InvoiceVoucherPreviewDto
      */
     taxAccountText?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InvoiceVoucherPreviewDto
+     */
+    reason?: string | null;
+    /**
+     * 
+     * @type {Array<InvoiceVoucherEntryPreviewDto>}
+     * @memberof InvoiceVoucherPreviewDto
+     */
+    entries?: Array<InvoiceVoucherEntryPreviewDto> | null;
 }
 
 /**
@@ -87,6 +161,15 @@ export function InvoiceVoucherPreviewDtoFromJSONTyped(json: any, ignoreDiscrimin
     return {
         
         'invoiceId': json['invoiceId'] == null ? undefined : json['invoiceId'],
+        'invoiceNo': json['invoiceNo'] == null ? undefined : json['invoiceNo'],
+        'partnerName': json['partnerName'] == null ? undefined : json['partnerName'],
+        'issueDate': json['issueDate'] == null ? undefined : (new Date(json['issueDate'])),
+        'direction': json['direction'] == null ? undefined : json['direction'],
+        'amount': json['amount'] == null ? undefined : json['amount'],
+        'tax': json['tax'] == null ? undefined : json['tax'],
+        'totalWithTax': json['totalWithTax'] == null ? undefined : json['totalWithTax'],
+        'eligible': json['eligible'] == null ? undefined : json['eligible'],
+        'ineligibleReason': json['ineligibleReason'] == null ? undefined : json['ineligibleReason'],
         'templateName': json['templateName'] == null ? undefined : json['templateName'],
         'counterAccountId': json['counterAccountId'] == null ? undefined : json['counterAccountId'],
         'subjectAccountId': json['subjectAccountId'] == null ? undefined : json['subjectAccountId'],
@@ -94,6 +177,8 @@ export function InvoiceVoucherPreviewDtoFromJSONTyped(json: any, ignoreDiscrimin
         'counterAccountText': json['counterAccountText'] == null ? undefined : json['counterAccountText'],
         'subjectAccountText': json['subjectAccountText'] == null ? undefined : json['subjectAccountText'],
         'taxAccountText': json['taxAccountText'] == null ? undefined : json['taxAccountText'],
+        'reason': json['reason'] == null ? undefined : json['reason'],
+        'entries': json['entries'] == null ? undefined : ((json['entries'] as Array<any>).map(InvoiceVoucherEntryPreviewDtoFromJSON)),
     };
 }
 
@@ -109,6 +194,15 @@ export function InvoiceVoucherPreviewDtoToJSONTyped(value?: InvoiceVoucherPrevie
     return {
         
         'invoiceId': value['invoiceId'],
+        'invoiceNo': value['invoiceNo'],
+        'partnerName': value['partnerName'],
+        'issueDate': value['issueDate'] == null ? value['issueDate'] : value['issueDate'].toISOString().substring(0,10),
+        'direction': value['direction'],
+        'amount': value['amount'],
+        'tax': value['tax'],
+        'totalWithTax': value['totalWithTax'],
+        'eligible': value['eligible'],
+        'ineligibleReason': value['ineligibleReason'],
         'templateName': value['templateName'],
         'counterAccountId': value['counterAccountId'],
         'subjectAccountId': value['subjectAccountId'],
@@ -116,6 +210,8 @@ export function InvoiceVoucherPreviewDtoToJSONTyped(value?: InvoiceVoucherPrevie
         'counterAccountText': value['counterAccountText'],
         'subjectAccountText': value['subjectAccountText'],
         'taxAccountText': value['taxAccountText'],
+        'reason': value['reason'],
+        'entries': value['entries'] == null ? undefined : ((value['entries'] as Array<any>).map(InvoiceVoucherEntryPreviewDtoToJSON)),
     };
 }
 

@@ -1,6 +1,6 @@
 # FundReportsApi
 
-All URIs are relative to *http://localhost:5271*
+All URIs are relative to *http://localhost*
 
 | Method | HTTP request | Description |
 |------------- | ------------- | -------------|

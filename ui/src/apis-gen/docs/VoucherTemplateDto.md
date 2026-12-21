@@ -10,6 +10,15 @@ Name | Type
 `name` | string
 `type` | number
 `typeText` | string
+`summary` | string
+`direction` | number
+`directionText` | string
+`summaryKeywords` | string
+`goodsKeywords` | string
+`partnerKeywords` | string
+`typeKeywords` | string
+`priority` | number
+`isEnabled` | boolean
 `lines` | [Array&lt;VoucherTemplateLineDto&gt;](VoucherTemplateLineDto.md)
 
 ## Example
@@ -23,6 +32,15 @@ const example = {
   "name": null,
   "type": null,
   "typeText": null,
+  "summary": null,
+  "direction": null,
+  "directionText": null,
+  "summaryKeywords": null,
+  "goodsKeywords": null,
+  "partnerKeywords": null,
+  "typeKeywords": null,
+  "priority": null,
+  "isEnabled": null,
   "lines": null,
 } satisfies VoucherTemplateDto
 

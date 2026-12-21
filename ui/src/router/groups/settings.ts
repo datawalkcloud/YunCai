@@ -13,7 +13,6 @@ export { default as Tickets } from "@/pages/settings/tickets";
 export { default as TicketDetail } from "@/pages/settings/tickets/detail";
 export {
     Currency,
-    VoucherTemplate,
     Permission,
     Boss,
     Backup,
@@ -22,3 +21,6 @@ export {
     ImportOld,
     Reinit,
 } from "@/pages/business/settings";
+
+// 统一凭证模板编辑器（同时服务日记账 / 发票 / 手工），置于「设置」下作为唯一入口。
+export { default as VoucherTemplate } from "@/pages/business/invoice-template";

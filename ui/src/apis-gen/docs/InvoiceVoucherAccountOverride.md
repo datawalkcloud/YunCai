@@ -1,38 +1,28 @@
 
-# CreateInvoiceVoucherTemplateRequest
+# InvoiceVoucherAccountOverride
 
 
 ## Properties
 
 Name | Type
 ------------ | -------------
-`name` | string
-`direction` | number
-`goodsKeywords` | string
-`partnerKeywords` | string
-`typeKeywords` | string
+`invoiceId` | string
 `counterAccountId` | string
 `subjectAccountId` | string
 `taxAccountId` | string
-`priority` | number
 
 ## Example
 
 ```typescript
-import type { CreateInvoiceVoucherTemplateRequest } from ''
+import type { InvoiceVoucherAccountOverride } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "name": null,
-  "direction": null,
-  "goodsKeywords": null,
-  "partnerKeywords": null,
-  "typeKeywords": null,
+  "invoiceId": null,
   "counterAccountId": null,
   "subjectAccountId": null,
   "taxAccountId": null,
-  "priority": null,
-} satisfies CreateInvoiceVoucherTemplateRequest
+} satisfies InvoiceVoucherAccountOverride
 
 console.log(example)
 
@@ -41,7 +31,7 @@ const exampleJSON: string = JSON.stringify(example)
 console.log(exampleJSON)
 
 // Parse the JSON string back to an object
-const exampleParsed = JSON.parse(exampleJSON) as CreateInvoiceVoucherTemplateRequest
+const exampleParsed = JSON.parse(exampleJSON) as InvoiceVoucherAccountOverride
 console.log(exampleParsed)
 ```
 

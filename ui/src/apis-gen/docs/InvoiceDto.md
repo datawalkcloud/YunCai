@@ -29,6 +29,7 @@ Name | Type
 `source` | string
 `remark` | string
 `statusText` | string
+`attachmentCount` | number
 `lines` | [Array&lt;InvoiceLineDto&gt;](InvoiceLineDto.md)
 
 ## Example
@@ -61,6 +62,7 @@ const example = {
   "source": null,
   "remark": null,
   "statusText": null,
+  "attachmentCount": null,
   "lines": null,
 } satisfies InvoiceDto
 

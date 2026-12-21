@@ -9,6 +9,8 @@ Name | Type
 `summary` | string
 `accountId` | string
 `isDebit` | boolean
+`valueSource` | number
+`ratio` | number
 
 ## Example
 
@@ -20,6 +22,8 @@ const example = {
   "summary": null,
   "accountId": null,
   "isDebit": null,
+  "valueSource": null,
+  "ratio": null,
 } satisfies SaveVoucherTemplateLineRequest
 
 console.log(example)

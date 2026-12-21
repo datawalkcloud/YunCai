@@ -13,6 +13,13 @@
  */
 
 import { mapValues } from '../runtime';
+import type { InvoiceVoucherResultDto } from './InvoiceVoucherResultDto';
+import {
+    InvoiceVoucherResultDtoFromJSON,
+    InvoiceVoucherResultDtoFromJSONTyped,
+    InvoiceVoucherResultDtoToJSON,
+    InvoiceVoucherResultDtoToJSONTyped,
+} from './InvoiceVoucherResultDto';
 import type { InvoiceVoucherFailureDto } from './InvoiceVoucherFailureDto';
 import {
     InvoiceVoucherFailureDtoFromJSON,
@@ -45,6 +52,12 @@ export interface InvoiceVoucherBatchResultDto {
      * @memberof InvoiceVoucherBatchResultDto
      */
     failures?: Array<InvoiceVoucherFailureDto>;
+    /**
+     * 
+     * @type {Array<InvoiceVoucherResultDto>}
+     * @memberof InvoiceVoucherBatchResultDto
+     */
+    vouchers?: Array<InvoiceVoucherResultDto>;
 }
 
 /**
@@ -67,6 +80,7 @@ export function InvoiceVoucherBatchResultDtoFromJSONTyped(json: any, ignoreDiscr
         'created': json['created'] == null ? undefined : json['created'],
         'skipped': json['skipped'] == null ? undefined : json['skipped'],
         'failures': json['failures'] == null ? undefined : ((json['failures'] as Array<any>).map(InvoiceVoucherFailureDtoFromJSON)),
+        'vouchers': json['vouchers'] == null ? undefined : ((json['vouchers'] as Array<any>).map(InvoiceVoucherResultDtoFromJSON)),
     };
 }
 
@@ -84,6 +98,7 @@ export function InvoiceVoucherBatchResultDtoToJSONTyped(value?: InvoiceVoucherBa
         'created': value['created'],
         'skipped': value['skipped'],
         'failures': value['failures'] == null ? undefined : ((value['failures'] as Array<any>).map(InvoiceVoucherFailureDtoToJSON)),
+        'vouchers': value['vouchers'] == null ? undefined : ((value['vouchers'] as Array<any>).map(InvoiceVoucherResultDtoToJSON)),
     };
 }
 

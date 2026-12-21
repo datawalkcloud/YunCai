@@ -13,6 +13,13 @@
  */
 
 import { mapValues } from '../runtime';
+import type { InvoiceVoucherAccountOverride } from './InvoiceVoucherAccountOverride';
+import {
+    InvoiceVoucherAccountOverrideFromJSON,
+    InvoiceVoucherAccountOverrideFromJSONTyped,
+    InvoiceVoucherAccountOverrideToJSON,
+    InvoiceVoucherAccountOverrideToJSONTyped,
+} from './InvoiceVoucherAccountOverride';
 import type { GenerateInvoiceVoucherRequest } from './GenerateInvoiceVoucherRequest';
 import {
     GenerateInvoiceVoucherRequestFromJSON,
@@ -39,6 +46,18 @@ export interface GenerateInvoiceVouchersRequest {
      * @memberof GenerateInvoiceVouchersRequest
      */
     options?: GenerateInvoiceVoucherRequest;
+    /**
+     * 
+     * @type {string}
+     * @memberof GenerateInvoiceVouchersRequest
+     */
+    previewToken?: string | null;
+    /**
+     * 
+     * @type {Array<InvoiceVoucherAccountOverride>}
+     * @memberof GenerateInvoiceVouchersRequest
+     */
+    overrides?: Array<InvoiceVoucherAccountOverride> | null;
 }
 
 /**
@@ -60,6 +79,8 @@ export function GenerateInvoiceVouchersRequestFromJSONTyped(json: any, ignoreDis
         
         'ids': json['ids'] == null ? undefined : json['ids'],
         'options': json['options'] == null ? undefined : GenerateInvoiceVoucherRequestFromJSON(json['options']),
+        'previewToken': json['previewToken'] == null ? undefined : json['previewToken'],
+        'overrides': json['overrides'] == null ? undefined : ((json['overrides'] as Array<any>).map(InvoiceVoucherAccountOverrideFromJSON)),
     };
 }
 
@@ -76,6 +97,8 @@ export function GenerateInvoiceVouchersRequestToJSONTyped(value?: GenerateInvoic
         
         'ids': value['ids'],
         'options': GenerateInvoiceVoucherRequestToJSON(value['options']),
+        'previewToken': value['previewToken'],
+        'overrides': value['overrides'] == null ? undefined : ((value['overrides'] as Array<any>).map(InvoiceVoucherAccountOverrideToJSON)),
     };
 }
 

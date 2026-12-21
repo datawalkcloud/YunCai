@@ -1,22 +1,26 @@
 
-# SetInvoiceVoucherTemplateEnabledRequest
+# InvoiceVoucherPreviewResultDto
 
 
 ## Properties
 
 Name | Type
 ------------ | -------------
-`enabled` | boolean
+`token` | string
+`suggestions` | [Array&lt;InvoiceVoucherPreviewDto&gt;](InvoiceVoucherPreviewDto.md)
+`accounts` | [Array&lt;InvoiceVoucherAccountOptionDto&gt;](InvoiceVoucherAccountOptionDto.md)
 
 ## Example
 
 ```typescript
-import type { SetInvoiceVoucherTemplateEnabledRequest } from ''
+import type { InvoiceVoucherPreviewResultDto } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "enabled": null,
-} satisfies SetInvoiceVoucherTemplateEnabledRequest
+  "token": null,
+  "suggestions": null,
+  "accounts": null,
+} satisfies InvoiceVoucherPreviewResultDto
 
 console.log(example)
 
@@ -25,7 +29,7 @@ const exampleJSON: string = JSON.stringify(example)
 console.log(exampleJSON)
 
 // Parse the JSON string back to an object
-const exampleParsed = JSON.parse(exampleJSON) as SetInvoiceVoucherTemplateEnabledRequest
+const exampleParsed = JSON.parse(exampleJSON) as InvoiceVoucherPreviewResultDto
 console.log(exampleParsed)
 ```
 

@@ -1058,6 +1058,87 @@ public sealed class JournalServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task PreviewAndGenerate_MatchesUnifiedTemplateBySummaryOrRemark()
+    {
+        // 统一凭证模板：摘要关键字「回收」命中日记账「摘要 + 备注」，模板里非货币资金科目（管理费用）即对方科目。
+        var template = VoucherTemplate.Create(_accountSet.Id, "回收款", VoucherTemplateType.DailyExpense);
+        template.SetSummaryKeywords("回收");
+        template.ReplaceLines(
+        [
+            ("回收顾客二手光盘", _expenseAccount.Id, true, TemplateValueSource.EntryAmount, 100m),
+            ("现金付款", _cashAccount.Id, false, TemplateValueSource.EntryAmount, 100m),
+        ]);
+        _db.Context.VoucherTemplates.Add(template);
+        _db.Context.SaveChanges();
+
+        var service = new JournalService(
+            new AccountSetRepository(_db.Context),
+            new AccountRepository(_db.Context),
+            _journals,
+            _vouchers,
+            _categories,
+            new CurrencyRepository(_db.Context),
+            new CurrencyRateRepository(_db.Context),
+            new VoucherTemplateRepository(_db.Context));
+
+        // 摘要不含关键词，仅备注含「回收」——验证「摘要 + 备注」合并命中。
+        var journal = SeedJournal(JournalType.Cash, "现金日记账", _cashAccount, seedEntries: j =>
+            j.AddEntry(Mar(1), "客户结算", 0m, 50m, remark: "回收二手光盘款"));
+        var entryId = journal.Entries[0].Id;
+
+        var preview = await service.PreviewVouchersAsync(_accountSet.Id, journal.Id, [entryId]);
+        var suggestion = Assert.Single(preview.Suggestions);
+        Assert.Equal(_expenseAccount.Code, suggestion.AccountCode);
+        Assert.Contains("命中凭证模板", suggestion.Reason);
+
+        var result = await service.GenerateVouchersBatchAsync(_accountSet.Id, journal.Id, "出纳张三",
+            new GenerateVouchersBatchRequest { EntryIds = [entryId], MergeBy = 1 });
+
+        var voucher = await _db.Context.Vouchers.Include(v => v.Entries).SingleAsync(v => v.Id == Assert.Single(result.Vouchers).Id);
+        Assert.Contains(voucher.Entries, e => e.AccountId == _expenseAccount.Id && e.Debit == 50m);
+        Assert.Contains(voucher.Entries, e => e.AccountId == _cashAccount.Id && e.Credit == 50m);
+    }
+
+    [Fact]
+    public async Task GenerateVouchersBatchAsync_MultiLineTemplate_SplitsByRatio()
+    {
+        // 模板含两个非货币资金行（管理费用 60% + 销售费用 40%），命中后一笔流水按取值比例拆成多行，货币资金侧全额承接。
+        var sales = SeedExpenseAccount("660101", "销售费用");
+        var template = VoucherTemplate.Create(_accountSet.Id, "费用分摊", VoucherTemplateType.DailyExpense);
+        template.SetSummaryKeywords("分摊");
+        template.ReplaceLines(
+        [
+            ("计入管理费用", _expenseAccount.Id, true, TemplateValueSource.EntryAmount, 60m),
+            ("计入销售费用", sales.Id, true, TemplateValueSource.EntryAmount, 40m),
+            ("现金付款", _cashAccount.Id, false, TemplateValueSource.EntryAmount, 100m),
+        ]);
+        _db.Context.VoucherTemplates.Add(template);
+        _db.Context.SaveChanges();
+
+        var service = new JournalService(
+            new AccountSetRepository(_db.Context),
+            new AccountRepository(_db.Context),
+            _journals,
+            _vouchers,
+            _categories,
+            new CurrencyRepository(_db.Context),
+            new CurrencyRateRepository(_db.Context),
+            new VoucherTemplateRepository(_db.Context));
+
+        var journal = SeedJournal(JournalType.Cash, "现金日记账", _cashAccount, seedEntries: j =>
+            j.AddEntry(Mar(1), "本期费用分摊", 0m, 100m));
+        var entryId = journal.Entries[0].Id;
+
+        var result = await service.GenerateVouchersBatchAsync(_accountSet.Id, journal.Id, "出纳张三",
+            new GenerateVouchersBatchRequest { EntryIds = [entryId], MergeBy = 1 });
+
+        var voucher = await _db.Context.Vouchers.Include(v => v.Entries).SingleAsync(v => v.Id == Assert.Single(result.Vouchers).Id);
+        Assert.Contains(voucher.Entries, e => e.AccountId == _expenseAccount.Id && e.Debit == 60m);
+        Assert.Contains(voucher.Entries, e => e.AccountId == sales.Id && e.Debit == 40m);
+        Assert.Contains(voucher.Entries, e => e.AccountId == _cashAccount.Id && e.Credit == 100m);
+    }
+
+    [Fact]
     public async Task GenerateVouchersBatchAsync_UniformCounterWinsOverCategoryDefault()
     {
         SeedCategory(EntryCategoryType.Income, "销售收入", _incomeAccount.Id);

@@ -6,8 +6,10 @@ using YunCai.Modules.Vouchers.Infrastructure;
 namespace YunCai.Modules.Vouchers.Application
 {
     /// <summary>
-    /// 凭证模板应用服务：列表 / 新建 / 修改 / 删除。模板行整体替换，
-    /// 科目须为账套内已启用的科目；允许非末级（模板只存摘要/科目/方向，制单时再落到末级科目）。
+    /// 凭证模板应用服务：列表 / 新建 / 修改 / 启停用 / 删除。模板行整体替换，
+    /// 科目须为账套内已启用的科目；允许非末级（模板只存摘要/科目/方向/取值，制单时再落到末级科目）。
+    /// 统一后同时服务日记账与发票的智能匹配：日记账按「摘要 + 备注」命中摘要关键字，
+    /// 发票按「商品名称 / 客户 / 种类」命中对应关键字组。
     /// </summary>
     public sealed class VoucherTemplateService
     {
@@ -49,12 +51,10 @@ namespace YunCai.Modules.Vouchers.Application
             }
 
             var accountsById = await LoadAccountsByIdAsync(accountSetId, cancellationToken);
-            var type = (VoucherTemplateType)request.Type;
             VoucherTemplate template;
             try
             {
-                template = VoucherTemplate.Create(accountSetId, name, type);
-                template.ReplaceLines(request.Lines.Select(l => (l.Summary, l.AccountId, l.IsDebit)).ToList());
+                template = Build(accountSetId, name, request);
             }
             catch (ArgumentException ex)
             {
@@ -86,7 +86,8 @@ namespace YunCai.Modules.Vouchers.Application
             try
             {
                 template.Update(name, (VoucherTemplateType)request.Type);
-                template.ReplaceLines(request.Lines.Select(l => (l.Summary, l.AccountId, l.IsDebit)).ToList());
+                ApplyMeta(template, request);
+                template.ReplaceLines(request.Lines.Select(l => (l.Summary, l.AccountId, l.IsDebit, (TemplateValueSource)l.ValueSource, l.Ratio)).ToList());
             }
             catch (ArgumentException ex)
             {
@@ -95,6 +96,29 @@ namespace YunCai.Modules.Vouchers.Application
 
             ValidateLines(template, accountsById);
             await _templateRepository.SaveChangesAsync(cancellationToken);
+            return ToDto(template, accountsById);
+        }
+
+        /// <summary>启用 / 停用模板；不存在时返回 null。</summary>
+        public async Task<VoucherTemplateDto?> SetEnabledAsync(Guid accountSetId, Guid id, bool enabled, CancellationToken cancellationToken = default)
+        {
+            var template = await _templateRepository.GetByIdAsync(accountSetId, id, cancellationToken);
+            if (template is null)
+            {
+                return null;
+            }
+
+            if (enabled)
+            {
+                template.Enable();
+            }
+            else
+            {
+                template.Disable();
+            }
+
+            await _templateRepository.SaveChangesAsync(cancellationToken);
+            var accountsById = await LoadAccountsByIdAsync(accountSetId, cancellationToken);
             return ToDto(template, accountsById);
         }
 
@@ -110,6 +134,44 @@ namespace YunCai.Modules.Vouchers.Application
             _templateRepository.Remove(template);
             await _templateRepository.SaveChangesAsync(cancellationToken);
             return true;
+        }
+
+        /// <summary>
+        /// 日记账智能匹配：在已加载模板中按「摘要 + 备注」文本挑选最佳模板。
+        /// 候选＝启用 + 摘要关键字命中；多张命中按「优先级升序、命中得分降序」择一。无命中返回 null。
+        /// </summary>
+        public static VoucherTemplate? MatchJournal(string matchText, IReadOnlyList<VoucherTemplate> templates)
+        {
+            if (string.IsNullOrWhiteSpace(matchText) || templates.Count == 0)
+            {
+                return null;
+            }
+
+            VoucherTemplate? best = null;
+            var bestScore = 0;
+            foreach (var template in templates)
+            {
+                if (!template.IsEnabled)
+                {
+                    continue;
+                }
+
+                var score = template.JournalMatchScore(matchText);
+                if (score == 0)
+                {
+                    continue;
+                }
+
+                if (best is null
+                    || template.Priority < best.Priority
+                    || (template.Priority == best.Priority && score > bestScore))
+                {
+                    best = template;
+                    bestScore = score;
+                }
+            }
+
+            return best;
         }
 
         // —— 导入导出 ——
@@ -177,7 +239,7 @@ namespace YunCai.Modules.Vouchers.Application
                     _ => VoucherTemplateType.DailyExpense,
                 };
 
-                var lines = new List<(string Summary, Guid AccountId, bool IsDebit)>();
+                var lines = new List<(string Summary, Guid AccountId, bool IsDebit, TemplateValueSource ValueSource, decimal Ratio)>();
                 foreach (var line in group.Lines)
                 {
                     var code = line.AccountCode?.Trim() ?? string.Empty;
@@ -188,7 +250,7 @@ namespace YunCai.Modules.Vouchers.Application
                         break;
                     }
 
-                    lines.Add((line.Summary?.Trim() ?? "模板分录", account.Id, !string.Equals(line.Direction?.Trim(), "贷", StringComparison.Ordinal)));
+                    lines.Add((line.Summary?.Trim() ?? "模板分录", account.Id, !string.Equals(line.Direction?.Trim(), "贷", StringComparison.Ordinal), TemplateValueSource.EntryAmount, 100m));
                 }
 
                 if (lines.Count == 0)
@@ -218,6 +280,33 @@ namespace YunCai.Modules.Vouchers.Application
             return new VoucherTemplateImportResultDto { Imported = imported, Skipped = skipped, Failures = failures };
         }
 
+        private static VoucherTemplate Build(Guid accountSetId, string name, SaveVoucherTemplateRequest request)
+        {
+            var template = VoucherTemplate.Create(accountSetId, name, (VoucherTemplateType)request.Type);
+            ApplyMeta(template, request);
+            template.ReplaceLines(request.Lines.Select(l => (l.Summary, l.AccountId, l.IsDebit, (TemplateValueSource)l.ValueSource, l.Ratio)).ToList());
+            return template;
+        }
+
+        private static void ApplyMeta(VoucherTemplate template, SaveVoucherTemplateRequest request)
+        {
+            template.SetSummary(request.Summary);
+            template.SetDirection((TemplateDirection)request.Direction);
+            template.SetSummaryKeywords(request.SummaryKeywords);
+            template.SetGoodsKeywords(request.GoodsKeywords);
+            template.SetPartnerKeywords(request.PartnerKeywords);
+            template.SetTypeKeywords(request.TypeKeywords);
+            template.SetPriority(request.Priority);
+            if (request.IsEnabled)
+            {
+                template.Enable();
+            }
+            else
+            {
+                template.Disable();
+            }
+        }
+
         private static void ValidateLines(VoucherTemplate template, IReadOnlyDictionary<Guid, Account> accountsById)
         {
             foreach (var line in template.Lines)
@@ -240,6 +329,15 @@ namespace YunCai.Modules.Vouchers.Application
             Name = template.Name,
             Type = (int)template.Type,
             TypeText = VoucherTemplateDto.TypeTextOf(template.Type),
+            Summary = template.Summary,
+            Direction = (int)template.Direction,
+            DirectionText = VoucherTemplateDto.DirectionTextOf(template.Direction),
+            SummaryKeywords = template.SummaryKeywords,
+            GoodsKeywords = template.GoodsKeywords,
+            PartnerKeywords = template.PartnerKeywords,
+            TypeKeywords = template.TypeKeywords,
+            Priority = template.Priority,
+            IsEnabled = template.IsEnabled,
             // 必须按行号排序：EF Include 出来的行顺序不保证，否则模板引入后分录会前后颠倒。
             Lines = template.Lines
                 .OrderBy(l => l.LineNumber)
@@ -256,6 +354,9 @@ namespace YunCai.Modules.Vouchers.Application
                         AccountName = account?.Name ?? string.Empty,
                         DirectionText = l.IsDebit ? "借" : "贷",
                         IsDebit = l.IsDebit,
+                        ValueSource = (int)l.ValueSource,
+                        ValueSourceText = VoucherTemplateDto.ValueSourceTextOf(l.ValueSource),
+                        Ratio = l.Ratio,
                     };
                 })
                 .ToList(),

@@ -120,9 +120,6 @@ namespace YunCai.SharedKernel.Infrastructure.Data
         /// <summary>发票附件（原始单据影像）。</summary>
         public DbSet<InvoiceAttachment> InvoiceAttachments { get; set; } = null!;
 
-        /// <summary>发票凭证模板：按关键字把发票内容映射到生成凭证的三档科目。</summary>
-        public DbSet<InvoiceVoucherTemplate> InvoiceVoucherTemplates { get; set; } = null!;
-
         public DbSet<Employee> Employees { get; set; } = null!;
 
         public DbSet<InsuranceItem> InsuranceItems { get; set; } = null!;
@@ -971,8 +968,17 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
                 entity.Property(e => e.Name).HasColumnName("name").IsRequired().HasMaxLength(VoucherTemplate.MaxNameLength);
                 entity.Property(e => e.Type).HasColumnName("type").HasConversion<int>().IsRequired();
+                entity.Property(e => e.Summary).HasColumnName("summary").HasMaxLength(VoucherTemplate.MaxTemplateSummaryLength);
+                entity.Property(e => e.Direction).HasColumnName("direction").HasConversion<int>().IsRequired();
+                entity.Property(e => e.SummaryKeywords).HasColumnName("summary_keywords").HasMaxLength(VoucherTemplate.MaxKeywordsLength);
+                entity.Property(e => e.GoodsKeywords).HasColumnName("goods_keywords").HasMaxLength(VoucherTemplate.MaxKeywordsLength);
+                entity.Property(e => e.PartnerKeywords).HasColumnName("partner_keywords").HasMaxLength(VoucherTemplate.MaxKeywordsLength);
+                entity.Property(e => e.TypeKeywords).HasColumnName("type_keywords").HasMaxLength(VoucherTemplate.MaxKeywordsLength);
+                entity.Property(e => e.Priority).HasColumnName("priority").IsRequired();
+                entity.Property(e => e.IsEnabled).HasColumnName("is_enabled").IsRequired();
 
                 entity.HasIndex(e => new { e.AccountSetId, e.Name }).IsUnique();
+                entity.HasIndex(e => new { e.AccountSetId, e.Priority });
 
                 entity.HasOne<AccountSet>()
                       .WithMany()
@@ -1000,6 +1006,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.Summary).HasColumnName("summary").IsRequired().HasMaxLength(VoucherTemplate.MaxSummaryLength);
                 entity.Property(e => e.AccountId).HasColumnName("account_id").IsRequired();
                 entity.Property(e => e.IsDebit).HasColumnName("is_debit").IsRequired();
+                entity.Property(e => e.ValueSource).HasColumnName("value_source").HasConversion<int>().IsRequired();
+                entity.Property(e => e.Ratio).HasColumnName("ratio").HasColumnType("numeric(9,4)").IsRequired();
 
                 entity.HasIndex(e => e.TemplateId);
             });
@@ -1266,6 +1274,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.TaxPeriod).HasColumnName("tax_period");
                 entity.Property(e => e.VoucherId).HasColumnName("voucher_id");
                 entity.Property(e => e.OffsetByInvoiceId).HasColumnName("offset_by_invoice_id");
+                // 入账乐观并发令牌：UPDATE 附带按原版本匹配，并发重复入账时后到者影响 0 行被 EF 拦截（PostgreSQL 另有行锁兜底）。
+                entity.Property(e => e.BookingVersion).HasColumnName("booking_version").IsConcurrencyToken().IsRequired();
 
                 entity.HasIndex(e => new { e.AccountSetId, e.Direction, e.InvoiceNo }).IsUnique();
                 entity.HasIndex(e => new { e.AccountSetId, e.Direction, e.IssueDate });
@@ -1327,35 +1337,6 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.HasOne<Invoice>()
                       .WithMany()
                       .HasForeignKey(e => e.InvoiceId)
-                      .OnDelete(DeleteBehavior.Cascade);
-            });
-
-            modelBuilder.Entity<InvoiceVoucherTemplate>(entity =>
-            {
-                entity.ToTable("invoice_voucher_templates");
-                entity.HasKey(e => e.Id);
-
-                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
-                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
-                entity.Property(e => e.Name).HasColumnName("name").IsRequired().HasMaxLength(InvoiceVoucherTemplate.MaxNameLength);
-                entity.Property(e => e.Direction).HasColumnName("direction").HasConversion<int>().IsRequired();
-                entity.Property(e => e.GoodsKeywords).HasColumnName("goods_keywords").HasMaxLength(InvoiceVoucherTemplate.MaxKeywordsLength);
-                entity.Property(e => e.PartnerKeywords).HasColumnName("partner_keywords").HasMaxLength(InvoiceVoucherTemplate.MaxKeywordsLength);
-                entity.Property(e => e.TypeKeywords).HasColumnName("type_keywords").HasMaxLength(InvoiceVoucherTemplate.MaxKeywordsLength);
-                entity.Property(e => e.CounterAccountId).HasColumnName("counter_account_id");
-                entity.Property(e => e.SubjectAccountId).HasColumnName("subject_account_id");
-                entity.Property(e => e.TaxAccountId).HasColumnName("tax_account_id");
-                entity.Property(e => e.Priority).HasColumnName("priority").IsRequired();
-                entity.Property(e => e.IsEnabled).HasColumnName("is_enabled").IsRequired();
-
-                // 同一账套内模板名唯一；列表与匹配按「账套 + 优先级」取数。
-                entity.HasIndex(e => new { e.AccountSetId, e.Name }).IsUnique();
-                entity.HasIndex(e => new { e.AccountSetId, e.Priority });
-
-                // 模板归属于账套；账套删除时一并清除。
-                entity.HasOne<AccountSet>()
-                      .WithMany()
-                      .HasForeignKey(e => e.AccountSetId)
                       .OnDelete(DeleteBehavior.Cascade);
             });
 

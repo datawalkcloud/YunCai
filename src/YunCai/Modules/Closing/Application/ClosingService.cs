@@ -1788,14 +1788,15 @@ namespace YunCai.Modules.Closing.Application
             ValidatePeriod(year, month);
 
             var vouchers = await LoadLiveVouchers(accountSetId, cancellationToken);
-            var pending = vouchers.Count(v => v.Date.Year == year && v.Date.Month == month && v.Status != VoucherStatus.Posted);
-            if (pending > 0)
-            {
-                throw new ClosingException($"{PeriodText(year, month)} 期间尚有 {pending} 张凭证未过账，请先保存入账后再结账。");
-            }
-
             var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
             await AutoAdvanceCarriedAsync(accountSet, accounts, vouchers, cancellationToken);
+
+            // 结账前置校验（与批量结账共用同一份规则）：期间无未过账凭证 + 期末损益科目余额归零。
+            var block = PeriodCloseBlock(year, month, vouchers, accounts);
+            if (block is not null)
+            {
+                throw new ClosingException(block + "。");
+            }
 
             try
             {
@@ -1873,10 +1874,11 @@ namespace YunCai.Modules.Closing.Application
                     break; // 该期间尚未结转损益，其后都不可结账。
                 }
 
-                var pending = vouchers.Count(v => v.Date.Year == year && v.Date.Month == month && v.Status != VoucherStatus.Posted);
-                if (pending > 0)
+                // 与单月结账共用同一份前置校验（无未过账凭证 + 期末损益归零）：批量绝不再绕过损益余额检查。
+                var block = PeriodCloseBlock(year, month, vouchers, accounts);
+                if (block is not null)
                 {
-                    blockedReason = $"{PeriodText(year, month)} 存在 {pending} 张未过账凭证";
+                    blockedReason = block;
                     break;
                 }
 
@@ -2091,6 +2093,37 @@ namespace YunCai.Modules.Closing.Application
                 .Select(a => new KeyValuePair<Account, decimal>(a, balanceById.GetValueOrDefault(a.Id)))
                 .Where(x => x.Value != 0m)
                 .ToList();
+        }
+
+        /// <summary>
+        /// 结账前置校验（单月与批量共用同一份规则）：该期间须①无未过账凭证、②结转后期末损益科目余额归零。
+        /// 返回阻断原因（不含句末标点，由调用方决定抛出或作为批量停止原因）；可结账时返回 null。
+        /// ②用于兜住「结转标记账之后又补录 / 修改了影响损益的凭证」——自动推进不会重新结转已越过期间，
+        /// 若不拦下会把少结转的错误状态真正写入结账水位。
+        /// </summary>
+        private static string? PeriodCloseBlock(
+            int year,
+            int month,
+            IReadOnlyList<Voucher> vouchers,
+            IReadOnlyList<Account> accounts)
+        {
+            var pending = vouchers.Count(v => v.Date.Year == year && v.Date.Month == month && v.Status != VoucherStatus.Posted);
+            if (pending > 0)
+            {
+                return $"{PeriodText(year, month)} 期间尚有 {pending} 张凭证未过账，请先保存入账";
+            }
+
+            var posted = vouchers.Where(v => v.Status == VoucherStatus.Posted).ToList();
+            var balance = ComputeBalanceById(accounts, posted, MonthEnd(year, month));
+            var residualPnl = PnlBalances(accounts, balance);
+            if (residualPnl.Count > 0)
+            {
+                var detail = string.Join("、", residualPnl.Take(5).Select(x => $"「{x.Key.Code} {x.Key.Name}」"));
+                return $"{PeriodText(year, month)} 在结转损益后仍有影响损益的凭证（{residualPnl.Count} 个损益科目期末余额不为零：{detail}），" +
+                       "请先撤销结转并重新结转损益，使损益科目清零";
+            }
+
+            return null;
         }
 
         /// <summary>

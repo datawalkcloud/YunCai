@@ -389,6 +389,33 @@ h1 u{text-decoration:none;color:var(--brand)}
   .rel-main,.rel-side{padding:24px 20px}
   .deploy>div{padding:18px 16px}
 }
+
+/* ── 技术支持弹窗 ───────────────────────────────────────────────── */
+.sp-mask{position:fixed;inset:0;z-index:60;background:rgba(10,16,34,.48);
+  display:none;align-items:center;justify-content:center;padding:24px}
+.sp-mask.on{display:flex}
+.sp-dialog{width:min(720px,100%);background:#fff;border:var(--hair);box-shadow:0 24px 60px rgba(10,16,34,.24)}
+.sp-head{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:var(--hair)}
+.sp-head h3{margin:0;font-size:17px;letter-spacing:.04em}
+.sp-close{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid var(--border);background:#fff;color:var(--muted);cursor:pointer;font-size:18px;line-height:1}
+.sp-close:hover{color:var(--brand);border-color:var(--brand)}
+.sp-body{padding:24px;display:flex;gap:18px}
+@media (max-width:560px){.sp-body{flex-direction:column}}
+.sp-card{flex:1 1 0;border:var(--hair);padding:18px}
+.sp-card-top{display:flex;align-items:center;gap:10px}
+.sp-badge{width:38px;height:38px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;border-radius:6px}
+.sp-badge svg{width:22px;height:22px}
+.sp-badge.wx{background:#E8F8EE}
+.sp-badge.qq{background:#E6F6FE}
+.sp-card-top span{font-size:13px;font-weight:600;color:var(--muted)}
+.sp-num-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
+.sp-num{font:700 26px/1.1 var(--mono);letter-spacing:.03em;color:var(--ink)}
+.sp-copy{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;flex:0 0 auto;
+  border:1px solid var(--border);background:#fff;color:var(--body);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.sp-copy:hover{border-color:var(--brand);color:var(--brand)}
+.sp-copy svg{width:14px;height:14px;fill:currentColor}
+.sp-note{margin:0;padding:0 24px 22px;font-size:12px;color:var(--faint)}
 </style>
 </head>
 <body>
@@ -419,6 +446,7 @@ h1 u{text-decoration:none;color:var(--brand)}
     </nav>
     <div class="top-actions">
       <span class="saas-free">云财 SaaS 版<b>永久免费</b></span>
+      <button class="btn btn-line btn-sm" type="button" data-support-open>获取技术支持</button>
       <a class="gh-icon" href="https://github.com/datawalkcloud/YunCai" target="_blank" rel="noopener noreferrer" aria-label="GitHub 开源仓库" title="GitHub 开源仓库">
         <svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-github"/></svg>
       </a>
@@ -439,6 +467,7 @@ h1 u{text-decoration:none;color:var(--brand)}
       <div class="drawer-cta">
         <a class="btn btn-solid btn-sm" href="/login">免费开始使用</a>
         <a class="btn btn-line btn-sm" href="/login">登录</a>
+        <button class="btn btn-line btn-sm" type="button" data-support-open>获取技术支持</button>
         <a class="btn btn-line btn-sm gh-text" href="https://github.com/datawalkcloud/YunCai" target="_blank" rel="noopener noreferrer">
           <svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-github"/></svg>
           GitHub
@@ -735,6 +764,49 @@ http://&lt;服务器地址&gt;</pre>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>
 </button>
 
+<!-- 技术支持弹窗 -->
+<div class="sp-mask" id="support-modal" role="dialog" aria-modal="true" aria-labelledby="sp-title">
+  <div class="sp-dialog">
+    <div class="sp-head">
+      <h3 id="sp-title">技术支持</h3>
+      <button class="sp-close" type="button" data-support-close aria-label="关闭">&times;</button>
+    </div>
+    <div class="sp-body">
+      <div class="sp-card">
+        <div class="sp-card-top">
+          <span class="sp-badge wx">
+            <svg viewBox="0 0 24 24" fill="#07C160" aria-hidden="true"><path d="M8.7 4C4.9 4 1.8 6.6 1.8 9.8c0 1.8 1 3.4 2.6 4.5l-.7 2 2.3-1.2c.8.2 1.5.3 2.4.3h.5a5 5 0 0 1-.2-1.4c0-3 2.9-5.4 6.4-5.4h.6C17.4 6 13.4 4 8.7 4Zm-2.4 3.3a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Zm4.8 0a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Z"/><path d="M22.2 14.3c0-2.7-2.7-4.9-5.9-4.9s-5.9 2.2-5.9 4.9 2.7 4.9 5.9 4.9c.7 0 1.4-.1 2-.3l1.9 1-.5-1.6c1.5-.9 2.5-2.3 2.5-4Zm-7.8-1.1a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5Zm3.9 0a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5Z"/></svg>
+          </span>
+          <span>技术支持 · 微信</span>
+        </div>
+        <div class="sp-num-row">
+          <span class="sp-num" data-support-num>sc251022</span>
+          <button class="sp-copy" type="button" data-support-copy="sc251022">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm-2 6V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v2h-2V6H9v9H7Z"/></svg>
+            复制号码
+          </button>
+        </div>
+      </div>
+      <div class="sp-card">
+        <div class="sp-card-top">
+          <span class="sp-badge qq">
+            <svg viewBox="0 0 24 24" fill="#12B7F5" aria-hidden="true"><path d="M12 2c2.8 0 4.7 2 4.7 4.8 0 .6.1 1.1.5 1.9.9 1.9 1.7 3.3 1.7 5.2 0 1.2-.4 1.9-1 1.9-.5 0-.9-.5-1.3-1.5-.2.9-.7 1.7-1.5 2.4.9.3 1.4.8 1.4 1.4 0 1-1.6 1.7-4.5 1.7s-4.5-.7-4.5-1.7c0-.6.5-1.1 1.4-1.4-.8-.7-1.3-1.5-1.5-2.4-.4 1-.8 1.5-1.3 1.5-.6 0-1-.7-1-1.9 0-1.9.8-3.3 1.7-5.2.4-.8.5-1.3.5-1.9C7.3 4 9.2 2 12 2Z"/></svg>
+          </span>
+          <span>技术支持 · QQ</span>
+        </div>
+        <div class="sp-num-row">
+          <span class="sp-num" data-support-num>740360381</span>
+          <button class="sp-copy" type="button" data-support-copy="740360381">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm-2 6V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v2h-2V6H9v9H7Z"/></svg>
+            复制号码
+          </button>
+        </div>
+      </div>
+    </div>
+    <p class="sp-note">添加时请备注粮站名称与具体需求，便于尽快对接。</p>
+  </div>
+</div>
+
 <script>
   // 移动端抽屉
   const menuBtn = document.querySelector('.menu-btn');
@@ -812,6 +884,60 @@ http://&lt;服务器地址&gt;</pre>
         submit.disabled = false;
         submit.textContent = '提交';
       }
+    });
+  })();
+
+  // 技术支持弹窗：打开/关闭 + 复制号码
+  (function () {
+    const mask = document.getElementById('support-modal');
+    if (!mask) return;
+    let lastFocus = null;
+
+    const open = () => {
+      lastFocus = document.activeElement;
+      mask.classList.add('on');
+      const first = mask.querySelector('.sp-copy');
+      if (first) first.focus();
+    };
+    const close = () => {
+      mask.classList.remove('on');
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    };
+
+    document.querySelectorAll('[data-support-open]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        // 移动端抽屉里点开的，先收起抽屉
+        if (!drawer.hidden) { drawer.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); }
+        open();
+      });
+    });
+    mask.querySelectorAll('[data-support-close]').forEach((btn) => btn.addEventListener('click', close));
+    mask.addEventListener('click', (e) => { if (e.target === mask) close(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && mask.classList.contains('on')) close();
+    });
+
+    mask.querySelectorAll('[data-support-copy]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const num = btn.getAttribute('data-support-copy');
+        const label = btn.innerHTML;
+        let ok = false;
+        try {
+          await navigator.clipboard.writeText(num);
+          ok = true;
+        } catch (_) {
+          const ta = document.createElement('textarea');
+          ta.value = num;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { ok = document.execCommand('copy'); } catch (__) { ok = false; }
+          document.body.removeChild(ta);
+        }
+        btn.innerHTML = ok ? '已复制 ✓' : '复制失败';
+        setTimeout(() => { btn.innerHTML = label; }, 1500);
+      });
     });
   })();
 

@@ -23,13 +23,14 @@ import type {
   ChangeInvoiceStatusRequest,
   GenerateInvoiceVoucherRequest,
   GenerateInvoiceVouchersRequest,
+  InvoiceAttachmentDto,
   InvoiceDto,
   InvoiceFundOverviewRowDto,
   InvoiceImportResult,
   InvoiceOffsetSuggestionDto,
   InvoiceSummaryDto,
   InvoiceVoucherBatchResultDto,
-  InvoiceVoucherPreviewDto,
+  InvoiceVoucherPreviewResultDto,
   InvoiceVoucherResultDto,
   OffsetInvoiceRequest,
   SaveInvoiceRequest,
@@ -51,6 +52,8 @@ import {
     GenerateInvoiceVoucherRequestToJSON,
     GenerateInvoiceVouchersRequestFromJSON,
     GenerateInvoiceVouchersRequestToJSON,
+    InvoiceAttachmentDtoFromJSON,
+    InvoiceAttachmentDtoToJSON,
     InvoiceDtoFromJSON,
     InvoiceDtoToJSON,
     InvoiceFundOverviewRowDtoFromJSON,
@@ -63,8 +66,8 @@ import {
     InvoiceSummaryDtoToJSON,
     InvoiceVoucherBatchResultDtoFromJSON,
     InvoiceVoucherBatchResultDtoToJSON,
-    InvoiceVoucherPreviewDtoFromJSON,
-    InvoiceVoucherPreviewDtoToJSON,
+    InvoiceVoucherPreviewResultDtoFromJSON,
+    InvoiceVoucherPreviewResultDtoToJSON,
     InvoiceVoucherResultDtoFromJSON,
     InvoiceVoucherResultDtoToJSON,
     OffsetInvoiceRequestFromJSON,
@@ -116,6 +119,30 @@ export interface AccountsetsAccountSetIdInvoicesGetRequest {
     startDate?: Date;
     endDate?: Date;
     status?: number;
+}
+
+export interface AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRequest {
+    accountSetId: string;
+    id: string;
+    attachmentId: string;
+}
+
+export interface AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRequest {
+    accountSetId: string;
+    id: string;
+    attachmentId: string;
+    download?: boolean;
+}
+
+export interface AccountsetsAccountSetIdInvoicesIdAttachmentsGetRequest {
+    accountSetId: string;
+    id: string;
+}
+
+export interface AccountsetsAccountSetIdInvoicesIdAttachmentsPostRequest {
+    accountSetId: string;
+    id: string;
+    file?: Blob;
 }
 
 export interface AccountsetsAccountSetIdInvoicesIdAuthenticatePostRequest {
@@ -394,6 +421,106 @@ export interface InvoicesApiInterface {
     /**
      */
     accountsetsAccountSetIdInvoicesGet(requestParameters: AccountsetsAccountSetIdInvoicesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<InvoiceDto>>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDelete without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {string} attachmentId 
+     * @throws {RequiredError}
+     * @memberof InvoicesApiInterface
+     */
+    accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRequestOpts(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {string} attachmentId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InvoicesApiInterface
+     */
+    accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRaw(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDelete(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGet without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {string} attachmentId 
+     * @param {boolean} [download] 
+     * @throws {RequiredError}
+     * @memberof InvoicesApiInterface
+     */
+    accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRequestOpts(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {string} attachmentId 
+     * @param {boolean} [download] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InvoicesApiInterface
+     */
+    accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRaw(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGet(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdInvoicesIdAttachmentsGet without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @throws {RequiredError}
+     * @memberof InvoicesApiInterface
+     */
+    accountsetsAccountSetIdInvoicesIdAttachmentsGetRequestOpts(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InvoicesApiInterface
+     */
+    accountsetsAccountSetIdInvoicesIdAttachmentsGetRaw(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<InvoiceAttachmentDto>>>;
+
+    /**
+     */
+    accountsetsAccountSetIdInvoicesIdAttachmentsGet(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<InvoiceAttachmentDto>>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdInvoicesIdAttachmentsPost without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {Blob} [file] 
+     * @throws {RequiredError}
+     * @memberof InvoicesApiInterface
+     */
+    accountsetsAccountSetIdInvoicesIdAttachmentsPostRequestOpts(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {Blob} [file] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InvoicesApiInterface
+     */
+    accountsetsAccountSetIdInvoicesIdAttachmentsPostRaw(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<InvoiceAttachmentDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdInvoicesIdAttachmentsPost(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<InvoiceAttachmentDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdInvoicesIdAuthenticatePost without sending the request
@@ -739,11 +866,11 @@ export interface InvoicesApiInterface {
      * @throws {RequiredError}
      * @memberof InvoicesApiInterface
      */
-    accountsetsAccountSetIdInvoicesVoucherPreviewPostRaw(requestParameters: AccountsetsAccountSetIdInvoicesVoucherPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<InvoiceVoucherPreviewDto>>>;
+    accountsetsAccountSetIdInvoicesVoucherPreviewPostRaw(requestParameters: AccountsetsAccountSetIdInvoicesVoucherPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<InvoiceVoucherPreviewResultDto>>;
 
     /**
      */
-    accountsetsAccountSetIdInvoicesVoucherPreviewPost(requestParameters: AccountsetsAccountSetIdInvoicesVoucherPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<InvoiceVoucherPreviewDto>>;
+    accountsetsAccountSetIdInvoicesVoucherPreviewPost(requestParameters: AccountsetsAccountSetIdInvoicesVoucherPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<InvoiceVoucherPreviewResultDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdInvoicesVouchersPost without sending the request
@@ -1157,6 +1284,249 @@ export class InvoicesApi extends runtime.BaseAPI implements InvoicesApiInterface
      */
     async accountsetsAccountSetIdInvoicesGet(requestParameters: AccountsetsAccountSetIdInvoicesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<InvoiceDto>> {
         const response = await this.accountsetsAccountSetIdInvoicesGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDelete without sending the request
+     */
+    async accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRequestOpts(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDelete().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDelete().'
+            );
+        }
+
+        if (requestParameters['attachmentId'] == null) {
+            throw new runtime.RequiredError(
+                'attachmentId',
+                'Required parameter "attachmentId" was null or undefined when calling accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDelete().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/invoices/{id}/attachments/{attachmentId}`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace(`{${"attachmentId"}}`, encodeURIComponent(String(requestParameters['attachmentId'])));
+
+        return {
+            path: urlPath,
+            method: 'DELETE',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRaw(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDelete(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdDeleteRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGet without sending the request
+     */
+    async accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRequestOpts(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGet().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGet().'
+            );
+        }
+
+        if (requestParameters['attachmentId'] == null) {
+            throw new runtime.RequiredError(
+                'attachmentId',
+                'Required parameter "attachmentId" was null or undefined when calling accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['download'] != null) {
+            queryParameters['download'] = requestParameters['download'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/invoices/{id}/attachments/{attachmentId}/file`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace(`{${"attachmentId"}}`, encodeURIComponent(String(requestParameters['attachmentId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRaw(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGet(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdInvoicesIdAttachmentsAttachmentIdFileGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdInvoicesIdAttachmentsGet without sending the request
+     */
+    async accountsetsAccountSetIdInvoicesIdAttachmentsGetRequestOpts(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdInvoicesIdAttachmentsGet().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdInvoicesIdAttachmentsGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/invoices/{id}/attachments`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdInvoicesIdAttachmentsGetRaw(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<InvoiceAttachmentDto>>> {
+        const requestOptions = await this.accountsetsAccountSetIdInvoicesIdAttachmentsGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(InvoiceAttachmentDtoFromJSON));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdInvoicesIdAttachmentsGet(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<InvoiceAttachmentDto>> {
+        const response = await this.accountsetsAccountSetIdInvoicesIdAttachmentsGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdInvoicesIdAttachmentsPost without sending the request
+     */
+    async accountsetsAccountSetIdInvoicesIdAttachmentsPostRequestOpts(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdInvoicesIdAttachmentsPost().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdInvoicesIdAttachmentsPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        const consumes: runtime.Consume[] = [
+            { contentType: 'multipart/form-data' },
+        ];
+        // @ts-ignore: canConsumeForm may be unused
+        const canConsumeForm = runtime.canConsumeForm(consumes);
+
+        let formParams: { append(param: string, value: any): any };
+        let useForm = false;
+        // use FormData to transmit files using content-type "multipart/form-data"
+        useForm = canConsumeForm;
+        if (useForm) {
+            formParams = new FormData();
+        } else {
+            formParams = new URLSearchParams();
+        }
+
+        if (requestParameters['file'] != null) {
+            formParams.append('file', requestParameters['file'] as any);
+        }
+
+
+        let urlPath = `/accountsets/{accountSetId}/invoices/{id}/attachments`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: formParams,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdInvoicesIdAttachmentsPostRaw(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<InvoiceAttachmentDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdInvoicesIdAttachmentsPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => InvoiceAttachmentDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdInvoicesIdAttachmentsPost(requestParameters: AccountsetsAccountSetIdInvoicesIdAttachmentsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<InvoiceAttachmentDto> {
+        const response = await this.accountsetsAccountSetIdInvoicesIdAttachmentsPostRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
@@ -1940,16 +2310,16 @@ export class InvoicesApi extends runtime.BaseAPI implements InvoicesApiInterface
 
     /**
      */
-    async accountsetsAccountSetIdInvoicesVoucherPreviewPostRaw(requestParameters: AccountsetsAccountSetIdInvoicesVoucherPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<InvoiceVoucherPreviewDto>>> {
+    async accountsetsAccountSetIdInvoicesVoucherPreviewPostRaw(requestParameters: AccountsetsAccountSetIdInvoicesVoucherPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<InvoiceVoucherPreviewResultDto>> {
         const requestOptions = await this.accountsetsAccountSetIdInvoicesVoucherPreviewPostRequestOpts(requestParameters);
         const response = await this.request(requestOptions, initOverrides);
 
-        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(InvoiceVoucherPreviewDtoFromJSON));
+        return new runtime.JSONApiResponse(response, (jsonValue) => InvoiceVoucherPreviewResultDtoFromJSON(jsonValue));
     }
 
     /**
      */
-    async accountsetsAccountSetIdInvoicesVoucherPreviewPost(requestParameters: AccountsetsAccountSetIdInvoicesVoucherPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<InvoiceVoucherPreviewDto>> {
+    async accountsetsAccountSetIdInvoicesVoucherPreviewPost(requestParameters: AccountsetsAccountSetIdInvoicesVoucherPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<InvoiceVoucherPreviewResultDto> {
         const response = await this.accountsetsAccountSetIdInvoicesVoucherPreviewPostRaw(requestParameters, initOverrides);
         return await response.value();
     }

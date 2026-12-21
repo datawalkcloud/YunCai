@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LogoGithubFilledIcon, ServiceIcon } from "tdesign-icons-react";
+import { ChatBubble1Icon, LogoGithubFilledIcon, OrderListIcon, ServiceIcon } from "tdesign-icons-react";
 import type { MenuProps } from "antd";
 import { Badge, Button, Dropdown } from "antd";
 import { useNavigate } from "react-router";
@@ -8,7 +8,7 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { setPath } from "@/accountSets/url-id";
 import { getSiteConfig } from "@/lib/site-config";
 import { useTicketUnread } from "@/lib/ticket-unread";
-import { TicketModal } from "./TicketModal";
+import { SupportModal } from "./SupportModal";
 
 /** Gitee 官方标志（simple-icons 路径），antd 图标库里没有 Gitee。 */
 function GiteeIcon() {
@@ -28,13 +28,13 @@ function GiteeIcon() {
 }
 
 /**
- * 顶栏反馈入口：
- * - 提交工单（站内弹窗，推荐）
- * - 我的工单（跳转列表页）
+ * 顶栏「工单」入口：
+ * - 我的工单（跳转列表页，提交工单在列表页内完成）
+ * - 技术支持（站内弹窗，展示微信 / QQ 联系方式）
  * - GitHub / Gitee 跳转（可选，按站点配置隐藏）
  */
 export function FeedbackMenu() {
-    const [modalOpen, setModalOpen] = useState(false);
+    const [supportOpen, setSupportOpen] = useState(false);
     const navigate = useNavigate();
     const accountSetId = useCurrentAccountSetId();
     const config = getSiteConfig();
@@ -45,14 +45,16 @@ export function FeedbackMenu() {
 
     const items: MenuProps["items"] = [
         {
-            key: "ticket",
-            label: "提交工单",
-            onClick: () => setModalOpen(true),
-        },
-        {
             key: "my-tickets",
+            icon: <OrderListIcon style={{ marginInlineEnd: 8 }} />,
             label: "我的工单",
             onClick: () => navigate(setPath(accountSetId, "/settings/tickets")),
+        },
+        {
+            key: "support",
+            icon: <ChatBubble1Icon style={{ marginInlineEnd: 8 }} />,
+            label: "技术支持",
+            onClick: () => setSupportOpen(true),
         },
         { type: "divider" },
         ...(giteeUrl
@@ -92,7 +94,7 @@ export function FeedbackMenu() {
                     </Badge>
                 </span>
             </Dropdown>
-            <TicketModal open={modalOpen} onClose={() => setModalOpen(false)} />
+            <SupportModal open={supportOpen} onClose={() => setSupportOpen(false)} />
         </>
     );
 }

@@ -41,6 +41,54 @@ export interface SaveVoucherTemplateRequest {
     type?: number;
     /**
      * 
+     * @type {string}
+     * @memberof SaveVoucherTemplateRequest
+     */
+    summary?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveVoucherTemplateRequest
+     */
+    direction?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveVoucherTemplateRequest
+     */
+    summaryKeywords?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveVoucherTemplateRequest
+     */
+    goodsKeywords?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveVoucherTemplateRequest
+     */
+    partnerKeywords?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveVoucherTemplateRequest
+     */
+    typeKeywords?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveVoucherTemplateRequest
+     */
+    priority?: number;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof SaveVoucherTemplateRequest
+     */
+    isEnabled?: boolean;
+    /**
+     * 
      * @type {Array<SaveVoucherTemplateLineRequest>}
      * @memberof SaveVoucherTemplateRequest
      */
@@ -66,6 +114,14 @@ export function SaveVoucherTemplateRequestFromJSONTyped(json: any, ignoreDiscrim
         
         'name': json['name'] == null ? undefined : json['name'],
         'type': json['type'] == null ? undefined : json['type'],
+        'summary': json['summary'] == null ? undefined : json['summary'],
+        'direction': json['direction'] == null ? undefined : json['direction'],
+        'summaryKeywords': json['summaryKeywords'] == null ? undefined : json['summaryKeywords'],
+        'goodsKeywords': json['goodsKeywords'] == null ? undefined : json['goodsKeywords'],
+        'partnerKeywords': json['partnerKeywords'] == null ? undefined : json['partnerKeywords'],
+        'typeKeywords': json['typeKeywords'] == null ? undefined : json['typeKeywords'],
+        'priority': json['priority'] == null ? undefined : json['priority'],
+        'isEnabled': json['isEnabled'] == null ? undefined : json['isEnabled'],
         'lines': json['lines'] == null ? undefined : ((json['lines'] as Array<any>).map(SaveVoucherTemplateLineRequestFromJSON)),
     };
 }
@@ -83,6 +139,14 @@ export function SaveVoucherTemplateRequestToJSONTyped(value?: SaveVoucherTemplat
         
         'name': value['name'],
         'type': value['type'],
+        'summary': value['summary'],
+        'direction': value['direction'],
+        'summaryKeywords': value['summaryKeywords'],
+        'goodsKeywords': value['goodsKeywords'],
+        'partnerKeywords': value['partnerKeywords'],
+        'typeKeywords': value['typeKeywords'],
+        'priority': value['priority'],
+        'isEnabled': value['isEnabled'],
         'lines': value['lines'] == null ? undefined : ((value['lines'] as Array<any>).map(SaveVoucherTemplateLineRequestToJSON)),
     };
 }

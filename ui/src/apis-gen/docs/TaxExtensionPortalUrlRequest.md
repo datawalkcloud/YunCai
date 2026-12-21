@@ -7,6 +7,7 @@
 Name | Type
 ------------ | -------------
 `token` | string
+`kind` | number
 
 ## Example
 
@@ -16,6 +17,7 @@ import type { TaxExtensionPortalUrlRequest } from ''
 // TODO: Update the object below with actual values
 const example = {
   "token": null,
+  "kind": null,
 } satisfies TaxExtensionPortalUrlRequest
 
 console.log(example)

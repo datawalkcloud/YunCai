@@ -14,6 +14,9 @@ Name | Type
 `accountName` | string
 `directionText` | string
 `isDebit` | boolean
+`valueSource` | number
+`valueSourceText` | string
+`ratio` | number
 
 ## Example
 
@@ -30,6 +33,9 @@ const example = {
   "accountName": null,
   "directionText": null,
   "isDebit": null,
+  "valueSource": null,
+  "valueSourceText": null,
+  "ratio": null,
 } satisfies VoucherTemplateLineDto
 
 console.log(example)

@@ -166,7 +166,7 @@ export interface InvoiceDto {
      */
     statusText?: string;
     /**
-     * 附件数量（列表「附件(N)」用）。
+     * 
      * @type {number}
      * @memberof InvoiceDto
      */
@@ -258,6 +258,7 @@ export function InvoiceDtoToJSONTyped(value?: InvoiceDto | null, ignoreDiscrimin
         'source': value['source'],
         'remark': value['remark'],
         'statusText': value['statusText'],
+        'attachmentCount': value['attachmentCount'],
         'lines': value['lines'] == null ? undefined : ((value['lines'] as Array<any>).map(InvoiceLineDtoToJSON)),
     };
 }

@@ -25,6 +25,12 @@ export interface TaxExtensionPortalUrlRequest {
      * @memberof TaxExtensionPortalUrlRequest
      */
     token?: string;
+    /**
+     * 
+     * @type {number}
+     * @memberof TaxExtensionPortalUrlRequest
+     */
+    kind?: number;
 }
 
 /**
@@ -45,6 +51,7 @@ export function TaxExtensionPortalUrlRequestFromJSONTyped(json: any, ignoreDiscr
     return {
         
         'token': json['token'] == null ? undefined : json['token'],
+        'kind': json['kind'] == null ? undefined : json['kind'],
     };
 }
 
@@ -60,6 +67,7 @@ export function TaxExtensionPortalUrlRequestToJSONTyped(value?: TaxExtensionPort
     return {
         
         'token': value['token'],
+        'kind': value['kind'],
     };
 }
 

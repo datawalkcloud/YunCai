@@ -82,5 +82,43 @@ namespace YunCai.Modules.Invoices.Infrastructure
         {
             return _context.SaveChangesAsync(cancellationToken);
         }
+
+        public async Task EnsureTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            if (_context.Database.CurrentTransaction is null)
+            {
+                await _context.Database.BeginTransactionAsync(cancellationToken);
+            }
+        }
+
+        public async Task CommitTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            if (_context.Database.CurrentTransaction is not null)
+            {
+                await _context.Database.CommitTransactionAsync(cancellationToken);
+            }
+        }
+
+        public async Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            if (_context.Database.CurrentTransaction is not null)
+            {
+                await _context.Database.RollbackTransactionAsync(cancellationToken);
+            }
+        }
+
+        public Task LockForUpdateAsync(Guid accountSetId, Guid id, CancellationToken cancellationToken = default)
+        {
+            // PostgreSQL：事务内加行锁，并发请求串行到本事务提交，后到者重读即见「已入账」。
+            // SQLite（内存测试库）不支持 FOR UPDATE——重复出票改由发票的乐观并发令牌（booking_version）在 SaveChanges 处拦截。
+            if (!_context.Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) ?? false)
+            {
+                return Task.CompletedTask;
+            }
+
+            return _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM invoices WHERE account_set_id = {accountSetId} AND id = {id} FOR UPDATE",
+                cancellationToken);
+        }
     }
 }
