@@ -57,6 +57,18 @@ namespace YunCai.Modules.Invoices.Infrastructure
                 .AnyAsync(i => i.AccountSetId == accountSetId && i.Direction == direction && i.InvoiceNo == invoiceNo && (excludeId == null || i.Id != excludeId), cancellationToken);
         }
 
+        public async Task<IReadOnlyList<string>> FindExistingInvoiceNosAsync(
+            Guid accountSetId, InvoiceDirection direction, IReadOnlyList<string> invoiceNos,
+            CancellationToken cancellationToken = default)
+        {
+            return await _context.Invoices.AsNoTracking()
+                .Where(i => i.AccountSetId == accountSetId
+                            && i.Direction == direction
+                            && invoiceNos.Contains(i.InvoiceNo))
+                .Select(i => i.InvoiceNo)
+                .ToListAsync(cancellationToken);
+        }
+
         public async Task AddAsync(Invoice invoice, CancellationToken cancellationToken = default)
         {
             await _context.Invoices.AddAsync(invoice, cancellationToken);

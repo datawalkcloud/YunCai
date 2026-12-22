@@ -31,6 +31,17 @@ export default defineConfig({
         })
       },
     },
+    {
+      name: 'copy-pdfjs-worker',
+      buildStart() {
+        const src = path.resolve(__dirname, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')
+        const dest = path.resolve(__dirname, 'public/vendor/pdfjs/pdf.worker.min.js')
+        if (fs.existsSync(src)) {
+          fs.mkdirSync(path.dirname(dest), { recursive: true })
+          fs.copyFileSync(src, dest)
+        }
+      },
+    },
   ],
   resolve: {
     alias: {

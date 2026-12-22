@@ -1,4 +1,5 @@
 using System.Globalization;
+using YunCai.Modules.AccountSets.Api;
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Invoices.Application;
 using YunCai.Modules.Invoices.Domain;
@@ -22,12 +23,18 @@ namespace YunCai.Modules.Invoices.Api
     {
         private readonly InvoiceService _invoiceService;
         private readonly InvoiceAttachmentService _attachmentService;
+        private readonly RecognitionService _recognitionService;
         private readonly IAccountSetRepository _accountSetRepository;
 
-        public InvoicesController(InvoiceService invoiceService, InvoiceAttachmentService attachmentService, IAccountSetRepository accountSetRepository)
+        public InvoicesController(
+            InvoiceService invoiceService,
+            InvoiceAttachmentService attachmentService,
+            RecognitionService recognitionService,
+            IAccountSetRepository accountSetRepository)
         {
             _invoiceService = invoiceService;
             _attachmentService = attachmentService;
+            _recognitionService = recognitionService;
             _accountSetRepository = accountSetRepository;
         }
 
@@ -414,6 +421,45 @@ namespace YunCai.Modules.Invoices.Api
                 ? "销项发票导入模板.xlsx"
                 : "进项发票导入模板.xlsx";
             return File(bytes, InvoiceExportBuilder.ContentType, fileName);
+        }
+
+        // ─── 文件识别导入 ─────────────────────────────────────────────────
+
+        /// <summary>批量票号查重：返回当前账套该方向下已存在的发票号码。</summary>
+        [HttpPost("recognition/check")]
+        [RequirePermission("invoices.import")]
+        public async Task<ActionResult<RecognitionCheckResponse>> RecognitionCheck(
+            Guid accountSetId,
+            [FromBody] RecognitionCheckRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _recognitionService.CheckAsync(accountSetId, request, cancellationToken));
+            }
+            catch (InvoiceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>识别确认导入：逐票校验、防重并创建发票，不触发认证 / 抵扣 / 生成凭证。</summary>
+        [HttpPost("recognition/confirm")]
+        [RequirePermission("invoices.import")]
+        [RequestSizeLimit(2 * 1024 * 1024)]
+        public async Task<ActionResult<RecognitionConfirmResponse>> RecognitionConfirm(
+            Guid accountSetId,
+            [FromBody] RecognitionConfirmRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _recognitionService.ConfirmAsync(accountSetId, request, cancellationToken));
+            }
+            catch (InvoiceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         /// <summary>批量删除发票；不存在的计入跳过。</summary>

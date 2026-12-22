@@ -54,6 +54,7 @@ import { apiConfig, apiErrorMessage } from "@/lib/api-client";
 import { printPdf } from "@/lib/print-pdf";
 import { fmtAmount } from "@/lib/format";
 import { InvoiceEntryDialog, invoiceTypesFor } from "./invoice-entry";
+import { RecognitionModal } from "@/features/invoice-recognition/components/RecognitionModal";
 import {
     generateInvoiceVouchers,
     previewVouchers,
@@ -193,6 +194,7 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     const [voucherDate, setVoucherDate] = useState("");
     const voucherPreviewReq = useRef<AbortController | null>(null);
     const [showImport, setShowImport] = useState(false);
+    const [showRecognition, setShowRecognition] = useState(false);
     const [importFile, setImportFile] = useState<File | null>(null);
     /** 显示所有信息：在标准列之外展开全部商品行与商品行数。 */
     const [showAll, setShowAll] = useState(false);
@@ -793,7 +795,22 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                             <Btn variant="primary" dropdown>新增发票</Btn>
                         </Dropdown>
                         <ExportBtn disabled={busy} title="导出当前期间的发票为 .xlsx" onClick={() => void exportInvoices()}>导出</ExportBtn>
-                        <Btn dropdown title="从 .xlsx 导入发票" onClick={() => setShowImport(true)}>导入</Btn>
+                        <Dropdown
+                            trigger={["hover", "click"]}
+                            placement="bottomLeft"
+                            menu={{
+                                items: [
+                                    { key: "excel", label: "Excel 模板导入" },
+                                    { key: "recognition", label: "发票文件识别导入" },
+                                ],
+                                onClick: ({ key }) => {
+                                    if (key === "excel") setShowImport(true);
+                                    if (key === "recognition") setShowRecognition(true);
+                                },
+                            }}
+                        >
+                            <Btn dropdown title="导入发票">导入</Btn>
+                        </Dropdown>
                         <PrintBtn disabled={busy} onClick={() => void printInvoices()} title="打印当前期间的发票清单（后端生成 PDF）">打印列表</PrintBtn>
                         {kind === "purchase" && (
                             <Btn dropdown disabled={busy} title="对勾选的进项发票调用批量认证端点" onClick={() => void bulkAuthenticate()}>批量认证</Btn>
@@ -949,6 +966,13 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                 </Dialog>
             )}
             {/* 导入发票弹窗 */}
+            <RecognitionModal
+                open={showRecognition}
+                onClose={() => setShowRecognition(false)}
+                accountSetId={accountSetId ?? ""}
+                direction={kind === "sales" ? 1 : 2}
+                onImported={() => void data.reload()}
+            />
             {showImport && (
                 <Dialog
                     title={kind === "sales" ? "导入销项发票" : "导入进项发票"}

@@ -18,6 +18,9 @@ namespace YunCai.Modules.Invoices.Domain
         /// <summary>判断同一账套同一方向内是否已存在同发票号（可排除指定标识）。</summary>
         Task<bool> ExistsByInvoiceNoAsync(Guid accountSetId, InvoiceDirection direction, string invoiceNo, Guid? excludeId = null, CancellationToken cancellationToken = default);
 
+        /// <summary>批量查询当前账套该方向下已存在的发票号码。</summary>
+        Task<IReadOnlyList<string>> FindExistingInvoiceNosAsync(Guid accountSetId, InvoiceDirection direction, IReadOnlyList<string> invoiceNos, CancellationToken cancellationToken = default);
+
         /// <summary>新增发票。</summary>
         Task AddAsync(Invoice invoice, CancellationToken cancellationToken = default);
 

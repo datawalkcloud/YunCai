@@ -197,6 +197,7 @@ builder.Services.AddScoped<YunCai.Modules.Funds.Application.BillService>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.FixedAssetService>();
 builder.Services.AddScoped<YunCai.Modules.Expenses.Application.ExpenseService>();
         builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceService>();
+        builder.Services.AddScoped<YunCai.Modules.Invoices.Application.RecognitionService>();
         builder.Services.AddScoped<YunCai.Modules.Invoices.Domain.IInvoiceAttachmentRepository, YunCai.Modules.Invoices.Infrastructure.InvoiceAttachmentRepository>();
          builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceAttachmentService>();
 builder.Services.AddScoped<YunCai.Modules.Salary.Application.SalaryService>();
