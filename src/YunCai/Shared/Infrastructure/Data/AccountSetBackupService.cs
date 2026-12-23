@@ -27,11 +27,14 @@ namespace YunCai.SharedKernel.Infrastructure.Data
     /// </summary>
     public sealed class AccountSetBackupService
     {
-        /// <summary>按外键依赖排序（父表在前）；恢复删除时倒序执行。</summary>
+        /// <summary>按外键依赖排序（父表在前）；恢复删除时倒序执行。含无 account_set_id 的明细表（按父表作用域取数）。</summary>
         private static readonly string[] OrderedTables =
         {
             "accounts",
+            "account_opening_assist_lines",
+            "account_assist_types",
             "currencies",
+            "account_currencies",
             "voucher_words",
             "entry_categories",
             "assist_categories",
@@ -47,21 +50,49 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             "voucher_template_lines",
             "closing_templates",
             "closing_template_lines",
+            "cash_flow_formulas",
+            "custom_reports",
+            "archive_categories",
             "vouchers",
             "voucher_entries",
             "voucher_entry_assists",
+            "voucher_attachments",
             "journals",
             "journal_entries",
             "transfers",
             "bills",
+            "bill_attachments",
             "invoices",
             "invoice_lines",
+            "uninvoiced_docs",
+            "uninvoiced_doc_lines",
             "salary_bills",
             "fixed_assets",
             "fixed_asset_changes",
+            "budgets",
+            "budget_lines",
             "archive_items",
             "expense_bills",
-            "custom_reports",
+        };
+
+        /// <summary>
+        /// 没有 account_set_id 列的明细表 → 「父表 + 指向父表的列」。这些表只能按父表归属限定取数，
+        /// 不能按 account_set_id 过滤（否则整表被漏，备份包缺全部明细分录 / 附件）。父表须排在子表之前。
+        /// </summary>
+        private static readonly Dictionary<string, (string ParentTable, string ParentColumn)> ChildScope = new()
+        {
+            ["account_assist_types"] = ("accounts", "account_id"),
+            ["account_currencies"] = ("accounts", "account_id"),
+            ["assist_columns"] = ("assist_categories", "category_id"),
+            ["voucher_template_lines"] = ("voucher_templates", "template_id"),
+            ["closing_template_lines"] = ("closing_templates", "template_id"),
+            ["voucher_entries"] = ("vouchers", "voucher_id"),
+            ["voucher_entry_assists"] = ("voucher_entries", "voucher_entry_id"),
+            ["voucher_attachments"] = ("vouchers", "voucher_id"),
+            ["journal_entries"] = ("journals", "journal_id"),
+            ["bill_attachments"] = ("bills", "bill_id"),
+            ["invoice_lines"] = ("invoices", "invoice_id"),
+            ["uninvoiced_doc_lines"] = ("uninvoiced_docs", "doc_id"),
         };
 
         private readonly AppDbContext _context;
@@ -93,13 +124,13 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 tables["account_sets"] = await DumpAsync(conn, "account_sets", "id", accountSetId, cancellationToken);
                 foreach (var table in OrderedTables)
                 {
-                    var columns = await GetColumnsAsync(conn, table, cancellationToken);
-                    if (columns.All(c => c.Name != "account_set_id"))
+                    var where = await BuildScopeWhereAsync(conn, table, cancellationToken);
+                    if (where is null)
                     {
-                        continue; // 没有账套外键的表不参与备份
+                        continue; // 无法归属到该账套的表不参与备份
                     }
 
-                    tables[table] = await DumpAsync(conn, table, "account_set_id", accountSetId, cancellationToken);
+                    tables[table] = await DumpScopedAsync(conn, table, where, accountSetId, cancellationToken);
                 }
 
                 return JsonSerializer.SerializeToUtf8Bytes(package,
@@ -155,16 +186,17 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 var restored = new Dictionary<string, int>();
                 var total = 0;
 
-                // 1. 倒序清空现有业务数据（含账套行外的所有表）。
+                // 1. 倒序清空现有业务数据（含账套行外的所有表）。倒序保证子表先于父表删除，
+                //    无 account_set_id 的明细表按父作用域删除（不依赖外键级联，杜绝残留或漏删）。
                 foreach (var table in OrderedTables.Reverse())
                 {
-                    var columns = await GetColumnsAsync(conn, table, cancellationToken);
-                    if (columns.All(c => c.Name != "account_set_id"))
+                    var where = await BuildScopeWhereAsync(conn, table, cancellationToken);
+                    if (where is null)
                     {
                         continue;
                     }
 
-                    await using var delete = new NpgsqlCommand($"DELETE FROM \"{table}\" WHERE \"account_set_id\" = @id", conn, (NpgsqlTransaction)tx);
+                    await using var delete = new NpgsqlCommand($"DELETE FROM \"{table}\" WHERE {where}", conn, (NpgsqlTransaction)tx);
                     delete.Parameters.AddWithValue("id", accountSetId);
                     await delete.ExecuteNonQueryAsync(cancellationToken);
                 }
@@ -251,7 +283,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             }
         }
 
-        /// <summary>把整表导出为行字典列表。</summary>
+        /// <summary>按账套把整表导出为行字典列表（account_set_id 直接过滤）。</summary>
         private static async Task<List<Dictionary<string, object?>>> DumpAsync(NpgsqlConnection conn, string table, string filterColumn, Guid filterValue, CancellationToken cancellationToken)
         {
             var rows = new List<Dictionary<string, object?>>();
@@ -270,6 +302,53 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             }
 
             return rows;
+        }
+
+        /// <summary>按给定的账套作用域 WHERE 片段导出整表（@id 为该账套）。用于无 account_set_id 的明细表。</summary>
+        private static async Task<List<Dictionary<string, object?>>> DumpScopedAsync(NpgsqlConnection conn, string table, string whereSql, Guid accountSetId, CancellationToken cancellationToken)
+        {
+            var rows = new List<Dictionary<string, object?>>();
+            await using var cmd = new NpgsqlCommand($"SELECT * FROM \"{table}\" WHERE {whereSql}", conn);
+            cmd.Parameters.AddWithValue("id", accountSetId);
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var row = new Dictionary<string, object?>();
+                for (var i = 0; i < reader.FieldCount; i++)
+                {
+                    row[reader.GetName(i)] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                }
+
+                rows.Add(row);
+            }
+
+            return rows;
+        }
+
+        /// <summary>
+        /// 生成把某表限定到单个账套的 WHERE 片段：有 account_set_id 直接用；
+        /// 无该列的明细表沿父链展开成子查询（@id 参数在整段里复用）。无法归属时返回 null（跳过该表）。
+        /// </summary>
+        private async Task<string?> BuildScopeWhereAsync(NpgsqlConnection conn, string table, CancellationToken cancellationToken)
+        {
+            var columns = await GetColumnsAsync(conn, table, cancellationToken);
+            if (columns.Any(c => c.Name == "account_set_id"))
+            {
+                return "\"account_set_id\" = @id";
+            }
+
+            if (ChildScope.TryGetValue(table, out var scope))
+            {
+                var parentWhere = await BuildScopeWhereAsync(conn, scope.ParentTable, cancellationToken);
+                if (parentWhere is null)
+                {
+                    return null;
+                }
+
+                return $"\"{scope.ParentColumn}\" IN (SELECT \"id\" FROM \"{scope.ParentTable}\" WHERE {parentWhere})";
+            }
+
+            return null;
         }
 
         private static async Task<List<(string Name, string Type)>> GetColumnsAsync(NpgsqlConnection conn, string table, CancellationToken cancellationToken)
