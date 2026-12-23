@@ -10,7 +10,7 @@
  * 未知结构不抛异常，返回带 UNSUPPORTED_LAYOUT 问题的草稿供人工处理。
  */
 
-import { normalizeInvoiceNo, parseAmountToCents } from "../normalize";
+import { normalizeInvoiceNo, normalizeTaxRateToPercent, parseAmountToCents } from "../normalize";
 import { LIMITS } from "../limits";
 import type { DraftIssue, DraftLine, InvoiceDraft, Party, Totals } from "../types";
 
@@ -192,35 +192,6 @@ function cleanAmount(raw: string | null): string | null {
   if (!raw) return null;
   const s = raw.replace(/[¥￥$,\s\u00a0，]/g, "");
   return /^-?\d+(\.\d+)?$/.test(s) ? s : null;
-}
-
-/**
- * 税率归一为百分数口径的十进制字符串：
- * XML 可能写 0.13（小数）或 13（百分数）。0 < v ≤ 1 时按小数处理乘 100（字符串移位，避免浮点误差）。
- * "13%" 先去 % 再走同一路径。
- */
-function normalizeTaxRate(raw: string | null): string {
-  if (!raw) return "";
-  const s = raw.replace(/[％%\s]/g, "");
-  if (!/^-?\d+(\.\d+)?$/.test(s)) return raw.trim();
-  const n = Number(s);
-  if (n > 0 && n <= 1) return shiftDecimalRight(s, 2);
-  return s;
-}
-
-/** 字符串小数点右移 n 位（"0.13" → "13"，"0.015" → "1.5"），全程不走浮点。 */
-function shiftDecimalRight(s: string, places: number): string {
-  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(s);
-  if (!m) return s;
-  const [, sign, intPart, decPart = ""] = m;
-  if (decPart.length >= places) {
-    const newInt = intPart + decPart.slice(0, places);
-    const newDec = decPart.slice(places).replace(/0+$/, "");
-    const trimmed = newInt.replace(/^0+(?=\d)/, "");
-    return sign + (newDec ? `${trimmed}.${newDec}` : trimmed);
-  }
-  const merged = (intPart + decPart + "0".repeat(places - decPart.length)).replace(/^0+(?=\d)/, "");
-  return sign + merged;
 }
 
 /** 用分为单位求和（依赖 parseAmountToCents，两位小数内精确），任一值非法则返回 null。 */
@@ -492,7 +463,7 @@ export function parseXml(xmlText: string, sourceFile: string): InvoiceDraft {
       });
     }
     const rateRaw = findText(el, ITEM_RATE_TAGS);
-    const taxRate = normalizeTaxRate(rateRaw);
+    const taxRate = normalizeTaxRateToPercent(rateRaw);
     if (taxRate && !/^-?\d+(\.\d+)?$/.test(taxRate)) {
       issues.push({
         code: "TAX_RATE_AMBIGUOUS",

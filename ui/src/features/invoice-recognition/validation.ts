@@ -38,9 +38,10 @@ export function validateDraft(draft: InvoiceDraft): ValidationResult {
   validateAmounts(draft, issues);
   validateLines(draft, issues);
 
+  // 可提交 = 无问题，或剩余问题全部被用户显式确认（税号缺失 / 1 分级尾差）。
   const submittable =
     issues.length === 0 ||
-    issues.every((i) => i.code === "PARSE_INCOMPLETE" && hasConfirmation(draft, i));
+    issues.every((i) => hasConfirmation(draft, i));
 
   return {
     level: issues.length === 0 ? "ok" : submittable ? "warning" : "error",
@@ -100,8 +101,26 @@ function validateLines(draft: InvoiceDraft, issues: DraftIssue[]): void {
     if (t === null || t < 0) {
       issues.push({ code: "MISSING_FIELD", message: `第 ${i + 1} 行税额须 ≥ 0。`, field: `lines[${i}].taxAmount`, lineIndex: i });
     }
-    if (r === null || r < 0 || r > 100) {
+    if (r === null) {
+      // 解析器已按 §4 统一为百分数口径；0.5%、1.5% 等征收率合法，≤1 不再视为小数口径重放大。
+      issues.push({ code: "TAX_RATE_AMBIGUOUS", message: `第 ${i + 1} 行税率「${line.taxRate || "空"}」不是 0–100 的可识别数值（免税/不征税不得自动按 0 处理），请人工确认。`, field: `lines[${i}].taxRate`, lineIndex: i });
+    } else if (r < 0 || r > 100) {
       issues.push({ code: "TAX_RATE_AMBIGUOUS", message: `第 ${i + 1} 行税率须在 0–100 之间。`, field: `lines[${i}].taxRate`, lineIndex: i });
+    }
+
+    // 行级参考值（设计 §5）：ref = round(行金额 × 税率 ÷ 100, 2)，差 1 分须确认保留票面值，更大差异整票拦截。
+    if (a !== null && t !== null && r !== null && r >= 0 && r <= 100) {
+      if (r === 0 && t > 0) {
+        issues.push({ code: "MISSING_FIELD", message: `第 ${i + 1} 行税率为 0 但税额非零，请核对票面后人工处理。`, field: `lines[${i}].taxAmount`, lineIndex: i });
+      } else {
+        const ref = Math.round((a * r) / 100);
+        const diff = Math.abs(t - ref);
+        if (diff > 1) {
+          issues.push({ code: "MISSING_FIELD", message: `第 ${i + 1} 行税额 ${(t / 100).toFixed(2)} 与金额×税率参考值 ${(ref / 100).toFixed(2)} 差 ${(diff / 100).toFixed(2)}，超出 1 分，请核对票面。`, field: `lines[${i}].taxAmount`, lineIndex: i });
+        } else if (diff === 1 && !draft.confirmations.has("taxRounding")) {
+          issues.push({ code: "PARSE_INCOMPLETE", message: `第 ${i + 1} 行税额与金额×税率差 1 分（票面为准），确认保留票面原值。`, field: `lines[${i}].taxAmount`, lineIndex: i });
+        }
+      }
     }
 
     if (a !== null) sumAmount += a;
@@ -149,20 +168,21 @@ function validateLines(draft: InvoiceDraft, issues: DraftIssue[]): void {
 
 function parseTaxRate(s: string): number | null {
   if (!s) return null;
-  const cleaned = s.replace(/[%\s]/g, "");
-  const n = parseFloat(cleaned);
-  if (isNaN(n)) return null;
-  if (n > 0 && n <= 1) return n * 100;
-  return n;
+  const cleaned = s.replace(/[％%\s]/g, "");
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
+  return Number(cleaned);
 }
 
+/** 提交口径：仅去 % 并规范数字形式，禁止任何单位换算（归一唯一入口在 normalize.ts，解析阶段已完成）。 */
 function normalizeTaxRateForApi(s: string): string {
-  const n = parseTaxRate(s);
-  return n === null ? s : String(n);
+  const cleaned = s.replace(/[％%\s]/g, "");
+  return /^-?\d+(\.\d+)?$/.test(cleaned) ? cleaned : s;
 }
 
+/** 问题是否已被对应的用户确认覆盖。仅两类可确认：税号缺失、1 分级税额尾差。 */
 function hasConfirmation(draft: InvoiceDraft, issue: DraftIssue): boolean {
-  if (issue.field?.includes("totals.taxAmount")) return draft.confirmations.has("taxRounding");
+  if (issue.code === "PARSE_INCOMPLETE" && (issue.field?.includes("totals.taxAmount") || issue.field?.includes("].taxAmount")))
+    return draft.confirmations.has("taxRounding");
   if (issue.code === "MISSING_FIELD" && issue.field?.includes("taxNo")) return draft.confirmations.has("missingTaxNo");
   return false;
 }

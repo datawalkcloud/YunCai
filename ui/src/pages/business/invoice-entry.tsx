@@ -45,6 +45,8 @@ type EntryLine = {
     goodsName: string;
     amount: string;
     taxRate: string;
+    /** 已存票（含文件识别导入）的票面税额；金额或税率被改动前原样保留，禁止重算覆盖（设计 §5）。 */
+    faceTax: string | null;
     taxItem: string;
     taxMethod: string; // "" / "0" 一般 / "1" 简易
     stampTaxItem: string;
@@ -63,6 +65,7 @@ const emptyLine = (): EntryLine => ({
     goodsName: "",
     amount: "",
     taxRate: kind_defaultRate(),
+    faceTax: null,
     taxItem: "",
     taxMethod: "",
     stampTaxItem: "",
@@ -164,6 +167,7 @@ export function InvoiceEntryDialog({
                   goodsName: l.goodsName ?? "",
                   amount: String(l.amount ?? ""),
                   taxRate: rateToPercent(l.taxRate),
+                  faceTax: l.taxAmount == null ? null : String(l.taxAmount),
                   taxItem: l.taxItem ?? "",
                   taxMethod: l.taxMethod == null ? "" : String(l.taxMethod),
                   stampTaxItem: l.stampTaxItem ?? "",
@@ -201,15 +205,22 @@ export function InvoiceEntryDialog({
         })();
     }, [token, accountSetId, isSales]);
 
-    // 进项无票：税率清零并锁定（不得抵扣进项）。
+    // 进项无票：税率清零并锁定（不得抵扣进项），票面税额保护同时失效。
     useEffect(() => {
         if (lockZeroTax) {
-            setLines((prev) => prev.map((l) => ({ ...l, taxRate: "0" })));
+            setLines((prev) => prev.map((l) => ({ ...l, taxRate: "0", faceTax: null })));
         }
     }, [lockZeroTax]);
 
+    // 金额或税率变化即视为人工重录该行，票面税额保护失效、恢复「金额×税率」推算；只改其他字段不触发重算。
     const setLine = (idx: number, patch: Partial<EntryLine>) =>
-        setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+        setLines((prev) =>
+            prev.map((l, i) =>
+                i === idx
+                    ? { ...l, ...patch, ...("amount" in patch || "taxRate" in patch ? { faceTax: null } : null) }
+                    : l,
+            ),
+        );
     const addLine = () => setLines((prev) => [...prev, emptyLine()]);
     const removeLine = (idx: number) => setLines((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
 
@@ -233,7 +244,11 @@ export function InvoiceEntryDialog({
     };
     const removeFile = (idx: number) => setFiles((prev) => prev.filter((_, i) => i !== idx));
 
-    const lineTax = (l: EntryLine): number => Math.round((Number(l.amount) || 0) * (Number(l.taxRate) || 0)) / 100;
+    // 有票面税额（编辑已存/导入票且未动金额、税率）时以票面值为准，避免重算覆盖导入结果。
+    const lineTax = (l: EntryLine): number =>
+        l.faceTax !== null && l.faceTax !== ""
+            ? Number(l.faceTax) || 0
+            : Math.round((Number(l.amount) || 0) * (Number(l.taxRate) || 0)) / 100;
     const totals = useMemo(() => {
         let amount = 0;
         let tax = 0;

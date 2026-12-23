@@ -26,7 +26,7 @@ export interface ZipEntry {
   /** 解压后的完整字节。 */
   data: ArrayBuffer;
   /** 内容嗅探结果；parseZip 只会返回 xml/ofd/pdf，"unknown" 供调用方防御。 */
-  format: "xml" | "ofd" | "pdf" | "unknown";
+  format: "xml" | "ofd" | "pdf" | "image" | "unknown";
 }
 
 /** 解包失败（结构损坏 / 加密 / 超资源）。携带可直接落入草稿的 issues。 */
@@ -266,6 +266,7 @@ function handleEntry(
     case "pdf":
     case "xml":
     case "ofd":
+    case "image":
       out.push({ relativePath, data: toArrayBuffer(data), format });
       return;
     case "zip":

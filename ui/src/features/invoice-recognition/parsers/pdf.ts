@@ -6,7 +6,7 @@
  */
 import * as pdfjsLib from "pdfjs-dist";
 import type { InvoiceDraft } from "../types";
-import { normalizeInvoiceNo } from "../normalize";
+import { normalizeInvoiceNo, normalizeTaxRateToPercent } from "../normalize";
 
 // ─── Worker 配置 ─────────────────────────────────────────────────────────
 
@@ -27,7 +27,7 @@ const MAX_PAGES = 20;
 const MAX_LINES = 500;
 /** 同一视觉行的 Y 容差（PDF 用户坐标单位）。 */
 const Y_TOLERANCE = 3;
-/** 数据行 piece 归入表头列的最大 X 距离。 */
+/** 数据行 piece 左缘归入表头列的最大 X 距离。 */
 const COLUMN_TOLERANCE = 60;
 /** 文本项总数低于该值视为扫描件。 */
 const SCAN_MIN_TEXT_ITEMS = 5;
@@ -36,7 +36,7 @@ const SCAN_IMAGE_OP_RATIO = 0.9;
 
 // ─── 局部类型（避免依赖 pdfjs 内部导出类型名）───────────────────────────
 
-interface RawTextItem {
+export interface RawTextItem {
   str: string;
   /** 左边缘 X（transform[4]）。 */
   x: number;
@@ -47,11 +47,13 @@ interface RawTextItem {
 
 interface LinePiece {
   str: string;
-  /** 水平中心点，列归属用。 */
+  /** 水平中心点。 */
   center: number;
+  /** 左边缘 X。列归属按左边缘对齐比较（表头列名与列值左缘基本对齐），比中心点准。 */
+  x0: number;
 }
 
-interface TextLine {
+export interface TextLine {
   page: number;
   y: number;
   text: string;
@@ -65,7 +67,6 @@ const RE_INVOICE_NO_DIGITAL = /(?<!\d)(\d{20})(?!\d)/;
 const RE_INVOICE_CODE = /(?:发票代码|Code)[：:\s]*(\d{10,12})/i;
 const RE_ISSUE_DATE = /(?:开票日期|Date)[：:\s]*(\d{4})[年\-/.](\d{1,2})[月\-/.](\d{1,2})/i;
 const RE_TAX_NO = /(?:纳税人识别号|税\s*号)[：:\s]*([A-Za-z0-9]{15,20})/gi;
-const RE_NAME = /名\s*称[：:]\s*(.+)$/;
 const RE_BUYER_LABEL = /购\s*买\s*方|买\s*方/;
 const RE_SELLER_LABEL = /销\s*售\s*方|卖\s*方/;
 const RE_TOTALS_WITH_TAX =
@@ -159,7 +160,21 @@ async function parseDocument(doc: pdfjsLib.PDFDocumentProxy, draft: InvoiceDraft
   }
 
   if (totalItems < SCAN_MIN_TEXT_ITEMS) {
-    draft.issues.push({ code: "SCAN_DETECTED", message: "PDF 文本层为空或过少，疑似扫描件" });
+    // 无文字层：本地 OCR 兜底（设计 §1 P1 提前落地）。模型加载失败退回原提示，保留手工录入。
+    try {
+      const { ocrPdfPages } = await import("./ocr");
+      const linesPerPage = await ocrPdfPages(doc, pageCount);
+      if (linesPerPage.some((l) => l.length > 0)) {
+        draft.recognizedBy = "ocr";
+        return draftFromTextLines(draft, linesPerPage);
+      }
+      draft.issues.push({ code: "SCAN_DETECTED", message: "扫描件 OCR 未识别出任何文字，请手工录入" });
+    } catch (err) {
+      draft.issues.push({
+        code: "SCAN_DETECTED",
+        message: `扫描件暂不支持，请选择原始电子发票或手工录入${err instanceof Error && err.message ? `（${err.message}）` : ""}`,
+      });
+    }
     return draft;
   }
   if (await looksLikeScannedImage(doc)) {
@@ -171,6 +186,11 @@ async function parseDocument(doc: pdfjsLib.PDFDocumentProxy, draft: InvoiceDraft
   // 明细合并进同一草稿，票头字段以首次出现为准）。
   const linesPerPage: TextLine[][] = itemsPerPage.map((items, i) => buildLines(items, i + 1));
 
+  return draftFromTextLines(draft, linesPerPage);
+}
+
+/** 行序列 → 票头/购销方/合计/明细/备注 提取尾段。OCR 路径与文字层路径共用。 */
+export function draftFromTextLines(draft: InvoiceDraft, linesPerPage: TextLine[][]): InvoiceDraft {
   trimToFirstInvoice(draft, linesPerPage);
   const allLines = linesPerPage.flat();
 
@@ -179,6 +199,15 @@ async function parseDocument(doc: pdfjsLib.PDFDocumentProxy, draft: InvoiceDraft
   extractTotals(draft, allLines);
   extractLineItems(draft, linesPerPage);
   extractRemark(draft, allLines);
+
+  // OCR 票号混淆映射（设计 §4）：仅当原值不合目标格式时做保守替换，替换后仍不合则放弃、留给人工核对。
+  if (draft.recognizedBy === "ocr" && draft.invoiceNo && !/^\d{8}$|^\d{20}$/.test(draft.invoiceNo)) {
+    const mapped = draft.invoiceNo.replace(/[OIZSB]/g, (ch) => ({ O: "0", I: "1", Z: "2", S: "5", B: "8" })[ch] ?? ch)
+      .replace(/[L]/g, "1");
+    if (/^\d{8}$|^\d{20}$/.test(mapped)) {
+      draft.invoiceNo = mapped;
+    }
+  }
   return draft;
 }
 
@@ -246,7 +275,7 @@ function buildLines(items: RawTextItem[], pageNo: number): TextLine[] {
       page: pageNo,
       y: groupY,
       text: group.map((it) => it.str).join(" "),
-      pieces: group.map((it) => ({ str: it.str, center: it.x + it.width / 2 })),
+      pieces: group.map((it) => ({ str: it.str, center: it.x + it.width / 2, x0: it.x })),
     });
     group = [];
   };
@@ -293,11 +322,11 @@ async function looksLikeScannedImage(doc: pdfjsLib.PDFDocumentProxy): Promise<bo
 // ─── 票头字段 ────────────────────────────────────────────────────────────
 
 function extractHeaderFields(draft: InvoiceDraft, lines: TextLine[]): void {
-  // 发票类型：只看前 5 行（标题区）。
+  // 发票类型：只看前 5 行（标题区）。数电票标题为「电子发票（增值税专用发票）／电子发票（普通发票）」，按专/普关键词区分。
   const head = lines.slice(0, 5).map((l) => l.text).join(" ");
-  if (head.includes("增值税专用发票")) {
+  if (/增值税专用发票/.test(head)) {
     draft.invoiceType = "增值税专用发票";
-  } else if (head.includes("增值税普通发票")) {
+  } else if (/普通发票/.test(head)) {
     draft.invoiceType = "增值税普通发票";
   } else {
     draft.issues.push({ code: "MISSING_FIELD", field: "invoiceType", message: "未识别到发票类型，请人工确认" });
@@ -384,30 +413,47 @@ function sliceRegion(
   return lines.slice(from, end);
 }
 
-/** 取「名称:」后内容，截断到下一个字段标签。 */
-function findName(region: TextLine[]): string | null {
-  for (const line of region) {
-    const m = RE_NAME.exec(line.text);
+/** 「名称：」值可能被切成相邻文本项，遇到后续字段标签即截断（单字竖排标签「购」「销」也截断）。 */
+const RE_NAME_STOP = /^(购|销|统一社会信用代码|纳税人识别号|税\s*号|地\s*址|开户行|账\s*号|名\s*称)/;
+
+/** 一行内按从左到右收集所有「名称」字段值（数电票购销方名称同行分列，各是独立 piece）。 */
+function namesInLine(line: TextLine): string[] {
+  const out: string[] = [];
+  const pieces = line.pieces;
+  for (let i = 0; i < pieces.length; i++) {
+    const m = /^名\s*称[：:]?\s*(.*)$/.exec(pieces[i].str);
     if (!m) continue;
-    const name = m[1]
-      .split(/纳税人识别号|税\s*号|地\s*址|开\s*户行|账\s*号/)[0]
+    let value = m[1].trim();
+    if (!value) {
+      const parts: string[] = [];
+      for (let j = i + 1; j < pieces.length; j++) {
+        if (RE_NAME_STOP.test(pieces[j].str)) break;
+        parts.push(pieces[j].str);
+      }
+      value = parts.join("");
+    }
+    value = value
+      .split(/纳税人识别号|税\s*号|地\s*址|开户行|账\s*号|名\s*称/)[0]
       .replace(/^[：:\s]+/, "")
       .trim();
-    if (name) return name;
+    if (value) out.push(value);
+  }
+  return out;
+}
+
+/** 取首个「名称：」字段值。 */
+function findName(region: TextLine[]): string | null {
+  for (const line of region) {
+    const names = namesInLine(line);
+    if (names.length > 0) return names[0];
   }
   return null;
 }
 
 function findNameNth(lines: TextLine[], nth: number): string | null {
-  let seen = 0;
-  for (const line of lines) {
-    const name = findName([line]);
-    if (name) {
-      if (seen === nth) return name;
-      seen++;
-    }
-  }
-  return null;
+  const all: string[] = [];
+  for (const line of lines) all.push(...namesInLine(line));
+  return all[nth] ?? null;
 }
 
 function findTaxNo(region: TextLine[]): string | null {
@@ -496,8 +542,8 @@ function extractLineItems(draft: InvoiceDraft, linesPerPage: TextLine[][]): void
     );
     if (headerIdx < 0) continue;
 
-    const columns = locateColumns(lines[headerIdx]);
-    const truncated = parseTableRows(draft, lines, headerIdx + 1, columns);
+    const loc = locateColumns(lines[headerIdx]);
+    const truncated = parseTableRows(draft, lines, headerIdx + 1, loc);
     if (truncated) {
       draft.issues.push({
         code: "RESOURCE_EXCEEDED",
@@ -509,8 +555,32 @@ function extractLineItems(draft: InvoiceDraft, linesPerPage: TextLine[][]): void
   }
 }
 
-/** 表头行各列的中心 X。 */
-function locateColumns(header: TextLine): ColumnMap {
+/** 表头列定位结果。 */
+interface ColumnLoc {
+  columns: ColumnMap;
+  /** 未匹配到已知列的表头列名左缘（单价、产权证号等），值落得更近时直接丢弃，防串列。 */
+  sinks: number[];
+}
+
+/** 表头列名可能因字距被拆成单字文本项（「金」「额」），先合并相邻单字 CJK 再匹配。 */
+function mergeHeaderTokens(pieces: LinePiece[]): { text: string; x0: number; center: number }[] {
+  const out: { text: string; x0: number; center: number }[] = [];
+  for (const p of pieces) {
+    const last = out[out.length - 1];
+    const singleCjk = /^[\u4e00-\u9fff]$/.test(p.str);
+    const lastEndsSingle = last !== undefined && /^[\u4e00-\u9fff]$/.test(last.text.slice(-1));
+    if (last && singleCjk && lastEndsSingle && last.text.length < 4 && p.center - last.center <= 25) {
+      last.text += p.str;
+      last.center = (last.center + p.center) / 2;
+    } else {
+      out.push({ text: p.str, x0: p.x0, center: p.center });
+    }
+  }
+  return out;
+}
+
+/** 表头行各列的左缘 X；未识别列名收进 sinks。 */
+function locateColumns(header: TextLine): ColumnLoc {
   const columns: ColumnMap = {
     goodsName: null,
     spec: null,
@@ -520,22 +590,28 @@ function locateColumns(header: TextLine): ColumnMap {
     taxRate: null,
     taxAmount: null,
   };
-  for (const piece of header.pieces) {
+  const sinks: number[] = [];
+  for (const token of mergeHeaderTokens(header.pieces)) {
+    let matched = false;
     for (const def of COLUMN_DEFS) {
-      if (def.re.test(piece.str) && columns[def.key] === null) {
-        columns[def.key] = piece.center;
+      if (columns[def.key] === null && def.re.test(token.text)) {
+        columns[def.key] = token.x0;
+        matched = true;
         break;
       }
     }
+    if (!matched && token.text.length >= 2 && /[\u4e00-\u9fff]/.test(token.text)) {
+      sinks.push(token.x0);
+    }
   }
-  return columns;
+  return { columns, sinks };
 }
 
 /**
  * 读取表头后的数据行，返回 true 表示因 500 行上限被截断。
- * 纯云版式行内 piece 依列中心就近归属；金额类兜底按行内数值顺序取末两枚。
+ * 纯云版式行内 piece 按左缘就近归属表头列；金额类兜底按行内数值顺序取末两枚。
  */
-function parseTableRows(draft: InvoiceDraft, lines: TextLine[], from: number, columns: ColumnMap): boolean {
+function parseTableRows(draft: InvoiceDraft, lines: TextLine[], from: number, loc: ColumnLoc): boolean {
   for (let i = from; i < lines.length; i++) {
     const line = lines[i];
     if (RE_SUMMARY_ROW.test(line.text) || RE_TAIL_SECTION.test(line.text)) break;
@@ -543,7 +619,7 @@ function parseTableRows(draft: InvoiceDraft, lines: TextLine[], from: number, co
     const slots: Record<keyof ColumnMap, string[]> = emptySlots();
     const numericFallback: string[] = [];
     for (const piece of line.pieces) {
-      const col = nearestColumn(columns, piece.center);
+      const col = nearestColumn(loc, piece.x0);
       if (col) slots[col].push(piece.str);
       else if (RE_AMOUNT_LIKE.test(piece.str)) numericFallback.push(piece.str);
     }
@@ -552,19 +628,21 @@ function parseTableRows(draft: InvoiceDraft, lines: TextLine[], from: number, co
     if (!goodsName) continue; // 表头上方杂项 / 空行
 
     // 列缺失（表头未识别到该列）时，从行内未归属数值兜底：金额倒数第二、税额最后一枚。
-    const amount = pickAmount(columns.amount !== null, slots.amount, numericFallback, numericFallback.length - 2);
-    const taxAmount = pickAmount(columns.taxAmount !== null, slots.taxAmount, numericFallback, numericFallback.length - 1);
+    const amount = pickAmount(loc.columns.amount !== null, slots.amount, numericFallback, numericFallback.length - 2);
+    const taxAmount = pickAmount(loc.columns.taxAmount !== null, slots.taxAmount, numericFallback, numericFallback.length - 1);
     if (!amount && !taxAmount) continue; // 换行残段等噪声
 
     if (draft.lines.length >= MAX_LINES) return true;
-    const taxRate = slots.taxRate.join("");
+    const taxRateRaw = slots.taxRate.join("");
+    // 免税 / 不征税 / 星号不得自动映射为零税率（设计 §4），原样带出由校验层标记人工确认。
+    const taxRate = normalizeTaxRateToPercent(taxRateRaw);
     draft.lines.push({
       goodsName,
       spec: slots.spec.join("") || null,
       unit: slots.unit.join("") || null,
       quantity: slots.quantity.join("") || null,
       amount,
-      taxRate: parseTaxRate(taxRate),
+      taxRate,
       taxAmount,
     });
     if (taxRate.trim() === "") {
@@ -583,17 +661,21 @@ function emptySlots(): Record<keyof ColumnMap, string[]> {
   return { goodsName: [], spec: [], unit: [], quantity: [], amount: [], taxRate: [], taxAmount: [] };
 }
 
-function nearestColumn(columns: ColumnMap, center: number): keyof ColumnMap | null {
+function nearestColumn(loc: ColumnLoc, x0: number): keyof ColumnMap | null {
   let best: keyof ColumnMap | null = null;
   let bestDist = COLUMN_TOLERANCE;
-  for (const key of Object.keys(columns) as (keyof ColumnMap)[]) {
-    const x = columns[key];
+  for (const key of Object.keys(loc.columns) as (keyof ColumnMap)[]) {
+    const x = loc.columns[key];
     if (x === null) continue;
-    const dist = Math.abs(x - center);
+    const dist = Math.abs(x - x0);
     if (dist < bestDist) {
       bestDist = dist;
       best = key;
     }
+  }
+  if (best === null) return null;
+  for (const s of loc.sinks) {
+    if (Math.abs(s - x0) < bestDist) return null; // 更靠近未归属列 → 丢弃该值
   }
   return best;
 }
@@ -607,21 +689,6 @@ function pickAmount(columnFound: boolean, slot: string[], fallback: string[], fa
     if (v !== undefined) return cleanAmount(v);
   }
   return "";
-}
-
-/** 税率：去 % 转数值；(0,1] 视为小数口径 ×100；免税/不征税记 0。 */
-function parseTaxRate(raw: string): string {
-  const s = raw.replace(/%/g, "").trim();
-  if (!s) return "";
-  if (/免税|不征税|普通零税率/.test(raw)) return "0";
-  const n = Number(s.replace(/,/g, ""));
-  if (!Number.isFinite(n)) return s;
-  if (n > 0 && n <= 1) return stripTrailingZeros(String(n * 100));
-  return stripTrailingZeros(String(n));
-}
-
-function stripTrailingZeros(s: string): string {
-  return s.includes(".") ? s.replace(/\.?0+$/, "") : s;
 }
 
 // ─── 备注 ────────────────────────────────────────────────────────────────

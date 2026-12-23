@@ -85,15 +85,10 @@ export function useInvoiceRecognition({ accountSetId, direction, onComplete }: U
 
           for (const draft of p.value) {
             const validation = validateDraft(draft);
-            const status = validation.submittable && validation.issues.length === 0
-              ? "ready"
-              : validation.issues.length > 0
-                ? "needs-review"
-                : "failed";
-
             results.push({
               draft: { ...draft, issues: [...draft.issues, ...validation.issues.filter((vi) => !draft.issues.some((di) => di.field === vi.field && di.code === vi.code))] },
-              status: validation.submittable ? "needs-review" : status === "ready" ? "ready" : status,
+              // 零问题即「可导入」；有待确认或已确认项才进「待确认」，不得把校验通过的票压成待确认。
+              status: validation.issues.length === 0 ? "ready" : "needs-review",
               serverIssues: [],
               invoiceId: null,
             });
@@ -152,8 +147,9 @@ export function useInvoiceRecognition({ accountSetId, direction, onComplete }: U
       const selected = items.filter(
         (x) => clientIds.has(x.draft.clientId) && x.status !== "duplicate" && x.status !== "failed",
       );
+      // 提交硬闸门：有票号、有明细，且本地校验通过（未确认的待确认票不得随批提交，防止把已知错误塞给后端）。
       const submittable = selected.filter(
-        (x) => x.draft.invoiceNo && x.draft.lines.length > 0,
+        (x) => x.draft.invoiceNo && x.draft.lines.length > 0 && validateDraft(x.draft).submittable,
       );
       if (submittable.length === 0) return;
 
@@ -217,7 +213,7 @@ export function useInvoiceRecognition({ accountSetId, direction, onComplete }: U
               return {
                 ...i,
                 status: "failed" as const,
-                serverIssues: [{ code: "NETWORK", field: null, message: err instanceof Error ? err.message : "网络异常，结果未知。" }],
+                serverIssues: [{ code: "NETWORK", field: null, message: err instanceof Error ? err.message : "网络异常，提交结果未知：请先刷新列表核实是否已导入，再决定是否重试，避免重复入库。" }],
               };
             });
             updateSummary(updated);

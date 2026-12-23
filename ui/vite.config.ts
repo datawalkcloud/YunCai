@@ -42,6 +42,27 @@ export default defineConfig({
         }
       },
     },
+    {
+      // OCR 引擎资源本地自托管（私有部署不依赖 CDN）。语言包 chi_sim.traineddata.gz 已入库 public/vendor/tesseract/lang。
+      name: 'copy-tesseract-assets',
+      buildStart() {
+        const destDir = path.resolve(__dirname, 'public/vendor/tesseract')
+        const copies: Array<[string, string]> = [
+          ['node_modules/tesseract.js/dist/worker.min.js', 'worker.min.js'],
+          ['node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js', 'core/tesseract-core-lstm.wasm.js'],
+          ['node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js', 'core/tesseract-core-simd-lstm.wasm.js'],
+          ['node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js', 'core/tesseract-core-relaxedsimd-lstm.wasm.js'],
+        ]
+        for (const [src, rel] of copies) {
+          const from = path.resolve(__dirname, src)
+          const to = path.resolve(destDir, rel)
+          if (fs.existsSync(from)) {
+            fs.mkdirSync(path.dirname(to), { recursive: true })
+            fs.copyFileSync(from, to)
+          }
+        }
+      },
+    },
   ],
   resolve: {
     alias: {

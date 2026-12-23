@@ -45,3 +45,47 @@ export function normalizeDecimal(s: string): string {
   const abs = Math.abs(cents);
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }
+
+/**
+ * 税率归一的唯一入口（设计文档 §4 税率行）：输出百分数口径的十进制字符串。
+ * - 带 %／％ 的值本身就是百分数口径：只去符号，禁止再换算（"0.5%" → "0.5"）。
+ * - 不带符号且 0 < v < 1 的纯小数按小数口径移位（"0.13" → "13"，"0.005" → "0.5"）；
+ *   移位用字符串操作，全程不走浮点乘法。
+ * - "1" 按 1%（减征率常见）处理，不按小数口径放大为 100——票面不存在 100% 税率。
+ * - 非数值（免税 / 不征税 / 星号）原样返回，由校验层标记 TAX_RATE_AMBIGUOUS，禁止自动映射为零税率。
+ */
+export function normalizeTaxRateToPercent(raw: string | null | undefined): string {
+  if (!raw) return "";
+  const hadPercent = /[％%]/.test(raw);
+  const s = raw.replace(/[％%\s]/g, "");
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return raw.trim();
+  if (hadPercent) return trimDecimalString(s);
+  const n = Number(s);
+  if (n > 0 && n < 1) return shiftDecimalRight(s, 2);
+  return trimDecimalString(s);
+}
+
+/** 字符串小数点右移 n 位（"0.13" → "13"，"0.005" → "0.5"），全程不走浮点。 */
+function shiftDecimalRight(s: string, places: number): string {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(s);
+  if (!m) return s;
+  const [, sign, intPart, decPart = ""] = m;
+  if (decPart.length >= places) {
+    const newInt = intPart + decPart.slice(0, places);
+    const newDec = decPart.slice(places).replace(/0+$/, "");
+    const trimmed = newInt.replace(/^0+(?=\d)/, "");
+    return sign + (newDec ? `${trimmed}.${newDec}` : trimmed);
+  }
+  const merged = (intPart + decPart + "0".repeat(places - decPart.length)).replace(/^0+(?=\d)/, "");
+  return sign + merged;
+}
+
+/** 去掉整数前导零与小数尾零（"0.50" → "0.5"，"013" → "13"）。 */
+function trimDecimalString(s: string): string {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(s);
+  if (!m) return s;
+  const [, sign, intPart, decPart] = m;
+  const int = intPart.replace(/^0+(?=\d)/, "");
+  const dec = (decPart ?? "").replace(/0+$/, "");
+  return sign + (dec ? `${int}.${dec}` : int);
+}

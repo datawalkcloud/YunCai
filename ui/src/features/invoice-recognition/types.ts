@@ -5,9 +5,11 @@ export interface InvoiceDraft {
   /** 批内唯一标识，贯穿校验→预检→确认。 */
   clientId: string;
   /** 来源格式。 */
-  format: "xml" | "ofd" | "pdf";
+  format: "xml" | "ofd" | "pdf" | "image";
   /** 来源文件名（含压缩包内相对路径）。 */
   sourceFile: string;
+  /** 无文字层内容经本地 OCR 识别（图片 / 扫描 PDF），UI 需标注提示人工核对。 */
+  recognizedBy?: "ocr";
 
   invoiceType: string;
   invoiceCode: string | null;

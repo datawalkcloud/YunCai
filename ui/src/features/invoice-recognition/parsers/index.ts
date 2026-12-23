@@ -20,7 +20,7 @@ import { parsePdf } from "./pdf";
 import { parseZip, containsOfdRoot, ZipParseError, type ZipEntry } from "./zip";
 
 /** 内容嗅探得到的文件格式。 */
-export type DetectedFormat = "pdf" | "zip" | "ofd" | "xml" | "unknown";
+export type DetectedFormat = "pdf" | "zip" | "ofd" | "xml" | "image" | "unknown";
 
 /**
  * InvoiceDraft.format 只有 xml/ofd/pdf 三个槽位；整体文件级失败（不支持的格式、
@@ -122,6 +122,14 @@ export function detectFormatBytes(bytes: Uint8Array): DetectedFormat {
     if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) {
       return containsOfdRoot(bytes) ? "ofd" : "zip";
     }
+  }
+  // JPEG：FF D8 FF
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image";
+  }
+  // PNG：89 50 4E 47
+  if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return "image";
   }
   if (looksLikeXml(bytes)) return "xml";
   return "unknown";
@@ -267,7 +275,7 @@ async function recognizeBuffer(
       const message =
         notes.length > 0
           ? `压缩包内没有可识别的发票文件：${notes.map((n) => n.message).join("；")}`
-          : "压缩包内未找到发票文件（支持 xml / ofd / pdf）";
+          : "压缩包内未找到发票文件（支持 xml / ofd / pdf / jpg / png）";
       return [issueDraft(FALLBACK_FORMAT, sourceFile, [{ code: "UNSUPPORTED_LAYOUT", message }])];
     }
     // 非致命跳过说明（内层 ZIP、非法路径）随首个草稿一并呈现，避免静默丢信息
@@ -280,7 +288,7 @@ async function recognizeBuffer(
       issueDraft(FALLBACK_FORMAT, sourceFile, [
         {
           code: "UNSUPPORTED_LAYOUT",
-          message: "无法识别的文件格式（按内容嗅探），目前仅支持电子发票的 xml / ofd / pdf 及其 zip 打包件",
+          message: "无法识别的文件格式（按内容嗅探），目前支持 xml / ofd / pdf / jpg / png 及其 zip 打包件",
         },
       ]),
     ];
@@ -297,7 +305,7 @@ async function recognizeBuffer(
 /** 按格式调用解析器。解析器抛错时向上冒泡，由调用方按条目/文件粒度兜底。 */
 async function runParser(
   data: ArrayBuffer,
-  format: "xml" | "ofd" | "pdf" | "unknown",
+  format: "xml" | "ofd" | "pdf" | "image" | "unknown",
   sourceFile: string,
 ): Promise<InvoiceDraft[]> {
   switch (format) {
@@ -307,6 +315,11 @@ async function runParser(
       return [await parseOfd(data, sourceFile)];
     case "pdf":
       return [await parsePdf(data, sourceFile)];
+    case "image": {
+      // OCR 引擎与模型（~7MB）只在真的遇到图片/扫描件时才下载。
+      const { parseImage } = await import("./ocr");
+      return [await parseImage(data, sourceFile)];
+    }
     default:
       return [
         issueDraft(FALLBACK_FORMAT, sourceFile, [

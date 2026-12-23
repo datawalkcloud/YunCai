@@ -109,8 +109,9 @@ export const RecognitionModal: React.FC<RecognitionModalProps> = ({
   }, []);
 
   const selectAllSubmittable = useCallback(() => {
+    // 设计 §3：默认只勾选校验通过（可导入）且预检无冲突的票；待确认票须逐票处理，不随全选批量提交。
     const submittable = items
-      .filter((x) => x.status === "ready" || x.status === "needs-review")
+      .filter((x) => x.status === "ready")
       .map((x) => x.draft.clientId);
     setSelectedIds(new Set(submittable));
   }, [items]);
@@ -154,8 +155,12 @@ export const RecognitionModal: React.FC<RecognitionModalProps> = ({
     {
       title: "票种",
       dataIndex: ["draft", "invoiceType"],
-      width: 130,
+      width: 150,
       ellipsis: true,
+      render: (t: string, row) =>
+        row.draft.recognizedBy === "ocr" ? (
+          <span>{t || "-"} <Tag color="purple" style={{ marginInlineStart: 4 }}>OCR</Tag></span>
+        ) : (t || "-"),
     },
     {
       title: "往来单位",
@@ -237,8 +242,8 @@ export const RecognitionModal: React.FC<RecognitionModalProps> = ({
         <Space>
           <Text type="secondary">
             {summary.totalInvoices > 0
-              ? `共 ${summary.totalInvoices} 张，可导入 ${summary.ready + summary.needsReview}，重复 ${summary.duplicate}，失败 ${summary.failed}`
-              : `支持 XML、OFD、PDF、ZIP 格式发票`}
+              ? `共 ${summary.totalInvoices} 张，可导入 ${summary.ready}，待确认 ${summary.needsReview}，重复 ${summary.duplicate}，失败 ${summary.failed}`
+              : `支持 XML、OFD、PDF、ZIP、JPG、PNG 格式发票`}
           </Text>
           {items.length > 0 && (
             <>
@@ -259,14 +264,14 @@ export const RecognitionModal: React.FC<RecognitionModalProps> = ({
       {items.length === 0 && !processing ? (
         <Dragger
           multiple
-          accept=".pdf,.ofd,.xml,.zip"
+          accept=".pdf,.ofd,.xml,.zip,.jpg,.jpeg,.png"
           showUploadList={false}
           beforeUpload={() => false}
           onChange={handleDrop}
         >
           <p className="ant-upload-drag-icon"><InboxOutlined /></p>
           <p>拖放或点击选择发票文件</p>
-          <p className="ant-upload-hint">支持 XML、OFD、PDF（含文字层）、ZIP 格式，单次最多 100 个文件</p>
+          <p className="ant-upload-hint">支持 XML、OFD、PDF（含扫描件本地 OCR）、JPG、PNG（含 ZIP 打包），单次最多 100 个文件</p>
         </Dragger>
       ) : (
         <>
@@ -352,7 +357,18 @@ const DraftEditor: React.FC<DraftEditorProps> = ({ draft, direction, onChange, o
               checked={draft.confirmations.has("taxRounding")}
               onChange={() => onToggleConfirm("taxRounding")}
             >
-              确认保留票面税额（接受四舍五入尾差）
+              确认保留票面税额（接受单行 1 分 / 累计尾差，票面原值优先）
+            </Checkbox>
+          </div>
+        )}
+
+        {(!draft.buyer.taxNo || !draft.seller.taxNo) && (
+          <div style={{ marginTop: 8 }}>
+            <Checkbox
+              checked={draft.confirmations.has("missingTaxNo")}
+              onChange={() => onToggleConfirm("missingTaxNo")}
+            >
+              确认买卖双方税号缺失不影响入账，继续导入本票
             </Checkbox>
           </div>
         )}

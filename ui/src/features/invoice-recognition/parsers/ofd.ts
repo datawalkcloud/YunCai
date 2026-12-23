@@ -12,7 +12,7 @@
  */
 
 import { unzipSync } from "fflate";
-import { normalizeInvoiceNo, normalizeDecimal, parseAmountToCents } from "../normalize";
+import { normalizeInvoiceNo, normalizeDecimal, normalizeTaxRateToPercent, parseAmountToCents } from "../normalize";
 import type { DraftIssue, DraftIssueCode, DraftLine, InvoiceDraft, Totals } from "../types";
 
 const OFD_NS = "http://www.ofdspec.org/2016";
@@ -310,7 +310,7 @@ function fillFromEInvoice(root: Element, draft: InvoiceDraft): InvoiceDraft {
       unit: firstTag(im, ["GoodsUnit", "MeasureUnit", "Unit"]) ?? null,
       quantity: firstTag(im, ["GoodsNum", "Quantity", "Num"]) ?? null,
       amount: firstTag(im, ["Amount", "TaxFreeAmount", "Jine"]) ?? "",
-      taxRate: normalizeTaxRate(firstTag(im, ["TaxRate", "LevyRate", "TaxRatePercent"]) ?? ""),
+      taxRate: normalizeTaxRateToPercent(firstTag(im, ["TaxRate", "LevyRate", "TaxRatePercent"]) ?? ""),
       taxAmount: firstTag(im, ["TaxAmount", "Tax", "ShuiE"]) ?? "",
     });
   }
@@ -568,7 +568,7 @@ function parseTextDetailLine(line: string): DraftLine | null {
     unit: unitM ? unitM[1] : null,
     quantity: qtyM ? qtyM[2] : null,
     amount: normalizeDecimal(m[3]),
-    taxRate: normalizeTaxRate(m[4]),
+    taxRate: normalizeTaxRateToPercent(m[4]),
     taxAmount: normalizeDecimal(m[5]),
   };
 }
@@ -657,22 +657,6 @@ function toIsoDate(raw: string | null): string {
   const d = Number(m[3]);
   if (y < 1990 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return "";
   return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-}
-
-/** 税率统一为百分数字符串："0.06" → "6%"，"13%" 原样，非数值原样。 */
-function normalizeTaxRate(raw: string): string {
-  const s = raw.trim();
-  if (!s) return "";
-  if (s.includes("%")) return s;
-  const n = Number(s);
-  if (Number.isFinite(n)) {
-    if (n >= 0 && n < 1) {
-      const pct = Math.round(n * 10000) / 100;
-      return `${pct}%`;
-    }
-    if (n >= 1 && n <= 100) return `${n}%`;
-  }
-  return s;
 }
 
 function joinPath(...parts: string[]): string {
