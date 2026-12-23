@@ -9,6 +9,7 @@ import {
     AddIcon,
     RefreshIcon,
     DeleteIcon,
+    TimeIcon,
 } from "tdesign-icons-react";
 import dayjs from "dayjs"
 import { useLocation, useNavigate } from "react-router"
@@ -22,7 +23,6 @@ import { useConfirm } from "@/hooks/useConfirm"
 import { useStepUp } from "@/lib/step-up"
 import { cn } from "@/lib/utils"
 import { SectionCard } from "@/components/page/section"
-import { parseDate } from "@/components/fields/date-fields"
 import { StatusPill } from "@/components/page/status-pill"
 import { ICON_STYLE } from "@/components/page/styles"
 import {
@@ -31,6 +31,8 @@ import {
     TaxInfoFields,
     type AccountSetFieldsProps,
 } from "./account-set-form"
+import { ChangeStartPeriodModal } from "./change-start-period-modal"
+import { CopyAccountSetModal } from "./copy-account-set-modal"
 import {
     FORM_TABS,
     emptyForm,
@@ -82,6 +84,10 @@ export default function AccountSetsPage() {
     const [formValues, setFormValues] = useState<AccountSetForm>(emptyForm)
     const [formErrors, setFormErrors] = useState<AccountSetErrors>({})
     const [activeTab, setActiveTab] = useState<string>("basic")
+    // 「修改启用期间」弹窗的目标账套；null 表示关闭。
+    const [periodTarget, setPeriodTarget] = useState<AccountSetDto | null>(null)
+    // 「复制账套」弹窗的源账套；null 表示关闭。
+    const [copyTarget, setCopyTarget] = useState<AccountSetDto | null>(null)
 
     const load = useCallback(async () => {
         setLoading(true)
@@ -185,16 +191,6 @@ export default function AccountSetsPage() {
     function openEdit(set: AccountSetDto) {
         setEditing(set)
         fillForm(formFromDto(set))
-        setOpen(true)
-    }
-
-    function openCopy(set: AccountSetDto) {
-        setEditing(null)
-        fillForm({
-            ...formFromDto(set),
-            name: `${set.name ?? ""}（副本）`,
-            startPeriod: set.startPeriod ? parseDate(set.startPeriod) : dayjs().toDate(),
-        })
         setOpen(true)
     }
 
@@ -357,13 +353,19 @@ export default function AccountSetsPage() {
                                     <div className="flex items-center gap-0">
                                         <Button
                                             type="text"
+                                            onClick={() => setPeriodTarget(set)}
+                                            title="修改启用期间"
+                                            icon={<TimeIcon />}
+                                        />
+                                        <Button
+                                            type="text"
                                             onClick={() => openEdit(set)}
                                             title="编辑账套"
                                             icon={<EditIcon />}
                                         />
                                         <Button
                                             type="text"
-                                            onClick={() => openCopy(set)}
+                                            onClick={() => setCopyTarget(set)}
                                             title="复制账套"
                                             icon={<CopyIcon />}
                                         />
@@ -415,6 +417,37 @@ export default function AccountSetsPage() {
                     </div>
                 )}
             </Drawer>
+
+            <ChangeStartPeriodModal
+                open={!!periodTarget}
+                accountSet={periodTarget}
+                onClose={() => setPeriodTarget(null)}
+                onSaved={() => {
+                    void load()
+                    refreshAccountSets()
+                }}
+            />
+
+            <CopyAccountSetModal
+                open={!!copyTarget}
+                accountSet={copyTarget}
+                onClose={() => setCopyTarget(null)}
+                onCreated={(targetId, openAfter) => {
+                    void load()
+                    refreshAccountSets()
+                    if (openAfter && targetId) {
+                        void (async () => {
+                            try {
+                                await new AccountSetsApi(apiConfig(token)).accountSetsIdCurrentPost({ id: targetId })
+                                refreshAccountSets()
+                            } catch {
+                                // 设为当前失败不影响进入；路由已带账套标识。
+                            }
+                            navigate(setPath(targetId, "/app"))
+                        })()
+                    }
+                }}
+            />
 
             {confirmDialog}
         </div>

@@ -38,7 +38,7 @@ internal sealed class ApiHarness : IDisposable
     public AppDbContext NewContext() => _factory.NewContext();
 
     /// <summary>经 POST /AccountSets 建一个独立账套（默认企业准则、编码方案 4-2-2-2、启用期间为当年 1 月）。</summary>
-    public async Task<Guid> CreateAccountSetAsync(string name, AccountingStandard standard = AccountingStandard.Enterprise)
+    public async Task<Guid> CreateAccountSetAsync(string name, AccountingStandard standard = AccountingStandard.Enterprise, int startYear = 2026, int startMonth = 1)
     {
         var response = await Client.PostAsJsonAsync("/AccountSets", new
         {
@@ -47,8 +47,8 @@ internal sealed class ApiHarness : IDisposable
             standard = (int)standard,
             taxpayerType = (int)TaxpayerType.General,
             baseCurrency = "人民币",
-            startYear = 2026,
-            startMonth = 1,
+            startYear,
+            startMonth,
             accountCodingScheme = "4-2-2-2",
             preset = false,
         });

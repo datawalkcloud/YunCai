@@ -15,9 +15,9 @@ public sealed class AuditApiTests : IDisposable
 
     public void Dispose() => _harness.Dispose();
 
-    private async Task<(Guid Set, Guid Bank, Guid Receivable)> SeedBookAsync()
+    private async Task<(Guid Set, Guid Bank, Guid Receivable)> SeedBookAsync(int startYear = 2026, int startMonth = 1)
     {
-        var set = await _harness.CreateAccountSetAsync("审计取数账套");
+        var set = await _harness.CreateAccountSetAsync("审计取数账套", startYear: startYear, startMonth: startMonth);
         var bank = _harness.AddRootAccount(set, "1002", "银行存款");
         var receivable = _harness.AddRootAccount(set, "1122", "应收票据");
         return (set, bank, receivable);
@@ -193,7 +193,7 @@ public sealed class AuditApiTests : IDisposable
     [Fact]
     public async Task ArchiveExcel_CoversTheWholeBookWithItsOwnSheetsAndCounts()
     {
-        var (set, bank, receivable) = await SeedBookAsync();
+        var (set, bank, receivable) = await SeedBookAsync(startYear: 2025);
         await _harness.CreatePostedVoucherAsync(set, "2025-12-31", (bank, 1000m, 0m), (receivable, 0m, 1000m));
         await _harness.CreatePostedVoucherAsync(set, "2026-03-02", (bank, 20m, 0m), (receivable, 0m, 20m));
 

@@ -206,6 +206,9 @@ builder.Services.AddScoped<YunCai.Modules.Archives.Application.ArchiveCategorySe
 builder.Services.AddScoped<YunCai.Modules.Auditing.Application.OperationLogService>();
 builder.Services.AddScoped<YunCai.Modules.Budgets.Application.BudgetService>();
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.ReinitService>();
+builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.AccountSetPeriodService>();
+builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.AccountSetCopyService>();
+builder.Services.AddSingleton<YunCai.Modules.AccountSets.Application.AccountSetCopyJobRunner>();
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.IAccountSetMemberRepository, YunCai.Modules.AccountSets.Infrastructure.AccountSetMemberRepository>();
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Domain.IAccountSetRoleRepository, YunCai.Modules.AccountSets.Infrastructure.AccountSetRoleRepository>();
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.RoleService>();

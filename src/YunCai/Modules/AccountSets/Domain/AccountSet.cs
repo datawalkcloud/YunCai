@@ -462,13 +462,19 @@ namespace YunCai.Modules.AccountSets.Domain
         }
 
         /// <summary>
-        /// 制单前置校验：日期不得落在已结账期间，凭证字须取自账套维护的凭证字列表。
+        /// 制单前置校验：日期不得早于启用期间、也不得落在已结账期间，凭证字须取自账套维护的凭证字列表。
         /// 手工制单、由单据批量出票（发票 / 无票业务）共用同一套判据与文案，
         /// 否则不同入口会出现「这边拦、那边放行」的口径分裂。
         /// </summary>
         /// <exception cref="InvalidOperationException">期间已结账，或凭证字不在账套列表中。</exception>
         public void GuardVoucherBookable(string word, DateOnly date)
         {
+            if (date.Year * 100 + date.Month < StartPeriodKey())
+            {
+                throw new InvalidOperationException(
+                    $"{date.Year:D4}-{date.Month:D2} 早于账套启用期间（{StartPeriodText()}），不能录入凭证。");
+            }
+
             if (IsDateClosed(date))
             {
                 throw new InvalidOperationException($"{date.Year:D4}-{date.Month:D2} 期间已结账，不能再录入凭证。");
@@ -600,6 +606,43 @@ namespace YunCai.Modules.AccountSets.Domain
             var previous = month == 1 ? (year - 1) * 100 + 12 : year * 100 + (month - 1);
             CarriedPeriod = previous < StartYear * 100 + StartMonth ? 0 : previous;
         }
+
+        /// <summary>
+        /// 修改启用会计期间（精确到年月）。用于建账时间填错的纠正与同类复用。
+        /// 期间下界改动会牵动结转/结账进度、账簿与报表的期间范围，因此要求先撤销全部结转与结账再改：
+        /// 已结转 / 已结账时直接拒绝，由调用方引导先「反结账、撤销结转」。
+        /// 业务数据层面的校验（最早凭证是否落在新启用期之外、期初是否需重核对）由应用层负责。
+        /// </summary>
+        /// <exception cref="ArgumentException">年 / 月越界。</exception>
+        /// <exception cref="InvalidOperationException">尚未反结账或撤销结转。</exception>
+        public void ChangeStartPeriod(int year, int month)
+        {
+            if (year < 1900 || year > 9999)
+            {
+                throw new ArgumentException("启用年份不合法。");
+            }
+
+            if (month < 1 || month > 12)
+            {
+                throw new ArgumentException("启用月份必须在 1 到 12 之间。");
+            }
+
+            if (ClosedPeriod != 0)
+            {
+                throw new InvalidOperationException($"已结账至 {ClosedPeriodText()}，请先反结账后再修改启用期间。");
+            }
+
+            if (CarriedPeriod != 0)
+            {
+                throw new InvalidOperationException($"已结转损益至 {CarriedPeriodText()}，请先撤销结转后再修改启用期间。");
+            }
+
+            StartYear = year;
+            StartMonth = month;
+        }
+
+        /// <summary>启用期间的期间标识（yyyyMM 整数），用于与凭证 / 业务日期比较。</summary>
+        public int StartPeriodKey() => StartYear * 100 + StartMonth;
 
         /// <summary>设为当前账套。互斥性（同一时刻仅一个当前账套）由应用层保证。</summary>
         public void MarkAsCurrent() => IsCurrent = true;
