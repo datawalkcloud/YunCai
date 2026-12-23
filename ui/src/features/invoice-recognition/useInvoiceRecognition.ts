@@ -199,6 +199,10 @@ export function useInvoiceRecognition({ accountSetId, direction, onComplete }: U
                 duplicate++;
                 return { ...x, status: "duplicate" as const, serverIssues: r.issues };
               }
+              if (r.issues.length > 0 && r.issues.every((i) => i.code === "CONFIRMATION_REQUIRED")) {
+                // 纯确认类拒绝（账套无税号等）：退回「待确认」，校对编辑器勾选确认后可重新提交，不得判死为失败。
+                return { ...x, status: "needs-review" as const, serverIssues: r.issues };
+              }
               failed++;
               return { ...x, status: "failed" as const, serverIssues: r.issues };
             });

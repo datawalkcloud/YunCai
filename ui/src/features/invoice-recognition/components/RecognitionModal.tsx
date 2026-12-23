@@ -3,7 +3,7 @@ import { Modal, Button, Table, Tag, Tabs, Select, Space, Typography, Upload, Ale
 import { InboxOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import { useInvoiceRecognition } from "../useInvoiceRecognition";
-import type { StatusItem, InvoiceStatus, InvoiceDraft } from "../types";
+import type { StatusItem, InvoiceStatus, InvoiceDraft, RecognitionIssue } from "../types";
 import type { InvoiceDirection } from "../api";
 
 const { Text } = Typography;
@@ -47,7 +47,7 @@ export const RecognitionModal: React.FC<RecognitionModalProps> = ({
 }) => {
   const [filter, setFilter] = useState<string>("all");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [editingDraft, setEditingDraft] = useState<InvoiceDraft | null>(null);
+  const [editingRow, setEditingRow] = useState<StatusItem | null>(null);
 
   const {
     items,
@@ -78,7 +78,7 @@ export const RecognitionModal: React.FC<RecognitionModalProps> = ({
   const handleFiles = useCallback(
     (fileList: File[]) => {
       setSelectedIds(new Set());
-      setEditingDraft(null);
+      setEditingRow(null);
       parseFiles(fileList);
     },
     [parseFiles],
@@ -119,7 +119,7 @@ export const RecognitionModal: React.FC<RecognitionModalProps> = ({
   const handleClose = useCallback(() => {
     reset();
     setSelectedIds(new Set());
-    setEditingDraft(null);
+    setEditingRow(null);
     onClose();
   }, [reset, onClose]);
 
@@ -142,7 +142,7 @@ export const RecognitionModal: React.FC<RecognitionModalProps> = ({
       ellipsis: true,
       render: (no: string, row) =>
         row.status !== "failed" ? (
-          <a onClick={() => setEditingDraft(row.draft)}>{no || "(空)"}</a>
+          <a onClick={() => setEditingRow(row)}>{no || "(空)"}</a>
         ) : (
           <Text type="danger">{no || "(解析失败)"}</Text>
         ),
@@ -210,23 +210,24 @@ export const RecognitionModal: React.FC<RecognitionModalProps> = ({
     },
   ];
 
-  if (editingDraft) {
+  if (editingRow) {
     return (
       <Modal
         title="校对发票"
         open={open}
-        onCancel={() => setEditingDraft(null)}
+        onCancel={() => setEditingRow(null)}
         width={900}
         footer={null}
       >
         <DraftEditor
-          draft={editingDraft}
+          draft={editingRow.draft}
           direction={direction}
+          serverIssues={editingRow.serverIssues}
           onChange={(patch) => {
-            updateDraft(editingDraft.clientId, patch);
-            setEditingDraft({ ...editingDraft, ...patch });
+            updateDraft(editingRow.draft.clientId, patch);
+            setEditingRow({ ...editingRow, draft: { ...editingRow.draft, ...patch } });
           }}
-          onToggleConfirm={(key) => toggleConfirmation(editingDraft.clientId, key)}
+          onToggleConfirm={(key) => toggleConfirmation(editingRow.draft.clientId, key)}
         />
       </Modal>
     );
@@ -304,15 +305,23 @@ export const RecognitionModal: React.FC<RecognitionModalProps> = ({
 interface DraftEditorProps {
   draft: InvoiceDraft;
   direction: InvoiceDirection;
+  serverIssues: RecognitionIssue[];
   onChange: (patch: Partial<InvoiceDraft>) => void;
   onToggleConfirm: (key: "missingTaxNo" | "taxRounding") => void;
 }
 
-const DraftEditor: React.FC<DraftEditorProps> = ({ draft, direction, onChange, onToggleConfirm }) => {
+const DraftEditor: React.FC<DraftEditorProps> = ({ draft, direction, serverIssues, onChange, onToggleConfirm }) => {
   const partnerLabel = direction === 2 ? "销售方（供应商）" : "购买方（客户）";
   const partner = direction === 2 ? draft.seller : draft.buyer;
   const selfLabel = direction === 2 ? "购买方（本单位）" : "销售方（本单位）";
   const self = direction === 2 ? draft.buyer : draft.seller;
+
+  // 服务端确认类拒绝（field 空 = 税号类；field 含 taxAmount = 尾差类）也要能在校对里勾选，否则失败无门可回。
+  const serverTaxNoConfirm = serverIssues.some((i) => i.code === "CONFIRMATION_REQUIRED" && !i.field);
+  const serverRoundingConfirm = serverIssues.some(
+    (i) => i.code === "CONFIRMATION_REQUIRED" && (i.field ?? "").includes("taxAmount"),
+  );
+  const draftTaxNoMissing = !draft.buyer.taxNo || !draft.seller.taxNo;
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
@@ -351,7 +360,7 @@ const DraftEditor: React.FC<DraftEditorProps> = ({ draft, direction, onChange, o
           <Input value={draft.remark ?? ""} onChange={(e) => onChange({ remark: e.target.value || null })} />
         </div>
 
-        {draft.issues.filter((i) => i.code === "PARSE_INCOMPLETE" && i.field?.includes("taxAmount")).length > 0 && (
+        {(draft.issues.some((i) => i.code === "PARSE_INCOMPLETE" && i.field?.includes("taxAmount")) || serverRoundingConfirm) && (
           <div style={{ marginTop: 8 }}>
             <Checkbox
               checked={draft.confirmations.has("taxRounding")}
@@ -362,7 +371,7 @@ const DraftEditor: React.FC<DraftEditorProps> = ({ draft, direction, onChange, o
           </div>
         )}
 
-        {(!draft.buyer.taxNo || !draft.seller.taxNo) && (
+        {(draftTaxNoMissing || serverTaxNoConfirm) && (
           <div style={{ marginTop: 8 }}>
             <Checkbox
               checked={draft.confirmations.has("missingTaxNo")}
