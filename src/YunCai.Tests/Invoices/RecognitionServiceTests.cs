@@ -167,6 +167,24 @@ public sealed class RecognitionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Confirm_NoAccountTaxpayer_CreatesWithoutConfirmation()
+    {
+        // 账套未设置纳税人识别号：不做主体对碰、不设确认闸门，直接放行（2026-12-23 定）。
+        var res = await _service.ConfirmAsync(_accountSet.Id, new RecognitionConfirmRequest
+        {
+            Direction = 2,
+            Items = [BuildItem(
+                invoiceNo: "NOTAXGATE1",
+                buyer: ("测试购买方", "BUYERTAX001"),
+                seller: ("测试销售方", "SELLERTAX002"),
+                totals: ("100.00", "13.00", "113.00"),
+                lines: [("商品", "100.00", "13", "13.00")])],
+        });
+
+        Assert.Equal("created", res.Results[0].Status);
+    }
+
+    [Fact]
     public async Task Confirm_TotalMismatch_Rejected()
     {
         SetTaxpayer("BUYERTAX001");

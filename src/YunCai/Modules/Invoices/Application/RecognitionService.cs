@@ -237,13 +237,7 @@ namespace YunCai.Modules.Invoices.Application
             var ownTaxNo = taxpayerNumber?.Trim().ToUpperInvariant();
             if (string.IsNullOrEmpty(ownTaxNo))
             {
-                if (!item.Confirmations.Contains("missingTaxNo"))
-                {
-                    issues.Add(Issue("CONFIRMATION_REQUIRED",
-                        field: null,
-                        message: "账套未设置纳税人识别号，请逐票确认。"));
-                }
-
+                // 账套未设置纳税人识别号：不做主体对碰，直接放行（2026-12-23 定，不设确认闸门）。
                 return;
             }
 
