@@ -73,3 +73,8 @@ binVerify*/
 .playwright-cli/
 /posters/
 /docs/assets/yuncai-open-source-poster.png
+
+# OCR/pdfjs 引擎资源由 vite 构建插件从 node_modules 复制，不入库；lang 语言包为唯一事实来源须入库
+ui/public/vendor/pdfjs/
+ui/public/vendor/tesseract/worker.min.js
+ui/public/vendor/tesseract/core/

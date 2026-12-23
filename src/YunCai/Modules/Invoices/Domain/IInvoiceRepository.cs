@@ -24,6 +24,13 @@ namespace YunCai.Modules.Invoices.Domain
         /// <summary>新增发票。</summary>
         Task AddAsync(Invoice invoice, CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// 新增并提交一次工作单元（识别导入逐票落库用）。
+        /// 仅当冲突来自「账套+方向+票号」唯一索引时返回 false（实体已分离，不再出现在后续提交）；
+        /// 其他数据库异常原样上抛。数据库异常类型只在 Infrastructure 解释，Application 不感知。
+        /// </summary>
+        Task<bool> TryAddAndSaveAsync(Invoice invoice, CancellationToken cancellationToken = default);
+
         /// <summary>删除发票（明细行级联清除）。</summary>
         void Remove(Invoice invoice);
 

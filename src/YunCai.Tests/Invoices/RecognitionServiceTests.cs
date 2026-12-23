@@ -212,6 +212,101 @@ public sealed class RecognitionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Confirm_LineTaxInconsistentWithRate_Rejected()
+    {
+        SetTaxpayer("BUYERTAX001");
+
+        // 评审 P0-2：三合计内部一致（100 + 50 = 150），但行税额与金额×税率（100@13% 应为 13.00）严重不符。
+        var res = await _service.ConfirmAsync(_accountSet.Id, new RecognitionConfirmRequest
+        {
+            Direction = 2,
+            Items = [BuildItem(
+                invoiceNo: "LINETAX01",
+                buyer: ("购买方", "BUYERTAX001"),
+                seller: ("销售方", "SELLER001"),
+                totals: ("100.00", "50.00", "150.00"),
+                lines: [("货", "100.00", "13", "50.00")])],
+        });
+
+        Assert.Equal("rejected", res.Results[0].Status);
+        Assert.Contains(res.Results[0].Issues, x => x.Code == "INVALID_LINE" && x.Field == "lines[0].taxAmount");
+        Assert.Empty(_db.Context.Invoices);
+    }
+
+    [Fact]
+    public async Task Confirm_LineTaxOneCentOff_RequiresConfirmationThenCreates()
+    {
+        SetTaxpayer("BUYERTAX001");
+
+        // 行税额与金额×税率差 1 分（100@13% = 13.00，票面 13.01），票面原值优先：未确认拒绝，带 taxRounding 通过。
+        var item = new Func<string[], RecognitionInvoiceItem>(confirms => BuildItem(
+            invoiceNo: "LINECENT01",
+            buyer: ("购买方", "BUYERTAX001"),
+            seller: ("销售方", "SELLER001"),
+            totals: ("100.00", "13.01", "113.01"),
+            lines: [("货", "100.00", "13", "13.01")],
+            confirmations: confirms));
+
+        var unconfirmed = await _service.ConfirmAsync(_accountSet.Id, new RecognitionConfirmRequest
+        {
+            Direction = 2,
+            Items = [item([])],
+        });
+        Assert.Equal("rejected", unconfirmed.Results[0].Status);
+        Assert.Contains(unconfirmed.Results[0].Issues,
+            x => x.Code == "CONFIRMATION_REQUIRED" && x.Field == "lines[0].taxAmount");
+        Assert.Empty(_db.Context.Invoices);
+
+        var confirmed = await _service.ConfirmAsync(_accountSet.Id, new RecognitionConfirmRequest
+        {
+            Direction = 2,
+            Items = [item(["taxRounding"])],
+        });
+        Assert.Equal("created", confirmed.Results[0].Status);
+    }
+
+    [Fact]
+    public async Task Confirm_RateZeroWithNonzeroTax_Rejected()
+    {
+        SetTaxpayer("BUYERTAX001");
+
+        var res = await _service.ConfirmAsync(_accountSet.Id, new RecognitionConfirmRequest
+        {
+            Direction = 2,
+            Items = [BuildItem(
+                invoiceNo: "ZERO01",
+                buyer: ("购买方", "BUYERTAX001"),
+                seller: ("销售方", "SELLER001"),
+                totals: ("100.00", "5.00", "105.00"),
+                lines: [("免税货", "100.00", "0", "5.00")])],
+        });
+
+        Assert.Equal("rejected", res.Results[0].Status);
+        Assert.Contains(res.Results[0].Issues, x => x.Code == "INVALID_LINE" && x.Field == "lines[0].taxAmount");
+    }
+
+    [Fact]
+    public async Task Confirm_BothPartiesMatchOwnTaxNo_Rejected()
+    {
+        SetTaxpayer("SAMETAX99");
+
+        // 购销双方税号同时命中账套税号：无法判定主体，拒绝转人工。
+        var res = await _service.ConfirmAsync(_accountSet.Id, new RecognitionConfirmRequest
+        {
+            Direction = 2,
+            Items = [BuildItem(
+                invoiceNo: "BOTH001",
+                buyer: ("购买方", "SAMETAX99"),
+                seller: ("销售方", "SAMETAX99"),
+                totals: ("100.00", "13.00", "113.00"),
+                lines: [("货", "100.00", "13", "13.00")])],
+        });
+
+        Assert.Equal("rejected", res.Results[0].Status);
+        Assert.Contains(res.Results[0].Issues, x => x.Code == "TAXPAYER_MISMATCH");
+    }
+
+    [Fact]
     public async Task Confirm_UnsupportedType_Rejected()
     {
         SetTaxpayer("BUYERTAX001");

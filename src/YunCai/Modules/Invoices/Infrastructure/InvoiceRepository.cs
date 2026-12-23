@@ -1,6 +1,7 @@
 using YunCai.Modules.Invoices.Domain;
 using YunCai.SharedKernel.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace YunCai.Modules.Invoices.Infrastructure
 {
@@ -72,6 +73,47 @@ namespace YunCai.Modules.Invoices.Infrastructure
         public async Task AddAsync(Invoice invoice, CancellationToken cancellationToken = default)
         {
             await _context.Invoices.AddAsync(invoice, cancellationToken);
+        }
+
+        /// <summary>票号唯一索引名（EF 默认按属性命名，迁移已固化，设计文档 §7.3）。</summary>
+        private const string InvoiceNoUniqueIndex = "IX_invoices_account_set_id_direction_invoice_no";
+
+        public async Task<bool> TryAddAndSaveAsync(Invoice invoice, CancellationToken cancellationToken = default)
+        {
+            await _context.Invoices.AddAsync(invoice, cancellationToken);
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+            catch (DbUpdateException ex) when (IsInvoiceNoUniqueViolation(ex))
+            {
+                // EF 在 SaveChanges 失败后仍跟踪 Added 实体，必须显式分离，避免残行进入下一票提交。
+                _context.Invoices.Remove(invoice);
+                return false;
+            }
+            catch (DbUpdateException)
+            {
+                _context.Invoices.Remove(invoice);
+                throw;
+            }
+        }
+
+        /// <summary>只把该票号唯一索引的 23505 映射为重复；其他约束冲突一律不算。</summary>
+        private static bool IsInvoiceNoUniqueViolation(DbUpdateException ex)
+        {
+            var inner = ex.InnerException;
+            while (inner is not null)
+            {
+                if (inner is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: InvoiceNoUniqueIndex })
+                {
+                    return true;
+                }
+
+                inner = inner.InnerException;
+            }
+
+            return false;
         }
 
         public void Remove(Invoice invoice)

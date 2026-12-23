@@ -1,9 +1,7 @@
 using System.Globalization;
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Invoices.Domain;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 
 namespace YunCai.Modules.Invoices.Application
 {
@@ -108,16 +106,8 @@ namespace YunCai.Modules.Invoices.Application
                 // 3. 方向 & 主体校验
                 ValidatePartyMatch(item, direction, taxpayerNumber, issues);
 
-                // 4. 行校验 + 合计校验
-                List<Invoice.LineDraft>? drafts = null;
-                if (parsed.Success && issues.Count == 0)
-                {
-                    drafts = ValidateLines(item, parsed, issues);
-                }
-                else if (parsed.Success)
-                {
-                    drafts = ValidateLines(item, parsed, issues);
-                }
+                // 4. 行校验 + 合计校验（票面金额解析失败时内部仍收集行级问题，仅跳过合计对碰）
+                var drafts = ValidateLines(item, parsed, issues);
 
                 if (issues.Count > 0)
                 {
@@ -182,13 +172,8 @@ namespace YunCai.Modules.Invoices.Application
                     continue;
                 }
 
-                // 7. 保存（独立 SaveChanges，失败不留残行）
-                try
-                {
-                    await _invoiceRepository.AddAsync(invoice, ct);
-                    await _invoiceRepository.SaveChangesAsync(ct);
-                }
-                catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+                // 7. 保存（逐票独立提交；票号唯一索引冲突映射为 duplicate，其余数据库异常由仓储上抛）
+                if (!await _invoiceRepository.TryAddAndSaveAsync(invoice, ct))
                 {
                     results.Add(new RecognitionResult
                     {
@@ -196,13 +181,7 @@ namespace YunCai.Modules.Invoices.Application
                         Status = "duplicate",
                         Issues = [Issue("DUPLICATE", $"发票号码「{normalizedNo}」与已有记录冲突。")],
                     });
-                    DetachFailedEntity(invoice);
                     continue;
-                }
-                catch (DbUpdateException)
-                {
-                    DetachFailedEntity(invoice);
-                    throw;
                 }
 
                 results.Add(new RecognitionResult
@@ -286,6 +265,15 @@ namespace YunCai.Modules.Invoices.Application
             var matchBuyer = !string.IsNullOrEmpty(buyerNo) && buyerNo == ownTaxNo;
             var matchSeller = !string.IsNullOrEmpty(sellerNo) && sellerNo == ownTaxNo;
 
+            // 购销双方税号同时命中账套税号：无法判定主体归属，一律拒绝转人工（设计文档 §2 主体判断）。
+            if (matchBuyer && matchSeller)
+            {
+                issues.Add(Issue("TAXPAYER_MISMATCH",
+                    field: null,
+                    "购销双方税号均匹配账套纳税人识别号，无法判定开票主体，请人工核对发票与账套。"));
+                return;
+            }
+
             if (direction == InvoiceDirection.Purchase)
             {
                 if (!matchBuyer && !matchSeller)
@@ -351,6 +339,29 @@ namespace YunCai.Modules.Invoices.Application
                 {
                     issues.Add(Issue("INVALID_LINE", $"lines[{i}].taxAmount", "行税额不得为负。"));
                     continue;
+                }
+
+                // 逐行口径校验（设计文档 §5）：参考税额 = round(行金额 × 税率 ÷ 100, 2)。
+                // 税率 0 且税额非零按识别错误拒绝；差 1 分须 taxRounding 确认保留票面原值；差 >1 分拒绝。
+                if (taxRate == 0m && taxAmount != 0m)
+                {
+                    issues.Add(Issue("INVALID_LINE", $"lines[{i}].taxAmount", "行税率为 0 但税额非零，请核对票面后人工录入。"));
+                    continue;
+                }
+
+                var referenceTax = Math.Round(amount * taxRate / 100m, 2, MidpointRounding.AwayFromZero);
+                var lineDiff = Math.Abs(taxAmount - referenceTax);
+                if (lineDiff > 0.01m)
+                {
+                    issues.Add(Issue("INVALID_LINE", $"lines[{i}].taxAmount",
+                        $"行税额 {taxAmount} 与金额×税率应得 {referenceTax} 相差 {lineDiff:F2}，超出 1 分容差。"));
+                    continue;
+                }
+
+                if (lineDiff > 0m && !item.Confirmations.Contains("taxRounding"))
+                {
+                    issues.Add(Issue("CONFIRMATION_REQUIRED", $"lines[{i}].taxAmount",
+                        $"行 {i + 1} 税额与金额×税率差 1 分，请确认保留票面原值。"));
                 }
 
                 decimal? quantity = null;
@@ -511,30 +522,5 @@ namespace YunCai.Modules.Invoices.Application
         };
 
         private static RecognitionIssue Issue(string code, string message) => Issue(code, null, message);
-
-        private static bool IsUniqueViolation(DbUpdateException ex)
-        {
-            var inner = ex.InnerException;
-            while (inner is not null)
-            {
-                if (inner is PostgresException pg && pg.SqlState == "23505")
-                {
-                    return true;
-                }
-
-                inner = inner.InnerException;
-            }
-
-            return false;
-        }
-
-        /// <summary>
-        /// 失败后从 DbContext 分离实体，避免 Added 状态进入下一票的 SaveChanges。
-        /// EF Core 在 SaveChanges 失败后仍跟踪 Added 实体，必须显式 Detach。
-        /// </summary>
-        private void DetachFailedEntity(Invoice invoice)
-        {
-            _invoiceRepository.Remove(invoice);
-        }
     }
 }
