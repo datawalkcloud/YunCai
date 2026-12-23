@@ -62,16 +62,16 @@ namespace YunCai.Modules.AccountSets.Application
             return job.Snapshot();
         }
 
-        /// <summary>轮询作业。内存里没有（多为服务重启）即视为失效。</summary>
-        public CopyJobDto? Get(Guid jobId)
+        /// <summary>轮询作业。仅作业归属者（同来源账套 + 同提交人）可见；否则与「不存在」同样返回 null，避免越权探测他人作业。</summary>
+        public CopyJobDto? Get(Guid jobId, Guid accountSetId, string userId)
         {
-            return _jobs.TryGetValue(jobId, out var job) ? job.Snapshot() : null;
+            return _jobs.TryGetValue(jobId, out var job) && job.BelongsTo(accountSetId, userId) ? job.Snapshot() : null;
         }
 
-        /// <summary>重试一个已失败的作业：用原参数重新入队。</summary>
-        public CopyJobDto? Retry(Guid jobId)
+        /// <summary>重试一个已失败的作业：仅归属者可触发，用原参数重新入队。</summary>
+        public CopyJobDto? Retry(Guid jobId, Guid accountSetId, string userId)
         {
-            if (!_jobs.TryGetValue(jobId, out var job) || job.Status != CopyJobStatus.Failed)
+            if (!_jobs.TryGetValue(jobId, out var job) || !job.BelongsTo(accountSetId, userId) || job.Status != CopyJobStatus.Failed)
             {
                 return null;
             }
@@ -151,6 +151,10 @@ namespace YunCai.Modules.AccountSets.Application
             public string UserId { get; }
             public string? Phone { get; }
             public string DisplayName { get; }
+
+            /// <summary>作业归属：来源账套与提交人须同时匹配，防止跨账套 / 跨用户探测或重试他人作业。</summary>
+            public bool BelongsTo(Guid sourceAccountSetId, string userId)
+                => SourceId == sourceAccountSetId && string.Equals(UserId, userId, StringComparison.Ordinal);
 
             public CopyJobStatus Status { get; private set; } = CopyJobStatus.Running;
             public int TotalTables { get; private set; }

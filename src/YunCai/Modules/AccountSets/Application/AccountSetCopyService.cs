@@ -40,7 +40,7 @@ namespace YunCai.Modules.AccountSets.Application
         private static readonly string[] OrderedTables =
         {
             "accounts", "currencies", "voucher_words", "entry_categories", "assist_categories", "assist_columns",
-            "assist_items", "account_assist_types", "account_currencies", "account_opening_assist_lines", "fixed_asset_categories",
+            "assist_items", "account_assist_types", "account_currencies", "fixed_asset_categories",
             "fixed_asset_voucher_settings", "salary_voucher_settings", "employees", "insurance_items",
             "employee_insurances", "voucher_templates", "voucher_template_lines", "closing_templates",
             "closing_template_lines", "cash_flow_formulas", "custom_reports", "archive_categories", "journals",
@@ -61,7 +61,6 @@ namespace YunCai.Modules.AccountSets.Application
             ["assist_items"] = [("parent_id", "assist_items")],
             ["account_assist_types"] = [("account_id", "accounts")],
             ["account_currencies"] = [("account_id", "accounts"), ("currency_id", "currencies")],
-            ["account_opening_assist_lines"] = [("account_id", "accounts"), ("currency_id", "currencies")],
             ["entry_categories"] = [("voucher_subject_id", "accounts"), ("parent_id", "entry_categories")],
             ["fixed_asset_categories"] = [("subject_account_id", "accounts")],
             ["fixed_asset_voucher_settings"] =
@@ -108,14 +107,18 @@ namespace YunCai.Modules.AccountSets.Application
             "expense_bills", "budgets", "budget_lines",
         };
 
-        /// <summary>目标账套需要从源账套原样搬过去的配置列（不含主键、当前标记与任何税局凭据）。</summary>
+        /// <summary>
+        /// 目标账套需要从源账套搬过去的配置列。
+        /// 不含主键、当前标记、任何税局凭据；也不含 name / company_name / start_year / start_month——
+        /// 这几项是用户建副本时指定的（新名称、新启用期间），绝不能用源账套覆盖回去。
+        /// </summary>
         private static readonly string[] ConfigColumns =
         {
-            "name", "company_name", "standard", "taxpayer_type", "base_currency", "start_year", "start_month",
+            "standard", "taxpayer_type", "base_currency",
             "account_coding_scheme", "taxpayer_number", "vat_rate", "income_tax_rate", "city_build_tax_rate",
             "education_surcharge_rate", "local_education_surcharge_rate", "voucher_words", "enabled_assist_types",
             "assets_module_enabled", "funds_module_enabled", "voucher_audit_required", "balance_assist_scope",
-            "unit_decimal_places", "is_export_enterprise", "is_current", "created_at",
+            "unit_decimal_places", "is_export_enterprise", "created_at",
         };
 
         /// <summary>
@@ -390,13 +393,6 @@ namespace YunCai.Modules.AccountSets.Application
             List<Dictionary<string, object?>> rows;
             if (accountScoped)
             {
-                // 基础资料模式不留任何期初，辅助期初明细整表跳过（等价于源无明细）。
-                if (mode == AccountSetCopyMode.Basic && table == "account_opening_assist_lines")
-                {
-                    idMaps[table] = new Dictionary<Guid, Guid>();
-                    return 0;
-                }
-
                 rows = await ReadRowsAsync(conn, tx, table, columns, "account_set_id", new[] { sourceId }, cancellationToken);
             }
             else if (ChildScope.TryGetValue(table, out var scope) && idMaps.TryGetValue(scope.ParentTable, out var parentMap))
@@ -455,28 +451,22 @@ namespace YunCai.Modules.AccountSets.Application
                     }
                 }
 
-                // 辅助期初明细的 combo_key 里内嵌「维度:档案ID」，不是普通列，须把档案 ID 逐个换成副本新主键后重新归一。
-                if (table == "account_opening_assist_lines"
-                    && idMaps.TryGetValue("assist_items", out var assistMap)
-                    && row.TryGetValue("combo_key", out var comboRaw) && comboRaw is string comboKey && comboKey.Length > 0)
-                {
-                    var refs2 = new List<YunCai.Modules.Assist.Domain.AssistRef>();
-                    foreach (var r in YunCai.Modules.Accounting.Domain.OpeningAssistCombo.Parse(comboKey))
-                    {
-                        // 档案不在本次副本映射内（历史孤儿引用）时原样保留，避免误改；跨账套脏数据由读取侧过滤。
-                        refs2.Add(assistMap.TryGetValue(r.ItemId, out var newItemId) ? r with { ItemId = newItemId } : r);
-                    }
-
-                    row["combo_key"] = YunCai.Modules.Accounting.Domain.OpeningAssistCombo.Normalize(refs2);
-                }
-
                 // 基础资料模式抹掉期初，得到干净的新账；带期初 / 完整保留。
+                // accounts 除期初余额/数量外，还有本年累计借贷（opening_debit_accum / opening_credit_accum），一并清零避免新账带旧累计额。
                 if (mode == AccountSetCopyMode.Basic)
                 {
                     if (table == "accounts")
                     {
                         row["opening_balance"] = 0m;
                         row["opening_quantity"] = 0m;
+                        if (columns.Contains("opening_debit_accum"))
+                        {
+                            row["opening_debit_accum"] = null;
+                        }
+                        if (columns.Contains("opening_credit_accum"))
+                        {
+                            row["opening_credit_accum"] = null;
+                        }
                     }
                     else if (table == "journals")
                     {
@@ -532,6 +522,18 @@ namespace YunCai.Modules.AccountSets.Application
             cmd.Parameters.AddWithValue("target", targetId);
             cmd.Parameters.AddWithValue("source", sourceId);
             await cmd.ExecuteNonQueryAsync(cancellationToken);
+
+            // 完整复制须原样带上结转 / 结账进度（历史凭证与进度是配套的）；基础 / 带期初是干净新账，保持 0。
+            if (mode == AccountSetCopyMode.Full
+                && targetColumns.Contains("carried_period") && targetColumns.Contains("closed_period"))
+            {
+                await using var progress = new NpgsqlCommand(
+                    "UPDATE \"account_sets\" t SET \"carried_period\" = s.\"carried_period\", \"closed_period\" = s.\"closed_period\" "
+                    + "FROM \"account_sets\" s WHERE t.\"id\" = @target AND s.\"id\" = @source", conn, tx);
+                progress.Parameters.AddWithValue("target", targetId);
+                progress.Parameters.AddWithValue("source", sourceId);
+                await progress.ExecuteNonQueryAsync(cancellationToken);
+            }
 
             // 目标账套不继承当前标记；是否设为当前由用户后续决定。
             await using var clear = new NpgsqlCommand("UPDATE \"account_sets\" SET \"is_current\" = false WHERE \"id\" = @target", conn, tx);

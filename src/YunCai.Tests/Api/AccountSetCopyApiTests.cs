@@ -124,4 +124,24 @@ public sealed class AccountSetCopyApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact]
+    public async Task GetJob_UnderDifferentAccountSet_IsNotFound()
+    {
+        var source = await _harness.CreateAccountSetAsync("归属校验源");
+        var other = await _harness.CreateAccountSetAsync("归属校验他账");
+
+        var submit = await _harness.Client.PostAsJsonAsync($"/accountsets/{source}/copy/jobs", new { name = "归属副本", mode = 1 });
+        submit.EnsureSuccessStatusCode();
+        using var sub = System.Text.Json.JsonDocument.Parse(await submit.Content.ReadAsStringAsync());
+        var jobId = sub.RootElement.GetProperty("jobId").GetGuid();
+
+        // 用别的账套路由轮询同一 jobId：归属校验应拒绝（等价于不存在），不泄露他人作业。
+        var viaOther = await _harness.Client.GetAsync($"/accountsets/{other}/copy/jobs/{jobId}");
+        Assert.Equal(HttpStatusCode.NotFound, viaOther.StatusCode);
+
+        // 用正确来源账套轮询则可见。
+        var viaSource = await _harness.Client.GetAsync($"/accountsets/{source}/copy/jobs/{jobId}");
+        Assert.Equal(HttpStatusCode.OK, viaSource.StatusCode);
+    }
 }

@@ -92,24 +92,34 @@ namespace YunCai.Modules.AccountSets.Api
             return Accepted(snapshot);
         }
 
-        /// <summary>轮询复制作业进度与结果。</summary>
+        /// <summary>轮询复制作业进度与结果。仅作业归属者（同来源账套 + 同提交人）可见。</summary>
         [HttpGet("jobs/{jobId:guid}")]
-        public ActionResult<CopyJobDto> GetJob(Guid jobId)
+        public ActionResult<CopyJobDto> GetJob(Guid accountSetId, Guid jobId)
         {
-            var snapshot = _jobRunner.Get(jobId);
+            if (CurrentUserId is not { } userId)
+            {
+                return Unauthorized();
+            }
+
+            var snapshot = _jobRunner.Get(jobId, accountSetId, userId);
             return snapshot is null
-                ? NotFound(new { message = "该复制任务已失效（可能服务重启），请重新发起复制。" })
+                ? NotFound(new { message = "该复制任务不存在、已失效（可能服务重启），或不属于当前账套。" })
                 : Ok(snapshot);
         }
 
-        /// <summary>重试一个失败的复制作业（用原参数重新入队）。需二次验证。</summary>
+        /// <summary>重试一个失败的复制作业（用原参数重新入队）。仅归属者可触发，需二次验证。</summary>
         [HttpPost("jobs/{jobId:guid}/retry")]
         [RequireStepUp]
-        public ActionResult<CopyJobDto> Retry(Guid jobId)
+        public ActionResult<CopyJobDto> Retry(Guid accountSetId, Guid jobId)
         {
-            var snapshot = _jobRunner.Retry(jobId);
+            if (CurrentUserId is not { } userId)
+            {
+                return Unauthorized();
+            }
+
+            var snapshot = _jobRunner.Retry(jobId, accountSetId, userId);
             return snapshot is null
-                ? BadRequest(new { message = "找不到该任务，或它当前不可重试。" })
+                ? BadRequest(new { message = "找不到该任务、它不属于当前账套，或当前不可重试。" })
                 : Accepted(snapshot);
         }
     }
