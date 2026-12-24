@@ -88,7 +88,13 @@ namespace YunCai.Modules.Accounting.Application
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
             var current = await _openingBalanceService.GetAsync(accountSetId, cancellationToken);
-            var existing = current.Rows.Where(r => r.IsLeaf).ToDictionary(r => r.AccountId, r => r.OpeningBalance);
+            var rowsById = current.Rows.Where(r => r.IsLeaf).ToDictionary(r => r.AccountId, r => r);
+            var existing = rowsById.ToDictionary(kv => kv.Key, kv => kv.Value.OpeningBalance);
+            // 已有持久辅助明细的科目（含真实档案行，非占位空组合）：导入总额会覆盖，按设计拒绝。
+            var accountsWithAssistDetail = current.Rows
+                .Where(r => r.IsAssistAccounted && r.AssistRows.Any(a => a.Id != Guid.Empty))
+                .Select(r => r.AccountId)
+                .ToHashSet();
 
             var items = new List<OpeningBalanceItem>();
             var failures = new List<OpeningBalanceImportFailureDto>();
@@ -117,7 +123,53 @@ namespace YunCai.Modules.Accounting.Application
                 }
 
                 var amount = ToBalance(row, account);
-                items.Add(new OpeningBalanceItem { AccountId = account.Id, Amount = amount });
+                // 保留该科目现有数量/借贷累计：旧模板只带金额，不得把已有数量/累计清零（设计第 3 节）。
+                var cur = rowsById.GetValueOrDefault(account.Id);
+                var keepQty = cur?.OpeningQuantity ?? 0m;
+                var keepDebit = cur?.DebitAccum;
+                var keepCredit = cur?.CreditAccum;
+                OpeningBalanceItem item;
+                if (account.IsAssistAccounted)
+                {
+                    if (accountsWithAssistDetail.Contains(account.Id))
+                    {
+                        failures.Add(new OpeningBalanceImportFailureDto { Row = row.Row, Code = row.Code, Reason = "该科目已有辅助期初明细，导入总额会覆盖明细，已拒绝（请改用辅助明细导入或先在期初页清空）" });
+                        continue;
+                    }
+
+                    // 只有总额：导入为「未录入辅助核算」空组合行，作为待分配承接旧余额（见《设计-辅助核算期初》第 3 节）。
+                    item = new OpeningBalanceItem
+                    {
+                        AccountId = account.Id,
+                        Amount = amount,
+                        AssistLines =
+                        [
+                            new OpeningAssistLineInput
+                            {
+                                Id = null,
+                                CurrencyId = Guid.Empty,
+                                Assists = Array.Empty<AssistRefDto>(),
+                                Amount = amount,
+                                Quantity = keepQty,
+                                DebitAccum = keepDebit,
+                                CreditAccum = keepCredit,
+                            },
+                        ],
+                    };
+                }
+                else
+                {
+                    item = new OpeningBalanceItem
+                    {
+                        AccountId = account.Id,
+                        Amount = amount,
+                        Quantity = keepQty,
+                        DebitAccum = keepDebit,
+                        CreditAccum = keepCredit,
+                    };
+                }
+
+                items.Add(item);
 
                 if (existing.TryGetValue(account.Id, out var previous) && previous != 0m)
                 {

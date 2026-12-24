@@ -219,9 +219,16 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                 })
                 .ToListAsync(cancellationToken);
 
-            return rows.ToDictionary(
+            var dict = rows.ToDictionary(
                 r => new BalanceKey(r.AccountId, r.Type, r.AssistItemId),
                 r => r.Net);
+
+            foreach (var (key, net) in await GetEnablementAssistNetAsync(accountSetId, quantity: false, cancellationToken))
+            {
+                dict[key] = dict.GetValueOrDefault(key) + net;
+            }
+
+            return dict;
         }
 
         public async Task<IReadOnlyDictionary<BalanceKey, decimal>> GetOpeningNetQtyByAssistAsync(
@@ -245,9 +252,16 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                 })
                 .ToListAsync(cancellationToken);
 
-            return rows.ToDictionary(
+            var qtyDict = rows.ToDictionary(
                 r => new BalanceKey(r.AccountId, r.Type, r.AssistItemId),
                 r => r.NetQty);
+
+            foreach (var (key, net) in await GetEnablementAssistNetAsync(accountSetId, quantity: true, cancellationToken))
+            {
+                qtyDict[key] = qtyDict.GetValueOrDefault(key) + net;
+            }
+
+            return qtyDict;
         }
 
         public async Task<IReadOnlyDictionary<AssistPairKey, decimal>> GetOpeningNetByAssistPairAsync(
@@ -276,9 +290,16 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                 })
                 .ToListAsync(cancellationToken);
 
-            return rows.ToDictionary(
+            var pairDict = rows.ToDictionary(
                 r => new AssistPairKey(r.AccountId, r.Primary, r.Secondary),
                 r => r.Net);
+
+            foreach (var (key, net) in await GetEnablementAssistPairNetAsync(accountSetId, primaryType, secondaryType, quantity: false, cancellationToken))
+            {
+                pairDict[key] = pairDict.GetValueOrDefault(key) + net;
+            }
+
+            return pairDict;
         }
 
         public async Task<IReadOnlyDictionary<AssistPairKey, decimal>> GetOpeningNetQtyByAssistPairAsync(
@@ -306,9 +327,16 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                 })
                 .ToListAsync(cancellationToken);
 
-            return rows.ToDictionary(
+            var pairQtyDict = rows.ToDictionary(
                 r => new AssistPairKey(r.AccountId, r.Primary, r.Secondary),
                 r => r.NetQty);
+
+            foreach (var (key, net) in await GetEnablementAssistPairNetAsync(accountSetId, primaryType, secondaryType, quantity: true, cancellationToken))
+            {
+                pairQtyDict[key] = pairQtyDict.GetValueOrDefault(key) + net;
+            }
+
+            return pairQtyDict;
         }
 
         public async Task<int> CountUnpostedAsync(
@@ -372,6 +400,71 @@ namespace YunCai.Modules.Ledgers.Infrastructure
         }
 
         /// <summary>区间内已过账分录上的辅助核算取值（按分录标识与凭证日期关联）。</summary>
+        private sealed record EnablementLine(Guid AccountId, BalanceDirection Direction, string ComboKey, decimal Amount, decimal Qty);
+
+        /// <summary>载入本账套「启用期初」辅助明细（排除待分配空组合），带科目方向，供单维/组合投影。</summary>
+        private async Task<List<EnablementLine>> LoadEnablementLinesAsync(Guid accountSetId, CancellationToken cancellationToken)
+        {
+            return await (
+                from l in _context.AccountOpeningAssistLines.AsNoTracking()
+                where l.AccountSetId == accountSetId && l.ComboKey != ""
+                join a in _context.Accounts.AsNoTracking() on l.AccountId equals a.Id
+                select new EnablementLine(l.AccountId, a.Direction, l.ComboKey, l.OpeningBalance, l.OpeningQuantity))
+                .ToListAsync(cancellationToken);
+        }
+
+        /// <summary>启用期初辅助明细按单一维度投影出的净额（借-贷视角）：一行多档案时同时计入每个维度，符合分维度口径。</summary>
+        private async Task<Dictionary<BalanceKey, decimal>> GetEnablementAssistNetAsync(Guid accountSetId, bool quantity, CancellationToken cancellationToken)
+        {
+            var result = new Dictionary<BalanceKey, decimal>();
+            foreach (var line in await LoadEnablementLinesAsync(accountSetId, cancellationToken))
+            {
+                var raw = quantity ? line.Qty : line.Amount;
+                var signed = line.Direction == BalanceDirection.Debit ? raw : -raw;
+                if (signed == 0m)
+                {
+                    continue;
+                }
+
+                foreach (var r in OpeningAssistCombo.Parse(line.ComboKey))
+                {
+                    var key = new BalanceKey(line.AccountId, r.Type, r.ItemId);
+                    result[key] = result.GetValueOrDefault(key) + signed;
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>启用期初辅助明细按主/次两维组合投影出的净额：仅当该行组合同时含两维档案时计入该组合。</summary>
+        private async Task<Dictionary<AssistPairKey, decimal>> GetEnablementAssistPairNetAsync(
+            Guid accountSetId, AssistType primaryType, AssistType secondaryType, bool quantity, CancellationToken cancellationToken)
+        {
+            var result = new Dictionary<AssistPairKey, decimal>();
+            foreach (var line in await LoadEnablementLinesAsync(accountSetId, cancellationToken))
+            {
+                var refs = OpeningAssistCombo.Parse(line.ComboKey);
+                var primary = refs.FirstOrDefault(r => r.Type == primaryType);
+                var secondary = refs.FirstOrDefault(r => r.Type == secondaryType);
+                if (primary.ItemId == Guid.Empty || secondary.ItemId == Guid.Empty)
+                {
+                    continue;
+                }
+
+                var raw = quantity ? line.Qty : line.Amount;
+                var signed = line.Direction == BalanceDirection.Debit ? raw : -raw;
+                if (signed == 0m)
+                {
+                    continue;
+                }
+
+                var key = new AssistPairKey(line.AccountId, primary.ItemId, secondary.ItemId);
+                result[key] = result.GetValueOrDefault(key) + signed;
+            }
+
+            return result;
+        }
+
         private IQueryable<AssistRow> AssistsInPeriod(Guid accountSetId, DateOnly startDate, DateOnly endDate)
         {
             return from assist in _context.VoucherEntryAssists.AsNoTracking()

@@ -22,6 +22,7 @@ namespace YunCai.Modules.Accounting.Domain
         private readonly List<Account> _children = new();
         private readonly List<AccountAssistType> _assistTypes = new();
         private readonly List<AccountCurrency> _currencies = new();
+        private readonly List<AccountOpeningAssistLine> _openingAssistLines = new();
 
         // EF Core 物化实体所需的无参构造函数。
         private Account()
@@ -109,6 +110,12 @@ namespace YunCai.Modules.Accounting.Domain
         /// <summary>期初数量（数量核算科目专用，按科目余额方向为正）。非数量科目恒为 0。</summary>
         public decimal OpeningQuantity { get; private set; }
 
+        /// <summary>年初至启用月前的借方累计发生额；null 表示未知（年初余额待补录），显式 0 表示确认无发生。仅末级科目持有。</summary>
+        public decimal? OpeningDebitAccum { get; private set; }
+
+        /// <summary>年初至启用月前的贷方累计发生额；null 表示未知，显式 0 表示确认无发生。仅末级科目持有。</summary>
+        public decimal? OpeningCreditAccum { get; private set; }
+
         /// <summary>上级科目导航属性。</summary>
         public Account? Parent { get; private set; }
 
@@ -120,6 +127,12 @@ namespace YunCai.Modules.Accounting.Domain
 
         /// <summary>该科目允许使用的币别（未开启外币核算时为空集合）。</summary>
         public IReadOnlyList<AccountCurrency> Currencies => _currencies;
+
+        /// <summary>该末级科目按辅助核算档案组合分解的期初明细行（仅辅助核算科目持有）。上级科目由下级汇总，不直接持有。</summary>
+        public IReadOnlyList<AccountOpeningAssistLine> OpeningAssistLines => _openingAssistLines;
+
+        /// <summary>该科目是否开启辅助核算（配置了任一维度）。仅影响期初页是否以「主表+辅助明细」形态录入。</summary>
+        public bool IsAssistAccounted => _assistTypes.Count > 0;
 
         /// <summary>创建一个顶级（一级）科目，须归属于某一账套。</summary>
         public static Account CreateRoot(
@@ -355,11 +368,57 @@ namespace YunCai.Modules.Accounting.Domain
             OpeningQuantity = quantity;
         }
 
+        /// <summary>
+        /// 设置普通科目的年初累计发生额（借/贷各一列）。null＝未知（年初余额待补录），0＝确认无发生。
+        /// 仅末级科目持有；辅助科目的累计以各明细行为准，科目行由服务按明细汇总派生。
+        /// </summary>
+        public void SetOpeningAccumulations(decimal? debitAccum, decimal? creditAccum)
+        {
+            if (!IsLeaf && (debitAccum is not null || creditAccum is not null))
+            {
+                throw new InvalidOperationException($"科目「{Code} {Name}」非末级科目，累计发生额须录在末级科目上。");
+            }
+
+            OpeningDebitAccum = debitAccum;
+            OpeningCreditAccum = creditAccum;
+        }
+
         /// <summary>启用科目。</summary>
         public void Enable() => IsEnabled = true;
 
         /// <summary>停用科目。</summary>
         public void Disable() => IsEnabled = false;
+
+        /// <summary>
+        /// 取得（不存在则新建）某组合 + 币别下的期初明细行。组合键须先经
+        /// <see cref="OpeningAssistCombo.Normalize"/> 归一；仅末级科目允许持有辅助期初行。
+        /// 返回既有行时不改其金额，供上层按需覆写。
+        /// </summary>
+        public AccountOpeningAssistLine GetOrCreateOpeningAssistLine(Guid currencyId, string comboKey)
+        {
+            if (!IsLeaf)
+            {
+                throw new InvalidOperationException($"科目「{Code} {Name}」非末级科目，期初辅助明细须录在末级科目上。");
+            }
+
+            var normalized = comboKey ?? string.Empty;
+            var existing = _openingAssistLines.FirstOrDefault(l =>
+                l.CurrencyId == currencyId && string.Equals(l.ComboKey, normalized, StringComparison.Ordinal));
+            return existing ??= CreateOpeningAssistLine(currencyId, normalized);
+        }
+
+        /// <summary>删除一条期初明细行（仅删期初行，不动辅助档案）。按行标识定位。</summary>
+        public bool RemoveOpeningAssistLine(Guid lineId) => _openingAssistLines.RemoveAll(l => l.Id == lineId) > 0;
+
+        /// <summary>清空该科目全部辅助期初明细行（改启用期、重新初始化或取消辅助核算时使用）。</summary>
+        public void ClearOpeningAssistLines() => _openingAssistLines.Clear();
+
+        private AccountOpeningAssistLine CreateOpeningAssistLine(Guid currencyId, string comboKey)
+        {
+            var line = AccountOpeningAssistLine.Create(AccountSetId, Id, currencyId, comboKey);
+            _openingAssistLines.Add(line);
+            return line;
+        }
 
         /// <summary>
         /// 下级科目全部删除后恢复末级标记。IsLeaf 是持久化标记（挂下级时置 false），

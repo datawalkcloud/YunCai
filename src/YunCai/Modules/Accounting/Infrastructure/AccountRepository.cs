@@ -45,6 +45,7 @@ namespace YunCai.Modules.Accounting.Infrastructure
             return await _context.Accounts
                 .Include(a => a.AssistTypes)
                 .Include(a => a.Currencies)
+                .Include(a => a.OpeningAssistLines)
                 .Where(a => a.AccountSetId == accountSetId)
                 .OrderBy(a => a.Code)
                 .ToListAsync(cancellationToken);

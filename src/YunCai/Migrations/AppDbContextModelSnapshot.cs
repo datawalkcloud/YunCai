@@ -551,6 +551,14 @@ namespace YunCai.Migrations
                         .HasDefaultValue(0m)
                         .HasColumnName("opening_balance");
 
+                    b.Property<decimal?>("OpeningCreditAccum")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("opening_credit_accum");
+
+                    b.Property<decimal?>("OpeningDebitAccum")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("opening_debit_accum");
+
                     b.Property<decimal>("OpeningQuantity")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("numeric(20,8)")
@@ -648,6 +656,87 @@ namespace YunCai.Migrations
                         .IsUnique();
 
                     b.ToTable("account_currencies", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Accounting.Domain.AccountOpeningAssistLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<string>("ComboKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasDefaultValue("")
+                        .HasColumnName("combo_key");
+
+                    b.Property<int>("ConvertType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("convert_type");
+
+                    b.Property<decimal?>("CreditAccum")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("credit_accum");
+
+                    b.Property<Guid>("CurrencyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("currency_id");
+
+                    b.Property<decimal?>("DebitAccum")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("debit_accum");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(20,8)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("exchange_rate");
+
+                    b.Property<decimal>("ForeignAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("foreign_amount");
+
+                    b.Property<decimal>("OpeningBalance")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("opening_balance");
+
+                    b.Property<decimal>("OpeningQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(20,8)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("opening_quantity");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "AccountId");
+
+                    b.HasIndex("AccountId", "CurrencyId", "ComboKey")
+                        .IsUnique();
+
+                    b.ToTable("account_opening_assist_lines", (string)null);
                 });
 
             modelBuilder.Entity("YunCai.Modules.Accounting.Domain.PresetAccount", b =>
@@ -16663,6 +16752,15 @@ namespace YunCai.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Accounting.Domain.AccountOpeningAssistLine", b =>
+                {
+                    b.HasOne("YunCai.Modules.Accounting.Domain.Account", null)
+                        .WithMany("OpeningAssistLines")
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("YunCai.Modules.Archives.Domain.ArchiveCategory", b =>
                 {
                     b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
@@ -17081,6 +17179,8 @@ namespace YunCai.Migrations
                     b.Navigation("Children");
 
                     b.Navigation("Currencies");
+
+                    b.Navigation("OpeningAssistLines");
                 });
 
             modelBuilder.Entity("YunCai.Modules.Assist.Domain.AssistCategory", b =>

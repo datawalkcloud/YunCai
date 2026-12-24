@@ -45,6 +45,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
         public DbSet<Account> Accounts { get; set; } = null!;
 
+        public DbSet<AccountOpeningAssistLine> AccountOpeningAssistLines { get; set; } = null!;
+
         /// <summary>各会计准则的建账预置科目清单（参考数据，不挂账套）。</summary>
         public DbSet<PresetAccount> PresetAccounts { get; set; } = null!;
 
@@ -331,6 +333,9 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.Mnemonic).HasColumnName("mnemonic").HasMaxLength(50);
                 entity.Property(e => e.OpeningBalance).HasColumnName("opening_balance").HasColumnType("numeric(18,2)").IsRequired().HasDefaultValue(0m);
                 entity.Property(e => e.OpeningQuantity).HasColumnName("opening_quantity").HasColumnType("numeric(20,8)").IsRequired().HasDefaultValue(0m);
+                // 普通科目年初至启用月前的借/贷累计发生额；null＝未知（年初待补录）。辅助科目由明细行汇总。
+                entity.Property(e => e.OpeningDebitAccum).HasColumnName("opening_debit_accum").HasColumnType("numeric(18,2)");
+                entity.Property(e => e.OpeningCreditAccum).HasColumnName("opening_credit_accum").HasColumnType("numeric(18,2)");
 
                 // 科目编码在同一账套内唯一。
                 entity.HasIndex(e => new { e.AccountSetId, e.Code }).IsUnique();
@@ -360,6 +365,12 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                       .HasForeignKey(e => e.AccountId)
                       .OnDelete(DeleteBehavior.Cascade);
 
+                // 辅助核算科目的期初明细行；科目删除时一并清除。
+                entity.HasMany(e => e.OpeningAssistLines)
+                      .WithOne()
+                      .HasForeignKey(e => e.AccountId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
                 // Children 通过背景字段 _children 访问，读写均走字段而非属性。
                 entity.Metadata
                       .FindNavigation(nameof(Account.Children))!
@@ -372,6 +383,10 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
                 entity.Metadata
                       .FindNavigation(nameof(Account.Currencies))!
+                      .SetPropertyAccessMode(PropertyAccessMode.Field);
+
+                entity.Metadata
+                      .FindNavigation(nameof(Account.OpeningAssistLines))!
                       .SetPropertyAccessMode(PropertyAccessMode.Field);
             });
 
@@ -392,6 +407,33 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
                 // 币别档案被删除时不级联清除科目上的取值，由写入校验保证可选性（见 AccountsController）。
                 entity.HasIndex(e => e.CurrencyId);
+            });
+
+            modelBuilder.Entity<AccountOpeningAssistLine>(entity =>
+            {
+                entity.ToTable("account_opening_assist_lines");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.AccountId).HasColumnName("account_id").IsRequired();
+                entity.Property(e => e.CurrencyId).HasColumnName("currency_id").IsRequired();
+                // 归一后的档案组合键；空串为「未录入辅助核算」，长度给足多维组合。
+                entity.Property(e => e.ComboKey).HasColumnName("combo_key").IsRequired().HasMaxLength(512).HasDefaultValue(string.Empty);
+                entity.Property(e => e.OpeningBalance).HasColumnName("opening_balance").HasColumnType("numeric(18,2)").IsRequired().HasDefaultValue(0m);
+                entity.Property(e => e.OpeningQuantity).HasColumnName("opening_quantity").HasColumnType("numeric(20,8)").IsRequired().HasDefaultValue(0m);
+                entity.Property(e => e.DebitAccum).HasColumnName("debit_accum").HasColumnType("numeric(18,2)");
+                entity.Property(e => e.CreditAccum).HasColumnName("credit_accum").HasColumnType("numeric(18,2)");
+                entity.Property(e => e.ForeignAmount).HasColumnName("foreign_amount").HasColumnType("numeric(18,2)").IsRequired().HasDefaultValue(0m);
+                entity.Property(e => e.ExchangeRate).HasColumnName("exchange_rate").HasColumnType("numeric(20,8)").IsRequired().HasDefaultValue(0m);
+                entity.Property(e => e.ConvertType).HasColumnName("convert_type").IsRequired().HasDefaultValue(0);
+                // 乐观并发令牌：每次保存自增，拒绝并发覆盖。
+                entity.Property(e => e.Version).HasColumnName("version").IsRequired().HasDefaultValue(0);
+                entity.Property(e => e.Version).IsConcurrencyToken();
+
+                // 唯一键：科目 + 币别 + 组合键（账套由科目决定，组合键已归一）。
+                entity.HasIndex(e => new { e.AccountId, e.CurrencyId, e.ComboKey }).IsUnique();
+                entity.HasIndex(e => new { e.AccountSetId, e.AccountId });
             });
 
             modelBuilder.Entity<PresetAccount>(entity =>
