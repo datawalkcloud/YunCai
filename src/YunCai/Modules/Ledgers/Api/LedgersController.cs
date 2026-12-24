@@ -1,5 +1,6 @@
 using YunCai.Modules.Ledgers.Application;
 using YunCai.Modules.Assist.Domain;
+using YunCai.Modules.AccountSets.Api;
 using YunCai.Modules.Ledgers.Infrastructure;
 using YunCai.SharedKernel.Infrastructure.Pdf;
 using Microsoft.AspNetCore.Authorization;
@@ -226,7 +227,7 @@ namespace YunCai.Modules.Ledgers.Api
         [HttpGet("assist-balance")]
         public async Task<ActionResult<AssistBalanceDto>> GetAssistBalance(
             Guid accountSetId,
-            AssistType assistType,
+            [FromQuery] string? assistType,
             [FromQuery] DateOnly? startDate,
             [FromQuery] DateOnly? endDate,
             [FromQuery] string? accountFrom,
@@ -236,13 +237,21 @@ namespace YunCai.Modules.Ledgers.Api
             [FromQuery] bool? hideNoActivity,
             [FromQuery] bool? includeIdleAccounts,
             [FromQuery] bool? showQtyAmount,
+            [FromQuery] bool? showAccount,
+            [FromQuery] bool? showAccountHorizontal,
+            [FromQuery] bool? showYearToDate,
             CancellationToken cancellationToken)
         {
-            var options = AssistOptions(assistType, startDate, endDate, accountFrom, accountTo, assistItemId,
-                hideZeroBalance, hideNoActivity, includeIdleAccounts, showQtyAmount);
-
             try
             {
+                var type = LedgerPageQuery.ParseAssistType(assistType) ?? throw new LedgerException("请先选择辅助核算类别。");
+                var options = AssistOptions(type, startDate, endDate, accountFrom, accountTo, assistItemId,
+                    hideZeroBalance, hideNoActivity, includeIdleAccounts, showQtyAmount) with
+                {
+                    ShowAccount = showAccount ?? false,
+                    ShowAccountHorizontal = showAccountHorizontal ?? false,
+                    ShowYearToDate = showYearToDate ?? false,
+                };
                 return Ok(await _assistLedgerService.GetBalanceAsync(accountSetId, options, cancellationToken));
             }
             catch (LedgerException ex)
@@ -257,7 +266,7 @@ namespace YunCai.Modules.Ledgers.Api
         [HttpGet("assist-subsidiary")]
         public async Task<ActionResult<AssistSubsidiaryDto>> GetAssistSubsidiary(
             Guid accountSetId,
-            AssistType assistType,
+            [FromQuery] string? assistType,
             [FromQuery] DateOnly? startDate,
             [FromQuery] DateOnly? endDate,
             [FromQuery] string? accountFrom,
@@ -270,15 +279,15 @@ namespace YunCai.Modules.Ledgers.Api
             [FromQuery] bool? showQtyAmount,
             CancellationToken cancellationToken)
         {
-            var options = AssistOptions(assistType, startDate, endDate, accountFrom, accountTo, assistItemId,
-                hideZeroBalance, hideNoActivity, includeIdleAccounts: null, showQtyAmount: showQtyAmount) with
-            {
-                SummaryKeyword = summaryKeyword,
-                ShowCounterAccount = showCounterAccount ?? true,
-            };
-
             try
             {
+                var type = LedgerPageQuery.ParseAssistType(assistType) ?? throw new LedgerException("请先选择辅助核算类别。");
+                var options = AssistOptions(type, startDate, endDate, accountFrom, accountTo, assistItemId,
+                    hideZeroBalance, hideNoActivity, includeIdleAccounts: null, showQtyAmount: showQtyAmount) with
+                {
+                    SummaryKeyword = summaryKeyword,
+                    ShowCounterAccount = showCounterAccount ?? true,
+                };
                 return Ok(await _assistLedgerService.GetSubsidiaryAsync(accountSetId, options, cancellationToken));
             }
             catch (LedgerException ex)
@@ -294,8 +303,8 @@ namespace YunCai.Modules.Ledgers.Api
         [HttpGet("assist-combine")]
         public async Task<ActionResult<AssistCombineDto>> GetAssistCombine(
             Guid accountSetId,
-            AssistType assistType,
-            AssistType secondaryAssistType,
+            [FromQuery] string? assistType,
+            [FromQuery] string? secondaryAssistType,
             [FromQuery] DateOnly? startDate,
             [FromQuery] DateOnly? endDate,
             [FromQuery] string? accountFrom,
@@ -305,22 +314,52 @@ namespace YunCai.Modules.Ledgers.Api
             [FromQuery] bool? showQtyAmount,
             CancellationToken cancellationToken)
         {
-            var options = new LedgerQueryOptions
-            {
-                StartDate = startDate,
-                EndDate = endDate,
-                AccountFrom = accountFrom,
-                AccountTo = accountTo,
-                AssistType = assistType,
-                SecondaryAssistType = secondaryAssistType,
-                ShowAccount = showAccount ?? false,
-                ShowPrimaryTotal = showPrimaryTotal ?? false,
-                ShowQtyAmount = showQtyAmount ?? false,
-            };
-
             try
             {
+                // 主 / 次类别都按字符串接收再解析：自定义类别编号（8+）不是 AssistType 的具名成员，
+                // 直接绑定枚举会被模型校验拦成「One or more validation errors」，与余额表 / 明细账同口径。
+                var primary = LedgerPageQuery.ParseAssistType(assistType) ?? throw new LedgerException("请先选择主辅助类别。");
+                var secondary = LedgerPageQuery.ParseAssistType(secondaryAssistType) ?? throw new LedgerException("请先选择次辅助类别。");
+                var options = new LedgerQueryOptions
+                {
+                    StartDate = startDate,
+                    EndDate = endDate,
+                    AccountFrom = accountFrom,
+                    AccountTo = accountTo,
+                    AssistType = primary,
+                    SecondaryAssistType = secondary,
+                    ShowAccount = showAccount ?? false,
+                    ShowPrimaryTotal = showPrimaryTotal ?? false,
+                    ShowQtyAmount = showQtyAmount ?? false,
+                };
+
                 return Ok(await _assistLedgerService.GetCombineAsync(accountSetId, options, cancellationToken));
+            }
+            catch (LedgerException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// 凭证辅助余额。某科目在一个辅助档案组合（<c>comboKey</c> 为正规化组合串）下、
+        /// 截至 <c>endDate</c> 所在自然月末的累计净额（借 - 贷，本位币），含组合完全匹配的启用期初行。
+        /// 组合串为空或非法、科目缺失回 400；科目不属于该账套回 404。
+        /// </summary>
+        [HttpGet("voucher-assist-balance")]
+        [RequirePermission("vouchers.view", "vouchers.edit")]
+        public async Task<ActionResult<VoucherAssistBalanceDto>> GetVoucherAssistBalance(
+            Guid accountSetId,
+            Guid accountId,
+            DateOnly? endDate,
+            [FromQuery] string? comboKey,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var balance = await _assistLedgerService.GetVoucherAssistBalanceAsync(
+                    accountSetId, accountId, endDate, comboKey, cancellationToken);
+                return balance is null ? NotFound(new { message = "科目不存在或不属于该账套。" }) : Ok(balance);
             }
             catch (LedgerException ex)
             {
@@ -415,9 +454,9 @@ namespace YunCai.Modules.Ledgers.Api
                 return BadRequest(new { message = "不支持导出的账页类型。" });
             }
 
-            var options = (query ?? new LedgerPageQuery()).ToOptions();
             try
             {
+                var options = (query ?? new LedgerPageQuery()).ToOptions();
                 var page = await LoadAsync(exportKind, accountSetId, options, cancellationToken);
                 var sheet = LedgerExportProjector.Project(exportKind, page, options);
                 return File(LedgerExportBuilder.Build(sheet), LedgerExportBuilder.ContentType, LedgerExportBuilder.BuildFileName(sheet));
@@ -444,9 +483,9 @@ namespace YunCai.Modules.Ledgers.Api
                 return BadRequest(new { message = "不支持打印的账页类型。" });
             }
 
-            var options = (query ?? new LedgerPageQuery()).ToOptions();
             try
             {
+                var options = (query ?? new LedgerPageQuery()).ToOptions();
                 var page = await LoadAsync(exportKind, accountSetId, options, cancellationToken);
 
                 // 总账页面另有「本年累计」行，取数是按年窗口另查一次，打印沿用同一口径。

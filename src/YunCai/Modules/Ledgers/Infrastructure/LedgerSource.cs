@@ -22,6 +22,12 @@ namespace YunCai.Modules.Ledgers.Infrastructure
             _context = context;
         }
 
+        public Task<string?> GetAssistCategoryNameAsync(Guid accountSetId, AssistType type, CancellationToken cancellationToken = default)
+            => _context.AssistCategories.AsNoTracking()
+                .Where(category => category.AccountSetId == accountSetId && category.Type == (int)type)
+                .Select(category => category.Name)
+                .SingleOrDefaultAsync(cancellationToken);
+
         public async Task<IReadOnlyList<LedgerFact>> GetFactsAsync(
             Guid accountSetId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default)
         {
@@ -375,6 +381,46 @@ namespace YunCai.Modules.Ledgers.Infrastructure
             }
 
             return pairQtyDict;
+        }
+
+        public async Task<decimal?> GetVoucherAssistEnabledOpeningNetAsync(
+            Guid accountSetId, Guid accountId, string comboKey, CancellationToken cancellationToken = default)
+        {
+            var account = await _context.Accounts.AsNoTracking()
+                .Where(a => a.Id == accountId && a.AccountSetId == accountSetId)
+                .Select(a => new
+                {
+                    a.Direction,
+                    Amount = a.OpeningAssistLines
+                        .Where(l => l.AccountSetId == accountSetId && l.ComboKey == comboKey)
+                        .Sum(l => l.OpeningBalance),
+                })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            return account is null ? null : account.Direction == BalanceDirection.Debit ? account.Amount : -account.Amount;
+        }
+
+        public async Task<decimal> GetVoucherAssistPostedNetAsync(
+            Guid accountSetId, Guid accountId, IReadOnlyList<AssistRef> comboRefs, DateOnly endDate, CancellationToken cancellationToken = default)
+        {
+            var cutoff = new DateOnly(endDate.Year, endDate.Month, DateTime.DaysInMonth(endDate.Year, endDate.Month));
+
+            // 完全匹配 = 分录挂的档案数与组合恰好相等，且组合里每个档案都能挂上（缺档由逐条 Any 排除）。
+            IQueryable<VoucherEntry> entries = _context.VoucherEntries.AsNoTracking()
+                .Where(e => e.AccountId == accountId && e.Assists.Count == comboRefs.Count);
+            foreach (var reference in comboRefs)
+            {
+                entries = entries.Where(e => e.Assists.Any(a => a.Type == reference.Type && a.AssistItemId == reference.ItemId));
+            }
+
+            return await (
+                from entry in entries
+                join voucher in _context.Vouchers.AsNoTracking() on entry.VoucherId equals voucher.Id
+                where voucher.AccountSetId == accountSetId
+                      && voucher.Status == VoucherStatus.Posted
+                      && voucher.Date <= cutoff
+                select entry.Debit - entry.Credit)
+                .SumAsync(cancellationToken);
         }
 
         public async Task<int> CountUnpostedAsync(

@@ -318,41 +318,17 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>核算项目余额表：维度编码/名称 + 期初余额 / 本期发生额 / 期末余额三组借贷列。</summary>
         private static PrintSheet AssistBalance(AssistBalanceDto dto, LedgerQueryOptions? options)
         {
-            var showQty = options?.ShowQtyAmount ?? false;
-            var columns = BalanceColumns(dto.AssistTypeText);
-            if (showQty)
-            {
-                columns.Add(new PrintColumn("期初数量", "数量", "8%", PdfAlign.Right));
-                columns.Add(new PrintColumn("收入数量", "数量", "8%", PdfAlign.Right));
-                columns.Add(new PrintColumn("发出数量", "数量", "8%", PdfAlign.Right));
-                columns.Add(new PrintColumn("结存数量", "数量", "8%", PdfAlign.Right));
-            }
-            var rows = new List<PrintRow>();
-            foreach (var account in dto.Accounts)
-            {
-                // 页面上每个科目是一段小标题，表格本身不含科目列。
-                rows.Add(new PrintRow([new PrintCell($"{account.Code} {account.Name}", ColSpan: columns.Count, Css: PdfCss.Strong)]));
-                foreach (var row in account.Rows)
-                {
-                    var cells = new List<PrintCell>
-                    {
-                        new(row.Code), new(row.Name),
-                        new(row.OpeningDebit), new(row.OpeningCredit), new(row.PeriodDebit), new(row.PeriodCredit), new(row.EndingDebit), new(row.EndingCredit),
-                    };
-                    if (showQty)
-                    {
-                        cells.Add(QtyCell(row.OpeningQty));
-                        cells.Add(QtyCell(row.PeriodInQty));
-                        cells.Add(QtyCell(row.PeriodOutQty));
-                        cells.Add(QtyCell(row.EndingQty));
-                    }
-
-                    rows.Add(new PrintRow(cells));
-                }
-            }
+            var view = dto.View ?? AssistBalanceView.Project(dto, options ?? new LedgerQueryOptions());
+            var columns = view.Columns.Select(column => new PrintColumn(
+                column.SubGroup is null ? column.Title : $"{column.SubGroup} {column.Title}",
+                Group: column.Group,
+                Align: column.IsNumeric ? PdfAlign.Right : PdfAlign.Left)).ToArray();
+            var rows = view.Rows.Select(row => new PrintRow(
+                row.Cells.Select(cell => new PrintCell((object?)cell.Amount ?? cell.Text)).ToArray(),
+                Css: row.IsTotal ? PdfCss.Strong : "")).ToArray();
 
             return Sheet("核算项目余额表", dto.Meta, columns, rows,
-                subject: dto.AssistTypeText, subjectLabel: "类别");
+                subject: dto.AssistTypeText, subjectLabel: "类别", landscape: columns.Length > 8);
         }
 
         /// <summary>核算项目明细账：日期/凭证字号/科目(含档案)/摘要/[对方科目]/借方/贷方/方向/余额，每档案一段合计。</summary>
@@ -500,18 +476,6 @@ namespace YunCai.Modules.Ledgers.Application
             return Sheet("核算项目组合表", dto.Meta, columns, rows, landscape: true,
                 subject: $"{dto.AssistTypeText} × {dto.SecondaryAssistTypeText}", subjectLabel: "维度");
         }
-
-        private static List<PrintColumn> BalanceColumns(string assistTypeText) =>
-        [
-            new($"{assistTypeText}编码", null, "12%", PdfAlign.Center),
-            new($"{assistTypeText}名称", null, "20%"),
-            new("借方", "期初余额", "11%", PdfAlign.Right),
-            new("贷方", "期初余额", "11%", PdfAlign.Right),
-            new("借方", "本期发生额", "11%", PdfAlign.Right),
-            new("贷方", "本期发生额", "11%", PdfAlign.Right),
-            new("借方", "期末余额", "12%", PdfAlign.Right),
-            new("贷方", "期末余额", "12%", PdfAlign.Right),
-        ];
 
         private static PrintSheet Sheet(
             string title,

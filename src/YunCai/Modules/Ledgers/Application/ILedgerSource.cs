@@ -11,6 +11,9 @@ namespace YunCai.Modules.Ledgers.Application
     /// </summary>
     public interface ILedgerSource
     {
+        /// <summary>获取账套内辅助核算类别的显示名称，包含改名及自定义类别。</summary>
+        Task<string?> GetAssistCategoryNameAsync(Guid accountSetId, AssistType type, CancellationToken cancellationToken = default);
+
         /// <summary>取指定日期区间（含端点）内的已过账分录事实，凭证头信息已展平。</summary>
         Task<IReadOnlyList<LedgerFact>> GetFactsAsync(Guid accountSetId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default);
 
@@ -48,6 +51,19 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>起始日之前的已过账分录按「科目 × 主档案 × 次档案」累计净数量（借方正、贷方负），供组合表数量金额式期初。</summary>
         Task<IReadOnlyDictionary<AssistPairKey, decimal>> GetOpeningNetQtyByAssistPairAsync(
             Guid accountSetId, AssistType primaryType, AssistType secondaryType, DateOnly beforeDate, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// 「启用期初」辅助明细行中，科目下组合键与正规化后的 <paramref name="comboKey"/> 完全匹配的行合计，
+        /// 按科目余额方向换算为「借 - 贷」净额（借方向为正、贷方向为负）。
+        /// </summary>
+        Task<decimal?> GetVoucherAssistEnabledOpeningNetAsync(Guid accountSetId, Guid accountId, string comboKey, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// 截至 endDate 所在自然月末的已过账分录中，科目下辅助档案组合与 <paramref name="comboRefs"/>
+        /// 完全一致（组合内各档案均在、且分录未多挂其他档案）的本位币累计净额（借 - 贷），由数据库端聚合。
+        /// </summary>
+        Task<decimal> GetVoucherAssistPostedNetAsync(
+            Guid accountSetId, Guid accountId, IReadOnlyList<AssistRef> comboRefs, DateOnly endDate, CancellationToken cancellationToken = default);
 
         /// <summary>指定区间内未过账（草稿）的凭证张数，供账页页头提示。</summary>
         Task<int> CountUnpostedAsync(Guid accountSetId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default);

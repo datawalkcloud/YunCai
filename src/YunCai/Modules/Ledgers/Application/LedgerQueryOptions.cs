@@ -99,6 +99,12 @@ namespace YunCai.Modules.Ledgers.Application
         /// <summary>核算项目组合表：在明细行上带出科目编码与名称（每个「科目 × 档案对」一行）。</summary>
         public bool ShowAccount { get; init; }
 
+        /// <summary>核算项目余额表按科目横向展开金额列。</summary>
+        public bool ShowAccountHorizontal { get; init; }
+
+        /// <summary>核算项目余额表列示截止期末所属年度的累计借贷发生额。</summary>
+        public bool ShowYearToDate { get; init; }
+
         /// <summary>核算项目组合表：每个主档案之后追加一行该主档案的合计。</summary>
         public bool ShowPrimaryTotal { get; init; }
 

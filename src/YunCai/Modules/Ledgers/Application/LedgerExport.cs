@@ -194,37 +194,13 @@ namespace YunCai.Modules.Ledgers.Application
 
         private static LedgerExportSheet AssistBalance(AssistBalanceDto dto, LedgerQueryOptions? options)
         {
-            var showQty = options?.ShowQtyAmount ?? false;
-            var cols = new List<string>
-            {
-                "科目编码", "科目名称", $"{dto.AssistTypeText}编码", $"{dto.AssistTypeText}名称",
-                "期初余额-借方", "期初余额-贷方", "本期发生-借方", "本期发生-贷方", "期末余额-借方", "期末余额-贷方", "方向",
-            };
-            if (showQty)
-            {
-                cols.AddRange(new[] { "期初数量", "收入数量", "发出数量", "结存数量" });
-            }
-            var columns = cols.ToArray();
-            var rows = new List<IReadOnlyList<object?>>();
-
-            foreach (var account in dto.Accounts)
-            {
-                foreach (var row in account.Rows)
-                {
-                    var cells = new List<object?>
-                    {
-                        account.Code, account.Name, row.Code, row.Name,
-                        row.OpeningDebit, row.OpeningCredit, row.PeriodDebit, row.PeriodCredit, row.EndingDebit, row.EndingCredit, row.Direction,
-                    };
-                    if (showQty)
-                    {
-                        cells.AddRange(new object?[] { ZeroToNull(row.OpeningQty), ZeroToNull(row.PeriodInQty), ZeroToNull(row.PeriodOutQty), ZeroToNull(row.EndingQty) });
-                    }
-
-                    rows.Add(cells);
-                }
-            }
-
+            var view = dto.View ?? AssistBalanceView.Project(dto, options ?? new LedgerQueryOptions());
+            var columns = view.Columns.Select(column =>
+                string.Join("-", new[] { column.Group, column.SubGroup, column.Title }.Where(text => !string.IsNullOrEmpty(text))))
+                .ToArray();
+            var rows = view.Rows.Select(row => (IReadOnlyList<object?>)row.Cells
+                .Select(cell => (object?)cell.Amount ?? cell.Text)
+                .ToArray()).ToList();
             return Sheet(LedgerExportKind.AssistBalance, dto.Meta, columns, rows);
         }
 

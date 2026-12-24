@@ -1,3 +1,4 @@
+using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Assist.Domain;
 
 namespace YunCai.Modules.Ledgers.Application
@@ -5,6 +6,8 @@ namespace YunCai.Modules.Ledgers.Application
     /// <summary>核算项目余额表的一个档案行。</summary>
     public sealed class AssistBalanceRowDto
     {
+        public Guid ItemId { get; init; }
+
         /// <summary>档案编码。</summary>
         public required string Code { get; init; }
 
@@ -49,6 +52,10 @@ namespace YunCai.Modules.Ledgers.Application
 
         /// <summary>结存数量（期初 + 收入 - 发出）。</summary>
         public decimal EndingQty { get; init; }
+
+        public decimal? YearDebit { get; init; }
+
+        public decimal? YearCredit { get; init; }
     }
 
     /// <summary>核算项目余额表的一个科目段。</summary>
@@ -65,7 +72,7 @@ namespace YunCai.Modules.Ledgers.Application
     }
 
     /// <summary>核算项目余额表。</summary>
-    public sealed class AssistBalanceDto
+    public sealed record AssistBalanceDto
     {
         /// <summary>页头公共信息。</summary>
         public required LedgerMetaDto Meta { get; init; }
@@ -75,6 +82,8 @@ namespace YunCai.Modules.Ledgers.Application
 
         /// <summary>按科目分段的档案余额。</summary>
         public IReadOnlyList<AssistBalanceAccountDto> Accounts { get; init; } = [];
+
+        public AssistBalanceViewDto? View { get; init; }
     }
 
     /// <summary>核算项目明细账的一个档案段（结构与明细账的科目段一致）。</summary>
@@ -230,6 +239,9 @@ namespace YunCai.Modules.Ledgers.Application
         public decimal TotalEndingCredit { get; init; }
     }
 
+    /// <summary>凭证辅助余额接口的返回：科目 × 辅助组合截至月末的累计净额（借 - 贷，本位币）。</summary>
+    public sealed record VoucherAssistBalanceDto(decimal Net);
+
     /// <summary>
     /// 核算项目（辅助核算）三张账页：余额表、明细账、组合表。
     /// <para>
@@ -254,7 +266,15 @@ namespace YunCai.Modules.Ledgers.Application
         public async Task<AssistBalanceDto> GetBalanceAsync(Guid accountSetId, LedgerQueryOptions options, CancellationToken cancellationToken = default)
         {
             var type = RequireType(options);
+            var categoryName = await GetCategoryNameAsync(accountSetId, type, cancellationToken);
             var dataSet = await _factory.LoadAsync(accountSetId, options, cancellationToken);
+            var yearData = options.ShowYearToDate
+                ? await _factory.LoadAsync(accountSetId, options with
+                {
+                    StartDate = new DateOnly(dataSet.EndDate.Year, 1, 1),
+                    EndDate = dataSet.EndDate,
+                }, cancellationToken)
+                : null;
 
             var accounts = new List<AssistBalanceAccountDto>();
             foreach (var account in dataSet.SelectAccounts())
@@ -262,7 +282,13 @@ namespace YunCai.Modules.Ledgers.Application
                 var subtreeIds = dataSet.SubtreeAccountIds(account);
                 var rows = new List<AssistBalanceRowDto>();
 
-                foreach (var (itemId, code, name) in OrderItems(dataSet, dataSet.AssistItemIds(type, subtreeIds)))
+                var itemIds = dataSet.AssistItemIds(type, subtreeIds);
+                if (yearData is not null)
+                {
+                    itemIds = itemIds.Union(yearData.AssistItemIds(type, subtreeIds));
+                }
+
+                foreach (var (itemId, code, name) in OrderItems(dataSet, itemIds))
                 {
                     // 尊重「指定档案」筛选：与明细账同口径，只列该档案在各科目下的行。
                     if (options.AssistItemId is { } only && itemId != only)
@@ -271,6 +297,14 @@ namespace YunCai.Modules.Ledgers.Application
                     }
 
                     var balance = SumBalance(dataSet, type, itemId, subtreeIds);
+                    decimal? yearDebit = null, yearCredit = null;
+                    if (yearData is not null)
+                    {
+                        var year = SumBalance(yearData, type, itemId, subtreeIds);
+                        var history = yearData.PriorFlows(subtreeIds, type, itemId);
+                        yearDebit = history.Debit + year.PeriodDebit;
+                        yearCredit = history.Credit + year.PeriodCredit;
+                    }
 
                     decimal openQ = 0m, inQ = 0m, outQ = 0m, endQ = 0m;
                     string? unit = null;
@@ -285,7 +319,8 @@ namespace YunCai.Modules.Ledgers.Application
                     // 数量金额式下「仅有期初数量、无金额」的档案也是有效行，不能被金额口径的过滤条件抹掉。
                     var hasQty = openQ != 0m || inQ != 0m || outQ != 0m || endQ != 0m;
 
-                    if (balance.IsEmpty && !hasQty && !options.IncludeIdleAccounts)
+                    var hasYearActivity = yearDebit.GetValueOrDefault() != 0m || yearCredit.GetValueOrDefault() != 0m;
+                    if (balance.IsEmpty && !hasQty && !hasYearActivity && !options.IncludeIdleAccounts)
                     {
                         continue;
                     }
@@ -305,6 +340,7 @@ namespace YunCai.Modules.Ledgers.Application
 
                     rows.Add(new AssistBalanceRowDto
                     {
+                        ItemId = itemId,
                         Code = code,
                         Name = name,
                         OpeningDebit = openingSplit.Debit,
@@ -320,6 +356,8 @@ namespace YunCai.Modules.Ledgers.Application
                         PeriodInQty = inQ,
                         PeriodOutQty = outQ,
                         EndingQty = endQ,
+                        YearDebit = yearDebit,
+                        YearCredit = yearCredit,
                     });
                 }
 
@@ -334,18 +372,20 @@ namespace YunCai.Modules.Ledgers.Application
                 }
             }
 
-            return new AssistBalanceDto
+            var result = new AssistBalanceDto
             {
                 Meta = LedgerMetaDto.From(dataSet),
-                AssistTypeText = AssistTypeText.Of(type),
+                AssistTypeText = categoryName,
                 Accounts = accounts,
             };
+            return result with { View = AssistBalanceView.Project(result, options) };
         }
 
         /// <summary>生成核算项目明细账。</summary>
         public async Task<AssistSubsidiaryDto> GetSubsidiaryAsync(Guid accountSetId, LedgerQueryOptions options, CancellationToken cancellationToken = default)
         {
             var type = RequireType(options);
+            var categoryName = await GetCategoryNameAsync(accountSetId, type, cancellationToken);
             var (rangeStart, rangeEnd) = await _factory.ResolveRangeAsync(accountSetId, options, cancellationToken);
 
             // 与明细账同一做法：向前装到本年 1 月 1 日，逐笔余额与「本年累计」才有数据。
@@ -445,7 +485,7 @@ namespace YunCai.Modules.Ledgers.Application
             return new AssistSubsidiaryDto
             {
                 Meta = LedgerMetaDto.From(dataSet, rangeStart, rangeEnd),
-                AssistTypeText = AssistTypeText.Of(type),
+                AssistTypeText = categoryName,
                 Accounts = accounts,
             };
         }
@@ -459,6 +499,9 @@ namespace YunCai.Modules.Ledgers.Application
             var primary = RequireType(options);
             var secondary = options.SecondaryAssistType
                             ?? throw new LedgerException("组合表需要同时指定主、次两个辅助核算类别。");
+            // 表头维度名走账套类别表，自定义类别（8+）也能取到真实名称，而不是 AssistTypeText.Of 兜底出的数字串。
+            var primaryName = await GetCategoryNameAsync(accountSetId, primary, cancellationToken);
+            var secondaryName = await GetCategoryNameAsync(accountSetId, secondary, cancellationToken);
 
             var dataSet = await _factory.LoadAsync(accountSetId, options, cancellationToken);
             var listedIds = dataSet.SelectAccounts().SelectMany(a => dataSet.SubtreeAccountIds(a)).ToHashSet();
@@ -632,8 +675,8 @@ namespace YunCai.Modules.Ledgers.Application
             return new AssistCombineDto
             {
                 Meta = LedgerMetaDto.From(dataSet),
-                AssistTypeText = AssistTypeText.Of(primary),
-                SecondaryAssistTypeText = AssistTypeText.Of(secondary),
+                AssistTypeText = primaryName,
+                SecondaryAssistTypeText = secondaryName,
                 ShowAccount = showAccount,
                 ShowPrimaryTotal = options.ShowPrimaryTotal,
                 ShowQtyAmount = showQty,
@@ -647,8 +690,59 @@ namespace YunCai.Modules.Ledgers.Application
             };
         }
 
+        /// <summary>
+        /// 凭证辅助余额：某科目在一个辅助档案组合下、截至 endDate 所在自然月末的累计净额（借 - 贷，本位币）。
+        /// 期初取「启用期初」中组合键正规化后完全匹配的行（按科目余额方向转借净额），
+        /// 发生额取同科目、组合完全一致（不多挂、不少挂档案）的已过账分录；草稿与月末之后的凭证不计入。
+        /// <paramref name="comboKey"/> 为非空组合串，由服务端统一归一键。
+        /// </summary>
+        public async Task<VoucherAssistBalanceDto?> GetVoucherAssistBalanceAsync(
+            Guid accountSetId, Guid accountId, DateOnly? endDate, string? comboKey, CancellationToken cancellationToken = default)
+        {
+            if (accountId == Guid.Empty)
+            {
+                throw new LedgerException("请先选择科目。");
+            }
+
+            var until = endDate ?? throw new LedgerException("请指定截止日期。");
+            var key = comboKey?.Trim() ?? string.Empty;
+            if (key.Length == 0)
+            {
+                throw new LedgerException("辅助核算组合串不能为空。");
+            }
+
+            List<AssistRef> refs;
+            try
+            {
+                refs = OpeningAssistCombo.Parse(key);
+            }
+            catch (Exception ex) when (ex is FormatException or OverflowException)
+            {
+                throw new LedgerException("辅助核算组合串格式非法。");
+            }
+
+            if (refs.Count == 0 || refs.Any(r => r.ItemId == Guid.Empty) || refs.Distinct().Count() != refs.Count)
+            {
+                throw new LedgerException("请选择有效且不重复的辅助档案组合。");
+            }
+
+            var openingNet = await _source.GetVoucherAssistEnabledOpeningNetAsync(
+                accountSetId, accountId, OpeningAssistCombo.Normalize(refs), cancellationToken);
+            if (openingNet is null)
+            {
+                return null;
+            }
+
+            var postedNet = await _source.GetVoucherAssistPostedNetAsync(accountSetId, accountId, refs, until, cancellationToken);
+            return new VoucherAssistBalanceDto(openingNet.Value + postedNet);
+        }
+
         private static AssistType RequireType(LedgerQueryOptions options)
             => options.AssistType ?? throw new LedgerException("请先选择辅助核算类别。");
+
+        private async Task<string> GetCategoryNameAsync(Guid accountSetId, AssistType type, CancellationToken cancellationToken)
+            => await _source.GetAssistCategoryNameAsync(accountSetId, type, cancellationToken)
+                ?? (Enum.IsDefined(type) ? AssistTypeText.Of(type) : throw new LedgerException("辅助核算类别无效。"));
 
         /// <summary>档案编码；档案已删除时取空串，排序时落在最后。</summary>
         private static string ItemCode(LedgerDataSet dataSet, Guid itemId)

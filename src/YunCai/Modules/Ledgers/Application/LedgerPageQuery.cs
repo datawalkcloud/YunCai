@@ -25,9 +25,12 @@ namespace YunCai.Modules.Ledgers.Application
         public bool? IncludeIdleAccounts { get; set; }
         public bool? ShowQtyAmount { get; set; }
         public bool? ShowAccount { get; set; }
+        public bool? ShowAccountHorizontal { get; set; }
+        public bool? ShowYearToDate { get; set; }
         public bool? ShowPrimaryTotal { get; set; }
-        public AssistType? AssistType { get; set; }
-        public AssistType? SecondaryAssistType { get; set; }
+        public string? AssistType { get; set; }
+        // 与 AssistType 同口径：字符串接收，兼容自定义类别编号（8+），避免枚举模型校验直接拦成 400。
+        public string? SecondaryAssistType { get; set; }
         public Guid? AssistItemId { get; set; }
         public Guid? AccountId { get; set; }
 
@@ -62,6 +65,22 @@ namespace YunCai.Modules.Ledgers.Application
             return days.Count > 0 ? days : null;
         }
 
+        /// <summary>接受账套自定义类别编号，并兼容已有内置枚举名称。</summary>
+        public static AssistType? ParseAssistType(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return null;
+            }
+
+            if (!raw.Contains(',') && Enum.TryParse<AssistType>(raw, ignoreCase: true, out var type) && (int)type > 0)
+            {
+                return type;
+            }
+
+            throw new LedgerException("辅助核算类别无效。");
+        }
+
         /// <summary>转成账簿查询条件；省略项取页面默认口径（显示对方科目、只列明细科目）。</summary>
         public LedgerQueryOptions ToOptions() => new()
         {
@@ -82,9 +101,11 @@ namespace YunCai.Modules.Ledgers.Application
             IncludeIdleAccounts = IncludeIdleAccounts ?? false,
             ShowQtyAmount = ShowQtyAmount ?? false,
             ShowAccount = ShowAccount ?? false,
+            ShowAccountHorizontal = ShowAccountHorizontal ?? false,
+            ShowYearToDate = ShowYearToDate ?? false,
             ShowPrimaryTotal = ShowPrimaryTotal ?? false,
-            AssistType = AssistType,
-            SecondaryAssistType = SecondaryAssistType,
+            AssistType = ParseAssistType(AssistType),
+            SecondaryAssistType = ParseAssistType(SecondaryAssistType),
             AssistItemId = AssistItemId,
             SingleAccountId = AccountId,
             CurrencyId = CurrencyId,
