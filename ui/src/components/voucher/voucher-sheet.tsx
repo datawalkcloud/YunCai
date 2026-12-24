@@ -57,6 +57,7 @@ import { AssistItemSelect } from "@/components/assist/assist-item-select"
 import { assistLabel } from "@/components/assist/constants"
 import { useAccountAssistConfigs, useAssistCategories, useAssistItemsMany } from "@/components/assist/assist-store"
 import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context"
+import { selectedAssistCombo, useVoucherAssistBalances } from "./use-voucher-assist-balances"
 
 /* ================= 常量 ================= */
 
@@ -585,6 +586,7 @@ export default function VoucherSheet({
     const [allVouchers, setAllVouchers] = useState<VoucherListItemDto[]>([])
     /** 科目编码 → 本期期末余额（借 - 贷），用于下拉展示与 F9 反算。 */
     const [balances, setBalances] = useState<Record<string, number>>({})
+    const [balanceRevision, setBalanceRevision] = useState(0)
     const [word, setWord] = useState("")
     const [number, setNumber] = useState<number | null>(null)
     const [date, setDate] = useState("")
@@ -738,6 +740,7 @@ export default function VoucherSheet({
                 if (row.code) nextBalances[row.code] = (row.endingDebit ?? 0) - (row.endingCredit ?? 0)
             }
             setBalances(nextBalances)
+            setBalanceRevision((previous) => previous + 1)
             const sameWord = (allVouchers ?? [])
                 .filter((v) => (v.word ?? "") === word)
                 .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
@@ -1014,6 +1017,21 @@ export default function VoucherSheet({
     const assistTypesOf = (accountId: string) =>
         [...(assistConfigs[accountId] ?? [])].sort((a, b) => (a.type ?? 0) - (b.type ?? 0))
 
+    const assistSelectionOf = (row: EntryRow) => {
+        const configured = assistConfigs[row.accountId]
+        const account = accountsById.get(row.accountId)
+        const selected = selectedAssistCombo(row.assists)
+        const types = configured?.length ? configured : account?.assistTypes ?? []
+        const usesAssist = types.length > 0 || selected !== ""
+        const missingRequired = types.some(({ type, isRequired }) =>
+            isRequired !== false && type != null && !row.assists[type]?.some(Boolean))
+        return { usesAssist, key: usesAssist && selected && !missingRequired ? `${row.accountId}/${selected}` : "" }
+    }
+    const assistBalances = useVoucherAssistBalances({
+        accountSetId, token, endDate: period.endDate, revision: balanceRevision, active: keepAliveActive,
+        keys: rows.map((row) => assistSelectionOf(row).key),
+    })
+
     // 辅助核算摘要要显示「编码+名称」，分录里只有档案 id，按类别把档案取回来查。
     const assistTypeList = useMemo(() => {
         const types = new Set<number>()
@@ -1061,7 +1079,7 @@ export default function VoucherSheet({
         }
     }, [assistPanelRow])
 
-    /** F9 余额反算：按当前行科目的本期期末余额（借 - 贷）回填借方或贷方。 */
+    /** F9 按当前行的科目或辅助组合期末余额回填借方或贷方。 */
     const fillFromBalance = () => {
         const row = focusInfo?.rowKey != null ? rows.find((r) => r.key === focusInfo.rowKey) : rows[activeRow]
         if (!row) return
@@ -1074,9 +1092,16 @@ export default function VoucherSheet({
             message.info("当前行已填金额，F9 只填空白行")
             return
         }
-        const balance = balances[account.code] ?? 0
+        const assist = assistSelectionOf(row)
+        const balance = assist.usesAssist ? assistBalances.get(assist.key) : balances[account.code] ?? 0
+        if (typeof balance !== "number") {
+            message.info(!assist.key ? "请先选定辅助核算档案" : balance === "error"
+                ? "辅助余额读取失败，请重试" : "正在读取辅助余额，请稍后再试")
+            return
+        }
+        const label = assist.usesAssist ? "当前辅助组合" : `科目 ${account.code} ${account.name}`
         if (Math.abs(balance) < 0.005) {
-            message.info(`科目 ${account.code} ${account.name} 期末余额为 0`)
+            message.info(`${label}期末余额为 0`)
             return
         }
         const amount = Math.abs(balance).toFixed(2)
@@ -1085,7 +1110,7 @@ export default function VoucherSheet({
             ? (account.direction ?? 1) === 1
             : balance > 0
         patchRow(row.key, debitSide ? { debit: amount } : { credit: amount })
-        message.success(`已按 ${account.code} ${account.name} 期末余额反算`)
+        message.success(`已按${label}期末余额反算`)
     }
 
     // 全局快捷键块只注册一次（避免逐键重复卸载/挂载），其闭包读不到随载入变化的
@@ -2261,7 +2286,14 @@ export default function VoucherSheet({
     )
 
     return (
-        <div ref={sheetRef} className={cn("flex flex-col bg-(--card)", embedded && "h-full min-h-0")}>
+        <div
+            ref={sheetRef}
+            className={cn(
+                "flex flex-col bg-(--card)",
+                // 抽屉嵌入时贴满抽屉体，不外圆角；独立成页时是浮在内容区的一张卡，圆角跟随主题档位。
+                embedded ? "h-full min-h-0" : "overflow-hidden rounded-lg",
+            )}
+        >
             {/* 工具条 */}
             <div className="flex min-h-[56px] flex-wrap items-center gap-2 border-b border-(--border) px-4 py-2">
                 {!embedded && (
@@ -2372,7 +2404,6 @@ export default function VoucherSheet({
                                 style={{ width: 130 }}
                             />
                         </span>
-                        <span className="ml-2 text-(--warn-text)">亲，按回车键，能快速选择单元格哟！</span>
                         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                             附单据
                             <Input
@@ -2531,6 +2562,9 @@ export default function VoucherSheet({
                                         const assistConfigsOfRow = assistTypesOf(r.accountId)
                                         const preferAssistPanel = assistConfigsOfRow.length > 0
                                         const assistPanelOpen = assistPanelRow === r.key
+                                        const assist = assistSelectionOf(r)
+                                        const balance = assist.usesAssist ? assistBalances.get(assist.key) : balances[account?.code ?? ""] ?? 0
+                                        const fxPanel = renderFxPanel(r, account)
                                         return (
                                             <div
                                                 data-nav="account"
@@ -2564,12 +2598,17 @@ export default function VoucherSheet({
                                                     // 换科目走统一应用逻辑：清空旧辅助与外币/数量数据，按新科目重置币种与折算。
                                                     onChange={(v) => applyAccountSelection(r.key, v)}
                                                 />
-                                                {renderFxPanel(r, account) ??
-                                                    (account?.code && (
-                                                        <div className="shrink-0 pl-3 text-[12.5px] leading-4 font-medium tabular-nums text-(--muted-foreground)">
-                                                            余额：{(balances[account.code] ?? 0).toFixed(2)}
-                                                        </div>
-                                                    ))}
+                                                {fxPanel}
+                                                {account?.code && (assist.usesAssist || !fxPanel) && (
+                                                    <div className="shrink-0 pl-3 text-[12.5px] leading-4 font-medium tabular-nums text-(--muted-foreground)">
+                                                        余额：{typeof balance === "number" ? balance.toFixed(2)
+                                                            : !assist.key ? "—" : balance === "error" ? (
+                                                                <button type="button" className="text-(--primary)" onClick={() => setBalanceRevision((previous) => previous + 1)}>
+                                                                    读取失败，重试
+                                                                </button>
+                                                            ) : "读取中…"}
+                                                    </div>
+                                                )}
                                                 {preferAssistPanel && assistPanelOpen && (
                                                     <div className="absolute left-0 top-full z-30 w-[340px] rounded border border-(--border) bg-(--card) p-2 shadow-lg">
                                                         {assistConfigsOfRow.map((cfg) => (
