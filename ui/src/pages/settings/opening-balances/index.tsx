@@ -7,9 +7,9 @@ import {
     CalculatorIcon,
     CheckCircleIcon,
     CloseIcon,
+    DeleteIcon,
     DownloadIcon,
     RefreshIcon,
-    RemoveIcon,
     UploadIcon,
     ErrorTriangleFilledIcon,
 } from "tdesign-icons-react";
@@ -35,7 +35,7 @@ import { cn } from "@/lib/utils"
 import { SectionCard } from "@/components/page/section"
 import { StatusPill } from "@/components/page/status-pill"
 import { NumberField } from "@/components/fields/number-field"
-import { AssistCombosModal } from "./assist-combos-modal"
+import { AssistCombosModal, type AssistComboInput } from "./assist-combos-modal"
 import { comboFromAssists, type AssistRefLocal } from "./assist-combo"
 
 /** 本币（非外币行）的稳定标识，对应后端 OpeningAssistCombo.LocalCurrencyId。 */
@@ -350,20 +350,20 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
     }, [])
 
     /** 弹窗确认（只做新增）：仅把合法新行附加到草稿末尾，不删除、不覆盖任何已有子行，也不凭空添加空组合；
-     *  新行金额留空（null=未录入），确认后立即提交组合。 */
-    const onCombosApplied = useCallback((row: RowExt, combos: AssistRefLocal[][]) => {
+     *  新行金额取弹窗填写值（null=未录入），确认后立即提交组合。 */
+    const onCombosApplied = useCallback((row: RowExt, combos: AssistComboInput[]) => {
         const accountId = row.accountId
         if (!accountId) return
         const cur = draftOf(row)
         const existingKeys = new Set(cur.filter((d) => (d.currencyId || ZERO_GUID) === ZERO_GUID).map((d) => comboFromAssists(d.assists)))
         const added: AssistDraft[] = []
-        for (const assists of combos) {
+        for (const { assists, amount } of combos) {
             const comboKey = comboFromAssists(assists)
             if (existingKeys.has(comboKey)) continue
             existingKeys.add(comboKey)
             added.push({
                 key: makeKey(), comboKey, assists,
-                currencyId: ZERO_GUID, amount: null, quantity: 0,
+                currencyId: ZERO_GUID, amount, quantity: 0,
                 debitAccum: null, debitUnknown: true, creditAccum: null, creditUnknown: true, version: 0,
             })
         }
@@ -376,6 +376,12 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
         setExpandedKeys((prev) => (prev.includes(accountId) ? prev : [...prev, accountId]))
         setComboModalAccount(null)
     }, [draftOf, markEdited])
+
+    /** 弹窗内删除某条已添加组合：按组合键定位草稿行，复用表格删除逻辑（有数据先确认、随后整批保存）。 */
+    const onDeleteExistingCombo = useCallback((row: RowExt, comboKey: string, label: string) => {
+        const target = draftOf(row).find((d) => comboFromAssists(d.assists) === comboKey)
+        if (target) removeAssist(row.accountId!, target, label)
+    }, [draftOf, removeAssist])
 
     // 新增后定位第一条新增行的金额框并聚焦；搜索过滤把新增行隐藏时先清筛选词再试。
     useEffect(() => {
@@ -829,7 +835,7 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
             {
                 title: "科目编码", dataIndex: "code", className: "whitespace-nowrap",
                 render: (_, row: UiRow) => row.kind === "assist"
-                    ? <span className="pl-8 text-(--muted-foreground) tabular-nums">{row.parentCode}_{row.seq === 0 ? "" : String(row.seq).padStart(3, "0")}</span>
+                    ? <span className="pl-8 text-(--muted-foreground) tabular-nums">{row.parentCode}_{row.seq === 0 ? "" : String(row.seq).padStart(4, "0")}</span>
                     : <span className={indentFor(row.level)}>{row.code}</span>,
             },
             {
@@ -838,9 +844,9 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
                     ? (
                         <div className="flex items-center gap-2">
                             <span className="truncate" title={`${row.parentName}_${row.label}`}>{row.parentName}_{row.label}</span>
-                            <button type="button" title="删除明细" disabled={saving} className="text-(--muted-foreground) hover:text-(--danger)"
+                            <button type="button" title="删除明细" disabled={saving} className="shrink-0 rounded-md p-1 text-(--muted-foreground) transition-colors hover:bg-(--table-neg-bg) hover:text-(--danger) disabled:pointer-events-none disabled:opacity-40"
                                 onClick={() => removeAssist(row.aid, row, `${row.parentName}_${row.label}`)}>
-                                <RemoveIcon />
+                                <DeleteIcon />
                             </button>
                         </div>
                     )
@@ -848,7 +854,7 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
                         <div className={cn("flex items-center gap-2 truncate", !row.isLeaf && "font-medium")}>
                             <span className="truncate">{row.name}</span>
                             {row.isLeaf && row.isAssistAccounted ? (
-                                <button type="button" className="flex shrink-0 items-center gap-1 text-[12.5px] text-(--primary) hover:opacity-80" disabled={saving} onClick={() => openComboModal(row)}>
+                                <button type="button" className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12.5px] text-(--primary) transition-colors hover:bg-(--brand-soft) disabled:opacity-40" disabled={saving} onClick={() => openComboModal(row)}>
                                     <AddIcon /> 添加辅助明细
                                 </button>
                             ) : null}
@@ -897,14 +903,13 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
 
             {/* 保存请求期间冻结刷新/导入与删除入口；数字编辑保持可用，改动进入队列，当前请求返回后自动续存 */}
             <fieldset disabled={loading || importing} className="m-0 min-w-0 border-0 p-0">
-                <SectionCard
-                    bodyClassName="flex flex-col gap-4"
-                    title={
-                        <Input.Search allowClear placeholder="搜索科目 / 辅助档案" className="w-56" value={keyword}
-                            onChange={(e) => setKeyword(e.target.value)} onSearch={(v) => setKeyword(v)} />
-                    }
-                    action={
-                        <div className="flex flex-wrap items-center justify-end gap-2">
+                <SectionCard bodyClassName="flex flex-col gap-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="w-64 max-w-full shrink-0">
+                            <Input.Search allowClear placeholder="搜索科目 / 辅助档案" value={keyword}
+                                onChange={(e) => setKeyword(e.target.value)} onSearch={(v) => setKeyword(v)} />
+                        </div>
+                        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                             <Button onClick={expandAll}>展开所有层次</Button>
                             <Button icon={<DownloadIcon />} onClick={() => void exportTemplate()} disabled={!accountSetId}>导出</Button>
                             <Button icon={<UploadIcon />} onClick={() => importInputRef.current?.click()} disabled={!accountSetId || dirty || loading || importing || saving}>导入</Button>
@@ -913,8 +918,7 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
                             <Button icon={<RefreshIcon className={loading ? "animate-spin" : ""} />} disabled={loading || saving || importing || (dirty && !retryAvailable)} onClick={reload}>刷新</Button>
                             {saving && <span className="text-[12.5px] text-(--muted-foreground)">自动保存中…</span>}
                         </div>
-                    }
-                >
+                    </div>
                     <div className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-[12.5px]",
                         totals.balanced ? "border-(--border) bg-muted text-(--muted-foreground)" : "border-(--danger-border) bg-(--table-neg-bg) text-(--danger)")}>
                         {checkMessage && <span className="sr-only">{checkMessage}</span>}
@@ -951,13 +955,15 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
                 <AssistCombosModal
                     account={comboModalAccount.name ?? ""}
                     accountCode={comboModalAccount.code ?? ""}
+                    accountId={comboModalAccount.accountId ?? ""}
                     dims={modalDims}
-                    current={draftOf(comboModalAccount)
+                    existing={draftOf(comboModalAccount)
                         .filter((d) => (d.currencyId || ZERO_GUID) === ZERO_GUID && d.assists.length > 0)
-                        .map((d) => d.assists)}
+                        .map((d) => ({ assists: d.assists, amount: d.amount }))}
                     accountSetId={accountSetId ?? ""}
                     token={token ?? ""}
                     onCancel={() => setComboModalAccount(null)}
+                    onDeleteExisting={(comboKey, label) => onDeleteExistingCombo(comboModalAccount, comboKey, label)}
                     onApply={(combos) => onCombosApplied(comboModalAccount, combos)}
                 />
             )}

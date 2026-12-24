@@ -23,10 +23,11 @@ namespace YunCai.Modules.Accounting.Api
         private readonly ICurrencyRepository _currencyRepository;
         private readonly OpeningBalanceService _openingBalanceService;
         private readonly OpeningBalanceImportService _openingBalanceImportService;
+        private readonly OpeningAssistImportService _openingAssistImportService;
         private readonly AssistItemService _assistItemService;
         private readonly ILogger<AccountsController> _logger;
 
-        public AccountsController(AccountImportService importService, IAccountRepository accountRepository, IAccountSetRepository accountSetRepository, ICurrencyRepository currencyRepository, OpeningBalanceService openingBalanceService, OpeningBalanceImportService openingBalanceImportService, AssistItemService assistItemService, ILogger<AccountsController> logger)
+        public AccountsController(AccountImportService importService, IAccountRepository accountRepository, IAccountSetRepository accountSetRepository, ICurrencyRepository currencyRepository, OpeningBalanceService openingBalanceService, OpeningBalanceImportService openingBalanceImportService, OpeningAssistImportService openingAssistImportService, AssistItemService assistItemService, ILogger<AccountsController> logger)
         {
             _importService = importService;
             _accountRepository = accountRepository;
@@ -34,6 +35,7 @@ namespace YunCai.Modules.Accounting.Api
             _currencyRepository = currencyRepository;
             _openingBalanceService = openingBalanceService;
             _openingBalanceImportService = openingBalanceImportService;
+            _openingAssistImportService = openingAssistImportService;
             _assistItemService = assistItemService;
             _logger = logger;
         }
@@ -126,6 +128,59 @@ namespace YunCai.Modules.Accounting.Api
                 await using var stream = file.OpenReadStream();
                 var result = await _openingBalanceImportService.ImportAsync(accountSetId, stream, cancellationToken);
                 return Ok(result);
+            }
+            catch (OpeningBalanceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                return BadRequest(new { message = "文件解析失败：" + ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// 辅助期初导入模板：按指定辅助核算科目已配置的辅助维度动态生成「辅助类别列 + 期初余额」表头，
+        /// 并附「可选档案」页列出各类别可用档案（编码 / 名称），供批量填写后回传导入。
+        /// </summary>
+        [HttpGet("opening-balances/assist-template")]
+        public async Task<IActionResult> GetAssistTemplate(Guid accountSetId, [FromQuery] Guid accountId, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var bytes = await _openingAssistImportService.BuildTemplateAsync(accountSetId, accountId, cancellationToken);
+                var account = await _accountRepository.GetByIdWithSettingsAsync(accountSetId, accountId, cancellationToken);
+                var fileName = OpeningAssistImportService.BuildFileName(account?.Code ?? "", account?.Name ?? "");
+                return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+            }
+            catch (OpeningBalanceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// 辅助期初导入：上传按模板填写的 Excel，解析为「辅助组合 + 期初金额」列表返回（不落库）。
+        /// 前端把结果并入草稿后统一保存，沿用既有整批校验与乐观并发保护。
+        /// </summary>
+        [HttpPost("opening-balances/assist-import")]
+        [RequestSizeLimit(MaxUploadBytes)]
+        public async Task<ActionResult<AssistImportResultDto>> ImportAssist(Guid accountSetId, [FromQuery] Guid accountId, IFormFile? file, CancellationToken cancellationToken)
+        {
+            if (file is null || file.Length == 0)
+            {
+                return BadRequest(new { message = "请选择要导入的 Excel 文件。" });
+            }
+
+            if (file.Length > MaxUploadBytes)
+            {
+                return BadRequest(new { message = "文件过大，请控制在 10MB 以内。" });
+            }
+
+            try
+            {
+                await using var stream = file.OpenReadStream();
+                return Ok(await _openingAssistImportService.ParseAsync(accountSetId, accountId, stream, cancellationToken));
             }
             catch (OpeningBalanceException ex)
             {
