@@ -146,7 +146,7 @@ namespace YunCai.Modules.Reports.Application
                              ?? throw new ReportException("指定的账套不存在。");
 
             var template = BalanceSheetTemplates.Resolve(accountSet.Standard);
-            var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
+            var accounts = await _accountRepository.GetAllWithSettingsAsync(accountSetId, cancellationToken);
             var accountsById = accounts.ToDictionary(a => a.Id, a => a);
             // 报表只统计已过账凭证（口径 §0.1）：反过账退回的草稿不得入账。
             var vouchers = (await _voucherRepository.GetAllAsync(accountSetId, cancellationToken))
@@ -162,14 +162,16 @@ namespace YunCai.Modules.Reports.Application
             var endingNet = new Dictionary<Guid, decimal>();
             var openingNet = new Dictionary<Guid, decimal>();
 
-            // 科目启用期初余额先于一切凭证，同时计入期末与年初（按余额方向换算为借-贷视角）。
-            foreach (var account in accounts.Where(a => a.IsLeaf && a.OpeningBalance != 0m))
+            // 启用前累计仅用于反算启用年度年初，不能重复进入期末或以后年度。
+            foreach (var account in accounts.Where(a => a.IsLeaf))
             {
                 var netDebit = account.Direction == BalanceDirection.Debit
                     ? account.OpeningBalance
                     : -account.OpeningBalance;
-                endingNet[account.Id] = endingNet.GetValueOrDefault(account.Id) + netDebit;
-                openingNet[account.Id] = openingNet.GetValueOrDefault(account.Id) + netDebit;
+                var yearNet = resolvedYear == accountSet.StartYear && accountSet.StartMonth > 1
+                    ? account.YearOpeningNet() : netDebit;
+                if (netDebit != 0m) endingNet[account.Id] = netDebit;
+                if (yearNet != 0m) openingNet[account.Id] = yearNet;
             }
 
             foreach (var voucher in vouchers)

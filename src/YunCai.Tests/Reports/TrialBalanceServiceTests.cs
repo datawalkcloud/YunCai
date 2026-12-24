@@ -503,6 +503,64 @@ public sealed class TrialBalanceServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetAsync_MidYearStart_YearToDateFoldsPreEnableAccum()
+    {
+        // 场景回归：账套 7 月启用（启用期不是 1 月），科目期初按启用月月初口径录入 700，
+        // 借方累计 300 / 贷方累计 100 记录「年初至启用月前」的发生；本年累计必须把这段补进来。
+        var trackedSet = _h.Context.AccountSets.Find(_h.AccountSet.Id)
+            ?? throw new InvalidOperationException("前置：账套应先入库。");
+        trackedSet.ChangeStartPeriod(2026, 7);
+        _h.Context.SaveChanges();
+        _h.DetachAll();
+
+        var stock = _h.AddAccount("1405", "库存商品", AccountCategory.Asset, BalanceDirection.Debit, opening: 700m);
+        var tracked = _h.Context.Accounts.Find(stock.Id)
+            ?? throw new InvalidOperationException("前置：库存商品应先入库。");
+        tracked.SetOpeningAccumulations(debitAccum: 300m, creditAccum: 100m);
+        _h.Context.SaveChanges();
+        _h.DetachAll();
+
+        // 启用当月查启用当月：本期无凭证发生；Year 列不能为空。
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new DateOnly(2026, 7, 1), new DateOnly(2026, 7, 31));
+        var row = Row(dto, "1405");
+
+        Assert.Equal(300m, row.YearDebit);
+        Assert.Equal(100m, row.YearCredit);
+        // 期初仍取启用月月初 700，不能被累计冲掉；期末＝期初（本期无发生）。
+        Assert.Equal(700m, row.OpeningDebit);
+        Assert.Equal(700m, row.EndingDebit);
+    }
+
+    [Fact]
+    public async Task GetAsync_QtyOnlyOpening_RemainsVisibleUnderQuantityMode()
+    {
+        // 纯期初「5 件 0 元」：数量核算科目在启用时只录数量不录金额（如受赠物资未定价、赠品入库）。
+        // 开启数量金额式后必须仍出现在科目余额表上，不能被「余额与发生皆零」的默认过滤整行裁掉。
+        _h.AddAccount("1409", "受托代销商品", AccountCategory.Asset, BalanceDirection.Debit,
+            quantityUnit: "件", openingQty: 5m);
+
+        var dto = await _service.GetAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = new DateOnly(2026, 3, 1),
+            EndDate = new DateOnly(2026, 3, 31),
+            ShowQtyAmount = true,
+        });
+        var row = Row(dto, "1409");
+
+        Assert.True(row.IsQuantityAccounted);
+        Assert.Equal("件", row.Unit);
+        Assert.Equal(5m, row.OpeningQty);
+        Assert.Equal(5m, row.EndingQty);
+        // 金额仍为 0：不能被折算成任何借贷栏位；本年累计同理保持零。
+        Assert.Equal(0m, row.OpeningDebit);
+        Assert.Equal(0m, row.OpeningCredit);
+        Assert.Equal(0m, row.EndingDebit);
+        Assert.Equal(0m, row.EndingCredit);
+        Assert.Equal(0m, row.YearDebit);
+        Assert.Equal(0m, row.YearCredit);
+    }
+
+    [Fact]
     public async Task GetAsync_RmbView_ParentRollsUpOnlyRmbPortion()
     {
         // 同一上级下既有人民币明细又有外币明细：仅人民币视图上级行只汇总人民币部分（综合本位币扣减全部外币）。

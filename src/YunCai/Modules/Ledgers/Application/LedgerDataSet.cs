@@ -304,7 +304,9 @@ namespace YunCai.Modules.Ledgers.Application
 
         /// <summary>
         /// 指定科目集合（通常是某科目的全部下级）在该辅助核算维度下登记过的档案标识。
-        /// 除区间内分录外，还包含起始日之前分录（期初键）登记的档案，否则本期无发生额的档案会丢失余额。
+        /// 除区间内分录外，还包含期初（起始日之前分录与启用期初辅助明细）登记过的档案，
+        /// 否则「仅有期初、本期无发生」的档案会整行丢失；数量核算档案只有期初数量时同样要出现在账上，
+        /// 故金额期初与数量期初两个键集都并入。
         /// </summary>
         public IEnumerable<Guid> AssistItemIds(AssistType type, IReadOnlyList<Guid> accountIds)
         {
@@ -324,11 +326,14 @@ namespace YunCai.Modules.Ledgers.Application
                 }
             }
 
-            foreach (var key in OpeningByAccountAssist.Keys)
+            foreach (var source in new IReadOnlyDictionary<BalanceKey, decimal>[] { OpeningByAccountAssist, OpeningQtyByAccountAssist })
             {
-                if (key.AssistType == type && key.AssistItemId is { } itemId && idSet.Contains(key.AccountId))
+                foreach (var key in source.Keys)
                 {
-                    set.Add(itemId);
+                    if (key.AssistType == type && key.AssistItemId is { } itemId && idSet.Contains(key.AccountId))
+                    {
+                        set.Add(itemId);
+                    }
                 }
             }
 

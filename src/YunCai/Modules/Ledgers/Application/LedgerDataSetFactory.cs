@@ -90,7 +90,9 @@ namespace YunCai.Modules.Ledgers.Application
             CancellationToken cancellationToken)
         {
             var accountSetId = accountSet.Id;
-            var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
+            var accounts = start.Year == accountSet.StartYear && accountSet.StartMonth > 1
+                ? await _accountRepository.GetAllWithSettingsAsync(accountSetId, cancellationToken)
+                : await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
             var assistItems = await _assistItemRepository.GetAllAsync(accountSetId, cancellationToken);
             var facts = await _source.GetFactsAsync(accountSetId, start, end, cancellationToken);
             var openingFromVouchers = await _source.GetOpeningNetByAccountAsync(accountSetId, start, cancellationToken);

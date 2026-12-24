@@ -186,6 +186,127 @@ public sealed class LedgerSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetOpeningNetByAssistAsync_PriorEntriesWithoutCurrentActivity_StillCarryOpening()
+    {
+        // 辅助明细账要能列出「仅有期初、本期无发生」的档案：期初键必须独立成立，不依赖本期分录
+        var customer = _h.AddAssistItem(AssistType.Customer, "C01", "甲客户");
+        _h.AddVoucher(new DateOnly(2026, 1, 5), VoucherStatus.Posted,
+            _h.Entry("上年赊销", _cash.Id, 260m, 0m, _h.Ref(AssistType.Customer, customer)),
+            _h.Entry("上年赊销", _revenue.Id, 0m, 260m));
+
+        var opening = await _source.GetOpeningNetByAssistAsync(_h.AccountSet.Id, new DateOnly(2026, 3, 1));
+
+        Assert.Equal(260m, opening[new BalanceKey(_cash.Id, AssistType.Customer, customer.Id)]);
+    }
+
+    [Fact]
+    public async Task GetOpeningNetQtyByAssistAsync_NetQtyOfDebitMinusCredit_IsKeyedPerItem()
+    {
+        // 数量核算档案只有期初数量时也要有键，供辅助余额 / 明细账保留「纯数量期初」
+        var material = _h.AddAccount("1403", "原材料", AccountCategory.Asset, BalanceDirection.Debit, quantityUnit: "公斤");
+        var supplier = _h.AddAssistItem(AssistType.Vendor, "V01", "乙供应商");
+
+        _h.AddVoucher(new DateOnly(2026, 1, 8), VoucherStatus.Posted,
+            _h.QtyEntry("入库", material.Id, 100m, 0m, 10m, 10m, _h.Ref(AssistType.Vendor, supplier)),
+            _h.QtyEntry("退回", material.Id, 0m, 40m, 4m, 10m, _h.Ref(AssistType.Vendor, supplier)),
+            _h.Entry("数量对方", _revenue.Id, 0m, 60m));
+
+        var qty = await _source.GetOpeningNetQtyByAssistAsync(_h.AccountSet.Id, new DateOnly(2026, 3, 1));
+
+        Assert.Equal(6m, qty[new BalanceKey(material.Id, AssistType.Vendor, supplier.Id)]);
+    }
+
+    [Fact]
+    public async Task GetOpeningNetByAssistPairAsync_MultiItemEntry_ExpandsCartesianly()
+    {
+        // 同一条分录在主、次两维各挂多个档案时按笛卡尔组合展开，每组合计全额（与组合表本期发生同口径）
+        var customerA = _h.AddAssistItem(AssistType.Customer, "C01", "甲客户");
+        var customerB = _h.AddAssistItem(AssistType.Customer, "C02", "乙客户");
+        var projectX = _h.AddAssistItem(AssistType.Project, "P01", "一号项目");
+        var projectY = _h.AddAssistItem(AssistType.Project, "P02", "二号项目");
+
+        _h.AddVoucher(new DateOnly(2026, 1, 15), VoucherStatus.Posted,
+            _h.Entry("多选档案行", _cash.Id, 80m, 0m,
+                _h.Ref(AssistType.Customer, customerA), _h.Ref(AssistType.Customer, customerB),
+                _h.Ref(AssistType.Project, projectX), _h.Ref(AssistType.Project, projectY)),
+            _h.Entry("多选档案对方", _revenue.Id, 0m, 80m));
+
+        var pairs = await _source.GetOpeningNetByAssistPairAsync(
+            _h.AccountSet.Id, AssistType.Customer, AssistType.Project, new DateOnly(2026, 3, 1));
+
+        Assert.Equal(4, pairs.Count);
+        Assert.All(pairs.Values, net => Assert.Equal(80m, net));
+        Assert.Contains(new AssistPairKey(_cash.Id, customerA.Id, projectX.Id), pairs.Keys);
+        Assert.Contains(new AssistPairKey(_cash.Id, customerB.Id, projectY.Id), pairs.Keys);
+        Assert.DoesNotContain(pairs.Keys, k => k.AccountId == _revenue.Id);
+    }
+
+    [Fact]
+    public async Task GetOpeningNetByAssistPairAsync_OtherAccountSet_IsNotMixedIn()
+    {
+        // 组合期初同样按账套隔离：隔壁账套的凭证不得进入本账套的组合表期初
+        var customer = _h.AddAssistItem(AssistType.Customer, "C01", "甲客户");
+        var project = _h.AddAssistItem(AssistType.Project, "P01", "一号项目");
+        var other = _h.AddExtraAccountSet("隔壁账套");
+        var otherCash = Account.CreateRoot(other.Id, "1001", "库存现金", AccountCategory.Asset, BalanceDirection.Debit);
+        var otherRevenue = Account.CreateRoot(other.Id, "6001", "主营业务收入", AccountCategory.ProfitAndLoss, BalanceDirection.Credit);
+        var otherCustomer = AssistItem.Create(other.Id, AssistType.Customer, "C09", "隔壁客户");
+        var otherProject = AssistItem.Create(other.Id, AssistType.Project, "P09", "隔壁项目");
+        _h.Context.Accounts.AddRange(otherCash, otherRevenue);
+        _h.Context.AssistItems.AddRange(otherCustomer, otherProject);
+        _h.Context.SaveChanges();
+
+        _h.AddVoucherTo(other, new DateOnly(2026, 1, 20), VoucherStatus.Posted,
+            _h.Entry("隔壁的组合", otherCash.Id, 500m, 0m, _h.Ref(AssistType.Customer, otherCustomer), _h.Ref(AssistType.Project, otherProject)),
+            _h.Entry("隔壁的组合", otherRevenue.Id, 0m, 500m));
+        _h.AddVoucher(new DateOnly(2026, 1, 20), VoucherStatus.Posted,
+            _h.Entry("本账套的组合", _cash.Id, 300m, 0m, _h.Ref(AssistType.Customer, customer), _h.Ref(AssistType.Project, project)),
+            _h.Entry("本账套的组合", _revenue.Id, 0m, 300m));
+
+        var pairs = await _source.GetOpeningNetByAssistPairAsync(
+            _h.AccountSet.Id, AssistType.Customer, AssistType.Project, new DateOnly(2026, 3, 1));
+
+        Assert.Single(pairs);
+        Assert.Equal(300m, pairs.Values.Single());
+        Assert.Equal(_cash.Id, pairs.Keys.Single().AccountId);
+    }
+
+    [Fact]
+    public async Task GetOpeningNetQtyByAssistPairAsync_KeepsPairAndSignPerSide()
+    {
+        // 组合表数量金额式的期初净数量：借方分录为正、贷方分录为负，按主 × 次组合归集
+        var customer = _h.AddAssistItem(AssistType.Customer, "C01", "甲客户");
+        var project = _h.AddAssistItem(AssistType.Project, "P01", "一号项目");
+        var material = _h.AddAccount("1403", "原材料", AccountCategory.Asset, BalanceDirection.Debit, quantityUnit: "件");
+
+        _h.AddVoucher(new DateOnly(2026, 1, 9), VoucherStatus.Posted,
+            _h.QtyEntry("发给甲客户", material.Id, 0m, 72m, 6m, 12m, _h.Ref(AssistType.Customer, customer), _h.Ref(AssistType.Project, project)),
+            _h.Entry("发出对方", _cash.Id, 72m, 0m));
+        _h.AddVoucher(new DateOnly(2026, 1, 11), VoucherStatus.Posted,
+            _h.QtyEntry("甲客户退回", material.Id, 24m, 0m, 2m, 12m, _h.Ref(AssistType.Customer, customer), _h.Ref(AssistType.Project, project)),
+            _h.Entry("退回对方", _cash.Id, 0m, 24m));
+
+        var pairs = await _source.GetOpeningNetQtyByAssistPairAsync(
+            _h.AccountSet.Id, AssistType.Customer, AssistType.Project, new DateOnly(2026, 3, 1));
+
+        Assert.Equal(-4m, pairs[new AssistPairKey(material.Id, customer.Id, project.Id)]);
+    }
+
+    [Fact]
+    public async Task GetEnabledForeignOpeningAsync_WithoutAssistLines_KeepsAccountCurrencyOpening()
+    {
+        // 没有辅助期初明细的科目沿用旧的「科目外币期初」：原币按科目方向换算，本位币按登记汇率折算
+        var usd = _h.AddCurrency("USD", "美元", 7m);
+        _h.SetForeignOpening(_cash, usd, 100m, 7m);
+        _h.SetForeignOpening(_revenue, usd, 50m, 7m);
+
+        var opening = await _source.GetEnabledForeignOpeningAsync(_h.AccountSet.Id);
+
+        Assert.Equal(new ForeignNet(100m, 700m), opening[new CurrencyBalanceKey(_cash.Id, usd.Id)]);
+        Assert.Equal(new ForeignNet(-50m, -350m), opening[new CurrencyBalanceKey(_revenue.Id, usd.Id)]);
+    }
+
+    [Fact]
     public async Task CountUnpostedAsync_CountsOnlyNonPostedVouchersInsideRange()
     {
         _h.AddVoucher(new DateOnly(2026, 3, 5), VoucherStatus.Draft,

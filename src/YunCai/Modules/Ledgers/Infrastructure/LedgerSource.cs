@@ -155,10 +155,44 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                     r => new ForeignNet(r.Foreign, r.Local));
         }
 
+        /// <summary>启用期初辅助明细行的外币投影（原币、折本后的本币金额），带科目余额方向以便换算为「借 - 贷」。</summary>
+        private sealed record EnablementForeignLine(Guid AccountId, BalanceDirection Direction, Guid CurrencyId, decimal ForeignAmount, decimal LocalAmount);
+
+        /// <summary>
+        /// 载入有数据的「启用期初」辅助明细行（排除待分配空组合），本方法只取外币部分：
+        /// 币别非本币哨兵且原币非零的行。
+        /// </summary>
+        private async Task<List<EnablementForeignLine>> LoadEnablementForeignLinesAsync(Guid accountSetId, CancellationToken cancellationToken)
+        {
+            var rows = await (
+                from l in _context.AccountOpeningAssistLines.AsNoTracking()
+                where l.AccountSetId == accountSetId
+                      && l.CurrencyId != Guid.Empty
+                join a in _context.Accounts.AsNoTracking() on l.AccountId equals a.Id
+                select new EnablementForeignLine(l.AccountId, a.Direction, l.CurrencyId, l.ForeignAmount, l.OpeningBalance))
+                .ToListAsync(cancellationToken);
+
+            return rows;
+        }
+
         public async Task<IReadOnlyDictionary<CurrencyBalanceKey, ForeignNet>> GetEnabledForeignOpeningAsync(
             Guid accountSetId, CancellationToken cancellationToken = default)
         {
-            // 启用期初外币：join 科目取余额方向，原币按方向换算（借正贷负），本位币按登记汇率与折算方式折算。
+            // 辅助核算科目把外币启用期初按档案组合逐行登记（原币 + 已折本币），科目上的汇总外币期初
+            // 只是这些明细行的合计：一旦存在明细行就改用明细行聚合，否则会与旧数据重复计入。
+            var assistLines = await LoadEnablementForeignLinesAsync(accountSetId, cancellationToken);
+            var result = new Dictionary<CurrencyBalanceKey, ForeignNet>();
+            foreach (var line in assistLines)
+            {
+                var sign = line.Direction == BalanceDirection.Debit ? 1m : -1m;
+                var key = new CurrencyBalanceKey(line.AccountId, line.CurrencyId);
+                var current = result.GetValueOrDefault(key);
+                result[key] = new ForeignNet(
+                    current.Foreign + sign * line.ForeignAmount,
+                    current.Local + sign * line.LocalAmount);
+            }
+
+            // 按科目取数后在内存里排除「已按档案录入」的科目：join 里带集合条件 EF 翻译不稳。
             var rows = await (
                 from account in _context.Accounts.AsNoTracking()
                 where account.AccountSetId == accountSetId
@@ -175,9 +209,13 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                 })
                 .ToListAsync(cancellationToken);
 
-            var result = new Dictionary<CurrencyBalanceKey, ForeignNet>(rows.Count);
             foreach (var row in rows)
             {
+                if (result.ContainsKey(new CurrencyBalanceKey(row.Id, row.CurrencyId)))
+                {
+                    continue;
+                }
+
                 var sign = row.Direction == BalanceDirection.Debit ? 1m : -1m;
                 var foreignNet = sign * row.ForeignAmount;
                 var localNet = sign * ConvertForeignToLocal(row.ForeignAmount, row.ExchangeRate, row.ConvertType);
@@ -444,9 +482,11 @@ namespace YunCai.Modules.Ledgers.Infrastructure
             foreach (var line in await LoadEnablementLinesAsync(accountSetId, cancellationToken))
             {
                 var refs = OpeningAssistCombo.Parse(line.ComboKey);
-                var primary = refs.FirstOrDefault(r => r.Type == primaryType);
-                var secondary = refs.FirstOrDefault(r => r.Type == secondaryType);
-                if (primary.ItemId == Guid.Empty || secondary.ItemId == Guid.Empty)
+                // 同一维度可挂多个档案（组合键允许），与凭证分录的口径一致地按笛卡尔组合展开，
+                // 只取首个档案会让同组合下的其余档案漏计期初。
+                var primaries = refs.Where(r => r.Type == primaryType).Select(r => r.ItemId).Distinct().ToList();
+                var secondaries = refs.Where(r => r.Type == secondaryType).Select(r => r.ItemId).Distinct().ToList();
+                if (primaries.Count == 0 || secondaries.Count == 0)
                 {
                     continue;
                 }
@@ -458,8 +498,14 @@ namespace YunCai.Modules.Ledgers.Infrastructure
                     continue;
                 }
 
-                var key = new AssistPairKey(line.AccountId, primary.ItemId, secondary.ItemId);
-                result[key] = result.GetValueOrDefault(key) + signed;
+                foreach (var p in primaries)
+                {
+                    foreach (var s in secondaries)
+                    {
+                        var key = new AssistPairKey(line.AccountId, p, s);
+                        result[key] = result.GetValueOrDefault(key) + signed;
+                    }
+                }
             }
 
             return result;

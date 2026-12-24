@@ -131,6 +131,16 @@ namespace YunCai.Modules.Reports.Application
                 }
             }
 
+            if (!isForeign && !isRmb)
+            {
+                foreach (var leaf in dataSet.Accounts.Where(a => a.IsLeaf))
+                {
+                    if (dataSet.PriorFlows([leaf.Id]) != default ||
+                        (options.ShowQtyAmount && dataSet.GetAccountBalanceQty(leaf) != default))
+                        MarkVisible(leaf.Id);
+                }
+            }
+
             foreach (var accountId in YearToDateActiveAccountIds(dataSet, priorSet, isForeign ? currencyId : null, isRmb))
             {
                 MarkVisible(accountId);
@@ -149,7 +159,10 @@ namespace YunCai.Modules.Reports.Application
                 if (options.ShowQtyAmount)
                 {
                     (isQty, unit) = QuantityScope(dataSet, account);
-                    (openingQty, inQty, outQty, endingQty) = dataSet.GetAccountBalanceQty(account);
+                    if (isQty && unit is not null)
+                        (openingQty, inQty, outQty, endingQty) = dataSet.GetAccountBalanceQty(account);
+                    else
+                        isQty = false;
                 }
 
                 var row = isForeign
@@ -198,6 +211,7 @@ namespace YunCai.Modules.Reports.Application
             var (openingDebit, openingCredit) = BalanceAmounts.SplitBySign(balance.OpeningNet);
             var (endingDebit, endingCredit) = BalanceAmounts.SplitBySign(balance.EndingNet);
             var prior = priorSet?.GetAccountBalance(account) ?? default;
+            var history = dataSet.PriorFlows(dataSet.SubtreeAccountIds(account));
 
             return new TrialBalanceRowDto
             {
@@ -211,8 +225,8 @@ namespace YunCai.Modules.Reports.Application
                 PeriodCredit = balance.PeriodCredit,
                 EndingDebit = endingDebit,
                 EndingCredit = endingCredit,
-                YearDebit = prior.PeriodDebit + balance.PeriodDebit,
-                YearCredit = prior.PeriodCredit + balance.PeriodCredit,
+                YearDebit = history.Debit + prior.PeriodDebit + balance.PeriodDebit,
+                YearCredit = history.Credit + prior.PeriodCredit + balance.PeriodCredit,
                 IsQuantityAccounted = isQty,
                 Unit = unit,
                 OpeningQty = openingQty,
@@ -234,6 +248,9 @@ namespace YunCai.Modules.Reports.Application
             var (openingDebit, openingCredit) = BalanceAmounts.SplitBySign(balance.OpeningNet);
             var (endingDebit, endingCredit) = BalanceAmounts.SplitBySign(balance.EndingNet);
             var prior = priorSet?.GetRmbBalance(account) ?? default;
+            // 旧账只有本币合计时无法拆出各外币，人民币视图仅取未启用外币的科目。
+            var history = dataSet.PriorFlows(dataSet.SubtreeAccountIds(account)
+                .Where(id => !dataSet.AccountsById[id].IsForeignCurrencyAccounted));
 
             return new TrialBalanceRowDto
             {
@@ -247,8 +264,8 @@ namespace YunCai.Modules.Reports.Application
                 PeriodCredit = balance.PeriodCredit,
                 EndingDebit = endingDebit,
                 EndingCredit = endingCredit,
-                YearDebit = prior.PeriodDebit + balance.PeriodDebit,
-                YearCredit = prior.PeriodCredit + balance.PeriodCredit,
+                YearDebit = history.Debit + prior.PeriodDebit + balance.PeriodDebit,
+                YearCredit = history.Credit + prior.PeriodCredit + balance.PeriodCredit,
                 IsQuantityAccounted = isQty,
                 Unit = unit,
                 OpeningQty = openingQty,
@@ -419,14 +436,15 @@ namespace YunCai.Modules.Reports.Application
 
             var openingNet = row.OpeningDebit - row.OpeningCredit;
             var endingNet = row.EndingDebit - row.EndingCredit;
-            if (options.HideZeroBalance && openingNet == 0 && endingNet == 0)
+            var hasQuantity = options.ShowQtyAmount && (row.OpeningQty != 0 || row.EndingQty != 0);
+            if (options.HideZeroBalance && openingNet == 0 && endingNet == 0 && !hasQuantity)
             {
                 return false;
             }
 
             if (options.HideNoActivity
                 && row.PeriodDebit == 0 && row.PeriodCredit == 0
-                && openingNet == 0 && endingNet == 0)
+                && openingNet == 0 && endingNet == 0 && !hasQuantity)
             {
                 return false;
             }

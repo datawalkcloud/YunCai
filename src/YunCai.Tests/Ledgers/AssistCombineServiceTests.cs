@@ -1,5 +1,9 @@
+using YunCai.Modules.Accounting.Application;
 using YunCai.Modules.Accounting.Domain;
+using YunCai.Modules.Accounting.Infrastructure;
+using YunCai.Modules.AccountSets.Infrastructure;
 using YunCai.Modules.Assist.Domain;
+using YunCai.Modules.Assist.Infrastructure;
 using YunCai.Modules.Ledgers.Application;
 using YunCai.Modules.Ledgers.Infrastructure;
 using YunCai.Modules.Vouchers.Domain;
@@ -201,5 +205,60 @@ public sealed class AssistCombineServiceTests : IDisposable
         // 未开启时数量列保持为 0，不影响既有口径。
         var plain = Assert.Single((await GetAsync(Feb1, Feb28)).Rows);
         Assert.Equal(0m, plain.EndingQty);
+    }
+
+    [Fact]
+    public async Task GetSubsidiaryAsync_ItemWithOnlyAssistOpening_NoVoucher_StillAppears()
+    {
+        // 场景回归：辅助核算科目在期初页把余额拆到「甲公司 500」，2 月一张凭证都没挂甲公司——
+        // 核算项目明细账必须仍把甲公司列出来（期初行 + 期末行），不能因区间内无分录而整段消失。
+        var ar = _h.AddAccount("1123", "应收账款（仅期初）", AccountCategory.Asset, BalanceDirection.Debit);
+
+        // 打开账套与客户维度的辅助核算总开关；再给科目挂上「客户」必填。
+        var trackedSet = _h.Context.AccountSets.Find(_h.AccountSet.Id)
+            ?? throw new InvalidOperationException("前置：账套应先入库。");
+        trackedSet.SetEnabledAssistTypes([AssistType.Customer]);
+        var trackedAcc = _h.Context.Accounts.Find(ar.Id)
+            ?? throw new InvalidOperationException("前置：应收账款科目应先入库。");
+        trackedAcc.SetAssistTypes([(AssistType.Customer, true)]);
+        _h.Context.SaveChanges();
+        _h.DetachAll();
+
+        // 通过期初服务把 500 拆到「客户 甲公司」；不建任何凭证。
+        var openingService = new OpeningBalanceService(
+            new AccountSetRepository(_h.Context),
+            new AccountRepository(_h.Context),
+            null,
+            new AssistItemRepository(_h.Context));
+        await openingService.SaveAsync(_h.AccountSet.Id, new SaveOpeningBalancesRequest
+        {
+            Items = [new OpeningBalanceItem
+            {
+                AccountId = ar.Id,
+                AssistLines = [new OpeningAssistLineInput
+                {
+                    CurrencyId = Guid.Empty,
+                    Assists = [new AssistRefDto { Type = (int)AssistType.Customer, ItemId = _custA.Id }],
+                    Amount = 500m,
+                }],
+            }],
+        });
+        _h.DetachAll();
+
+        var dto = await _service.GetSubsidiaryAsync(_h.AccountSet.Id, new LedgerQueryOptions
+        {
+            StartDate = Feb1,
+            EndDate = Feb28,
+            AssistType = AssistType.Customer,
+        });
+
+        // 该科目在明细账里必须成段；档案段以「甲公司」为唯一条目——纯期初无凭证也要出现。
+        var section = Assert.Single(dto.Accounts, a => a.Code == ar.Code);
+        var item = Assert.Single(section.Items, i => i.Code == _custA.Code);
+        // 区间内无任何分录：借贷发生合计为零；Rows 至少含「期初余额」与「期末余额」两行（此处只锁存在性，
+        // 具体字段与「明细账」同口径，见 SubsidiaryLedgerService 的既有测试）。
+        Assert.Equal(0m, item.TotalDebit);
+        Assert.Equal(0m, item.TotalCredit);
+        Assert.NotEmpty(item.Rows);
     }
 }

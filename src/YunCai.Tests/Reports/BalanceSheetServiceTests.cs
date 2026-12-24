@@ -374,6 +374,33 @@ public sealed class BalanceSheetServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetAsync_MidYearStart_YearOpeningDerivesFromAccumulations()
+    {
+        // 场景回归：账套 7 月启用，借方科目期初 700、启用前借累计 300、贷累计 100。
+        // 资产负债表「年初」列必须按「期初 − 借累计 + 贷累计」反算到 1 月 1 日 = 500；
+        // 「期末」列仍取查询期（9 月末）的 700（本期无发生）。
+        var trackedSet = _h.Context.AccountSets.Find(_h.AccountSet.Id)
+            ?? throw new InvalidOperationException("前置：账套应先入库。");
+        trackedSet.ChangeStartPeriod(2026, 7);
+        _h.Context.SaveChanges();
+        _h.DetachAll();
+
+        var inventory = _h.AddAccount("1405", "库存商品", AccountCategory.Asset, BalanceDirection.Debit, opening: 700m);
+        var tracked = _h.Context.Accounts.Find(inventory.Id)
+            ?? throw new InvalidOperationException("前置：库存商品应先入库。");
+        tracked.SetOpeningAccumulations(debitAccum: 300m, creditAccum: 100m);
+        _h.Context.SaveChanges();
+        _h.DetachAll();
+
+        var sheet = await _service.GetAsync(_h.AccountSet.Id, 2026, 9);
+
+        // 1405 库存商品按旧准则归入「存货」行（Line 9，见 MapLine_AssetCodes_GroupByStandardRows）。
+        var inventoryLine = sheet.Lines.Single(l => l.Line == 9);
+        Assert.Equal(500m, inventoryLine.Opening); // 年初 = 700 − 300 + 100
+        Assert.Equal(700m, inventoryLine.Ending);  // 期末 = 启用期初（本期无发生）
+    }
+
+    [Fact]
     public async Task GetAsync_UnknownAccountSet_ThrowsChineseHint()
     {
         var error = await Assert.ThrowsAsync<ReportException>(() => _service.GetAsync(Guid.NewGuid(), 2026, 1));

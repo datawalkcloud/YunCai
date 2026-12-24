@@ -95,6 +95,9 @@ namespace YunCai.Modules.Ledgers.Application
             {
                 var subtreeIds = dataSet.SubtreeAccountIds(account);
                 var (openingDebit, openingCredit) = priorFlows(subtreeIds);
+                var history = dataSet.PriorFlows(subtreeIds);
+                openingDebit += history.Debit;
+                openingCredit += history.Credit;
                 var openingNet = subtreeIds.Sum(id => dataSet.OpeningByAccount.GetValueOrDefault(id));
                 var periodActivity = subtreeIds
                     .SelectMany(id => factsByAccount[id])

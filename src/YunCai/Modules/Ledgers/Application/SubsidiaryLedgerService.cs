@@ -305,18 +305,20 @@ namespace YunCai.Modules.Ledgers.Application
             var openingNet = dataSet.SubtreeAccountIds(account).Sum(id => dataSet.OpeningByAccount.GetValueOrDefault(id)) + priorNet;
             var openingQty = dataSet.SubtreeAccountIds(account).Sum(id => dataSet.OpeningQtyByAccount.GetValueOrDefault(id)) + priorQty;
             var endingNet = openingNet + periodDebit - periodCredit;
+            var history = dataSet.PriorFlows(dataSet.SubtreeAccountIds(account));
+            var hasQuantity = options.ShowQtyAmount && (openingQty != 0m || inRange.Any(f => f.Quantity != 0m));
 
-            if (options.HideZeroBalance && endingNet == 0m)
+            if (options.HideZeroBalance && endingNet == 0m && !hasQuantity)
             {
                 return null;
             }
 
-            if (options.HideNoActivity && periodDebit == 0m && periodCredit == 0m && endingNet == 0m)
+            if (options.HideNoActivity && periodDebit == 0m && periodCredit == 0m && endingNet == 0m && !hasQuantity)
             {
                 return null;
             }
 
-            if (inRange.Count == 0 && openingNet == 0m && !options.IncludeIdleAccounts)
+            if (inRange.Count == 0 && openingNet == 0m && !hasQuantity && history == default && !options.IncludeIdleAccounts)
             {
                 return null;
             }
@@ -327,7 +329,7 @@ namespace YunCai.Modules.Ledgers.Application
                 Name = account.Name,
                 TotalDebit = periodDebit,
                 TotalCredit = periodCredit,
-                Rows = BuildRows(dataSet, facts, rangeStart, rangeEnd, openingNet, keyword, options.ShowCounterAccount, options.HideTotalsNoActivity, account.Direction, options.ShowQtyAmount, openingQty),
+                Rows = BuildRows(dataSet, facts, rangeStart, rangeEnd, openingNet, keyword, options.ShowCounterAccount, options.HideTotalsNoActivity, account.Direction, options.ShowQtyAmount, openingQty, history: history),
             };
         }
 
@@ -383,14 +385,15 @@ namespace YunCai.Modules.Ledgers.Application
             bool showQty = false,
             decimal openingQty = 0m,
             Guid? currencyId = null,
-            decimal openingForeignNet = 0m)
+            decimal openingForeignNet = 0m,
+            (decimal Debit, decimal Credit) history = default)
         {
             var isCurrency = currencyId is not null;
             var running = openingNet;
             var runningForeign = openingForeignNet;
             var runningQty = openingQty;
             var year = rangeStart.Year;
-            decimal yearDebit = 0m, yearCredit = 0m;
+            var (yearDebit, yearCredit) = history;
             decimal yearForeignDebit = 0m, yearForeignCredit = 0m;
             decimal yearQtyDebit = 0m, yearQtyCredit = 0m;
             var index = 0;

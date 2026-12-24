@@ -264,34 +264,44 @@ namespace YunCai.Modules.Ledgers.Application
 
                 foreach (var (itemId, code, name) in OrderItems(dataSet, dataSet.AssistItemIds(type, subtreeIds)))
                 {
+                    // 尊重「指定档案」筛选：与明细账同口径，只列该档案在各科目下的行。
+                    if (options.AssistItemId is { } only && itemId != only)
+                    {
+                        continue;
+                    }
+
                     var balance = SumBalance(dataSet, type, itemId, subtreeIds);
-                    if (balance.IsEmpty && !options.IncludeIdleAccounts)
-                    {
-                        continue;
-                    }
 
-                    if (options.HideZeroBalance && balance.EndingNet == 0m)
-                    {
-                        continue;
-                    }
-
-                    if (options.HideNoActivity && balance.PeriodDebit == 0m && balance.PeriodCredit == 0m && balance.EndingNet == 0m)
-                    {
-                        continue;
-                    }
-
-                    var openingSplit = BalanceAmounts.SplitBySign(balance.OpeningNet);
-                    var endingSplit = BalanceAmounts.SplitBySign(balance.EndingNet);
-
-                    bool isQty = false;
-                    string? unit = null;
                     decimal openQ = 0m, inQ = 0m, outQ = 0m, endQ = 0m;
+                    string? unit = null;
+                    bool isQty = false;
                     if (options.ShowQtyAmount)
                     {
                         (openQ, inQ, outQ, endQ) = SumBalanceQty(dataSet, type, itemId, subtreeIds);
                         isQty = openQ != 0m || inQ != 0m || outQ != 0m || endQ != 0m || account.IsQuantityAccounted;
                         unit = account.IsQuantityAccounted ? account.Unit : null;
                     }
+
+                    // 数量金额式下「仅有期初数量、无金额」的档案也是有效行，不能被金额口径的过滤条件抹掉。
+                    var hasQty = openQ != 0m || inQ != 0m || outQ != 0m || endQ != 0m;
+
+                    if (balance.IsEmpty && !hasQty && !options.IncludeIdleAccounts)
+                    {
+                        continue;
+                    }
+
+                    if (options.HideZeroBalance && balance.EndingNet == 0m && !hasQty)
+                    {
+                        continue;
+                    }
+
+                    if (options.HideNoActivity && balance.PeriodDebit == 0m && balance.PeriodCredit == 0m && balance.EndingNet == 0m && !hasQty)
+                    {
+                        continue;
+                    }
+
+                    var openingSplit = BalanceAmounts.SplitBySign(balance.OpeningNet);
+                    var endingSplit = BalanceAmounts.SplitBySign(balance.EndingNet);
 
                     rows.Add(new AssistBalanceRowDto
                     {
@@ -375,22 +385,37 @@ namespace YunCai.Modules.Ledgers.Application
                 }
 
                 var items = new List<AssistSubsidiaryItemDto>();
-                foreach (var (itemId, code, name) in OrderItems(dataSet, factsByItem.Keys))
+                // 档案集合要把「仅有期初、区间内无发生」的档案并进来（期初键来自启用辅助明细与起始日前分录），
+                // 否则这类档案在辅助明细账上整行看不见，与余额表口径不一致。
+                foreach (var (itemId, code, name) in OrderItems(dataSet, factsByItem.Keys.Concat(dataSet.AssistItemIds(type, subtreeIds)).Distinct()))
                 {
-                    var facts = SubsidiaryLedgerService.OrderFacts(factsByItem[itemId]);
+                    if (onlyItemId is { } filter && itemId != filter)
+                    {
+                        continue;
+                    }
+
+                    List<LedgerFact> entryFacts = factsByItem.TryGetValue(itemId, out var itemFacts) ? itemFacts : [];
+                    var facts = SubsidiaryLedgerService.OrderFacts(entryFacts);
                     var priorNet = facts.Where(f => f.Date < rangeStart).Sum(f => f.NetDebit);
                     var priorQty = facts.Where(f => f.Date < rangeStart).Sum(f => f.Debit != 0m ? f.Quantity : -f.Quantity);
                     var inRange = facts.Where(f => f.Date >= rangeStart).ToList();
                     var openingNet = subtreeIds.Sum(id => dataSet.OpeningByAccountAssist.GetValueOrDefault(new BalanceKey(id, type, itemId))) + priorNet;
                     var openingQty = subtreeIds.Sum(id => dataSet.OpeningQtyByAccountAssist.GetValueOrDefault(new BalanceKey(id, type, itemId))) + priorQty;
                     var endingNet = openingNet + inRange.Sum(f => f.NetDebit);
+                    var periodQty = inRange.Sum(f => f.Debit != 0m ? f.Quantity : -f.Quantity);
+                    var endingQty = openingQty + periodQty;
 
-                    if (options.HideZeroBalance && endingNet == 0m)
+                    // 数量金额式下纯数量期初（金额为零）也是有效行，不被「余额为零不显示」抹掉。
+                    var hasQty = options.ShowQtyAmount && (openingQty != 0m || periodQty != 0m || endingQty != 0m);
+                    if (entryFacts.Count == 0 && openingNet == 0m && !hasQty && !options.IncludeIdleAccounts
+                        && dataSet.PriorFlows(subtreeIds, type, itemId) == default) continue;
+
+                    if (options.HideZeroBalance && endingNet == 0m && !hasQty)
                     {
                         continue;
                     }
 
-                    if (options.HideNoActivity && inRange.Count == 0 && endingNet == 0m)
+                    if (options.HideNoActivity && inRange.Count == 0 && endingNet == 0m && !hasQty)
                     {
                         continue;
                     }
@@ -401,7 +426,8 @@ namespace YunCai.Modules.Ledgers.Application
                         Name = name,
                         TotalDebit = inRange.Sum(f => f.Debit),
                         TotalCredit = inRange.Sum(f => f.Credit),
-                        Rows = SubsidiaryLedgerService.BuildRows(dataSet, facts, rangeStart, rangeEnd, openingNet, keyword, options.ShowCounterAccount, nature: account.Direction, showQty: options.ShowQtyAmount, openingQty: openingQty),
+                        Rows = SubsidiaryLedgerService.BuildRows(dataSet, facts, rangeStart, rangeEnd, openingNet, keyword, options.ShowCounterAccount, nature: account.Direction, showQty: options.ShowQtyAmount, openingQty: openingQty,
+                            history: dataSet.PriorFlows(subtreeIds, type, itemId)),
                     });
                 }
 
@@ -436,6 +462,8 @@ namespace YunCai.Modules.Ledgers.Application
 
             var dataSet = await _factory.LoadAsync(accountSetId, options, cancellationToken);
             var listedIds = dataSet.SelectAccounts().SelectMany(a => dataSet.SubtreeAccountIds(a)).ToHashSet();
+            // 尊重「指定档案」筛选：组合表按主维度档案过滤行。
+            var onlyPrimaryId = options.AssistItemId;
 
             // 本期发生额：区间内分录按「科目 × 主档案 × 次档案」累计毛借贷（红字保留，不按净额抵消）。
             // qtyByPair 同时累计收入（借方分录数量）/ 发出（贷方分录数量），供数量金额式。
@@ -448,7 +476,9 @@ namespace YunCai.Modules.Ledgers.Application
                     continue;
                 }
 
-                var primaries = fact.Assists.Where(a => a.Type == primary).Select(a => a.ItemId).Distinct().ToList();
+                var primaries = fact.Assists
+                    .Where(a => a.Type == primary && (onlyPrimaryId is null || a.ItemId == onlyPrimaryId))
+                    .Select(a => a.ItemId).Distinct().ToList();
                 var secondaries = fact.Assists.Where(a => a.Type == secondary).Select(a => a.ItemId).Distinct().ToList();
                 if (primaries.Count == 0 || secondaries.Count == 0)
                 {
@@ -479,7 +509,7 @@ namespace YunCai.Modules.Ledgers.Application
             var openingByPair = new Dictionary<AssistPairKey, decimal>();
             foreach (var (key, net) in await _source.GetOpeningNetByAssistPairAsync(accountSetId, primary, secondary, dataSet.StartDate, cancellationToken))
             {
-                if (net != 0m && listedIds.Contains(key.AccountId))
+                if (net != 0m && listedIds.Contains(key.AccountId) && (onlyPrimaryId is null || key.PrimaryItemId == onlyPrimaryId))
                 {
                     openingByPair[key] = net;
                 }
@@ -492,7 +522,7 @@ namespace YunCai.Modules.Ledgers.Application
             {
                 foreach (var (key, netQty) in await _source.GetOpeningNetQtyByAssistPairAsync(accountSetId, primary, secondary, dataSet.StartDate, cancellationToken))
                 {
-                    if (netQty != 0m && listedIds.Contains(key.AccountId))
+                    if (netQty != 0m && listedIds.Contains(key.AccountId) && (onlyPrimaryId is null || key.PrimaryItemId == onlyPrimaryId))
                     {
                         openingQtyByPair[key] = netQty;
                     }
