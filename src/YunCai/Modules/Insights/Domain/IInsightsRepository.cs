@@ -1,39 +1,46 @@
 namespace YunCai.Modules.Inights.Domain
 {
-    /// <summary>平台运营报表的只读仓储：跨租户聚合，不做账套隔离。</summary>
+    /// <summary>平台运营报表的只读仓储：跨租户聚合，不做账套隔离。
+    /// 所有计数与分组均在数据库端完成，只回传小结果集，避免运营看板跨网拉取明细行。</summary>
     public interface IInsightsRepository
     {
-        /// <summary>全部登录账号的报表投影。</summary>
-        Task<IReadOnlyList<UserRow>> GetUsersAsync(CancellationToken cancellationToken = default);
+        /// <summary>全平台标量汇总（用户 / 账套 / 成员 / 漏斗 / 工单 / 税局渗透），一次查询返回一行。</summary>
+        Task<InsightsScalarRow?> GetScalarSummaryAsync(InsightsQueryWindow window, CancellationToken cancellationToken = default);
 
-        /// <summary>全部账套的报表投影。</summary>
-        Task<IReadOnlyList<TenantRow>> GetAccountSetsAsync(CancellationToken cancellationToken = default);
+        /// <summary>所选范围内每日注册 cohort 与 7 日内留存人数（数据库端按 cohort 关联登录审计）。</summary>
+        Task<IReadOnlyList<RetentionDayRow>> GetRetentionAsync(DateTime rangeStartLocalUtc, CancellationToken cancellationToken = default);
 
-        /// <summary>指定时刻（UTC）之后的操作日志投影；时间正序无关，服务层自行分桶。</summary>
-        Task<IReadOnlyList<OperationRow>> GetOperationsAsync(DateTime sinceUtc, CancellationToken cancellationToken = default);
+        /// <summary>所选范围内每日去重登录用户数与登录次数。</summary>
+        Task<IReadOnlyList<LoginDayRow>> GetLoginDailyAsync(DateTime rangeStartLocalUtc, CancellationToken cancellationToken = default);
 
-        /// <summary>指定时刻（UTC）之后的登录审计事件投影（严格登录口径）。</summary>
-        Task<IReadOnlyList<LoginLogRow>> GetLoginLogsAsync(DateTime sinceUtc, CancellationToken cancellationToken = default);
+        /// <summary>所选范围内按东八区小时统计的登录事件数。</summary>
+        Task<IReadOnlyList<HourCountRow>> GetLoginHourlyAsync(DateTime rangeStartLocalUtc, CancellationToken cancellationToken = default);
 
-        /// <summary>各账套成员数（用于活跃账套排行展示规模，成员总数即其求和）。</summary>
-        Task<IReadOnlyList<TenantMemberCountRow>> GetTenantMemberCountsAsync(CancellationToken cancellationToken = default);
+        /// <summary>固定窗口（今日 / 7 天 / 30 天）与所选范围内的去重活跃用户数。</summary>
+        Task<LoginWindowRow?> GetLoginWindowsAsync(InsightsQueryWindow window, CancellationToken cancellationToken = default);
 
-        /// <summary>指定业务日期（含）之后、未删除凭证的「日期→录入量」聚合，用于每日趋势。数据库端分组，不拉明细。</summary>
+        /// <summary>所选范围内每日操作日志条数。</summary>
+        Task<IReadOnlyList<DayCountRow>> GetOperationDailyAsync(DateTime rangeStartLocalUtc, CancellationToken cancellationToken = default);
+
+        /// <summary>所选范围内功能模块热度前 N（操作次数倒序）。</summary>
+        Task<IReadOnlyList<ModuleUsageRow>> GetModuleUsageAsync(DateTime rangeStartLocalUtc, int take, CancellationToken cancellationToken = default);
+
+        /// <summary>所选范围内活跃账套前 N（含账套名与成员数，操作次数倒序）。</summary>
+        Task<IReadOnlyList<TenantRankRow>> GetTopTenantsAsync(DateTime rangeStartLocalUtc, int take, CancellationToken cancellationToken = default);
+
+        /// <summary>所选范围内每日新增账套数。</summary>
+        Task<IReadOnlyList<DayCountRow>> GetTenantDailyAsync(DateTime rangeStartLocalUtc, CancellationToken cancellationToken = default);
+
+        /// <summary>全部账套按准则 × 纳税人类型的交叉计数。</summary>
+        Task<IReadOnlyList<CompositionRow>> GetCompositionAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>全部账套按地域分布前 N（已去空白，数量倒序）。</summary>
+        Task<IReadOnlyList<RegionCountRow>> GetRegionsAsync(int take, CancellationToken cancellationToken = default);
+
+        /// <summary>全部账套按当前结账期间的分布。</summary>
+        Task<IReadOnlyList<ClosedPeriodCountRow>> GetClosedPeriodCountsAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>指定业务日期（含）之后、未删除凭证的「日期→录入量」聚合。</summary>
         Task<IReadOnlyList<VoucherDayCountRow>> GetVoucherDailyCountsAsync(DateOnly sinceDate, CancellationToken cancellationToken = default);
-
-        /// <summary>已绑定登录账号的账套创建者（owner）去重数，用于激活漏斗「已建账」。</summary>
-        Task<int> GetOwnerUserCountAsync(CancellationToken cancellationToken = default);
-
-        /// <summary>其名下账套已录入过凭证的 owner 去重数，用于激活漏斗「已录凭证」。数据库端半连接计数。</summary>
-        Task<int> GetBookedVoucherOwnerCountAsync(CancellationToken cancellationToken = default);
-
-        /// <summary>指定时刻（UTC）之后创建的工单投影，用于客服负载。</summary>
-        Task<IReadOnlyList<TicketRow>> GetTicketsAsync(DateTime sinceUtc, CancellationToken cancellationToken = default);
-
-        /// <summary>工单总数（含各状态）。</summary>
-        Task<int> GetTicketCountAsync(CancellationToken cancellationToken = default);
-
-        /// <summary>用过税局助手（存在任务留痕）的账套去重数。数据库端 DISTINCT 计数，不拉列表。</summary>
-        Task<int> GetTaxActiveTenantCountAsync(CancellationToken cancellationToken = default);
     }
 }
