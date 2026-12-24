@@ -472,7 +472,7 @@ namespace YunCai.Modules.Invoices.Api
             return Ok(await _invoiceService.DeleteManyAsync(accountSetId, request.Ids ?? [], cancellationToken));
         }
 
-        /// <summary>批量变更入账状态（1 未入账 / 2 已入账 / 3 暂不入账）。</summary>
+        /// <summary>批量变更入账状态（仅进项：1 正常入账 ↔ 3 暂不入账；非法目标整批拒绝，销项/已制证计入跳过）。</summary>
         [HttpPost("bulk-status")]
         public async Task<ActionResult<BulkInvoiceResultDto>> BulkChangeStatus(
             Guid accountSetId,
@@ -617,7 +617,7 @@ namespace YunCai.Modules.Invoices.Api
             }
         }
 
-        /// <summary>变更入账状态（1 未入账 / 2 已入账 / 3 暂不入账）。</summary>
+        /// <summary>变更入账状态（仅进项：1 正常入账 ↔ 3 暂不入账；已生成凭证、销项与非法目标拒绝）。</summary>
         [HttpPost("{id:guid}/status")]
         public async Task<ActionResult<InvoiceDto>> ChangeStatus(Guid accountSetId, Guid id, [FromBody] ChangeInvoiceStatusRequest request, CancellationToken cancellationToken)
         {

@@ -168,6 +168,9 @@ namespace YunCai.Modules.Invoices.Application
 
         public string? Remark { get; init; }
 
+        /// <summary>进项：登记 / 编辑时直接置为「暂不入账」。销项忽略；编辑时为空表示保持原状态不变。</summary>
+        public bool? Suspended { get; init; }
+
         public IReadOnlyList<SaveInvoiceLineRequest> Lines { get; init; } = [];
     }
 

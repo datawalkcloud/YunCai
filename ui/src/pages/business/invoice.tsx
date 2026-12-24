@@ -426,7 +426,7 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
             return;
         }
         const ids = [...selected];
-        const label = action === "delete" ? "删除" : action === "suspend" ? "置为暂不入账" : "恢复为未入账";
+        const label = action === "delete" ? "删除" : action === "suspend" ? "置为暂不入账" : "恢复正常入账";
         if (action === "delete" && !window.confirm(`确定删除已勾选的 ${ids.length} 张发票吗？`)) {
             return;
         }
@@ -444,6 +444,32 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
             await data.reload();
         } catch (e) {
             setAddToast(await apiErrorMessage(e, `${label}失败`));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    /** 行内单张置为暂不入账：复用批量状态端点（ids 传单元素）。已生成凭证的由后端跳过。 */
+    const suspendInvoice = async (inv: InvoiceDto) => {
+        if (!token || !accountSetId || busy) {
+            return;
+        }
+        const id = inv.id ?? "";
+        setBusy(true);
+        try {
+            const res = await new InvoicesApi(apiConfig(token)).accountsetsAccountSetIdInvoicesBulkStatusPost({
+                accountSetId,
+                bulkInvoiceStatusRequest: { ids: [id], status: 3 },
+            });
+            setSelected((prev) => {
+                const next = new Set(prev);
+                next.delete(id);
+                return next;
+            });
+            setAddToast((res.affected ?? 0) > 0 ? "已置为暂不入账" : "该发票已生成凭证或状态不允许暂缓");
+            await data.reload();
+        } catch (e) {
+            setAddToast(await apiErrorMessage(e, "置为暂不入账失败"));
         } finally {
             setBusy(false);
         }
@@ -731,7 +757,7 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
         return <InvoiceGoodsTable kind={kind} period={period} invoices={data.invoices} loading={data.loading} error={data.error} onTab={setTab} onStep={stepPeriod} onReload={() => void data.reload()} />;
     }
     if (tab === 2) {
-        return <InvoicePendingTable period={period} onTab={setTab} onStep={stepPeriod} />;
+        return <InvoicePendingTable period={period} onTab={setTab} onStep={stepPeriod} onRestored={() => void data.reload()} />;
     }
     const cols: Col[] = [
         { key: "ck", title: <CheckBox label="" checked={allSelected} onChange={toggleAll} />, width: "36px" },
@@ -818,11 +844,14 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                         <Dropdown
                             trigger={["click"]}
                             menu={{
-                                items: [
-                                    { key: "suspend", label: "批量置为暂不入账" },
-                                    { key: "pending", label: "批量恢复为未入账" },
-                                    { key: "delete", label: "批量删除" },
-                                ],
+                                items:
+                                    kind === "purchase"
+                                        ? [
+                                              { key: "suspend", label: "批量置为暂不入账" },
+                                              { key: "pending", label: "批量恢复正常入账" },
+                                              { key: "delete", label: "批量删除" },
+                                          ]
+                                        : [{ key: "delete", label: "批量删除" }],
                                 onClick: ({ key }) => void runBulk(key as "delete" | "suspend" | "pending"),
                             }}
                         >
@@ -914,6 +943,9 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                                             <LinkAction onClick={() => openEdit(inv)} title="编辑发票">编辑</LinkAction>
                                             <LinkAction onClick={() => deleteInvoice(inv)} title="删除发票">删除</LinkAction>
                                             <LinkAction onClick={() => setAttachmentInvoice(inv)} title="查看 / 管理附件">附件({inv.attachmentCount ?? 0})</LinkAction>
+                                            {kind === "purchase" && !inv.voucherId && (
+                                                <LinkAction onClick={() => void suspendInvoice(inv)} title="置为暂不入账">暂不入账</LinkAction>
+                                            )}
                                         </div>
                                         {inv.voucherId && (
                                             <div className="flex gap-1.5">
@@ -2281,8 +2313,8 @@ function InvoiceGoodsTable({
     );
 }
 
-/** 暂不入账发票页签：真实数据（发票列表接口 status=3 暂不入账），「入账」走状态变更端点恢复发票进入账流程。 */
-function InvoicePendingTable({ period, onTab, onStep }: { period: AccountingPeriod; onTab: (i: number) => void; onStep: (d: number) => void }) {
+/** 暂不入账发票页签：真实数据（发票列表接口 status=3 暂不入账），「恢复正常入账」走状态变更端点把发票退回正常入账流程。 */
+function InvoicePendingTable({ period, onTab, onStep, onRestored }: { period: AccountingPeriod; onTab: (i: number) => void; onStep: (d: number) => void; onRestored?: () => void }) {
     const data = useInvoiceData(2, period.startDate, period.endDate, 3);
     const { token } = useAuth();
     const accountSetId = useCurrentAccountSetId() ?? "";
@@ -2292,7 +2324,7 @@ function InvoicePendingTable({ period, onTab, onStep }: { period: AccountingPeri
     /** 显示所有信息：展开全部商品行与商品行数。 */
     const [showAll, setShowAll] = useState(false);
 
-    /** 入账：把暂不入账发票状态恢复为「未入账」，使其重新回到入账流程（凭证在销项 / 进项发票页勾选后生成）。 */
+    /** 恢复正常入账：把暂不入账发票状态恢复为正常入账，使其重新回到入账流程（凭证在销项 / 进项发票页勾选后生成）。 */
     const postNow = async (ids: string[]) => {
         if (!token || !accountSetId || busy) {
             return;
@@ -2314,6 +2346,8 @@ function InvoicePendingTable({ period, onTab, onStep }: { period: AccountingPeri
             setSelected(new Set());
             setBusy(false);
             await data.reload();
+            // 恢复后同步刷新父级进项列表与合计，避免切回时看到旧数据。
+            onRestored?.();
         }
     };
 
@@ -2406,7 +2440,7 @@ function InvoicePendingTable({ period, onTab, onStep }: { period: AccountingPeri
         { key: "tax", title: "合计税额", align: "right", width: "100px" },
         { key: "total", title: "价税合计", align: "right", width: "110px" },
         { key: "source", title: "发票来源", width: "100px" },
-        { key: "ops", title: "操作", fixed: "right", width: "80px" },
+        { key: "ops", title: "操作", fixed: "right", width: "110px" },
     ];
     const rows: Row[] = data.invoices.map(
         (inv) =>
@@ -2426,7 +2460,7 @@ function InvoicePendingTable({ period, onTab, onStep }: { period: AccountingPeri
                 tax: fmtAmount(inv.totalTax),
                 total: fmtAmount(inv.totalWithTax),
                 source: inv.source,
-                ops: <LinkAction onClick={() => void postNow([inv.id ?? ""])}>入账</LinkAction>,
+                ops: <LinkAction onClick={() => void postNow([inv.id ?? ""])} title="恢复正常入账">恢复正常入账</LinkAction>,
             }) as Row,
     );
     // 合计行固定在最后一行，没有暂不入账发票时也照常显示 0.00。
@@ -2442,7 +2476,7 @@ function InvoicePendingTable({ period, onTab, onStep }: { period: AccountingPeri
                 tabs={<SubTabs tabs={["进项发票", "商品明细", "暂不入账发票"]} active={2} onChange={onTab} />}
             />
             <Page>
-            <WipNotice text="「入账」把发票恢复为「未入账」状态，恢复后需回到销项 / 进项发票页勾选并生成凭证。" />
+            <WipNotice text="「恢复正常入账」把发票退回正常入账流程，恢复后需回到销项 / 进项发票页勾选并生成凭证。" />
             <ToolRow
                 left={
                     <PeriodStepper
@@ -2466,7 +2500,7 @@ function InvoicePendingTable({ period, onTab, onStep }: { period: AccountingPeri
                         >
                             <Btn dropdown disabled={busy} title="批量删除勾选的暂不入账发票">批量操作</Btn>
                         </Dropdown>
-                        <Btn variant="primary" disabled={busy} title="把勾选的暂不入账发票恢复为未入账" onClick={() => void postNow([...selected])}>入账</Btn>
+                        <Btn variant="primary" disabled={busy} title="把勾选的暂不入账发票恢复正常入账" onClick={() => void postNow([...selected])}>恢复正常入账</Btn>
                         <RefreshIcon onClick={() => void data.reload()} />
                     </>
                 }

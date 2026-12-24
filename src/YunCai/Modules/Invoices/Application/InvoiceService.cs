@@ -68,7 +68,12 @@ namespace YunCai.Modules.Invoices.Application
             await HealStaleVoucherLinksAsync(invoices, vouchersById, cancellationToken);
             var attachmentCounts = await _attachmentRepository.CountByInvoiceIdsAsync(
                 invoices.Select(i => i.Id).ToList(), cancellationToken);
-            return invoices
+
+            // 进项未显式指定状态时（正常页签 / 导出 / 打印）排除「暂不入账」，与暂不入账页签互斥。
+            var output = direction == InvoiceDirection.Purchase && status is null
+                ? invoices.Where(i => i.Status != InvoiceStatus.Suspended)
+                : invoices;
+            return output
                 .Select(i => ToDto(i, VoucherTextOf(i, vouchersById), attachmentCounts.GetValueOrDefault(i.Id)))
                 .ToList();
         }
@@ -83,6 +88,13 @@ namespace YunCai.Modules.Invoices.Application
             CancellationToken cancellationToken = default)
         {
             var invoices = await _invoiceRepository.GetRangeAsync(accountSetId, direction, startDate, endDate, status, cancellationToken);
+
+            // 与列表同口径：进项未显式指定状态时排除「暂不入账」，使合计不含暂缓记录。
+            if (direction == InvoiceDirection.Purchase && status is null)
+            {
+                invoices = invoices.Where(i => i.Status != InvoiceStatus.Suspended).ToList();
+            }
+
             return new InvoiceSummaryDto
             {
                 Count = invoices.Count,
@@ -131,6 +143,12 @@ namespace YunCai.Modules.Invoices.Application
                 throw new InvoiceException(ex.Message);
             }
 
+            // 进项登记时勾选「暂不入账」：新建即置暂缓，不进入制证流程；销项忽略该字段。
+            if (direction == InvoiceDirection.Purchase && request.Suspended == true)
+            {
+                invoice.ChangeStatus(InvoiceStatus.Suspended);
+            }
+
             await _invoiceRepository.AddAsync(invoice, cancellationToken);
             await _invoiceRepository.SaveChangesAsync(cancellationToken);
             return ToDto(invoice, await VoucherTextAsync(invoice, cancellationToken));
@@ -170,6 +188,20 @@ namespace YunCai.Modules.Invoices.Application
             catch (ArgumentException ex)
             {
                 throw new InvoiceException(ex.Message);
+            }
+
+            // 进项编辑：随表单勾选在「正常入账 ↔ 暂不入账」间切换。字段为空（未提交）、已挂凭证、
+            // 或处于非这两态（如已入账 / 已补票）时保持原状态不变。
+            if (request.Suspended is { } sus
+                && invoice.Direction == InvoiceDirection.Purchase
+                && invoice.VoucherId is null
+                && invoice.Status is InvoiceStatus.Pending or InvoiceStatus.Suspended)
+            {
+                var target = sus ? InvoiceStatus.Suspended : InvoiceStatus.Pending;
+                if (invoice.Status != target)
+                {
+                    invoice.ToggleSuspend(target);
+                }
             }
 
             await _invoiceRepository.SaveChangesAsync(cancellationToken);
@@ -308,9 +340,9 @@ namespace YunCai.Modules.Invoices.Application
             InvoiceStatus status,
             CancellationToken cancellationToken = default)
         {
-            if (!Enum.IsDefined(status))
+            if (status != InvoiceStatus.Pending && status != InvoiceStatus.Suspended)
             {
-                throw new InvoiceException("发票状态无效。");
+                throw new InvoiceException("入账状态只能在「正常入账」与「暂不入账」之间切换。");
             }
 
             var affected = 0;
@@ -318,13 +350,14 @@ namespace YunCai.Modules.Invoices.Application
             foreach (var id in ids.Distinct())
             {
                 var invoice = await _invoiceRepository.GetByIdAsync(accountSetId, id, cancellationToken);
-                if (invoice is null)
+                // 不存在 / 跨账套（取不到）/ 销项 / 已生成凭证 / 已是目标态：计入跳过，不整批失败。
+                if (invoice is null || !invoice.CanToggleSuspend() || invoice.Status == status)
                 {
                     skipped++;
                     continue;
                 }
 
-                invoice.ChangeStatus(status);
+                invoice.ToggleSuspend(status);
                 affected++;
             }
 
@@ -1477,9 +1510,9 @@ namespace YunCai.Modules.Invoices.Application
 
             try
             {
-                invoice.ChangeStatus((InvoiceStatus)request.Status);
+                invoice.ToggleSuspend((InvoiceStatus)request.Status);
             }
-            catch (ArgumentException ex)
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {
                 throw new InvoiceException(ex.Message);
             }

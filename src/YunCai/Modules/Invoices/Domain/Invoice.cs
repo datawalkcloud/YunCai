@@ -374,6 +374,40 @@ namespace YunCai.Modules.Invoices.Domain
             BookingVersion++;
         }
 
+        /// <summary>
+        /// 是否允许在「正常入账 ↔ 暂不入账」之间切换：仅进项、且未生成凭证
+        /// （未入账或已暂缓）。已入账 / 已挂凭证 / 已补票一律不允许，避免破坏已制证数据。
+        /// </summary>
+        public bool CanToggleSuspend()
+            => Direction == InvoiceDirection.Purchase
+               && VoucherId is null
+               && Status is InvoiceStatus.Pending or InvoiceStatus.Suspended;
+
+        /// <summary>
+        /// 进项发票「正常入账 ↔ 暂不入账」切换守卫。非法目标状态、销项方向、
+        /// 已生成凭证分别抛原因；正常路径仅切换状态并递增入账版本。
+        /// </summary>
+        public void ToggleSuspend(InvoiceStatus target)
+        {
+            if (target != InvoiceStatus.Pending && target != InvoiceStatus.Suspended)
+            {
+                throw new ArgumentException("入账状态只能在「正常入账」与「暂不入账」之间切换。");
+            }
+
+            if (Direction != InvoiceDirection.Purchase)
+            {
+                throw new InvalidOperationException("仅进项发票支持暂不入账。");
+            }
+
+            if (VoucherId is not null || Status == InvoiceStatus.Posted || Status == InvoiceStatus.Offset)
+            {
+                throw new InvalidOperationException("已生成凭证的发票不能切换入账状态。");
+            }
+
+            Status = target;
+            BookingVersion++;
+        }
+
         /// <summary>回填生成凭证标识。</summary>
         public void AttachVoucher(Guid voucherId)
         {

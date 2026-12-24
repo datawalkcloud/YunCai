@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 
 import {
     Btn,
+    CheckBox,
     DateInput,
     Dialog,
     HintBox,
@@ -178,6 +179,10 @@ export function InvoiceEntryDialog({
     const [busy, setBusy] = useState(false);
     const [toast, setToast] = useState<{ text: string; type: "success" | "error" | "warning" } | null>(null);
 
+    // 进项「暂不入账」：仅进项显示；编辑回显原状态；已生成凭证时禁止切换（复选框禁用）。
+    const [suspended, setSuspended] = useState(editing?.statusText === "暂不入账");
+    const suspendLocked = isEdit && !!editing?.voucherId;
+
     const [projects, setProjects] = useState<AssistOption[]>([]);
     const [departments, setDepartments] = useState<AssistOption[]>([]);
     const [employees, setEmployees] = useState<AssistOption[]>([]);
@@ -281,6 +286,8 @@ export function InvoiceEntryDialog({
                 employeeId: employeeId || null,
                 voucherTemplateId: voucherTemplateId || null,
                 remark: remark.trim() || null,
+                // 仅进项提交该字段；已生成凭证（禁用）时不覆盖后端原状态。
+                suspended: isSales || suspendLocked ? null : suspended,
                 lines: validLines.map((l) => ({
                     goodsName: l.goodsName.trim(),
                     amount: Number(l.amount) || 0,
@@ -405,6 +412,20 @@ export function InvoiceEntryDialog({
                             <TextInput className="w-full" value={remark} onChange={setRemark} />
                         </Field>
                     </div>
+                    {!isSales && (
+                        <div className="mt-3 flex items-center gap-2">
+                            <CheckBox
+                                label="暂不入账"
+                                checked={suspended}
+                                onChange={suspendLocked ? undefined : setSuspended}
+                            />
+                            <span className="text-[12px] text-(--muted-foreground)">
+                                {suspendLocked
+                                    ? "该发票已生成凭证，不能切换入账状态。"
+                                    : "勾选后此进项票不进入制证流程，可在「暂不入账发票」页签恢复。"}
+                            </span>
+                        </div>
+                    )}
                 </section>
 
                 {/* 业务类型 */}

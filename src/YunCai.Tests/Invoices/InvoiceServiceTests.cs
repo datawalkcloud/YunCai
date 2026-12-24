@@ -684,25 +684,54 @@ public sealed class InvoiceServiceTests : IDisposable
     // —— 状态流转与认证 ——
 
     [Fact]
-    public async Task ChangeStatus_SetsStatus()
+    public async Task ChangeStatus_Purchase_TogglesSuspendAndRestore()
     {
-        var invoice = await SeedInvoice();
+        // 进项未挂凭证：正常 ↔ 暂不入账 可自由切换。
+        var invoice = await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "P-CS");
 
-        var dto = await _service.ChangeStatusAsync(_accountSet.Id, invoice.Id, new ChangeInvoiceStatusRequest { Status = (int)InvoiceStatus.Suspended });
+        var suspended = await _service.ChangeStatusAsync(_accountSet.Id, invoice.Id, new ChangeInvoiceStatusRequest { Status = (int)InvoiceStatus.Suspended });
+        Assert.NotNull(suspended);
+        Assert.Equal("暂不入账", suspended!.StatusText);
 
-        Assert.NotNull(dto);
-        Assert.Equal("暂不入账", dto!.StatusText);
+        var restored = await _service.ChangeStatusAsync(_accountSet.Id, invoice.Id, new ChangeInvoiceStatusRequest { Status = (int)InvoiceStatus.Pending });
+        Assert.NotNull(restored);
+        Assert.Equal("未入账", restored!.StatusText);
     }
 
     [Fact]
-    public async Task ChangeStatus_InvalidStatus_ThrowsInvoiceException()
+    public async Task ChangeStatus_SalesInvoice_Rejected()
     {
-        var invoice = await SeedInvoice();
+        // 暂不入账仅进项；销项切换应被方向守卫拒绝。
+        var invoice = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "S-CS");
 
         var ex = await Assert.ThrowsAsync<InvoiceException>(
-            () => _service.ChangeStatusAsync(_accountSet.Id, invoice.Id, new ChangeInvoiceStatusRequest { Status = 99 }));
+            () => _service.ChangeStatusAsync(_accountSet.Id, invoice.Id, new ChangeInvoiceStatusRequest { Status = (int)InvoiceStatus.Suspended }));
 
-        Assert.Contains("状态无效", ex.Message);
+        Assert.Contains("仅进项发票支持暂不入账", ex.Message);
+    }
+
+    [Fact]
+    public async Task ChangeStatus_WithVoucher_Rejected()
+    {
+        // 已生成凭证的进项：禁止切换入账状态。
+        var invoice = await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "P-VCH", voucherId: Guid.NewGuid());
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(
+            () => _service.ChangeStatusAsync(_accountSet.Id, invoice.Id, new ChangeInvoiceStatusRequest { Status = (int)InvoiceStatus.Suspended }));
+
+        Assert.Contains("已生成凭证", ex.Message);
+    }
+
+    [Fact]
+    public async Task ChangeStatus_InvalidTarget_ThrowsInvoiceException()
+    {
+        // 目标状态非「正常/暂不」——如直接写已入账(2)——被守卫拒绝并给出切换约束提示。
+        var invoice = await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "P-INV");
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(
+            () => _service.ChangeStatusAsync(_accountSet.Id, invoice.Id, new ChangeInvoiceStatusRequest { Status = (int)InvoiceStatus.Posted }));
+
+        Assert.Contains("只能在「正常入账」与「暂不入账」之间切换", ex.Message);
     }
 
     [Fact]
@@ -710,6 +739,122 @@ public sealed class InvoiceServiceTests : IDisposable
     {
         Assert.Null(await _service.ChangeStatusAsync(_accountSet.Id, Guid.NewGuid(), new ChangeInvoiceStatusRequest { Status = 2 }));
     }
+
+    [Fact]
+    public async Task ChangeStatusMany_SkipsSalesPostedAndAlreadyTarget()
+    {
+        // 进项未挂凭证可切；销项、已挂凭证、已是目标态各计入跳过，不整批失败。
+        var ok = await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "B-OK");
+        var sales = await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "B-S");
+        var posted = await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "B-V", voucherId: Guid.NewGuid());
+        var alreadySuspended = await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "B-AS", status: InvoiceStatus.Suspended);
+
+        var result = await _service.ChangeStatusManyAsync(
+            _accountSet.Id, [ok.Id, sales.Id, posted.Id, alreadySuspended.Id], InvoiceStatus.Suspended);
+
+        Assert.Equal(1, result.Affected);   // 仅 ok 生效
+        Assert.Equal(3, result.Skipped);    // 销项 + 已挂凭证 + 已是目标态
+    }
+
+    [Fact]
+    public async Task ChangeStatusMany_InvalidTarget_RejectsWholeBatch()
+    {
+        var invoice = await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "B-BAD");
+
+        var ex = await Assert.ThrowsAsync<InvoiceException>(
+            () => _service.ChangeStatusManyAsync(_accountSet.Id, [invoice.Id], InvoiceStatus.Posted));
+
+        Assert.Contains("只能在「正常入账」与「暂不入账」之间切换", ex.Message);
+    }
+
+    [Fact]
+    public async Task GetRange_Purchase_ExcludesSuspendedByDefault_AndSummaryMatches()
+    {
+        // 进项未显式传状态：正常页签排除暂不入账，合计同口径；显式 status=3 才见暂不。
+        await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "L-1", amount: 100m, taxAmount: 13m);
+        await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "L-2", status: InvoiceStatus.Suspended, amount: 500m, taxAmount: 65m);
+
+        var listed = await _service.GetRangeAsync(_accountSet.Id, InvoiceDirection.Purchase);
+        Assert.DoesNotContain(listed, i => i.InvoiceNo == "L-2");
+        var summary = await _service.GetSummaryAsync(_accountSet.Id, InvoiceDirection.Purchase);
+        Assert.Equal(100m, summary.TotalAmount);
+        Assert.Equal(1, summary.Count);
+
+        var suspended = await _service.GetRangeAsync(_accountSet.Id, InvoiceDirection.Purchase, status: InvoiceStatus.Suspended);
+        Assert.Contains(suspended, i => i.InvoiceNo == "L-2");
+    }
+
+    [Fact]
+    public async Task GetRange_Sales_UnaffectedBySuspendedExclusion()
+    {
+        // 销项不套用进项的默认排除：即便存在暂缓态也照常返回，销项本轮不动。
+        await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "S-N");
+        await SeedInvoice(InvoiceDirection.Sales, invoiceNo: "S-S", status: InvoiceStatus.Suspended);
+
+        var listed = await _service.GetRangeAsync(_accountSet.Id, InvoiceDirection.Sales);
+        Assert.Equal(2, listed.Count); // 销项：pending + suspended 都在，未套用进项排除
+        Assert.Contains(listed, i => i.InvoiceNo == "S-S");
+    }
+
+    [Fact]
+    public async Task Create_Purchase_SuspendedFlag_SetsSuspended()
+    {
+        // 录入勾选「暂不入账」：新建即置暂缓；销项忽略该字段。
+        var dto = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Purchase, new SaveInvoiceRequest
+        {
+            InvoiceType = "增值税专用发票",
+            InputDate = new DateOnly(2026, 3, 1),
+            IssueDate = new DateOnly(2026, 3, 1),
+            InvoiceNo = "C-SUS",
+            PartnerName = "供应商甲",
+            Suspended = true,
+            Lines = [new SaveInvoiceLineRequest { GoodsName = "商品", Amount = 100m, TaxRate = 13m, TaxAmount = 13m }],
+        });
+        Assert.Equal("暂不入账", dto.StatusText);
+
+        var salesDto = await _service.CreateAsync(_accountSet.Id, InvoiceDirection.Sales, new SaveInvoiceRequest
+        {
+            InvoiceType = "增值税专用发票",
+            InputDate = new DateOnly(2026, 3, 1),
+            IssueDate = new DateOnly(2026, 3, 1),
+            InvoiceNo = "C-SUS-S",
+            PartnerName = "客户甲",
+            Suspended = true,
+            Lines = [new SaveInvoiceLineRequest { GoodsName = "商品", Amount = 100m, TaxRate = 13m, TaxAmount = 13m }],
+        });
+        Assert.Equal("未入账", salesDto.StatusText);
+    }
+
+    [Fact]
+    public async Task Update_Purchase_TogglesBySuspendedFlag_AndVoucherIgnored()
+    {
+        // 编辑：勾选置暂缓、取消勾选恢复；字段为空保持原状态；已挂凭证忽略该字段。
+        var invoice = await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "U-SUS");
+
+        var susp = await _service.UpdateAsync(_accountSet.Id, invoice.Id, PurchRequest("U-SUS", suspended: true));
+        Assert.Equal("暂不入账", susp!.StatusText);
+
+        var back = await _service.UpdateAsync(_accountSet.Id, invoice.Id, PurchRequest("U-SUS", suspended: false));
+        Assert.Equal("未入账", back!.StatusText);
+
+        var keep = await _service.UpdateAsync(_accountSet.Id, invoice.Id, PurchRequest("U-SUS", partner: "供应商乙"));
+        Assert.Equal("未入账", keep!.StatusText); // 未传字段 → 不改状态，但改了客户
+
+        var vch = await SeedInvoice(InvoiceDirection.Purchase, invoiceNo: "U-VCH", voucherId: Guid.NewGuid());
+        var ignored = await _service.UpdateAsync(_accountSet.Id, vch.Id, PurchRequest("U-VCH", suspended: true));
+        Assert.NotEqual("暂不入账", ignored!.StatusText); // 已挂凭证：切换被忽略
+    }
+
+    private static SaveInvoiceRequest PurchRequest(string invoiceNo, string partner = "供应商甲", bool? suspended = null) => new()
+    {
+        InvoiceType = "增值税专用发票",
+        InputDate = new DateOnly(2026, 3, 1),
+        IssueDate = new DateOnly(2026, 3, 1),
+        InvoiceNo = invoiceNo,
+        PartnerName = partner,
+        Suspended = suspended,
+        Lines = [new SaveInvoiceLineRequest { GoodsName = "商品", Amount = 100m, TaxRate = 13m, TaxAmount = 13m }],
+    };
 
     [Fact]
     public async Task Authenticate_PurchaseInvoice_SetsAuthDateAndTaxPeriod()
