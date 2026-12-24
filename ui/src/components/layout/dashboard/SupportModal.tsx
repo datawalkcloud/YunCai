@@ -80,9 +80,6 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
                     </div>
                 ))}
             </div>
-            <div className="mt-3 text-xs text-gray-400">
-                添加时请备注粮站名称与具体需求，便于尽快对接。
-            </div>
         </Modal>
     );
 }
