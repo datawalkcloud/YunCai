@@ -207,7 +207,6 @@ const router = createBrowserRouter([
                     // —— 菜单层级补齐的页面（复刻实现，mock 数据） ——
                     { path: "vouchers/new", ...lazyRoute(() => import("./groups/vouchers"), "VoucherNew") },
                     { path: "vouchers/erecord", ...lazyRoute(() => import("./groups/archives"), "ERecord") },
-                    { path: "vouchers/spb", ...lazyRoute(() => import("./groups/invoice"), "Spb") },
                     { path: "funds/deposit-journal", ...lazyRoute(() => import("./groups/funds"), "DepositJournal") },
                     { path: "funds/draft", ...lazyRoute(() => import("./groups/funds"), "Draft") },
                     { path: "funds/bank-link", ...lazyRoute(() => import("./groups/invoice"), "BankLink") },

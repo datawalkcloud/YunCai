@@ -1,10 +1,9 @@
 /**
  * 会计电子档案（已接真实后端 ArchivesApi）：
  * 档案列表（电脑上传 / 审核 / 归档 / 删除 / 下载 / 搜索 / 按目录类别过滤）+ 归档页签 + 右侧空间面板。
- * 收票宝上传跳转收票宝页；关联凭证/生成凭证/标记纸质档案依赖未建模型，保持原样。
+ * 关联凭证/生成凭证/标记纸质档案依赖未建模型，保持原样。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
 import dayjs from "dayjs";
 import { App, Button, DatePicker, Dropdown, Empty, Form, Input, InputNumber, Popover, Select as AntSelect, Table } from "antd";
 import {
@@ -40,7 +39,6 @@ import {
     ToolRow,
 } from "./components/ui";
 import { AccountsApi, ArchivesApi, VouchersApi, type AccountDto, type ArchiveCategoryDto, type ArchiveItemDto, type VoucherListItemDto } from "@/apis-gen";
-import { setPath } from "@/accountSets/url-id";
 
 /** 前端上传大小上限（8 MB）：整文件 Base64 会再膨胀约 1/3，后端单文件/额度均为 10 MB，留出余量。 */
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
@@ -388,7 +386,6 @@ type ListColumn = {
 };
 
 export default function ERecord() {
-    const navigate = useNavigate();
     const { modal } = App.useApp();
     const { token, user } = useAuth();
     const accountSetId = useCurrentAccountSetId() ?? "";
@@ -1307,9 +1304,6 @@ export default function ERecord() {
             left={
                 <>
                     {filterPopover}
-                    <Btn variant="primary" onClick={() => navigate(setPath(accountSetId, "/vouchers/spb"))}>
-                        收票宝上传
-                    </Btn>
                     <Btn dropdown disabled={busy} onClick={() => setUploadOpen(true)}>
                         电脑上传
                     </Btn>

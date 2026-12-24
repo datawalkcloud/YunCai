@@ -24,6 +24,7 @@ import { HelpCircleIcon } from "tdesign-icons-react";
 
 import { cn } from "@/lib/utils";
 import { FORM_CONTROL_W } from "@/components/page/styles";
+import { GripIcon } from "@/components/page/grip-icon";
 
 type StampDutyMode = "manual" | "auto";
 type UnclosedMode = "latest" | "latestClosed" | "none";
@@ -130,6 +131,13 @@ export function TaxSettingsPage() {
 
     const [settings, setSettings] = useState<SettingsState>(() => loadSettings(accountSetId));
     const [eitTab, setEitTab] = useState<EitTabKey>("ytd");
+    const [dragIndex, setDragIndex] = useState<number | null>(null);
+    const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+
+    const resetDrag = () => {
+        setDragIndex(null);
+        setDragOverIndex(null);
+    };
 
     // 工作台内切换账套时停在当前页，设置要跟着账套重新读取。
     useEffect(() => {
@@ -144,11 +152,11 @@ export function TaxSettingsPage() {
     const setEitOrder = (order: EitSourceKey[]) =>
         patch({ eitOrders: { ...settings.eitOrders, [eitTab]: order } });
 
-    const moveEitSource = (index: number, offset: number) => {
-        const target = index + offset;
-        if (target < 0 || target >= eitOrder.length) return;
+    const moveEitSource = (from: number, to: number) => {
+        if (from === to || to < 0 || to >= eitOrder.length) return;
         const next = [...eitOrder];
-        [next[index], next[target]] = [next[target], next[index]];
+        const [moved] = next.splice(from, 1);
+        next.splice(to, 0, moved);
         setEitOrder(next);
     };
 
@@ -167,8 +175,21 @@ export function TaxSettingsPage() {
         {
             title: "优先级",
             dataIndex: "rank",
-            width: 80,
-            render: (rank: number) => <span className="block text-center">{rank}</span>,
+            width: 108,
+            render: (_rank: number, _row, index: number) => (
+                <span className="inline-flex items-center gap-2.5">
+                    <span
+                        className="inline-flex cursor-grab items-center justify-center text-(--icon-muted) transition-colors group-hover:text-(--pk-text-2) active:cursor-grabbing"
+                        title="按住拖拽调整优先级"
+                        aria-hidden
+                    >
+                        <GripIcon />
+                    </span>
+                    <span className="inline-flex size-5 items-center justify-center rounded-full bg-(--pk-gray-bg) text-[12px] font-medium tabular-nums text-(--pk-text-2)">
+                        {index + 1}
+                    </span>
+                </span>
+            ),
         },
         {
             title: "取数来源",
@@ -182,29 +203,6 @@ export function TaxSettingsPage() {
             ),
         },
         { title: "应用说明", dataIndex: "description", width: 455 },
-        {
-            title: "操作", fixed: "right",
-            key: "op",
-            width: 205,
-            render: (_, __, index) => (
-                <span className="flex items-center gap-3">
-                    <Button
-                        type="link"
-                        disabled={index === 0}
-                        onClick={() => moveEitSource(index, -1)}
-                    >
-                        上移
-                    </Button>
-                    <Button
-                        type="link"
-                        disabled={index === eitOrder.length - 1}
-                        onClick={() => moveEitSource(index, 1)}
-                    >
-                        下移
-                    </Button>
-                </span>
-            ),
-        },
     ];
 
     return (
@@ -328,28 +326,34 @@ export function TaxSettingsPage() {
                 <SettingsSection title="企业所得税">
                     <div className="text-[13px] text-(--pk-text)">企业所得税季报取数优先级：</div>
                     <div className="mt-4 w-full">
-                        <div className="flex items-center gap-10 border-b border-(--pk-border) text-[13px]">
-                            {EIT_TABS.map((tab) => {
-                                const active = tab.key === eitTab;
-                                return (
-                                    <button
-                                        key={tab.key}
-                                        type="button"
-                                        onClick={() => setEitTab(tab.key)}
-                                        className={cn(
-                                            "relative -mb-px pb-2.5 transition-colors",
-                                            active
-                                                ? "font-medium text-(--pk-brand-text)"
-                                                : "text-(--pk-text-2) hover:text-(--pk-text)",
-                                        )}
-                                    >
-                                        {tab.label}
-                                        {active && (
-                                            <span className="absolute inset-x-0 -bottom-px h-[2px] bg-(--pk-brand-text)" />
-                                        )}
-                                    </button>
-                                );
-                            })}
+                        <div className="flex items-end justify-between gap-4 border-b border-(--pk-border)">
+                            <div className="flex items-center gap-10 text-[13px]">
+                                {EIT_TABS.map((tab) => {
+                                    const active = tab.key === eitTab;
+                                    return (
+                                        <button
+                                            key={tab.key}
+                                            type="button"
+                                            onClick={() => {
+                                                setEitTab(tab.key);
+                                                resetDrag();
+                                            }}
+                                            className={cn(
+                                                "relative -mb-px pb-2.5 transition-colors",
+                                                active
+                                                    ? "font-medium text-(--pk-brand-text)"
+                                                    : "text-(--pk-text-2) hover:text-(--pk-text)",
+                                            )}
+                                        >
+                                            {tab.label}
+                                            {active && (
+                                                <span className="absolute inset-x-0 -bottom-px h-[2px] bg-(--pk-brand-text)" />
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <span className="pb-2.5 text-[12px] text-(--pk-text-2)">按住行拖拽调整优先级</span>
                         </div>
                         <Table
                             columns={eitColumns}
@@ -358,6 +362,37 @@ export function TaxSettingsPage() {
                             pagination={false}
                             tableLayout="fixed"
                             className="mt-3"
+                            rowClassName={(_, index) =>
+                                cn(
+                                    "group",
+                                    dragIndex !== null && dragIndex === index && "opacity-60",
+                                    dragIndex !== null &&
+                                        dragIndex !== index &&
+                                        dragOverIndex === index &&
+                                        "[&>td]:shadow-[inset_0_2px_0_var(--brand)]",
+                                )
+                            }
+                            onRow={(_, index) => {
+                                const rowIndex = index ?? -1;
+                                return {
+                                    draggable: true,
+                                    onDragStart: (event) => {
+                                        event.dataTransfer.effectAllowed = "move";
+                                        setDragIndex(rowIndex);
+                                    },
+                                    onDragOver: (event) => {
+                                        if (dragIndex === null) return;
+                                        event.preventDefault();
+                                        if (dragOverIndex !== rowIndex) setDragOverIndex(rowIndex);
+                                    },
+                                    onDrop: (event) => {
+                                        event.preventDefault();
+                                        if (dragIndex !== null) moveEitSource(dragIndex, rowIndex);
+                                        resetDrag();
+                                    },
+                                    onDragEnd: resetDrag,
+                                };
+                            }}
                         />
                     </div>
                 </SettingsSection>

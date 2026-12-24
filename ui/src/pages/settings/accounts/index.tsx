@@ -26,7 +26,7 @@ import {
 
 import { useAccountSets, useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
-import { AccountsApi, AccountSetsApi, CurrenciesApi, type AccountDto, type AccountImportResult, type CurrencyDto } from "@/apis-gen"
+import { AccountsApi, AccountSetsApi, CurrenciesApi, type AccountDto, type AccountAssistTypeSettingDto, type AccountImportResult, type CurrencyDto } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { cn } from "@/lib/utils"
 import { useLocalForm } from "@/hooks/useLocalForm"
@@ -37,9 +37,7 @@ import { FormField } from "@/components/page/form-field"
 import { StatusPill } from "@/components/page/status-pill"
 import { ICON_STYLE, SOFT_PANEL } from "@/components/page/styles"
 import {
-    fetchAccountAssistTypes,
     setAccountAssistTypesCache,
-    useAccountAssistConfigs,
     useAssistCategories,
 } from "@/components/assist/assist-store"
 import { AccountAttributeFields } from "./account-attribute-fields"
@@ -71,6 +69,12 @@ const INDENT_CLASS = [
     "pl-36",
     "pl-40",
 ]
+
+/** 表格各列宽度合计：序号 64 + 编码 230 + 名称 220 + 助记码 150 + 方向 96 + 外币 110 + 数量 96 + 辅助 160 + 状态 88 + 操作 176。 */
+const TABLE_SCROLL_X = 1390
+
+/** 表头高度兜底值（size="middle" 单行表头 + 下边框），表头渲染后以实测为准。 */
+const HEADER_FALLBACK_HEIGHT = 47
 
 const indentClass = (depth: number) => INDENT_CLASS[Math.min(depth, INDENT_CLASS.length - 1)]
 
@@ -185,9 +189,6 @@ export default function AccountsPage() {
     const [editTarget, setEditTarget] = useState<AccountDto | null>(null)
     const [editSaving, setEditSaving] = useState(false)
     const [editError, setEditError] = useState("")
-    // 编辑回读防竞态：每次打开/关闭递增，异步回读回来后 seq 变了就丢弃，避免旧回读覆盖新面板或已关面板。
-    const editReadbackSeq = useRef(0)
-    const [editAssistRead, setEditAssistRead] = useState<"loading" | "failed" | "ready">("loading")
     // 基础字段 PUT 已成功、辅助 PUT 失败时记录待补写的辅助维度；重试只发辅助，除非基础字段又改动。
     const [editAssistRetry, setEditAssistRetry] = useState(false)
     // 上一次成功保存的基础字段签名，用于判断重试时基础是否有新改动（有则允许再次写基础）。
@@ -203,19 +204,16 @@ export default function AccountsPage() {
     const [schemeConfirmOpen, setSchemeConfirmOpen] = useState(false)
     const [pendingScheme, setPendingScheme] = useState("")
 
-    // ── 辅助核算设置（类别开关在账套上，维度挂在科目上）──
+    // ── 辅助核算设置（类别开关在账套上，维度随科目列表一次返回）──
     const { categories: assistCategories } = useAssistCategories(accountSetId, token)
-    // 账套一个类别都没启用时不必逐科目回读维度，避免无谓请求。
-    const assistAnyEnabled = assistCategories.some((c) => c.isEnabled)
-    const assistAccountIds = useMemo(
-        () => (assistAnyEnabled ? accounts.map((a) => a.id) : []),
-        [assistAnyEnabled, accounts],
-    )
-    const { configs: assistConfigs, applyConfig: applyAssistConfig } = useAccountAssistConfigs(
-        accountSetId,
-        assistAccountIds,
-        token,
-    )
+    // 列表与编辑弹窗直接吃 GET /Accounts 返回的 assistTypes，不再逐科目回读维度接口。
+    const assistConfigs = useMemo(() => {
+        const map: Record<string, AccountAssistTypeSettingDto[]> = {}
+        for (const account of accounts) {
+            if (account.id && account.assistTypes?.length) map[account.id] = account.assistTypes
+        }
+        return map
+    }, [accounts])
     const assistEnabledByType = useMemo(
         () => Object.fromEntries(assistCategories.map((c) => [c.type as number, c.isEnabled === true])),
         [assistCategories],
@@ -225,6 +223,49 @@ export default function AccountsPage() {
         () => Object.fromEntries(assistCategories.flatMap(({ type, name }) => type != null && name ? [[type, name] as const] : [])),
         [assistCategories],
     )
+
+    // ── 列表滚动：卡片占满内容区可见高度，表体自己滚（表头吸顶、「操作」列固定在右侧）──
+    const pageRef = useRef<HTMLDivElement>(null)
+    const tableWrapRef = useRef<HTMLDivElement>(null)
+    const [pageHeight, setPageHeight] = useState<number | undefined>(undefined)
+    const [tableBodyHeight, setTableBodyHeight] = useState(360)
+
+    useEffect(() => {
+        const root = pageRef.current
+        if (!root) return
+        // 以 <main> 内容区底部倒推根节点高度，顶栏 / 页签条 / 页标题占多少都不必写死成魔法数。
+        const sync = () => {
+            const main = root.closest("main")
+            if (!main) return
+            const mainRect = main.getBoundingClientRect()
+            const padBottom = parseFloat(getComputedStyle(main).paddingBottom) || 0
+            const top = root.getBoundingClientRect().top
+            setPageHeight(Math.max(320, Math.floor(mainRect.bottom - padBottom - top)))
+        }
+        sync()
+        const ro = new ResizeObserver(sync)
+        ro.observe(root.parentElement ?? root)
+        window.addEventListener("resize", sync)
+        return () => {
+            ro.disconnect()
+            window.removeEventListener("resize", sync)
+        }
+    }, [loadError])
+
+    useEffect(() => {
+        const wrap = tableWrapRef.current
+        if (!wrap) return
+        const sync = () => {
+            const header = wrap.querySelector<HTMLElement>(".ant-table-header")
+            const headerHeight = header?.offsetHeight ?? HEADER_FALLBACK_HEIGHT
+            // 多扣 1px 给边框与取整，避免表体把卡片撑出外层滚动条。
+            setTableBodyHeight(Math.max(160, Math.floor(wrap.clientHeight - headerHeight - 1)))
+        }
+        sync()
+        const ro = new ResizeObserver(sync)
+        ro.observe(wrap)
+        return () => ro.disconnect()
+    }, [pageHeight])
 
     // ── 外币核算可选币别（账套币别档案）──
     const [currencies, setCurrencies] = useState<CurrencyDto[]>([])
@@ -537,7 +578,14 @@ export default function AccountsPage() {
             accountAssistTypeRequest: assistRowsToRequest(rows),
         })
         setAccountAssistTypesCache(accountSetId, accountId, list)
-        applyAssistConfig(accountId, list)
+        // 辅助核算列直接读科目行的 assistTypes：回写保存结果，当前列表立即生效。
+        setAccounts((prev) =>
+            prev.map((a) =>
+                a.id === accountId
+                    ? { ...a, assistTypes: list.map((t) => ({ type: t.type, isRequired: t.isRequired })) }
+                    : a,
+            ),
+        )
         return list
     }
 
@@ -745,9 +793,8 @@ export default function AccountsPage() {
         })
     }
 
-    /** 关闭编辑面板：递增 seq 使在途回读失效，清理重试上下文。 */
+    /** 关闭编辑面板，清理重试上下文。 */
     function closeEditDrawer() {
-        editReadbackSeq.current += 1
         setEditOpen(false)
         setEditTarget(null)
         setEditAssistRetry(false)
@@ -755,28 +802,8 @@ export default function AccountsPage() {
         setEditError("")
     }
 
-    async function readEditAssist(id: string) {
-        const seq = ++editReadbackSeq.current
-        setEditAssistRead("loading")
-        setEditError("")
-        try {
-            const list = await fetchAccountAssistTypes(accountSetId, id, token, true)
-            if (seq !== editReadbackSeq.current) return
-            const rows = toAssistRows(list, assistCategories)
-            editForm.patch({ assistRows: rows })
-            setEditAssistBaseline(JSON.stringify(assistRowsToRequest(rows)))
-            setEditAssistRead("ready")
-        } catch (err) {
-            const error = await apiErrorMessage(err, "加载辅助核算设置失败，请重试。")
-            if (seq !== editReadbackSeq.current) return
-            setEditError(error)
-            setEditAssistRead("failed")
-        }
-    }
-
-    async function openEditDrawer(account: AccountDto) {
+    function openEditDrawer(account: AccountDto) {
         if (!account.id) return
-        const id = account.id
         setEditTarget(account)
         setEditAssistRetry(false)
         setEditBasicSaved(null)
@@ -788,16 +815,15 @@ export default function AccountsPage() {
             isEnabled: account.isEnabled ?? true,
             subCategory: account.subCategory ?? undefined,
             isCashAccount: account.isCashAccount === true,
-            assistRows: toAssistRows(assistConfigs[id] ?? [], assistCategories),
+            assistRows: toAssistRows(account.assistTypes ?? [], assistCategories),
             isQuantityAccounted: account.isQuantityAccounted === true,
             unit: account.unit ?? "",
             isForeignCurrencyAccounted: account.isForeignCurrencyAccounted === true,
             currencyIds: account.currencyIds ?? [],
         })
-        setEditAssistBaseline(JSON.stringify(assistRowsToRequest(toAssistRows(assistConfigs[id] ?? [], assistCategories))))
+        setEditAssistBaseline(JSON.stringify(assistRowsToRequest(toAssistRows(account.assistTypes ?? [], assistCategories))))
         setEditError("")
         setEditOpen(true)
-        await readEditAssist(id)
     }
 
     /** 写基础字段（PUT），成功后记录基础签名并把列表刷新到新值。 */
@@ -826,7 +852,7 @@ export default function AccountsPage() {
     }
 
     async function saveEdit() {
-        if (editSaving || !editTarget?.id || editAssistRead !== "ready") return
+        if (editSaving || !editTarget?.id) return
         const id = editTarget.id
         const values = editForm.values
         const basicChanged = editBasicSaved !== basicSignature(values)
@@ -930,6 +956,7 @@ export default function AccountsPage() {
         },
         {
             title: "科目名称",
+            width: 220,
             render: (_, { node }) =>
                 node.parentId == null ? (
                     <span className="font-medium text-(--foreground)">{node.name}</span>
@@ -980,11 +1007,17 @@ export default function AccountsPage() {
                 if (types.length === 0) return <span className="text-(--muted-foreground)">—</span>
                 return (
                     <div className="flex flex-wrap items-center gap-1">
-                        {types.map((t) => (
-                            <StatusPill key={t.type} tone="gray">
-                                {`${assistLabel(t.type)}${t.isRequired === false ? "" : "*"}`}
-                            </StatusPill>
-                        ))}
+                        {types.map((t) => {
+                            const label =
+                                (t.type != null ? assistLabelsByType[t.type] : "") ||
+                                assistLabel(t.type) ||
+                                `类别 ${t.type ?? ""}`
+                            return (
+                                <StatusPill key={t.type} tone="gray">
+                                    {`${label}${t.isRequired === false ? "" : "*"}`}
+                                </StatusPill>
+                            )
+                        })}
                     </div>
                 )
             },
@@ -1008,7 +1041,7 @@ export default function AccountsPage() {
                                 新增
                             </Button>
                         )}
-                        <Button type="link" style={{ padding: 0 }} onClick={() => void openEditDrawer(node)}>
+                        <Button type="link" style={{ padding: 0 }} onClick={() => openEditDrawer(node)}>
                             编辑
                         </Button>
                         <Button
@@ -1047,10 +1080,17 @@ export default function AccountsPage() {
             : "暂无科目，可点击「新增科目」或通过凭证导入自动建立。"
 
     return (
-        <div className="flex flex-col gap-4">
+        <div
+            ref={pageRef}
+            className="flex flex-col gap-4"
+            style={pageHeight == null ? undefined : { height: pageHeight }}
+        >
             {loadError && <Alert type="error" showIcon title={loadError} closable onClose={() => setLoadError(null)} />}
 
-            <Card>
+            <Card
+                className="flex min-h-0 flex-1 flex-col"
+                styles={{ body: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" } }}
+            >
                 <Tabs
                     activeKey={String(filter)}
                     items={filterOptions.map((option) => ({ key: option.value, label: option.label }))}
@@ -1109,15 +1149,22 @@ export default function AccountsPage() {
                     </div>
                 </div>
 
-                <Table<VisibleRow>
-                    rowKey={(row) => row.node.id ?? ""}
-                    columns={columns}
-                    dataSource={visibleRows}
-                    pagination={false}
-                    size="middle"
-                    loading={loading && accounts.length === 0}
-                    locale={{ emptyText }}
-                />
+                <div
+                    ref={tableWrapRef}
+                    className="min-h-0 flex-1 overflow-hidden [&_.ant-table-body]:!overflow-y-auto"
+                >
+                    <Table<VisibleRow>
+                        rowKey={(row) => row.node.id ?? ""}
+                        columns={columns}
+                        dataSource={visibleRows}
+                        pagination={false}
+                        size="middle"
+                        tableLayout="fixed"
+                        scroll={{ x: TABLE_SCROLL_X, y: tableBodyHeight }}
+                        loading={loading && accounts.length === 0}
+                        locale={{ emptyText }}
+                    />
+                </div>
             </Card>
 
             {/* 新增科目抽屉 */}
@@ -1259,7 +1306,7 @@ export default function AccountsPage() {
                 footer={
                     <div className="flex justify-end gap-2">
                         <Button disabled={editSaving} onClick={closeEditDrawer}>{editAssistRetry ? "关闭" : "取消"}</Button>
-                        <Button type="primary" loading={editSaving} disabled={editAssistRead !== "ready"} onClick={() => void saveEdit()}>
+                        <Button type="primary" loading={editSaving} onClick={() => void saveEdit()}>
                             {editAssistRetry ? "重试辅助核算设置" : "保存"}
                         </Button>
                     </div>
@@ -1311,7 +1358,7 @@ export default function AccountsPage() {
                             onDirectionChange={(d) => editForm.patch({ direction: d })}
                             directionDisabled={!editTarget.isLeaf}
                             value={{ ...attrsOf(editForm.values), assistRows: toAssistRows(assistRowsToRequest(editForm.values.assistRows), assistCategories) }}
-                            assistDisabled={editSaving || editAssistRead !== "ready"}
+                            assistDisabled={editSaving}
                             onChange={(patch) => editForm.patch(patch)}
                             errors={editForm.errors}
                             assistEnabledByType={assistEnabledByType}
@@ -1336,11 +1383,7 @@ export default function AccountsPage() {
                                 onChange={(e) => editForm.patch({ isEnabled: e.target.value === 1 })}
                             />
                         </FormField>
-                        {editAssistRead === "loading" && <span role="status">正在加载辅助核算设置…</span>}
-                        {editError && <Alert type="error" showIcon title={editError}
-                            action={editAssistRead === "failed" && editTarget.id
-                                ? <Button size="small" onClick={() => void readEditAssist(editTarget.id!)}>重新加载</Button>
-                                : undefined} />}
+                        {editError && <Alert type="error" showIcon title={editError} />}
                     </>
                 )}
             </Drawer>

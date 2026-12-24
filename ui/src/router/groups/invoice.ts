@@ -11,7 +11,6 @@ export {
     ExpenseBill,
     InvoiceSummary,
     InvoiceRisk,
-    Spb,
     BankLink,
 } from "@/pages/business/invoice";
 

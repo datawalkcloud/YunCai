@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Alert, Button, DatePicker, Dropdown, Form, Input, Modal, InputNumber, Select as AntSelect, Table as AntTable } from "antd";
+import { Alert, DatePicker, Dropdown, Form, Input, Modal, InputNumber, Select as AntSelect, Table as AntTable } from "antd";
 import dayjs from "dayjs";
 
 import { HelpTip } from "@/components/page/help-tip";
@@ -2526,70 +2526,6 @@ function InvoicePendingTable({ period, onTab, onStep, onRestored }: { period: Ac
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
         </Page>
         </>
-    );
-}
-
-/** 收票宝落地页：，只放介绍与授权入口；授权依赖微信小程序服务。 */
-export function Spb() {
-    const [authOpen, setAuthOpen] = useState(false);
-    return (
-        <Page>
-            <div className="flex flex-1 flex-col items-center px-4 pt-10">
-                <div className="text-[16px] text-(--muted-foreground)">帮您智能收取票据，一键提交财务，解放双手之神器</div>
-                <div className="mt-8">
-                    <Button type="primary" size="large" onClick={() => setAuthOpen(true)}>
-                        立即授权
-                    </Button>
-                </div>
-                <div className="mt-10 flex w-[900px] max-w-full items-center gap-8 rounded-2xl bg-(--table-zebra-bg) p-8">
-                    <div className="flex-1">
-                        <div className="text-[15px] font-bold text-(--foreground)">收票宝亮点：</div>
-                        <div className="mt-4 flex flex-col gap-3 text-[13px] text-(--foreground)">
-                            {["多方案采集，自动核验", "一键交票，告别粘贴", "关联凭证，高效利用", "智能归档，无忧存储"].map((t) => (
-                                <span key={t} className="flex items-center gap-2">
-                                    <span className="flex h-3.5 w-3.5 items-center justify-center rounded-md bg-(--success) text-[10px] text-white">✓</span>
-                                    {t}
-                                </span>
-                            ))}
-                        </div>
-                    </div>
-                    <div className="flex gap-4">
-                        <PhoneMock title="收票宝" rows={["差旅费 · 电子发票", "餐饮 · 增值税专票", "打车 · 电子普通发票"]} />
-                        <PhoneMock title="待审批" rows={["张伟提交的报销单", "李娜提交的发票", "王强提交的差旅单"]} />
-                    </div>
-                </div>
-            </div>
-            <Modal
-                open={authOpen}
-                title="收票宝授权"
-                okText="知道了"
-                cancelButtonProps={{ style: { display: "none" } }}
-                onOk={() => setAuthOpen(false)}
-                onCancel={() => setAuthOpen(false)}
-            >
-                <div className="text-[13px] leading-6 text-(--foreground)">
-                    收票宝通过微信小程序收票，需要先在小程序内完成企业绑定后才能授权到本账套。
-                    <br />
-                    当前环境未接入微信小程序服务，暂时无法生成授权小程序码。
-                </div>
-            </Modal>
-        </Page>
-    );
-}
-
-/** 手机样机：展示收票宝小程序的样子（纯静态示意）。 */
-function PhoneMock({ title, rows }: { title: string; rows: string[] }) {
-    return (
-        <div className="h-[200px] w-[104px] overflow-hidden rounded-[14px] border-4 border-(--border) bg-(--card)">
-            <div className="rounded bg-(--success) px-2 py-1 text-center text-[10px] text-white">{title}</div>
-            <div className="flex flex-col gap-1.5 p-1.5">
-                {rows.map((r) => (
-                    <div key={r} className="rounded bg-(--muted) p-1 text-[8px] leading-3 text-(--muted-foreground)">
-                        {r}
-                    </div>
-                ))}
-            </div>
-        </div>
     );
 }
 

@@ -1,4 +1,4 @@
-import type { AccountAssistTypeDto, CurrencyDto } from "@/apis-gen"
+import type { CurrencyDto } from "@/apis-gen"
 import { ASSIST_TYPES } from "@/components/assist/constants"
 
 /**
@@ -65,7 +65,7 @@ export interface AssistRow {
  * 会追加到末尾并保留其勾选与必录状态，避免异步顺序导致自定义项或已选项被丢弃。
  */
 export function toAssistRows(
-    configured: AccountAssistTypeDto[],
+    configured: readonly { type?: number; isRequired?: boolean }[],
     categories?: { type?: number; label?: string | null }[],
 ): AssistRow[] {
     const byType = new Map(configured.map((c) => [c.type as number, c]))

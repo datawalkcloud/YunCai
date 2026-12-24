@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AutoComplete, Checkbox, Drawer, Dropdown, Form, Input, InputNumber, Select as AntSelect, Table as AntTable } from "antd";
-import { ErrorCircleFilledIcon } from "tdesign-icons-react";
+import { ChevronRightIcon, ErrorCircleFilledIcon, LockOnIcon } from "tdesign-icons-react";
 
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
@@ -1659,8 +1659,8 @@ export function Permission() {
                                             }`}
                                         >
                                             <span className="flex items-center gap-1 truncate">
-                                                {role.isAdmin && <span className="text-[11px]">🔒</span>}
-                                                {activeSel && !role.isAdmin && <span className="text-(--brand)">▶</span>}
+                                                {role.isAdmin && <LockOnIcon className="shrink-0 text-[13px] text-(--muted-foreground)" />}
+                                                {activeSel && !role.isAdmin && <ChevronRightIcon className="shrink-0 text-[15px] text-(--brand)" />}
                                                 {role.name}
                                             </span>
                                             <span className="text-[12px] text-(--muted-foreground)">{memberCountOf(role.id)}</span>
@@ -1688,7 +1688,7 @@ export function Permission() {
                                             />
                                         ) : (
                                             <span className="flex items-center gap-1.5 text-[15px] font-medium text-(--foreground)">
-                                                {isAdminRole && <span className="text-[13px]">🔒</span>}
+                                                {isAdminRole && <LockOnIcon className="text-[15px] text-(--muted-foreground)" />}
                                                 {matrixName || selectedRole?.name}
                                             </span>
                                         )}

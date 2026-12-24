@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { App, Button, Input, Modal, Switch, Tooltip } from "antd"
-import { DeleteIcon, DragMoveIcon, AddIcon } from "tdesign-icons-react";
+import { DeleteIcon, AddIcon } from "tdesign-icons-react";
 
 import {
     AssistCategoriesApi,
@@ -8,6 +8,8 @@ import {
     type AssistColumnDto,
 } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
+import { cn } from "@/lib/utils"
+import { GripIcon } from "@/components/page/grip-icon"
 
 interface ColumnDraft {
     id?: string
@@ -41,7 +43,9 @@ export function AssistCategoryEditorModal({ open, category, accountSetId, token,
     const [hierarchical, setHierarchical] = useState(false)
     const [columns, setColumns] = useState<ColumnDraft[]>([])
     const [dragIndex, setDragIndex] = useState<number | null>(null)
+    const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
     const [saving, setSaving] = useState(false)
+    const nameId = useId()
 
     useEffect(() => {
         if (!open) return
@@ -59,6 +63,7 @@ export function AssistCategoryEditorModal({ open, category, accountSetId, token,
                 : presetColumns(""),
         )
         setDragIndex(null)
+        setDragOverIndex(null)
     }, [open, category])
 
     function patchColumn(index: number, patch: Partial<ColumnDraft>) {
@@ -134,95 +139,149 @@ export function AssistCategoryEditorModal({ open, category, accountSetId, token,
             cancelText="取消"
             confirmLoading={saving}
             destroyOnHidden
-            width={620}
+            width={560}
         >
-            <div className="flex flex-col gap-5 pt-2">
-                <div className="flex items-center gap-3">
-                    <label className="w-[92px] shrink-0 text-right text-[13px] text-(--foreground)">
-                        <span className="mr-0.5 text-(--danger)">*</span>类别名称：
-                    </label>
-                    <Input
-                        className="max-w-[320px]"
-                        value={name}
-                        maxLength={50}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="如 客户"
-                    />
-                </div>
-                <div className="flex items-center gap-3">
-                    <label className="w-[92px] shrink-0 text-right text-[13px] text-(--foreground)">层级档案：</label>
-                    <Switch checked={hierarchical} onChange={setHierarchical} />
-                    <span className="text-[12.5px] text-(--muted-foreground)">
-                        开启后可建上下级档案，编码每级 2 位
-                    </span>
+            <div className="flex flex-col gap-6 pt-2">
+                {/* 基本信息 */}
+                <div className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-1.5">
+                        <label htmlFor={nameId} className="text-[13px] font-medium text-(--foreground)">
+                            <span className="mr-0.5 text-(--danger)">*</span>类别名称
+                        </label>
+                        <Input
+                            id={nameId}
+                            value={name}
+                            maxLength={50}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder="如 客户"
+                        />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4 rounded-md border border-(--border) bg-(--muted) px-3 py-2.5">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="text-[13px] font-medium text-(--foreground)">层级档案</span>
+                            <span className="text-[12px] leading-5 text-(--muted-foreground)">
+                                开启后可建上下级档案，编码每级 2 位
+                            </span>
+                        </div>
+                        <Switch checked={hierarchical} onChange={setHierarchical} aria-label="层级档案" />
+                    </div>
                 </div>
 
-                <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[13px] font-medium text-(--foreground)">列设置</span>
-                        <Tooltip title="按住拖拽可调整列顺序">
-                            <Button
-                                type="primary"
-                                size="small"
-                                icon={<AddIcon />}
-                                onClick={() =>
-                                    setColumns((prev) => [
-                                        ...prev,
-                                        {
-                                            label: `自定义列${prev.filter((c) => !c.isPreset).length + 1}`,
-                                            isPreset: false,
-                                            isEnabled: true,
-                                        },
-                                    ])
-                                }
-                            >
-                                添加列
-                            </Button>
-                        </Tooltip>
+                {/* 列设置 */}
+                <div className="flex flex-col gap-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="text-[13px] font-medium text-(--foreground)">列设置</span>
+                            <span className="text-[12px] leading-5 text-(--muted-foreground)">
+                                拖拽左侧手柄调整顺序，关闭开关后不在档案列表中显示。
+                            </span>
+                        </div>
+                        <Button
+                            size="small"
+                            icon={<AddIcon />}
+                            onClick={() =>
+                                setColumns((prev) => [
+                                    ...prev,
+                                    {
+                                        label: `自定义列${prev.filter((c) => !c.isPreset).length + 1}`,
+                                        isPreset: false,
+                                        isEnabled: true,
+                                    },
+                                ])
+                            }
+                        >
+                            添加列
+                        </Button>
                     </div>
-                    <div className="flex flex-col gap-2">
-                        {columns.map((column, index) => (
-                            <div
-                                key={column.id ?? `new-${index}`}
-                                draggable
-                                onDragStart={() => setDragIndex(index)}
-                                onDragOver={(e) => e.preventDefault()}
-                                onDrop={() => {
-                                    if (dragIndex !== null) moveColumn(dragIndex, index)
-                                    setDragIndex(null)
-                                }}
-                                className="flex items-center gap-3 border border-(--border) p-2"
-                            >
-                                <DragMoveIcon className="cursor-move text-(--muted-foreground)" />
-                                <Input
-                                    size="small"
-                                    className="min-w-0 flex-1"
-                                    value={column.label}
-                                    maxLength={50}
-                                    onChange={(e) => patchColumn(index, { label: e.target.value })}
-                                />
-                                <span className="flex shrink-0 items-center gap-1 text-[12px] text-(--muted-foreground)">
-                                    <Switch
+
+                    <div className="overflow-hidden rounded-md border border-(--border) bg-(--card)">
+                        {columns.map((column, index) => {
+                            const dragging = dragIndex === index
+                            const dropTarget = dragIndex !== null && dragOverIndex === index && !dragging
+                            return (
+                                <div
+                                    key={column.id ?? `new-${index}`}
+                                    draggable
+                                    onDragStart={(e) => {
+                                        e.dataTransfer.effectAllowed = "move"
+                                        setDragIndex(index)
+                                    }}
+                                    onDragOver={(e) => {
+                                        e.preventDefault()
+                                        if (dragOverIndex !== index) setDragOverIndex(index)
+                                    }}
+                                    onDrop={(e) => {
+                                        e.preventDefault()
+                                        if (dragIndex !== null) moveColumn(dragIndex, index)
+                                        setDragIndex(null)
+                                        setDragOverIndex(null)
+                                    }}
+                                    onDragEnd={() => {
+                                        setDragIndex(null)
+                                        setDragOverIndex(null)
+                                    }}
+                                    className={cn(
+                                        "group flex items-center gap-2 px-2 py-1.5 transition-colors",
+                                        index > 0 && "border-t border-(--border)",
+                                        dragging ? "bg-(--brand-soft) opacity-60" : "hover:bg-(--muted)",
+                                        dropTarget && "shadow-[inset_0_2px_0_var(--brand)]",
+                                    )}
+                                >
+                                    <span
+                                        className="flex size-6 shrink-0 cursor-grab items-center justify-center rounded-xs text-(--icon-muted) transition-colors group-hover:text-(--muted-foreground) hover:bg-(--border) hover:text-(--foreground) active:cursor-grabbing"
+                                        aria-hidden
+                                    >
+                                        <GripIcon />
+                                    </span>
+                                    <Input
+                                        variant="borderless"
                                         size="small"
-                                        checked={column.isEnabled}
-                                        onChange={(checked) => patchColumn(index, { isEnabled: checked })}
+                                        className={cn(
+                                            "min-w-0 flex-1 text-[13px]",
+                                            !column.isEnabled && "text-(--muted-foreground)",
+                                        )}
+                                        value={column.label}
+                                        maxLength={50}
+                                        placeholder="列标题"
+                                        aria-label="列标题"
+                                        onChange={(e) => patchColumn(index, { label: e.target.value })}
                                     />
-                                    显示
-                                </span>
-                                {!column.isPreset && (
-                                    <Button
-                                        type="text"
-                                        size="small"
-                                        danger
-                                        icon={<DeleteIcon />}
-                                        onClick={() => setColumns((prev) => prev.filter((_, i) => i !== index))}
-                                    />
-                                )}
-                            </div>
-                        ))}
+                                    <span className="flex w-[64px] shrink-0 items-center justify-end gap-1.5 text-[12px] text-(--muted-foreground)">
+                                        {column.isEnabled ? "显示" : "隐藏"}
+                                        <Switch
+                                            size="small"
+                                            checked={column.isEnabled}
+                                            onChange={(checked) => patchColumn(index, { isEnabled: checked })}
+                                            aria-label={`${column.label} 是否显示`}
+                                        />
+                                    </span>
+                                    <span className="flex w-8 shrink-0 justify-end">
+                                        {column.isPreset ? (
+                                            <span className="rounded-xs border border-(--border) px-1 py-px text-[11px] leading-4 text-(--muted-foreground)">
+                                                预设
+                                            </span>
+                                        ) : (
+                                            <Tooltip title="删除列">
+                                                <Button
+                                                    type="text"
+                                                    size="small"
+                                                    danger
+                                                    icon={<DeleteIcon />}
+                                                    aria-label={`删除列 ${column.label}`}
+                                                    onClick={() =>
+                                                        setColumns((prev) => prev.filter((_, i) => i !== index))
+                                                    }
+                                                />
+                                            </Tooltip>
+                                        )}
+                                    </span>
+                                </div>
+                            )
+                        })}
                     </div>
-                    <p className="text-[12px] text-(--muted-foreground)">
-                        预设列不可删除，可改标题或关闭显示；自定义列的值在档案里录入。拖拽行可调整顺序。
+                    <p className="text-[12px] leading-5 text-(--muted-foreground)">
+                        预设列不可删除，可改标题或关闭显示；自定义列的值在档案里录入。
                     </p>
                 </div>
             </div>
