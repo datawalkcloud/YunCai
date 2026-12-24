@@ -36,6 +36,7 @@ import {
 } from "tdesign-icons-react";
 
 import { ICON_STYLE } from "@/components/page/styles";
+import { datePresets, type DatePresetKey } from "@/components/fields/date-presets";
 import { PageHeader } from "@/components/page/page-header";
 import { makePeriod, type AccountingPeriod } from "@/accountSets/useCurrentAccountSet";
 import { cn } from "@/lib/utils";
@@ -198,6 +199,20 @@ export function PeriodStepper({
     const { token } = theme.useToken();
     const h = token.controlHeight;
     const unit = picker === "year" ? "year" : "month";
+    // 按面板粒度给「回本月/回年初」快捷项；超出账套启用期或当前期的项过滤掉，避免选到禁用期间。
+    const periodPresetList =
+        picker === "year"
+            ? datePresets(["yearStart", "lastYearStart"], { yearStart: "本年", lastYearStart: "上年" })
+            : picker === "quarter"
+              ? datePresets(["quarterStart", "lastQuarterStart"], { quarterStart: "本季度", lastQuarterStart: "上季度" })
+              : datePresets(["monthStart", "lastMonthStart", "yearStart"], {
+                    monthStart: "本月",
+                    lastMonthStart: "上月",
+                    yearStart: "年初",
+                });
+    const periodPresets = periodPresetList.filter(
+        (p) => !(min && p.value.isBefore(min, unit)) && !(max && p.value.isAfter(max, unit)),
+    );
     // 悬浮弹面板后，指针要从文字跨到面板上：离开文字先宽限一小段，面板接手则继续展开，否则收起。
     const [open, setOpen] = useState(false);
     const linger = useRef(0);
@@ -250,6 +265,7 @@ export function PeriodStepper({
                         allowClear={false}
                         inputReadOnly
                         disabled={disabled}
+                        presets={periodPresets.length > 0 ? periodPresets : undefined}
                         style={{
                             position: "absolute",
                             inset: 0,
@@ -320,11 +336,14 @@ export function DateInput({
     onChange,
     disabled,
     className = "",
+    presetKeys,
 }: {
     value: string;
     onChange: (value: string) => void;
     disabled?: boolean;
     className?: string;
+    /** 会计快捷日期；纯个人日期（如出生日期）不传。 */
+    presetKeys?: DatePresetKey[];
 }) {
     const parsed = value ? dayjs(value) : null;
     return (
@@ -332,6 +351,7 @@ export function DateInput({
             className={className}
             disabled={disabled}
             allowClear={false}
+            presets={presetKeys ? datePresets(presetKeys) : undefined}
             value={parsed?.isValid() ? parsed : null}
             onChange={(_, text) => onChange(text ?? "")}
         />

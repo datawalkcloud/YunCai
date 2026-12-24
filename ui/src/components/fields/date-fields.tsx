@@ -1,5 +1,6 @@
 import dayjs from "dayjs"
 import { DatePicker } from "antd"
+import { datePresets, rangePresets, type DatePresetKey, type RangePresetKey } from "@/components/fields/date-presets"
 
 /** 日期区间；两端均可缺省，沿用调用方既有的形状。 */
 export interface DateRange {
@@ -16,6 +17,8 @@ interface FieldProps {
     disabled?: boolean
     allowClear?: boolean
     className?: string
+    /** 会计快捷日期；不传则不显示快捷项。 */
+    presetKeys?: DatePresetKey[]
 }
 
 /** 单个日期选择器。 */
@@ -26,6 +29,7 @@ export function DateField({
     disabled,
     allowClear,
     className,
+    presetKeys,
 }: FieldProps) {
     return (
         <DatePicker
@@ -33,6 +37,7 @@ export function DateField({
             placeholder={placeholder}
             disabled={disabled}
             allowClear={allowClear}
+            presets={presetKeys ? datePresets(presetKeys) : undefined}
             value={value ? dayjs(value) : null}
             onChange={(d) => onChange?.(d ? d.toDate() : undefined)}
         />
@@ -56,6 +61,7 @@ export function PeriodField({
     className,
     min,
     max,
+    presetKeys,
 }: PeriodFieldProps) {
     return (
         <DatePicker
@@ -65,6 +71,11 @@ export function PeriodField({
             placeholder={placeholder}
             disabled={disabled}
             allowClear={allowClear}
+            presets={
+                presetKeys
+                    ? datePresets(presetKeys, { monthStart: "本月", lastMonthStart: "上月" })
+                    : undefined
+            }
             value={value ? dayjs(value) : null}
             onChange={(d) => onChange?.(d ? d.startOf("month").toDate() : undefined)}
             disabledDate={(d) =>
@@ -82,6 +93,7 @@ export function DateRangeField({
     disabled,
     allowClear = true,
     className,
+    presetKeys,
 }: {
     value?: DateRange
     onChange?: (value?: DateRange) => void
@@ -89,6 +101,7 @@ export function DateRangeField({
     disabled?: boolean
     allowClear?: boolean
     className?: string
+    presetKeys?: RangePresetKey[]
 }) {
     return (
         <DatePicker.RangePicker
@@ -96,6 +109,7 @@ export function DateRangeField({
             placeholder={placeholder ? [placeholder, placeholder] : ["开始日期", "结束日期"]}
             disabled={disabled}
             allowClear={allowClear}
+            presets={presetKeys ? rangePresets(presetKeys) : undefined}
             value={[value?.from ? dayjs(value.from) : null, value?.to ? dayjs(value.to) : null]}
             onChange={(dates) => {
                 const [from, to] = dates ?? []
