@@ -27,6 +27,7 @@ import {
     Select,
     Space,
     Spin,
+    Switch,
     Table,
     Tooltip,
     Typography,
@@ -373,6 +374,8 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
 
     const [createOpen, setCreateOpen] = useState(false)
     const [creating, setCreating] = useState(false)
+    // 账户选择下拉：是否展示已禁用账户
+    const [showDisabledAccounts, setShowDisabledAccounts] = useState(false)
     const [createForm] = Form.useForm<{
         code: string
         name: string
@@ -2013,11 +2016,62 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 value={journalId || undefined}
                 placeholder={journals.length === 0 ? "（暂无日记账）" : "选择日记账"}
                 onChange={(v) => setJournalId(v)}
-                options={journals.map((j, i) => ({
-                    value: j.id ?? "",
-                    label: `${String(i + 1).padStart(3, "0")} - ${j.name ?? ""}`,
-                }))}
+                options={journals
+                    .filter((j) => showDisabledAccounts || j.isEnabled !== false)
+                    .map((j, i) => ({
+                        value: j.id ?? "",
+                        label: `${String(i + 1).padStart(3, "0")} - ${j.name ?? ""}${j.isEnabled === false ? "（已禁用）" : ""}`,
+                    }))}
                 notFoundContent="暂无日记账"
+                showSearch
+                optionFilterProp="label"
+                popupMatchSelectWidth={false}
+                popupRender={(menu) => (
+                    <>
+                        {menu}
+                        <div
+                            className="border-t border-(--border) px-3 py-2"
+                            onMouseDown={(e) => e.preventDefault()}
+                        >
+                            <div className="flex items-center justify-center gap-2 text-[13px]">
+                                <span
+                                    className={cn(
+                                        !showDisabledAccounts
+                                            ? "text-foreground"
+                                            : "text-(--muted-foreground)",
+                                    )}
+                                >
+                                    全部账户
+                                </span>
+                                <Switch
+                                    size="small"
+                                    checked={showDisabledAccounts}
+                                    onChange={setShowDisabledAccounts}
+                                />
+                                <span
+                                    className={cn(
+                                        showDisabledAccounts
+                                            ? "text-foreground"
+                                            : "text-(--muted-foreground)",
+                                    )}
+                                >
+                                    显示禁用账户
+                                </span>
+                            </div>
+                            <div className="mt-1 flex justify-center">
+                                <Button
+                                    type="link"
+                                    size="small"
+                                    icon={<AddIcon />}
+                                    className="px-0"
+                                    onClick={() => openCreate()}
+                                >
+                                    新增账户
+                                </Button>
+                            </div>
+                        </div>
+                    </>
+                )}
             />
             <Popover
                 open={advOpen}
