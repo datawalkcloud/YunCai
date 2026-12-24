@@ -30,6 +30,15 @@ namespace YunCai.Modules.Vouchers.Application
         /// <summary>贷方本币金额。</summary>
         public decimal Credit { get; init; }
 
+        /// <summary>数量（数量核算科目使用，否则为 0）。</summary>
+        public decimal Quantity { get; init; }
+
+        /// <summary>单价（数量核算科目使用，否则为 0）。</summary>
+        public decimal UnitPrice { get; init; }
+
+        /// <summary>辅助核算，形如「类别编号:档案编码」以分号连接多项；无辅助核算时为空。</summary>
+        public string AssistText { get; init; } = string.Empty;
+
         /// <summary>制单人。</summary>
         public string Preparer { get; init; } = string.Empty;
 

@@ -4,6 +4,7 @@ using YunCai.Modules.Accounting.Infrastructure;
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.AccountSets.Infrastructure;
 using YunCai.Modules.Assist.Infrastructure;
+using YunCai.Modules.Assist.Domain;
 using YunCai.Modules.Vouchers.Application;
 using YunCai.Modules.Vouchers.Domain;
 using YunCai.Modules.Vouchers.Infrastructure;
@@ -337,6 +338,78 @@ public sealed class VoucherLifecycleTests : IDisposable
             }));
 
         Assert.Contains("请先反过账", ex.Message);
+    }
+
+    [Fact]
+    public async Task ConfirmedCorrection_InvalidQuantityKeepsPostedThenValidRetryCommits()
+    {
+        var material = AddQuantityAccount("1403", "原材料");
+        var original = await CreatePostedAsync();
+        _db.DetachAll();
+        UpdateVoucherRequest Correction(decimal amount) => new()
+        {
+            Date = new DateOnly(2026, 2, 15),
+            UnpostAndUpdate = true,
+            Entries = [
+                new() { AccountId = material.Id, Summary = "入库", Quantity = 1, UnitPrice = 1.125m, Debit = amount },
+                new() { AccountId = _counter.Id, Summary = "付款", Credit = amount },
+            ],
+        };
+        var error = await Assert.ThrowsAsync<VoucherException>(() =>
+            _service.UpdateAsync(_accountSet.Id, original.Id, Correction(1.13m)));
+        Assert.Contains("数量", error.Message);
+        _db.DetachAll();
+        var unchanged = await _vouchers.GetByIdAsync(_accountSet.Id, original.Id);
+        Assert.Equal(VoucherStatus.Posted, unchanged!.Status);
+        Assert.Equal(100m, unchanged.Entries.Sum(e => e.Debit));
+        _db.DetachAll();
+        await _service.UpdateAsync(_accountSet.Id, original.Id, Correction(1.12m));
+        _db.DetachAll();
+        var updated = await _vouchers.GetByIdAsync(_accountSet.Id, original.Id);
+        Assert.Equal(VoucherStatus.Posted, updated!.Status);
+        Assert.Equal(1.12m, updated.Entries.Sum(e => e.Debit));
+    }
+
+    [Fact]
+    public async Task ExcelRoundTrip_MapsQuantityAndAssistCodeToTargetOnly()
+    {
+        var groups = new List<(AccountSet Set, Account Material, Account Cash, AssistItem Customer)>();
+        foreach (var name in new[] { "来源", "目标" })
+        {
+            var set = _db.AddAccountSet(name);
+            set.SetEnabledAssistTypes([AssistType.Customer]);
+            var material = _db.AddAccount(set, "1403", "材料");
+            material.SetQuantityAccounting(true, "件");
+            material.SetAssistTypes([(AssistType.Customer, true)]);
+            var cash = _db.AddAccount(set, "1001", "现金");
+            var customer = AssistItem.Create(set.Id, AssistType.Customer, "A01", "测试客户");
+            _db.Context.AssistItems.Add(customer);
+            _db.Context.SaveChanges();
+            groups.Add((set, material, cash, customer));
+        }
+        var src = groups[0];
+        var dst = groups[1];
+        var v = Voucher.Create(src.Set.Id, "记", 1, new DateOnly(2026, 3, 1), "测试");
+        v.AddEntry("入库", src.Material.Id, 100m, 0m, [new(AssistType.Customer, src.Customer.Id)], 300m, 0.33333333m);
+        v.AddEntry("付款", src.Cash.Id, 0m, 100m);
+        v.Post();
+        await _vouchers.AddAsync(v);
+        await _vouchers.SaveChangesAsync();
+        _db.DetachAll();
+        var rows = await _service.ExportRowsAsync(src.Set.Id);
+        using var file = new MemoryStream(VoucherExportBuilder.Build(rows));
+        var accounts = new AccountRepository(_db.Context);
+        var import = new VoucherImportService(new XlsVoucherImportReader(), new AccountAssistGuard(),
+            new AccountSetRepository(_db.Context), accounts, new AssistItemRepository(_db.Context),
+            _vouchers, new AccountAutoCreateService(accounts));
+        await import.ImportAsync(dst.Set.Id, file);
+        _db.DetachAll();
+        var posted = Assert.Single(await _vouchers.GetAllAsync(dst.Set.Id));
+        Assert.Equal(VoucherStatus.Posted, posted.Status);
+        var entry = posted.Entries.Single(e => e.AccountId == dst.Material.Id);
+        Assert.Equal(300m, entry.Quantity);
+        Assert.Equal(0.33333333m, entry.UnitPrice);
+        Assert.Equal(dst.Customer.Id, Assert.Single(entry.Assists).AssistItemId);
     }
 
     // —— 删除与回收站 ——

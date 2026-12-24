@@ -26,6 +26,20 @@ namespace YunCai.Modules.Accounting.Application
     /// </summary>
     public sealed class AccountAssistGuard
     {
+        /// <summary>批量导入时返回业务校验错误，交给调用方统一包装为导入失败。</summary>
+        public string? ValidationError(AccountSet accountSet, IEnumerable<AssistItem> items, IReadOnlyCollection<AssistLine> lines)
+        {
+            try
+            {
+                Validate(accountSet, items, lines);
+                return null;
+            }
+            catch (AssistanceException ex)
+            {
+                return ex.Message;
+            }
+        }
+
         /// <summary>
         /// 按设计文档 A2 校验一批分录。
         /// </summary>

@@ -22,6 +22,9 @@ namespace YunCai.Modules.Vouchers.Infrastructure
         private const string ColAccountName = "科目名称";
         private const string ColDebit = "借方本币";
         private const string ColCredit = "贷方本币";
+        private const string ColQuantity = "数量";
+        private const string ColUnitPrice = "单价";
+        private const string ColAssist = "辅助核算";
         private const string ColPreparer = "制单人";
         private const string ColReviewer = "审核人";
         private const string ColAttachment = "附件数";
@@ -150,6 +153,10 @@ namespace YunCai.Modules.Vouchers.Infrastructure
                     AccountName = GetString(row, columnIndex, ColAccountName),
                     Debit = GetDecimal(row, columnIndex, ColDebit),
                     Credit = GetDecimal(row, columnIndex, ColCredit),
+                    // 数量/单价/辅助核算均为可选列，旧模板缺列时按 0/空处理，不影响其余列的解析。
+                    Quantity = GetDecimal(row, columnIndex, ColQuantity),
+                    UnitPrice = GetDecimal(row, columnIndex, ColUnitPrice),
+                    AssistText = GetString(row, columnIndex, ColAssist),
                     Preparer = GetString(row, columnIndex, ColPreparer),
                     Reviewer = GetString(row, columnIndex, ColReviewer),
                     AttachmentCount = GetInt(row, columnIndex, ColAttachment),
@@ -242,7 +249,10 @@ namespace YunCai.Modules.Vouchers.Infrastructure
             }
 
             var text = GetCellString(cell);
-            return decimal.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : 0m;
+            if (decimal.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var v)) return v;
+            if (column is ColQuantity or ColUnitPrice && !string.IsNullOrWhiteSpace(text))
+                throw new VoucherImportException($"第 {row.RowNum + 1} 行{column}格式不正确。");
+            return 0m;
         }
 
         private static int GetInt(IRow row, IReadOnlyDictionary<string, int> columnIndex, string column)

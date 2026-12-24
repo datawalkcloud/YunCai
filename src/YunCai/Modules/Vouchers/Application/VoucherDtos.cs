@@ -369,6 +369,9 @@ namespace YunCai.Modules.Vouchers.Application
     /// <summary>编辑凭证请求。凭证字与号不可更改，仅可修改日期、附单据数与全部分录（整体替换）。</summary>
     public sealed class UpdateVoucherRequest
     {
+        /// <summary>用户已明确确认反过账并修改。仅适用于正常凭证，与修改及重新入账一次提交。</summary>
+        public bool UnpostAndUpdate { get; init; }
+
         public DateOnly Date { get; init; }
 
         public int AttachmentCount { get; init; }

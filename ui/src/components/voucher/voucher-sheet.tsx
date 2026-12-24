@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type { KeyboardEvent as ReactKeyboardEvent } from "react"
+import type { ComponentRef, KeyboardEvent as ReactKeyboardEvent } from "react"
 import { App, Button, DatePicker, Dropdown, Empty, Input, InputNumber, Modal, Popconfirm, Select, Switch, Table, Tooltip } from "antd"
 import type { InputRef, MenuProps } from "antd"
 import {
@@ -88,7 +88,7 @@ interface EntryRow {
     credit: string
     quantity: string
     unitPrice: string
-    assists: Record<number, string>
+    assists: Record<number, string[]>
     /** 外币核算：币种 id；空串表示本币（兼容历史凭证）。 */
     currencyId: string
     /** 原币金额（文本，最多 2 位小数）。 */
@@ -124,11 +124,11 @@ function toAmount(text: string): number {
     return Number.isFinite(n) && text.trim() !== "" ? n : 0
 }
 
-/** 分录已挂的辅助核算（类别 → 档案 id）；同类型多档案时取首个。 */
-function assistsOf(entry: VoucherEntryDto): Record<number, string> {
-    const assists: Record<number, string> = {}
+/** 分录已挂的辅助核算（类别 → 档案 id）；同类型档案逐项回填。 */
+function assistsOf(entry: VoucherEntryDto): Record<number, string[]> {
+    const assists: Record<number, string[]> = {}
     for (const a of entry.assists ?? []) {
-        if (a.type != null && a.assistItemId) assists[a.type] = a.assistItemId
+        if (a.type != null && a.assistItemId) (assists[a.type] ??= []).push(a.assistItemId)
     }
     return assists
 }
@@ -136,6 +136,74 @@ function assistsOf(entry: VoucherEntryDto): Record<number, string> {
 /** 金额文本（两位小数本币）→ 定点字符串。 */
 function fmt2(n: number): string {
     return n.toFixed(2)
+}
+
+/* ── 十进制定点计算 ──
+ * 数量 × 单价、金额 ÷ 数量一律走 BigInt 定点，避免浮点误差；
+ * 本币金额舍入到 2 位、反算单价到 8 位，且都按「中点到偶数」取整，与后端 decimal.Round 口径一致。 */
+
+/** 本币金额定点位数（分）。 */
+const AMOUNT_SCALE = 2
+/** 反算单价定点位数。 */
+const PRICE_SCALE = 8
+
+/** 10 的 n 次方（BigInt）。 */
+const pow10 = (n: number): bigint => 10n ** BigInt(n)
+
+/** 把十进制文本解析为 BigInt 定点值（v = 数值 × 10^s，s 为实际小数位）；空串 / 非法返回 null。 */
+function parseDecimal(text: string): { v: bigint; s: number } | null {
+    if (text.length > 40) return null
+    const m = /^(-?)(\d*)(?:\.(\d*))?$/.exec((text ?? "").trim())
+    if (!m) return null
+    const int = m[2] ?? ""
+    const frac = m[3] ?? ""
+    if (!int && !frac) return null
+    const sign = m[1] === "-" ? -1n : 1n
+    return { v: sign * BigInt((int || "0") + frac), s: frac.length }
+}
+
+/** 整数除法按「中点到偶数」取整：余数 ×2 大于除数则进位，恰等于除数则向偶数舍。 */
+function divHalfEven(numerator: bigint, denominator: bigint): bigint {
+    const negative = (numerator < 0n) !== (denominator < 0n)
+    const a = numerator < 0n ? -numerator : numerator
+    const b = denominator < 0n ? -denominator : denominator
+    const q = a / b
+    const twice = (a % b) * 2n
+    let r = q
+    if (twice > b || (twice === b && q % 2n === 1n)) r = q + 1n
+    return negative ? -r : r
+}
+
+/** 定点值缩放到目标位数：位数不足补零，多余位按「中点到偶数」舍入。 */
+function roundFixed(v: bigint, s: number, target: number): bigint {
+    if (s <= target) return v * pow10(target - s)
+    return divHalfEven(v, pow10(s - target))
+}
+
+/** BigInt 定点值格式化为十进制文本（保留 s 位小数，含符号）。 */
+function formatFixed(v: bigint, s: number): string {
+    const negative = v < 0n
+    const digits = (negative ? -v : v).toString().padStart(s + 1, "0")
+    const text = s > 0 ? `${digits.slice(0, digits.length - s)}.${digits.slice(digits.length - s)}` : digits
+    return negative ? `-${text}` : text
+}
+
+/** 数量 × 单价 → 本币金额分位（2 位）；数量或单价缺失 / 为零返回 null。 */
+function amountCentsOf(quantity: string, unitPrice: string): bigint | null {
+    const q = parseDecimal(quantity)
+    const p = parseDecimal(unitPrice)
+    if (!q || !p || q.v === 0n || p.v === 0n) return null
+    return roundFixed(q.v * p.v, q.s + p.s, AMOUNT_SCALE)
+}
+
+/** 本币金额分位 ÷ 数量 → 单价文本（8 位）；数量缺失 / 为零返回 null。 */
+function priceTextOf(amountCents: bigint, quantity: string): string | null {
+    const q = parseDecimal(quantity)
+    if (!q || q.v === 0n) return null
+    // 单价×10^8 = 金额分位×10^(q.s+8) ÷（数量×10^AMOUNT_SCALE）
+    const numerator = amountCents * pow10(q.s + PRICE_SCALE)
+    const denominator = q.v * pow10(AMOUNT_SCALE)
+    return formatFixed(divHalfEven(numerator, denominator), PRICE_SCALE)
 }
 
 /** 金额输入净化：仅保留数字与首个小数点，限制小数位数（原币 2 位、汇率 8 位），并拒绝负号。 */
@@ -255,9 +323,11 @@ function AccountSelect({
     extraOptions,
     labelSuffix,
     maxLevel,
+    preferAssistPanel,
     onCreateChild,
     onChange,
     onFocus,
+    onActivate,
     onOpenChange,
 }: {
     value: string
@@ -272,15 +342,25 @@ function AccountSelect({
     labelSuffix?: string
     /** 编码方案允许的最大级次；末级科目已到该级次就不再提供「添加下一级」。 */
     maxLevel?: number
+    /** 辅助优先模式：已选且配了辅助维度的科目，普通点击 / 聚焦只展开辅助面板，科目下拉改由主动入口打开，避免两层浮层互相遮挡。 */
+    preferAssistPanel?: boolean
     /** 在选项后提供「添加下一级」入口，创建成功后回调 select 把新科目填进当前单元格。 */
     onCreateChild?: (parent: AccountDto, select: (createdId: string) => void) => void
     onChange: (value: string) => void
     onFocus?: () => void
+    /** 辅助优先模式下再次点击科目格（已聚焦不再触发 onFocus）时通知父层重开辅助面板。 */
+    onActivate?: () => void
     onOpenChange?: (open: boolean) => void
 }) {
     const navigate = useNavigate()
     const [category, setCategory] = useState(0)
     const [open, setOpen] = useState(false)
+    const selectRef = useRef<ComponentRef<typeof Select>>(null)
+
+    const updateOpen = (next: boolean) => {
+        setOpen(next)
+        onOpenChange?.(next)
+    }
 
     const options = useMemo(
         () => [
@@ -310,20 +390,64 @@ function AccountSelect({
 
     return (
         <Select
+            ref={selectRef}
             variant="borderless"
             className="pk-account-select w-full"
             value={value || undefined}
             options={options}
             placeholder=""
-            showSearch
-            optionFilterProp="search"
-            suffixIcon={null}
+            // 辅助优先模式忽略点击 / 聚焦的默认展开，改由输入搜索、方向键或后缀按钮主动打开科目下拉。
+            showSearch={{
+                optionFilterProp: "search",
+                onSearch: (keyword) => {
+                    if (preferAssistPanel && keyword.trim()) updateOpen(true)
+                },
+            }}
+            suffixIcon={
+                preferAssistPanel ? (
+                    // 后缀按钮：把「更换科目」下拉做成显式入口；拦截冒泡避免被当成整格点击只展开辅助面板。
+                    <button
+                        type="button"
+                        aria-label="更换科目"
+                        title="更换科目"
+                        aria-expanded={open}
+                        onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") e.stopPropagation()
+                        }}
+                        className="pointer-events-auto flex items-center justify-center text-(--muted-foreground) hover:text-(--brand)"
+                        onMouseDown={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                        }}
+                        onClick={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            selectRef.current?.focus()
+                            updateOpen(true)
+                        }}
+                    >
+                        <ChevronDownIcon className="text-[10px]" />
+                    </button>
+                ) : null
+            }
             popupMatchSelectWidth={420}
             open={open}
             onFocus={onFocus}
+            onClick={() => {
+                if (preferAssistPanel && !open) onActivate?.()
+            }}
+            onKeyDown={(e) => {
+                // 辅助优先且尚未展开下拉时，方向键用于主动打开科目选项而非移动行焦点。
+                if (preferAssistPanel && !open && e.key === "ArrowDown") {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    updateOpen(true)
+                }
+            }}
             onOpenChange={(next) => {
-                setOpen(next)
-                onOpenChange?.(next)
+                // 辅助优先模式屏蔽 Ant 默认触发的展开，仅允许主动入口置为打开。
+                if (preferAssistPanel && next) return
+                updateOpen(next)
             }}
             onChange={(v) => onChange(v ?? "")}
             labelRender={(props) => {
@@ -366,8 +490,7 @@ function AccountSelect({
                                     onClick={(e) => {
                                         e.preventDefault()
                                         e.stopPropagation()
-                                        setOpen(false)
-                                        onOpenChange?.(false)
+                                        updateOpen(false)
                                         onCreateChild?.(account as AccountDto, (createdId) => onChange(createdId))
                                     }}
                                 >
@@ -910,9 +1033,11 @@ export default function VoucherSheet({
     const assistTextOf = (row: EntryRow) =>
         assistTypesOf(row.accountId)
             .map((cfg) => {
-                const id = row.assists[cfg.type as number]
-                const item = id ? assistItemsByType[cfg.type as number]?.find((i) => i.id === id) : undefined
-                return item ? `${item.code ?? ""}${item.name ?? ""}` : ""
+                const type = cfg.type as number
+                return (row.assists[type] ?? []).map(id => {
+                    const item = assistItemsByType[type]?.find(i => i.id === id)
+                    return item ? `${item.code ?? ""} ${item.name ?? ""}`.trim() : ""
+                }).filter(Boolean).join("、")
             })
             .filter(Boolean)
             .join("_")
@@ -1024,13 +1149,58 @@ export default function VoucherSheet({
         commitRows((prev) => prev.map((r) => (r.key === key ? { ...r, [side]: target.toFixed(2) } : r)))
     }
 
-    /** 复制上一格（Alt+C）：同列上一行的内容；科目列复制科目。 */
+    /**
+     * 选科目的统一应用逻辑：换科目后原辅助核算取值不再适用，清空重选；外币核算按新科目重置币种与折算。
+     * 下拉改选与 Alt+C 复制上一行科目都走这里，保证行为一致（不带入辅助档案）。
+     */
+    const applyAccountSelection = (rowKey: number, v: string) => {
+        const next = accountsById.get(v)
+        const fxList = foreignCurrenciesOf(next)
+        const def = fxList[0]
+        const side: "debit" | "credit" =
+            optFollowDirection && (next?.direction ?? 1) === 2 ? "credit" : "debit"
+        if (def) {
+            // 挂外币的科目默认首币，清空原币与本币待用户重录。
+            patchRow(rowKey, {
+                accountId: v,
+                assists: {},
+                quantity: "",
+                unitPrice: "",
+                currencyId: def.id ?? "",
+                foreignAmount: "",
+                exchangeRate: rateTextOf(def),
+                convertType: def.convertType ?? 1,
+                fxSide: side,
+                debit: "",
+                credit: "",
+            })
+        } else {
+            patchRow(rowKey, {
+                accountId: v,
+                assists: {},
+                quantity: "",
+                unitPrice: "",
+                currencyId: "",
+                foreignAmount: "",
+                exchangeRate: "",
+                convertType: 1,
+                fxSide: side,
+            })
+        }
+        if (v) setAssistPanelRow(rowKey)
+    }
+
+    /** 复制上一格（Alt+C）：同列上一行的内容；科目列复制上一行科目并按正常选科目逻辑应用（不带辅助档案）。 */
     const copyAbove = () => {
         if (!focusInfo) return
         const list = rowsRef.current
         const index = list.findIndex((r) => r.key === focusInfo.rowKey)
         if (index <= 0) return
         const above = list[index - 1]
+        if (focusInfo.col === "account") {
+            if (above.accountId) applyAccountSelection(focusInfo.rowKey, above.accountId)
+            return
+        }
         const field = focusInfo.col as keyof EntryRow
         if (field === "key") return
         commitRows((prev) =>
@@ -1216,21 +1386,23 @@ export default function VoucherSheet({
                 return next
             })
             void loadAttachments(detail.id ?? "")
-            const mapped = (detail.entries ?? []).map((e) => ({
-                key: nextKey(),
-                summary: e.summary ?? "",
-                accountId: e.accountId ?? "",
-                debit: e.debit ? String(e.debit) : "",
-                credit: e.credit ? String(e.credit) : "",
-                quantity: e.quantity ? String(e.quantity) : "",
-                unitPrice: e.unitPrice ? String(e.unitPrice) : "",
-                assists: assistsOf(e),
-                currencyId: e.currencyId ?? "",
-                foreignAmount: e.foreignAmount != null ? String(e.foreignAmount) : "",
-                exchangeRate: e.exchangeRate != null ? String(e.exchangeRate) : "",
-                convertType: e.convertType ?? 1,
-                fxSide: e.credit && !e.debit ? ("credit" as const) : ("debit" as const),
-            }))
+            const mapped = (detail.entries ?? []).map((e) => {
+                return {
+                    key: nextKey(),
+                    summary: e.summary ?? "",
+                    accountId: e.accountId ?? "",
+                    debit: e.debit ? String(e.debit) : "",
+                    credit: e.credit ? String(e.credit) : "",
+                    quantity: e.quantity ? String(e.quantity) : "",
+                    unitPrice: e.unitPrice ? String(e.unitPrice) : "",
+                    assists: assistsOf(e),
+                    currencyId: e.currencyId ?? "",
+                    foreignAmount: e.foreignAmount != null ? String(e.foreignAmount) : "",
+                    exchangeRate: e.exchangeRate != null ? String(e.exchangeRate) : "",
+                    convertType: e.convertType ?? 1,
+                    fxSide: e.credit && !e.debit ? ("credit" as const) : ("debit" as const),
+                }
+            })
             clearHistory()
             setRows(mapped.length > 0 ? mapped : blankRows())
             setActiveRow(0)
@@ -1272,8 +1444,7 @@ export default function VoucherSheet({
             .filter((r) => r.accountId && (toAmount(r.debit) !== 0 || toAmount(r.credit) !== 0))
             .map((r) => {
                 const assists = Object.entries(r.assists)
-                    .filter(([, itemId]) => Boolean(itemId))
-                    .map(([type, itemId]) => ({ type: Number(type), itemId }))
+                    .flatMap(([type, ids]) => ids.filter(Boolean).map(itemId => ({ type: Number(type), itemId })))
                 return {
                     summary: r.summary || "（无摘要）",
                     accountId: r.accountId,
@@ -1300,14 +1471,17 @@ export default function VoucherSheet({
                 entries,
             }
             if (loadedId) {
-                // 列表「修改」直接进编辑：正常凭证先反过账，更新后重新入账。
-                if (loadedStatus === 3) {
-                    await api.accountsetsAccountSetIdVouchersIdUnpostPost({ accountSetId, id: loadedId })
-                }
+                const unpostAndUpdate = loadedStatus === 3
+                if (unpostAndUpdate && !(await modal.confirm({
+                    title: "确认反过账并修改凭证？",
+                    content: "保存成功后将重新入账。保存失败时原凭证保持已过账状态。",
+                    okText: "确认修改",
+                    cancelText: "取消",
+                }))) return
                 await api.accountsetsAccountSetIdVouchersIdPut({
                     accountSetId,
                     id: loadedId,
-                    updateVoucherRequest: payload,
+                    updateVoucherRequest: { ...payload, unpostAndUpdate },
                 })
                 setLoadedStatus(3)
             } else {
@@ -1355,6 +1529,10 @@ export default function VoucherSheet({
         const emptyForeign: number[] = []
         const noRate: number[] = []
         const mismatchForeign: number[] = []
+        // 数量核算行：数量或单价缺一，或二者乘积与已填金额不符，保存前阻止。
+        const qtyIncomplete: number[] = []
+        const qtyMismatch: number[] = []
+        // 载入的历史凭证同辅助类别挂了多个档案，本录入格无法完整承载，直接保存会静默丢失。
         rows.forEach((r, i) => {
             if (!active.includes(r)) return
             const line = i + 1
@@ -1374,8 +1552,21 @@ export default function VoucherSheet({
                     if (Math.abs(entered - base) >= 0.005) mismatchForeign.push(line)
                 }
             }
+            // 数量核算科目：数量与单价须同时具备，且金额（借 / 贷其一）须等于「数量 × 单价（2 位定点）」。
+            if (accountsById.get(r.accountId)?.isQuantityAccounted && (r.quantity.trim() || r.unitPrice.trim())) {
+                const q = parseDecimal(r.quantity)
+                const p = parseDecimal(r.unitPrice)
+                const amountFixed = parseDecimal(r.debit || r.credit)
+                if (!q || q.s > 8 || q.v === 0n || !p || p.s > 8 || p.v === 0n || !amountFixed || amountFixed.v === 0n) {
+                    qtyIncomplete.push(line)
+                } else {
+                    const expect = amountCentsOf(r.quantity, r.unitPrice)
+                    const entered = roundFixed(amountFixed.v, amountFixed.s, AMOUNT_SCALE)
+                    if (expect != null && entered !== expect) qtyMismatch.push(line)
+                }
+            }
             const missing = assistTypesOf(r.accountId)
-                .filter((c) => c.isRequired !== false && !r.assists[c.type as number])
+                .filter((c) => c.isRequired !== false && !r.assists[c.type as number]?.some(Boolean))
                 .map((c) => c.typeText || assistLabel(c.type))
             if (missing.length > 0) noAssist.push(`第 ${line} 行缺 ${missing.join("、")}`)
         })
@@ -1385,6 +1576,8 @@ export default function VoucherSheet({
             emptyForeign.length > 0 ? `第 ${emptyForeign.join("、")} 行选择了外币但未填原币` : "",
             noRate.length > 0 ? `第 ${noRate.join("、")} 行外币原币已填但汇率需大于 0` : "",
             mismatchForeign.length > 0 ? `第 ${mismatchForeign.join("、")} 行本币与原币折算结果不一致，请重填原币或汇率` : "",
+            qtyIncomplete.length > 0 ? `第 ${qtyIncomplete.join("、")} 行为数量核算科目，数量与单价需同时填写且最多 8 位小数` : "",
+            qtyMismatch.length > 0 ? `第 ${qtyMismatch.join("、")} 行金额与「数量 × 单价」不符，请重填数量、单价或金额` : "",
             ...noAssist,
         ].filter(Boolean)
         if (problems.length > 0) {
@@ -1869,10 +2062,14 @@ export default function VoucherSheet({
                     side === "debit"
                         ? { debit: v, credit: "", fxSide: "debit" }
                         : { credit: v, debit: "", fxSide: "credit" }
-                const qty = toAmount(r.quantity)
-                if (qty !== 0) {
-                    const amount = toAmount(v)
-                    patch.unitPrice = amount === 0 ? "" : String(Math.round((amount / qty) * 1e4) / 1e4)
+                // 数量核算行改金额 → 按数量反算单价（8 位定点），清零则单价一并清空。
+                if (parseDecimal(r.quantity)?.v) {
+                    const amt = parseDecimal(v)
+                    if (amt && amt.v !== 0n) {
+                        patch.unitPrice = priceTextOf(roundFixed(amt.v, amt.s, AMOUNT_SCALE), r.quantity) ?? ""
+                    } else {
+                        patch.unitPrice = ""
+                    }
                 }
                 patchRow(r.key, patch)
             }}
@@ -1893,18 +2090,24 @@ export default function VoucherSheet({
     const applyQuantityPrice = (r: EntryRow, next: { quantity?: string; unitPrice?: string; amount?: string }) => {
         const quantity = next.quantity ?? r.quantity
         const unitPrice = next.unitPrice ?? r.unitPrice
-        const qty = toAmount(quantity)
-        const price = toAmount(unitPrice)
         const patch: Partial<EntryRow> = { ...next }
-        if (next.amount !== undefined) {
-            const amount = toAmount(next.amount)
-            if (qty !== 0) patch.unitPrice = String(Math.round((amount / qty) * 1e4) / 1e4)
-        } else if (qty !== 0 && price !== 0) {
-            // 数量与单价齐备 → 反算金额。
-            const amount = String(Math.round(qty * price * 1e2) / 1e2)
-            const toCredit = r.credit !== "" && r.debit === ""
-            patch.debit = toCredit ? "" : amount
-            patch.credit = toCredit ? amount : ""
+        if (next.amount !== undefined || (next.quantity !== undefined && !unitPrice && (r.debit || r.credit))) {
+            // 已知金额与数量 → 反算单价（8 位）。
+            const amt = parseDecimal(next.amount ?? (r.debit || r.credit))
+            if (amt && amt.v !== 0n) {
+                patch.unitPrice = priceTextOf(roundFixed(amt.v, amt.s, AMOUNT_SCALE), quantity) ?? ""
+            } else {
+                patch.unitPrice = ""
+            }
+        } else {
+            // 数量与单价齐备 → 正算金额（2 位，中点到偶数）。
+            const cents = amountCentsOf(quantity, unitPrice)
+            if (cents != null) {
+                const amount = formatFixed(cents, AMOUNT_SCALE)
+                const toCredit = r.credit !== "" && r.debit === ""
+                patch.debit = toCredit ? "" : amount
+                patch.credit = toCredit ? amount : ""
+            }
         }
         patchRow(r.key, patch)
     }
@@ -2326,6 +2529,8 @@ export default function VoucherSheet({
                                     render: (_, r, idx) => {
                                         const account = accountsById.get(r.accountId)
                                         const assistConfigsOfRow = assistTypesOf(r.accountId)
+                                        const preferAssistPanel = assistConfigsOfRow.length > 0
+                                        const assistPanelOpen = assistPanelRow === r.key
                                         return (
                                             <div
                                                 data-nav="account"
@@ -2341,57 +2546,23 @@ export default function VoucherSheet({
                                                     accountPaths={accountPaths}
                                                     accountSetId={accountSetId}
                                                     extraOptions={extraAccountOptions}
-                                                    // 辅助核算摘要跟在科目名后（`1122 应收账款_2华东客户甲`），。
-                                                    labelSuffix={assistTextOf(r)}
+                                                    labelSuffix={assistPanelOpen ? undefined : assistTextOf(r)}
                                                     maxLevel={schemeSegments.length}
+                                                    preferAssistPanel={preferAssistPanel}
                                                     onCreateChild={openQuickCreate}
                                                     onFocus={() => {
                                                         setActiveRow(idx ?? 0)
                                                         setFocusInfo({ rowKey: r.key, col: "account" })
                                                         setAssistPanelRow(r.key)
                                                     }}
+                                                    onActivate={() => setAssistPanelRow(r.key)}
                                                     onOpenChange={(open) => {
-                                                        if (open) setAssistPanelRow(r.key)
+                                                        if (!open) return
+                                                        // 辅助优先：主动打开科目搜索下拉时收起辅助面板，避免两层浮层互相遮挡；其余科目沿用默认下拉行为。
+                                                        setAssistPanelRow(preferAssistPanel ? null : r.key)
                                                     }}
-                                                    // 换科目后原辅助核算取值不再适用，清空重选；外币核算按新科目重置币种与折算。
-                                                    onChange={(v) => {
-                                                        const next = accountsById.get(v)
-                                                        const fxList = foreignCurrenciesOf(next)
-                                                        const def = fxList[0]
-                                                        const side: "debit" | "credit" =
-                                                            optFollowDirection && (next?.direction ?? 1) === 2
-                                                                ? "credit"
-                                                                : "debit"
-                                                        if (def) {
-                                                            // 挂外币的科目默认首币，清空原币与本币待用户重录。
-                                                            patchRow(r.key, {
-                                                                accountId: v,
-                                                                assists: {},
-                                                                quantity: "",
-                                                                unitPrice: "",
-                                                                currencyId: def.id ?? "",
-                                                                foreignAmount: "",
-                                                                exchangeRate: rateTextOf(def),
-                                                                convertType: def.convertType ?? 1,
-                                                                fxSide: side,
-                                                                debit: "",
-                                                                credit: "",
-                                                            })
-                                                        } else {
-                                                            patchRow(r.key, {
-                                                                accountId: v,
-                                                                assists: {},
-                                                                quantity: "",
-                                                                unitPrice: "",
-                                                                currencyId: "",
-                                                                foreignAmount: "",
-                                                                exchangeRate: "",
-                                                                convertType: 1,
-                                                                fxSide: side,
-                                                            })
-                                                        }
-                                                        if (v) setAssistPanelRow(r.key)
-                                                    }}
+                                                    // 换科目走统一应用逻辑：清空旧辅助与外币/数量数据，按新科目重置币种与折算。
+                                                    onChange={(v) => applyAccountSelection(r.key, v)}
                                                 />
                                                 {renderFxPanel(r, account) ??
                                                     (account?.code && (
@@ -2399,7 +2570,7 @@ export default function VoucherSheet({
                                                             余额：{(balances[account.code] ?? 0).toFixed(2)}
                                                         </div>
                                                     ))}
-                                                {assistConfigsOfRow.length > 0 && assistPanelRow === r.key && (
+                                                {preferAssistPanel && assistPanelOpen && (
                                                     <div className="absolute left-0 top-full z-30 w-[340px] rounded border border-(--border) bg-(--card) p-2 shadow-lg">
                                                         {assistConfigsOfRow.map((cfg) => (
                                                             <div key={cfg.type} className="flex items-center gap-2 py-0.5">
@@ -2409,24 +2580,30 @@ export default function VoucherSheet({
                                                                         <span className="text-(--danger)">*</span>
                                                                     )}
                                                                 </span>
+                                                                {(r.assists[cfg.type as number] ?? [""]).map((value, index, ids) => (
                                                                 <AssistItemSelect
+                                                                    key={index}
                                                                     className="flex-1"
                                                                     accountSetId={accountSetId}
                                                                     token={token}
                                                                     type={cfg.type as number}
                                                                     hierarchical={assistHierarchical.get(cfg.type as number)}
-                                                                    value={r.assists[cfg.type as number] ?? ""}
-                                                                    onChange={(itemId) =>
-                                                                        patchRow(r.key, {
-                                                                            assists: { ...r.assists, [cfg.type as number]: itemId },
-                                                                        })
-                                                                    }
+                                                                    value={value}
+                                                                    onChange={(itemId) => {
+                                                                        if (itemId && ids.some((id, i) => i !== index && id === itemId)) {
+                                                                            message.warning("同一辅助类别不能重复选择同一档案")
+                                                                            return
+                                                                        }
+                                                                        const updated = ids.map((id, i) => i === index ? itemId : id)
+                                                                        patchRow(r.key, { assists: { ...r.assists, [cfg.type as number]: updated } })
+                                                                    }}
                                                                 />
+                                                                ))}
                                                             </div>
                                                          ))}
                                                      </div>
                                                  )}
-                                                 {assistPanelRow === r.key && renderQuantityPanel(r)}
+                                                 {assistPanelOpen && renderQuantityPanel(r)}
                                              </div>
                                         )
                                     },

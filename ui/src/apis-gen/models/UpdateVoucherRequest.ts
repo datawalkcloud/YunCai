@@ -29,6 +29,12 @@ import {
 export interface UpdateVoucherRequest {
     /**
      * 
+     * @type {boolean}
+     * @memberof UpdateVoucherRequest
+     */
+    unpostAndUpdate?: boolean;
+    /**
+     * 
      * @type {Date}
      * @memberof UpdateVoucherRequest
      */
@@ -70,6 +76,7 @@ export function UpdateVoucherRequestFromJSONTyped(json: any, ignoreDiscriminator
     }
     return {
         
+        'unpostAndUpdate': json['unpostAndUpdate'] == null ? undefined : json['unpostAndUpdate'],
         'date': json['date'] == null ? undefined : (new Date(json['date'])),
         'attachmentCount': json['attachmentCount'] == null ? undefined : json['attachmentCount'],
         'remark': json['remark'] == null ? undefined : json['remark'],
@@ -88,6 +95,7 @@ export function UpdateVoucherRequestToJSONTyped(value?: UpdateVoucherRequest | n
 
     return {
         
+        'unpostAndUpdate': value['unpostAndUpdate'],
         'date': value['date'] == null ? value['date'] : value['date'].toISOString().substring(0,10),
         'attachmentCount': value['attachmentCount'],
         'remark': value['remark'],

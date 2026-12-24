@@ -6,6 +6,7 @@
 
 Name | Type
 ------------ | -------------
+`unpostAndUpdate` | boolean
 `date` | Date
 `attachmentCount` | number
 `remark` | string
@@ -18,6 +19,7 @@ import type { UpdateVoucherRequest } from ''
 
 // TODO: Update the object below with actual values
 const example = {
+  "unpostAndUpdate": null,
   "date": null,
   "attachmentCount": null,
   "remark": null,

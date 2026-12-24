@@ -162,17 +162,34 @@ namespace YunCai.Modules.Vouchers.Domain
         /// <summary>
         /// 导入专用：按原始数据追加一条分录，原样保留借贷金额（允许负数、允许同侧、允许为零），
         /// 不执行手工录入时的「单边且非零」校验，以忠实还原外部平台的凭证。
+        /// 数量/单价仅数量核算科目使用；辅助核算取值按目标账套解析后传入（已在应用层校验有效性），
+        /// 沿用导入路径的宽松处理，不重复手工制单的维度校验。
         /// </summary>
-        public VoucherEntry AddImportedEntry(int lineNumber, string? summary, Guid accountId, decimal debit, decimal credit)
+        public VoucherEntry AddImportedEntry(
+            int lineNumber,
+            string? summary,
+            Guid accountId,
+            decimal debit,
+            decimal credit,
+            decimal quantity = 0m,
+            decimal unitPrice = 0m,
+            IReadOnlyCollection<AssistRef>? assists = null)
         {
             if (accountId == Guid.Empty)
             {
                 throw new ArgumentException("必须指定会计科目。");
             }
 
-            var entry = new VoucherEntry(Guid.NewGuid(), Id, summary?.Trim() ?? string.Empty, accountId, debit, credit);
+            if (quantity != 0m || unitPrice != 0m)
+                GuardEntry(string.IsNullOrWhiteSpace(summary) ? "导入" : summary, accountId, debit, credit, quantity, unitPrice);
+
+            var entry = new VoucherEntry(Guid.NewGuid(), Id, summary?.Trim() ?? string.Empty, accountId, debit, credit, quantity, unitPrice);
             entry.SetLineNumber(lineNumber > 0 ? lineNumber : _entries.Count + 1);
             _entries.Add(entry);
+            if (assists is { Count: > 0 })
+            {
+                entry.SetAssists(assists);
+            }
             return entry;
         }
 
@@ -473,6 +490,11 @@ namespace YunCai.Modules.Vouchers.Domain
                 {
                     throw new ArgumentException("数量核算分录的数量与单价需同时填写。");
                 }
+
+                if (quantity is <= -1_000_000_000_000m or >= 1_000_000_000_000m
+                    || unitPrice is <= -1_000_000_000_000m or >= 1_000_000_000_000m
+                    || decimal.Round(quantity, 8) != quantity || decimal.Round(unitPrice, 8) != unitPrice)
+                    throw new ArgumentException("数量与单价最多 12 位整数、8 位小数。");
 
                 var amount = debit != 0m ? debit : credit;
                 if (Math.Round(quantity * unitPrice, 2) != Math.Round(amount, 2))

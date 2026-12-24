@@ -79,6 +79,17 @@ namespace YunCai.Modules.Vouchers.Application
         /// </summary>
         public async Task<IReadOnlyList<VoucherListItemDto>> ListAsync(Guid accountSetId, VoucherQuery query, CancellationToken cancellationToken = default)
         {
+            var (vouchers, accountsById, assistItemsById) = await QueryVouchersAsync(accountSetId, query, cancellationToken);
+            return vouchers.Select(v => VoucherListItemDto.FromDomain(v, accountsById, assistItemsById)).ToList();
+        }
+
+        /// <summary>
+        /// 凭证查询的领域层实现：按筛选条件返回命中的凭证（含账套隔离），并一并交回科目、辅助档案索引，
+        /// 供列表映射与导出组装复用，避免列表与导出两处口径漂移。
+        /// </summary>
+        private async Task<(List<Voucher> Vouchers, IReadOnlyDictionary<Guid, Account> AccountsById, IReadOnlyDictionary<Guid, AssistItem> AssistItemsById)> QueryVouchersAsync(
+            Guid accountSetId, VoucherQuery query, CancellationToken cancellationToken)
+        {
             await EnsureAccountSetExists(accountSetId, cancellationToken);
 
             var accountsById = await LoadAccountsById(accountSetId, cancellationToken);
@@ -132,7 +143,7 @@ namespace YunCai.Modules.Vouchers.Application
                 // 条件里的科目不存在时返回空集，不能退化成「不限」。
                 if (!accountsById.TryGetValue(accountId, out var account))
                 {
-                    return [];
+                    return ([], accountsById, assistItemsById);
                 }
 
                 var codePrefix = account.Code;
@@ -175,7 +186,7 @@ namespace YunCai.Modules.Vouchers.Application
                     ? filtered.OrderByDescending(v => v.Date).ThenByDescending(v => v.Number)
                     : filtered.OrderBy(v => v.Date).ThenBy(v => v.Number));
 
-            return filtered.Select(v => VoucherListItemDto.FromDomain(v, accountsById, assistItemsById)).ToList();
+            return (filtered.ToList(), accountsById, assistItemsById);
         }
 
         /// <summary>
@@ -334,6 +345,7 @@ namespace YunCai.Modules.Vouchers.Application
                 return null;
             }
 
+            if (voucher.IsDeleted) return null;
             if (accountSet.IsDateClosed(voucher.Date) || accountSet.IsDateClosed(request.Date))
             {
                 throw new VoucherException("凭证所属期间已结账，不能修改。");
@@ -349,7 +361,10 @@ namespace YunCai.Modules.Vouchers.Application
 
             try
             {
-                // UpdateHeader/RemoveEntry/AddEntry/UpdateEntry 均要求暂存状态，非暂存会抛出 InvalidOperationException。
+                // 用户明确确认后才反过账。到重新过账成功为止不保存任何中间状态。
+                accountSet.GuardVoucherBookable(voucher.Word, request.Date);
+                if (request.UnpostAndUpdate)
+                    voucher.Unpost();
                 voucher.UpdateHeader(request.Date, request.AttachmentCount, request.Remark);
 
                 // 以原地更新方式替换分录，避免 DELETE 操作触发 Npgsql 并发校验。
@@ -914,8 +929,8 @@ namespace YunCai.Modules.Vouchers.Application
             IReadOnlyCollection<Guid>? ids,
             CancellationToken cancellationToken = default)
         {
-            // 复用列表筛选，避免导出与列表口径不一致。
-            var vouchers = await ListAsync(accountSetId, query, cancellationToken);
+            // 复用列表筛选，避免导出与列表口径不一致；直接取领域对象以便带出数量/单价与辅助档案编码。
+            var (vouchers, accountsById, assistItemsById) = await QueryVouchersAsync(accountSetId, query, cancellationToken);
             var selected = ids is { Count: > 0 }
                 ? vouchers.Where(v => ids.Contains(v.Id))
                 : vouchers;
@@ -925,16 +940,20 @@ namespace YunCai.Modules.Vouchers.Application
             {
                 foreach (var entry in voucher.Entries.OrderBy(e => e.LineNumber))
                 {
+                    var account = accountsById.GetValueOrDefault(entry.AccountId);
                     rows.Add(new VoucherExportRow
                     {
                         Date = voucher.Date,
-                        VoucherNo = voucher.VoucherNo,
+                        VoucherNo = $"{voucher.Word}-{voucher.Number}",
                         LineNumber = entry.LineNumber,
                         Summary = entry.Summary,
-                        AccountCode = entry.AccountCode,
-                        AccountName = entry.AccountName,
+                        AccountCode = account?.Code ?? string.Empty,
+                        AccountName = account?.Name ?? string.Empty,
                         Debit = entry.Debit,
                         Credit = entry.Credit,
+                        Quantity = entry.Quantity,
+                        UnitPrice = entry.UnitPrice,
+                        AssistText = BuildAssistText(entry, assistItemsById),
                         Preparer = voucher.Preparer,
                         Reviewer = voucher.Reviewer ?? string.Empty,
                         AttachmentCount = voucher.AttachmentCount,
@@ -943,6 +962,29 @@ namespace YunCai.Modules.Vouchers.Application
             }
 
             return rows;
+        }
+
+        /// <summary>
+        /// 把分录的辅助核算取值编码为「类别编号:档案编码」串。档案已删除或不在本账套档案表中的取值会被跳过，
+        /// 以免导出无法回读的悬空引用。
+        /// </summary>
+        private static string BuildAssistText(VoucherEntry entry, IReadOnlyDictionary<Guid, AssistItem> assistItemsById)
+        {
+            if (entry.Assists.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var parts = new List<string>(entry.Assists.Count);
+            foreach (var assist in entry.Assists)
+            {
+                if (assistItemsById.TryGetValue(assist.AssistItemId, out var item))
+                {
+                    parts.Add(VoucherAssistCodec.EncodeItem((int)assist.Type, item.Code));
+                }
+            }
+
+            return string.Join(VoucherAssistCodec.ItemSeparator, parts);
         }
 
         private async Task EnsureAccountSetExists(Guid accountSetId, CancellationToken cancellationToken)
