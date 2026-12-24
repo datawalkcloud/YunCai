@@ -268,6 +268,12 @@ function AmountText({ value }: { value: number | undefined }) {
     return <span className={(value ?? 0) < 0 ? "text-(--danger)" : undefined}>{fmtAmount(value)}</span>
 }
 
+/** 数量 / 单价 / 汇率等非标量：有值原样显示，无值留破折；合计行留空。 */
+function PlainNum({ value, total }: { value: number | undefined; total: boolean }) {
+    if (total) return <></>
+    return <span className="tabular-nums">{value != null ? String(value) : "—"}</span>
+}
+
 /**
  * 列表的表格行：一张凭证的分录行 + 一行凭证级合计，凭证级字段（日期、字号、状态、操作…）
  * 用 rowSpan 合并到整张凭证的高度，口径与序时账等账页表格一致。
@@ -546,6 +552,10 @@ interface VoucherColumnActions {
     selectedKeys: Key[]
     deletingId: string | null
     recycleMode: boolean
+    /** 是否在分录列后追加「数量 / 单价」列。 */
+    showQuantity: boolean
+    /** 是否在分录列后追加「原币 / 汇率」列。 */
+    showForeign: boolean
     selectAll: { checked: boolean; indeterminate: boolean; onChange: (checked: boolean) => void }
     onToggleSelect: (id: string, checked: boolean) => void
     onEdit: (v: VoucherListItemDto) => void
@@ -649,6 +659,44 @@ function buildVoucherColumns(x: VoucherColumnActions): TableColumnsType<VoucherR
                     <AmountText value={row.entry?.credit} />
                 ),
         },
+        // 数量核算 / 外币核算列：仅在对应开关打开时插入，合计行留空。
+        ...(x.showQuantity
+            ? ([
+                {
+                    key: "quantity",
+                    title: "数量",
+                    width: 96,
+                    ...AMOUNT_COL,
+                    render: (_, row) => <PlainNum total={row.isTotal} value={row.entry?.quantity} />,
+                },
+                {
+                    key: "unitPrice",
+                    title: "单价",
+                    width: 118,
+                    ...AMOUNT_COL,
+                    render: (_, row) => <PlainNum total={row.isTotal} value={row.entry?.unitPrice} />,
+                },
+            ] as TableColumnsType<VoucherRow>)
+            : []),
+        ...(x.showForeign
+            ? ([
+                {
+                    key: "foreignAmount",
+                    title: "原币",
+                    width: 118,
+                    ...AMOUNT_COL,
+                    render: (_, row) =>
+                        row.isTotal ? <></> : <AmountText value={row.entry?.foreignAmount ?? undefined} />,
+                },
+                {
+                    key: "exchangeRate",
+                    title: "汇率",
+                    width: 96,
+                    ...AMOUNT_COL,
+                    render: (_, row) => <PlainNum total={row.isTotal} value={row.entry?.exchangeRate ?? undefined} />,
+                },
+            ] as TableColumnsType<VoucherRow>)
+            : []),
         {
             key: "attachment",
             title: "附件",
@@ -764,6 +812,9 @@ export default function VoucherManagePage() {
     })
     /** 回收站视图：只看已删除的凭证。 */
     const [recycleMode, setRecycleMode] = useState(false)
+    /** 列表列显示开关：数量单价、原币汇率（凭证分录已接入这些字段）。 */
+    const [showQuantity, setShowQuantity] = useState(() => localStorage.getItem("yuncai.voucher.list.showQuantity") === "1")
+    const [showForeign, setShowForeign] = useState(() => localStorage.getItem("yuncai.voucher.list.showForeign") === "1")
     const [selectedKeys, setSelectedKeys] = useState<Key[]>([])
     /** 整理凭证弹窗。 */
     const [tidyOpen, setTidyOpen] = useState(false)
@@ -1456,6 +1507,8 @@ export default function VoucherManagePage() {
         selectedKeys,
         deletingId,
         recycleMode,
+        showQuantity,
+        showForeign,
         selectAll: {
             checked: allSelected,
             indeterminate: someSelected,
@@ -1627,11 +1680,27 @@ export default function VoucherManagePage() {
                                     popupRender={() => (
                                         <div className="min-w-56 rounded-lg border border-(--border) bg-(--card) p-3 shadow-lg">
                                             <div className="flex flex-col gap-2">
-                                                <Checkbox disabled>显示数量单价</Checkbox>
-                                                <Checkbox disabled>显示原币汇率</Checkbox>
+                                                <Checkbox
+                                                    checked={showQuantity}
+                                                    onChange={(e) => {
+                                                        setShowQuantity(e.target.checked)
+                                                        localStorage.setItem("yuncai.voucher.list.showQuantity", e.target.checked ? "1" : "0")
+                                                    }}
+                                                >
+                                                    显示数量单价
+                                                </Checkbox>
+                                                <Checkbox
+                                                    checked={showForeign}
+                                                    onChange={(e) => {
+                                                        setShowForeign(e.target.checked)
+                                                        localStorage.setItem("yuncai.voucher.list.showForeign", e.target.checked ? "1" : "0")
+                                                    }}
+                                                >
+                                                    显示原币汇率
+                                                </Checkbox>
                                             </div>
                                             <div className="mt-2 text-[12px] text-(--muted-foreground)">
-                                                数量核算与外币核算尚未接入制单与账簿，此两项暂不可用
+                                                勾选后在分录列表中追加对应列，选择随本机记忆。
                                             </div>
                                         </div>
                                     )}
@@ -1731,7 +1800,8 @@ export default function VoucherManagePage() {
                                 <Table.Summary.Cell index={6} align="right" className="tabular-nums font-medium">
                                     {fmtAmount(listTotals.credit, true)}
                                 </Table.Summary.Cell>
-                                <Table.Summary.Cell index={7} colSpan={4} />
+                                {/* 数量 / 原币等开关打开后列数会变，尾部空白格按当前总列数补齐。 */}
+                                <Table.Summary.Cell index={7} colSpan={Math.max(0, voucherColumns.length - 7)} />
                             </Table.Summary.Row>
                         </Table.Summary>
                     )}
