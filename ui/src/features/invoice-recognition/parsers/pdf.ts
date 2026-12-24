@@ -372,13 +372,18 @@ function extractParties(draft: InvoiceDraft, lines: TextLine[]): void {
   const buyerIdx = lines.findIndex((l) => RE_BUYER_LABEL.test(l.text));
   const sellerIdx = lines.findIndex((l) => RE_SELLER_LABEL.test(l.text));
 
-  const buyerRegion = sliceRegion(lines, buyerIdx, sellerIdx);
-  const sellerRegion = sliceRegion(lines, sellerIdx, -1, RE_TAIL_SECTION);
+  // 数电票的「购/买/方/信/息」「销/售/方/信/息」可能是竖排单字，按 Y 聚行后左右两栏挤在同一行，
+  // RE_BUYER_LABEL / RE_SELLER_LABEL 均匹配不到；此时用「名称：」双栏锚点按 X 切分左右栏。
+  const vertical = buyerIdx < 0 || sellerIdx < 0 ? extractVerticalParties(lines) : null;
+  const buyerRegion = vertical ? vertical.buyer : sliceRegion(lines, buyerIdx, sellerIdx);
+  const sellerRegion = vertical ? vertical.seller : sliceRegion(lines, sellerIdx, -1, RE_TAIL_SECTION);
 
-  draft.buyer.name = findName(buyerRegion) ?? findNameNth(lines, 0) ?? "";
-  draft.seller.name = findName(sellerRegion) ?? findNameNth(lines, 1) ?? "";
-  draft.buyer.taxNo = findTaxNo(buyerRegion) ?? findTaxNoNth(lines, 0);
-  draft.seller.taxNo = findTaxNo(sellerRegion) ?? findTaxNoNth(lines, 1);
+  // 竖排分栏成功时禁止全局「第 N 个」顺序兜底：票面可能只有一方有税号（如联调测试票），
+  // 顺序兜底会把唯一的销售方税号错归购买方，并让销售方税号缺失。
+  draft.buyer.name = findName(buyerRegion) ?? (vertical ? null : findNameNth(lines, 0)) ?? "";
+  draft.seller.name = findName(sellerRegion) ?? (vertical ? null : findNameNth(lines, 1)) ?? "";
+  draft.buyer.taxNo = findTaxNo(buyerRegion) ?? (vertical ? null : findTaxNoNth(lines, 0));
+  draft.seller.taxNo = findTaxNo(sellerRegion) ?? (vertical ? null : findTaxNoNth(lines, 1));
 
   if (!draft.buyer.name) {
     draft.issues.push({ code: "MISSING_FIELD", field: "buyer.name", message: "未识别到购买方名称" });
@@ -392,6 +397,29 @@ function extractParties(draft: InvoiceDraft, lines: TextLine[]): void {
   if (!draft.seller.taxNo) {
     draft.issues.push({ code: "MISSING_FIELD", field: "seller.taxNo", message: "未识别到销售方纳税人识别号" });
   }
+}
+
+/** 竖排票头分栏：取同一行两个「名称：」标签的 X 中线，将票头行按 X 拆成购买方/销售方两栏。 */
+function extractVerticalParties(lines: TextLine[]): { buyer: TextLine[]; seller: TextLine[] } | null {
+  const anchor = lines.find((l) => l.pieces.filter((p) => /^名\s*称[：:]?$/.test(p.str.trim())).length >= 2);
+  if (!anchor) return null;
+  const labelXs = anchor.pieces.filter((p) => /^名\s*称[：:]?$/.test(p.str.trim())).map((p) => p.x0);
+  const splitX = (labelXs[0] + labelXs[labelXs.length - 1]) / 2;
+
+  const headerEnd = lines.findIndex(
+    (l) => RE_TABLE_HEADER_NAME.test(l.text) && /金\s*额/.test(l.text) && /税\s*率/.test(l.text),
+  );
+  const head = headerEnd > 0 ? lines.slice(0, headerEnd) : lines;
+
+  const buyer: TextLine[] = [];
+  const seller: TextLine[] = [];
+  for (const line of head) {
+    const left = line.pieces.filter((p) => p.x0 < splitX);
+    const right = line.pieces.filter((p) => p.x0 >= splitX);
+    if (left.length) buyer.push({ ...line, text: left.map((p) => p.str).join(" "), pieces: left });
+    if (right.length) seller.push({ ...line, text: right.map((p) => p.str).join(" "), pieces: right });
+  }
+  return { buyer, seller };
 }
 
 function sliceRegion(
@@ -562,10 +590,35 @@ interface ColumnLoc {
   sinks: number[];
 }
 
+/** 表头文本项可能把相邻两列粘在一起（如「额 税率/征收率」），按空白拆开并按字符占比估算 X。 */
+function splitHeaderPieces(pieces: LinePiece[]): LinePiece[] {
+  const out: LinePiece[] = [];
+  for (const p of pieces) {
+    if (!p.str.includes(" ")) {
+      out.push(p);
+      continue;
+    }
+    const parts = p.str.split(/\s+/).filter(Boolean);
+    if (parts.length < 2) {
+      out.push(p);
+      continue;
+    }
+    const width = Math.max(0, 2 * (p.center - p.x0));
+    let chars = 0;
+    for (const part of parts) {
+      const x0 = p.x0 + (width * chars) / p.str.length;
+      const partWidth = (width * part.length) / p.str.length;
+      out.push({ str: part, x0, center: x0 + partWidth / 2 });
+      chars += part.length + 1; // 含被 split 掉的空白
+    }
+  }
+  return out;
+}
+
 /** 表头列名可能因字距被拆成单字文本项（「金」「额」），先合并相邻单字 CJK 再匹配。 */
 function mergeHeaderTokens(pieces: LinePiece[]): { text: string; x0: number; center: number }[] {
   const out: { text: string; x0: number; center: number }[] = [];
-  for (const p of pieces) {
+  for (const p of splitHeaderPieces(pieces)) {
     const last = out[out.length - 1];
     const singleCjk = /^[\u4e00-\u9fff]$/.test(p.str);
     const lastEndsSingle = last !== undefined && /^[\u4e00-\u9fff]$/.test(last.text.slice(-1));
