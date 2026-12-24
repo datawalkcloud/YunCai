@@ -234,6 +234,13 @@ function toQueryParams(filters: VoucherFilters, deleted: boolean) {
     }
 }
 
+/** 裸 fetch body 用：Date 序列化成 DateOnly 字符串（yyyy-MM-dd），其余原样保留。 */
+function serializeQueryDates(query: Record<string, unknown>) {
+    return Object.fromEntries(
+        Object.entries(query).map(([k, v]) => [k, v instanceof Date ? dayjs(v).format("YYYY-MM-DD") : v]),
+    )
+}
+
 /** 区间文本：起止都一样时只显示一个；会计期间显示到月，凭证日期显示到日。 */
 function periodText(filters: VoucherFilters): string {
     const fmt = (v: string) => (v.length > 7 ? dayjs(v).format("YYYY年M月D日") : v.replace("-", "年") + "月")
@@ -1202,7 +1209,9 @@ export default function VoucherManagePage() {
                             : scope === "query" && (quickKeyword.trim() || statusFilter !== "all")
                               ? visibleVouchers.map((v) => v.id ?? "").filter(Boolean)
                               : undefined,
-                    query: scope === "all" ? undefined : toQueryParams(filters, recycleMode),
+                    // 裸 fetch 没有 API 客户端的序列化，Date 需手动转 DateOnly（yyyy-MM-dd），
+                    // 否则 ISO 时间戳后端解析不了，直接 400。
+                    query: scope === "all" ? undefined : serializeQueryDates(toQueryParams(filters, recycleMode)),
                 }),
             })
             if (!res.ok) {
