@@ -2,7 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using YunCai.Modules.Accounting.Domain;
+using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Assist.Domain;
+using YunCai.Modules.Assist.Application;
+using YunCai.Modules.Identity.Domain;
+using YunCai.Modules.Ledgers.Application;
 using Xunit;
 
 namespace YunCai.Tests.Api;
@@ -85,6 +89,87 @@ public sealed class LedgersApiTests : IAsyncLifetime, IDisposable
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task AssistSubsidiary_CustomCategory_FiltersByItemAndExports()
+    {
+        using var created = await _client.PostAsJsonAsync(ApiHarness.ResourcePath(_accountSetId, "assist-categories"),
+            new { name = "经营渠道", hierarchical = false });
+        created.EnsureSuccessStatusCode();
+        var category = (await created.Content.ReadFromJsonAsync<AssistCategoryDto>())!;
+        var type = (AssistType)category.Type;
+        await PutJsonAsync($"/AccountSets/{_accountSetId}/assist-types",
+            new[] { (int)AssistType.Customer, (int)AssistType.Vendor, category.Type });
+        var item = await CreateAssistItemAsync(type, "0001", "直营网点");
+        var otherItem = await CreateAssistItemAsync(type, "0002", "线上渠道");
+        var account = _h.AddRootAccount(_accountSetId, "1221", "渠道往来");
+        await PutJsonAsync($"{ApiHarness.ResourcePath(_accountSetId, "Accounts")}/{account}/assist-types",
+            new[] { new { type = category.Type, isRequired = false } });
+        await PostVoucherAsync("2026-02-23",
+        [
+            ("渠道款", account, 120m, 0m, [(item, category.Type)]),
+            ("渠道款", _rev, 0m, 120m, []),
+        ]);
+        await PostVoucherAsync("2026-02-24",
+        [
+            ("另一渠道", account, 80m, 0m, [(otherItem, category.Type)]),
+            ("另一渠道", _rev, 0m, 80m, []),
+        ]);
+
+        var lookup = ApiHarness.ResourcePath(_accountSetId, "AssistItems");
+        var categories = await GetAsync<LedgerAssistCategoryDto[]>($"{lookup}/ledger-categories");
+        Assert.Contains(categories, c => c.Type == category.Type && c.Name == "经营渠道");
+        var items = await GetAsync<LedgerAssistItemDto[]>($"{lookup}/ledger-items?type={category.Type}");
+        Assert.Equal(new[] { item, otherItem }, items.Select(row => row.Id));
+        var viewer = new User { Id = Guid.NewGuid().ToString(), Username = "ledger-reader", DisplayName = "账簿查看人" };
+        await using var db = _h.NewContext();
+        db.Users.Add(viewer);
+        await db.SaveChangesAsync();
+        using var reader = _h.Factory.CreateAuthenticatedClient(viewer.Id);
+        using var forbidden = await reader.GetAsync($"{lookup}/ledger-items?type={category.Type}");
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        var role = AccountSetRole.Create(_accountSetId, "查看账簿", ["ledgers.view"]);
+        db.AccountSetRoles.Add(role);
+        db.AccountSetMembers.Add(AccountSetMember.Create(_accountSetId, viewer.DisplayName, "13900000009", null, role.Id, viewer.Id));
+        await db.SaveChangesAsync();
+        using var actualOptions = await reader.GetAsync($"{lookup}/ledger-items?type={category.Type}");
+        using var fullArchive = await reader.GetAsync($"{lookup}?type={category.Type}");
+        Assert.Equal(HttpStatusCode.OK, actualOptions.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, fullArchive.StatusCode);
+
+        var filters = $"?assistType={category.Type}&assistItemId={item}&startDate=2026-02-01&endDate=2026-02-28";
+        var ledger = await GetAsync<AssistSubsidiary>(Ledgers($"/assist-subsidiary{filters}"));
+        Assert.Equal("经营渠道", ledger.AssistTypeText);
+        var section = Assert.Single(Assert.Single(ledger.Accounts).Items);
+        Assert.Equal("直营网点", section.Name);
+        Assert.Equal(120m, section.TotalDebit);
+        Assert.Equal(120m, Assert.Single(section.Rows, row => row.Kind == 0).Balance);
+        using var exported = await _client.GetAsync(Ledgers($"/assist-subsidiary/export{filters}"));
+        using var printed = await _client.GetAsync(Ledgers($"/assist-subsidiary/pdf{filters}"));
+        exported.EnsureSuccessStatusCode();
+        printed.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task VoucherAssistBalance_MatchesCompleteSelectionAndAccountSet()
+    {
+        var customer = $"{(int)AssistType.Customer}:{_customerA:N}";
+        var vendor = $"{(int)AssistType.Vendor}:{_vendorB:N}";
+        string Url(Guid accountId, string combo)
+            => Ledgers($"/voucher-assist-balance?accountId={accountId}&endDate=2026-01-01&comboKey={Uri.EscapeDataString(combo)}");
+
+        var pair = await GetAsync<VoucherAssistBalanceDto>(Url(_arA, $"{vendor};{customer}"));
+        var single = await GetAsync<VoucherAssistBalanceDto>(Url(_arA, customer));
+        Assert.Equal(1000m, pair.Net);
+        Assert.Equal(-500m, single.Net);
+
+        var other = await _h.CreateAccountSetAsync("另一账套");
+        var otherAccount = _h.AddRootAccount(other, "1122", "应收账款");
+        using var missing = await _client.GetAsync(Url(otherAccount, customer));
+        using var invalid = await _client.GetAsync(Url(_arA, "无效组合"));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
 
     [Fact]
     public async Task Subsidiary_RollsBalanceAndInsertsMonthAndYearTotals()
@@ -272,6 +357,40 @@ public sealed class LedgersApiTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task AssistBalance_SummarizesAnItemAcrossAccountsAndCanExpandAccounts()
+    {
+        await PutJsonAsync($"{ApiHarness.ResourcePath(_accountSetId, "Accounts")}/{_arB}/assist-types",
+            new[] { new { type = (int)AssistType.Customer, isRequired = true } });
+        await PostVoucherAsync("2026-01-18",
+        [
+            ("客户预收款", _cash, 100m, 0m, []),
+            ("客户预收款", _arB, 0m, 100m, [(_customerA, (int)AssistType.Customer)]),
+        ]);
+
+        var path = Ledgers($"/assist-balance?assistType={(int)AssistType.Customer}&startDate=2026-02-01&endDate=2026-02-28&showYearToDate=true");
+        var result = await GetAsync<AssistBalanceDto>(path);
+        var view = Assert.IsType<AssistBalanceViewDto>(result.View);
+        Assert.Equal(2, view.Rows.Count);
+        Assert.True(view.Rows[1].IsTotal);
+        Assert.Equal("甲公司", view.Rows[0].Cells[1].Text);
+        var opening = view.Columns.Select((column, index) => (column, index))
+            .Single(pair => pair.column.Group == "期初余额" && pair.column.Title == "借方").index;
+        Assert.Equal(400m, view.Rows[0].Cells[opening].Amount);
+        Assert.Equal(400m, view.Rows[1].Cells[opening].Amount);
+        var accountRows = await GetAsync<AssistBalanceDto>(path + "&showAccount=true");
+        Assert.Equal(3, accountRows.View!.Rows.Count);
+        var horizontal = await GetAsync<AssistBalanceDto>(path + "&showAccount=true&showAccountHorizontal=true");
+        var expanded = Assert.IsType<AssistBalanceViewDto>(horizontal.View);
+        Assert.Equal(2, expanded.Rows.Count);
+        Assert.Contains(expanded.Columns, column => column.Group?.StartsWith("112201") == true);
+        Assert.Contains(expanded.Columns, column => column.Group?.StartsWith("112202") == true);
+        var yearDebit = expanded.Columns.Select((column, index) => (column, index))
+            .Single(pair => pair.column.Group?.StartsWith("112201") == true
+                            && pair.column.SubGroup == "本年累计" && pair.column.Title == "借方").index;
+        Assert.Equal(1000m, expanded.Rows[0].Cells[yearDebit].Amount);
+    }
+
+    [Fact]
     public async Task AssistSubsidiaryAndCombine_CrossReferenceBothTypes()
     {
         var subsidiary = await GetAsync<AssistSubsidiary>(
@@ -359,6 +478,52 @@ public sealed class LedgersApiTests : IAsyncLifetime, IDisposable
         var bytes = await response.Content.ReadAsByteArrayAsync();
         Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
         Assert.True(bytes.Length > 1_000, $"组合表打印稿体积异常偏小：{bytes.Length} 字节");
+    }
+
+    [Fact]
+    public async Task AssistCombine_CustomSecondaryCategory_BindsAndShowsRealName()
+    {
+        // 自定义类别编号（8+）不是 AssistType 的具名成员：次类别若直接绑定枚举，会被模型校验拦成
+        // 「One or more validation errors occurred」，且表头会兜底成数字串。这里锁死两处修复。
+        using var created = await _client.PostAsJsonAsync(ApiHarness.ResourcePath(_accountSetId, "assist-categories"),
+            new { name = "经营渠道", hierarchical = false });
+        created.EnsureSuccessStatusCode();
+        var category = (await created.Content.ReadFromJsonAsync<AssistCategoryDto>())!;
+        var customType = category.Type;
+        await PutJsonAsync($"/AccountSets/{_accountSetId}/assist-types",
+            new[] { (int)AssistType.Customer, (int)AssistType.Vendor, customType });
+        var channelItem = await CreateAssistItemAsync((AssistType)customType, "0001", "直营网点");
+        var channelAccount = _h.AddRootAccount(_accountSetId, "1123", "渠道应收");
+        await PutJsonAsync($"{ApiHarness.ResourcePath(_accountSetId, "Accounts")}/{channelAccount}/assist-types",
+            new[]
+            {
+                new { type = (int)AssistType.Customer, isRequired = false },
+                new { type = customType, isRequired = false },
+            });
+        // 一条分录同时挂客户与自定义渠道档案 → 组合表应出现「甲公司 × 直营网点」
+        await PostVoucherAsync("2026-01-15", new[]
+        {
+            ("渠道赊销", channelAccount, 600m, 0m, new[] { (_customerA, (int)AssistType.Customer), (channelItem, customType) }),
+            ("渠道赊销", _rev, 0m, 600m, Array.Empty<(Guid, int)>()),
+        });
+
+        var combine = await GetAsync<AssistCombine>(
+            Ledgers($"/assist-combine?assistType={(int)AssistType.Customer}&secondaryAssistType={customType}"
+                + "&startDate=2026-01-01&endDate=2026-02-28"));
+        // 表头用真实类别名，而不是 AssistTypeText.Of 兜底的数字串
+        Assert.Equal("经营渠道", combine.SecondaryAssistTypeText);
+        var pair = Assert.Single(combine.Rows);
+        Assert.Contains("甲公司", pair.PrimaryName);
+        Assert.Contains("直营网点", pair.SecondaryName);
+        Assert.Equal(600m, pair.PeriodDebit);
+
+        // 导出走 LedgerPageQuery 的次类别绑定，同样要能吃下自定义类别编号
+        var exported = await _client.GetAsync(
+            Ledgers($"/assist-combine/export?assistType={(int)AssistType.Customer}&secondaryAssistType={customType}"
+                + "&startDate=2026-01-01&endDate=2026-02-28"));
+        Assert.Equal(HttpStatusCode.OK, exported.StatusCode);
+        var bytes = await exported.Content.ReadAsByteArrayAsync();
+        Assert.Equal(new byte[] { 0x50, 0x4B }, bytes[..2]);
     }
 
     [Fact]

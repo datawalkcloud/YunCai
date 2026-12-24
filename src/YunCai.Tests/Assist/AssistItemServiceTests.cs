@@ -85,6 +85,9 @@ public sealed class AssistItemServiceTests : IDisposable
         public Task<IReadOnlyList<Account>> GetAllWithSettingsAsync(Guid accountSetId, CancellationToken cancellationToken = default)
             => _inner.GetAllWithSettingsAsync(accountSetId, cancellationToken);
 
+        public Task<IReadOnlyList<Account>> GetAllForDisplayAsync(Guid accountSetId, CancellationToken cancellationToken = default)
+            => _inner.GetAllForDisplayAsync(accountSetId, cancellationToken);
+
         public Task<IReadOnlyList<Account>> GetChildrenAsync(Guid accountSetId, Guid? parentId, CancellationToken cancellationToken = default)
             => _inner.GetChildrenAsync(accountSetId, parentId, cancellationToken);
 

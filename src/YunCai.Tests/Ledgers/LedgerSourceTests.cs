@@ -367,4 +367,92 @@ public sealed class LedgerSourceTests : IDisposable
         Assert.Empty(await _source.GetFactsAsync(_h.AccountSet.Id, start, end));
         Assert.Equal(1, await _source.CountUnpostedAsync(_h.AccountSet.Id, start, end));
     }
+
+    [Fact]
+    public async Task VoucherAssistOpening_UsesExactComboAndAccountDirection()
+    {
+        var customer = _h.AddAssistItem(AssistType.Customer, "C01", "客户甲");
+        var project = _h.AddAssistItem(AssistType.Project, "P01", "项目甲");
+        var customerRef = new AssistRef(AssistType.Customer, customer.Id);
+        var comboKey = OpeningAssistCombo.Normalize([new(AssistType.Project, project.Id), customerRef]);
+
+        var account = await _h.Context.Accounts.SingleAsync(a => a.Id == _revenue.Id);
+        account.GetOrCreateOpeningAssistLine(Guid.Empty, comboKey).SetAmounts(32m, 0m);
+        account.GetOrCreateOpeningAssistLine(Guid.Empty, OpeningAssistCombo.Normalize([customerRef])).SetAmounts(100m, 0m);
+        account.GetOrCreateOpeningAssistLine(Guid.Empty, "").SetAmounts(76m, 0m);
+        await _h.Context.SaveChangesAsync();
+
+        var other = _h.AddExtraAccountSet("隔壁账套");
+        Assert.Equal(-32m, await _source.GetVoucherAssistEnabledOpeningNetAsync(_h.AccountSet.Id, _revenue.Id, comboKey));
+        Assert.Equal(0m, await _source.GetVoucherAssistEnabledOpeningNetAsync(_h.AccountSet.Id, _cash.Id, comboKey));
+        Assert.Null(await _source.GetVoucherAssistEnabledOpeningNetAsync(other.Id, _revenue.Id, comboKey));
+    }
+
+    [Fact]
+    public async Task GetVoucherAssistPostedNetAsync_ExactCombo_CumulatesToNaturalMonthEnd_SkipsDraftAndLate()
+    {
+        var customer = _h.AddAssistItem(AssistType.Customer, "C01", "甲客户");
+        var project = _h.AddAssistItem(AssistType.Project, "P01", "一号项目");
+        var combo = new AssistRef[] { new(AssistType.Customer, customer.Id), new(AssistType.Project, project.Id) };
+
+        // 精确组合的两笔已过账：1 月借 500、2 月贷 200
+        _h.AddVoucher(new DateOnly(2026, 1, 15), VoucherStatus.Posted,
+            _h.Entry("组合收款", _cash.Id, 500m, 0m, _h.Ref(AssistType.Customer, customer), _h.Ref(AssistType.Project, project)),
+            _h.Entry("组合收款对方", _revenue.Id, 0m, 500m));
+        _h.AddVoucher(new DateOnly(2026, 2, 10), VoucherStatus.Posted,
+            _h.Entry("组合退回", _cash.Id, 0m, 200m, _h.Ref(AssistType.Customer, customer), _h.Ref(AssistType.Project, project)),
+            _h.Entry("组合退回对方", _revenue.Id, 200m, 0m));
+        // 截止日只填到 2 月 10 日，仍按自然月末整月累计 → 2 月 25 日这笔也要计入
+        _h.AddVoucher(new DateOnly(2026, 2, 25), VoucherStatus.Posted,
+            _h.Entry("月内后段", _cash.Id, 60m, 0m, _h.Ref(AssistType.Customer, customer), _h.Ref(AssistType.Project, project)),
+            _h.Entry("月内后段对方", _revenue.Id, 0m, 60m));
+        // 草稿不计入账簿
+        _h.AddVoucher(new DateOnly(2026, 2, 20), VoucherStatus.Draft,
+            _h.Entry("草稿不计", _cash.Id, 999m, 0m, _h.Ref(AssistType.Customer, customer), _h.Ref(AssistType.Project, project)),
+            _h.Entry("草稿不计对方", _revenue.Id, 0m, 999m));
+        // 月末之后（次月）的已过账不计
+        _h.AddVoucher(new DateOnly(2026, 3, 1), VoucherStatus.Posted,
+            _h.Entry("次月迟到", _cash.Id, 888m, 0m, _h.Ref(AssistType.Customer, customer), _h.Ref(AssistType.Project, project)),
+            _h.Entry("次月迟到对方", _revenue.Id, 0m, 888m));
+
+        var net = await _source.GetVoucherAssistPostedNetAsync(_h.AccountSet.Id, _cash.Id, combo, new DateOnly(2026, 2, 10));
+
+        Assert.Equal(360m, net); // 500 - 200 + 60
+    }
+
+    [Fact]
+    public async Task GetVoucherAssistPostedNetAsync_ComboMustMatchExactly_NotSubsetSupersetOrOtherAccount()
+    {
+        var customer = _h.AddAssistItem(AssistType.Customer, "C01", "甲客户");
+        var customerB = _h.AddAssistItem(AssistType.Customer, "C02", "乙客户");
+        var project = _h.AddAssistItem(AssistType.Project, "P01", "一号项目");
+        var vendor = _h.AddAssistItem(AssistType.Vendor, "V01", "乙供应商");
+        var combo = new AssistRef[] { new(AssistType.Customer, customer.Id), new(AssistType.Project, project.Id) };
+
+        // 唯一应计入的：科目与组合都完全一致
+        _h.AddVoucher(new DateOnly(2026, 1, 10), VoucherStatus.Posted,
+            _h.Entry("精确匹配", _cash.Id, 100m, 0m, _h.Ref(AssistType.Customer, customer), _h.Ref(AssistType.Project, project)),
+            _h.Entry("精确匹配对方", _revenue.Id, 0m, 100m));
+        // 超集：同组合再多挂一个供应商档案，不算完全匹配（多选档案的其它组合各有其键）
+        _h.AddVoucher(new DateOnly(2026, 1, 11), VoucherStatus.Posted,
+            _h.Entry("多挂一档", _cash.Id, 700m, 0m,
+                _h.Ref(AssistType.Customer, customer), _h.Ref(AssistType.Project, project), _h.Ref(AssistType.Vendor, vendor)),
+            _h.Entry("多挂一档对方", _revenue.Id, 0m, 700m));
+        // 子集：少挂项目档案
+        _h.AddVoucher(new DateOnly(2026, 1, 12), VoucherStatus.Posted,
+            _h.Entry("少挂一档", _cash.Id, 800m, 0m, _h.Ref(AssistType.Customer, customer)),
+            _h.Entry("少挂一档对方", _revenue.Id, 0m, 800m));
+        // 同类别换了档案：乙客户 + 一号项目 ≠ 甲客户 + 一号项目
+        _h.AddVoucher(new DateOnly(2026, 1, 13), VoucherStatus.Posted,
+            _h.Entry("换客户", _cash.Id, 900m, 0m, _h.Ref(AssistType.Customer, customerB), _h.Ref(AssistType.Project, project)),
+            _h.Entry("换客户对方", _revenue.Id, 0m, 900m));
+        // 组合一致但记在其他科目上：科目条件必须挡住
+        _h.AddVoucher(new DateOnly(2026, 1, 14), VoucherStatus.Posted,
+            _h.Entry("收入同组合", _revenue.Id, 0m, 50m, _h.Ref(AssistType.Customer, customer), _h.Ref(AssistType.Project, project)),
+            _h.Entry("收入同组合对方", _cash.Id, 50m, 0m));
+
+        var net = await _source.GetVoucherAssistPostedNetAsync(_h.AccountSet.Id, _cash.Id, combo, new DateOnly(2026, 1, 31));
+
+        Assert.Equal(100m, net);
+    }
 }

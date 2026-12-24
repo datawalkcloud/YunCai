@@ -13,8 +13,9 @@ namespace YunCai.Tests.Accounting;
 
 /// <summary>
 /// 辅助核算科目期初明细的读写校验（见《设计-辅助核算期初》第 1/4/5 节）：
-/// 组合键归一、必填维度、重复组合、跨账套档案、删除保护、版本并发、总额派生与「未录入辅助核算」承接旧额，
-/// 以及拆分锁下的超额分配校验（未分配空组合不得相对原总额反向兜底）。
+/// 组合键归一、必填维度、重复组合、跨账套档案、删除保护、版本并发、总额派生与「未录入辅助核算」承接旧额。
+/// 后端不再做拆分保总额、超额分配与数量/累计/外币守恒：科目期初按提交的辅助明细实际值求和，
+/// 「未录入辅助核算」行只是普通一行，可调整但保留其独立值；删除已分配行不会回补未分配行，删除须显式声明。
 /// </summary>
 public sealed class OpeningBalanceAssistTests : IDisposable
 {
@@ -49,6 +50,10 @@ public sealed class OpeningBalanceAssistTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
+    private string ComboA => OpeningAssistCombo.Normalize([new AssistRef(AssistType.Customer, _custA)]);
+
+    private string ComboB => OpeningAssistCombo.Normalize([new AssistRef(AssistType.Customer, _custB)]);
+
     private static OpeningAssistLineInput Line(Guid? id, Guid itemId, decimal amount, int? version = null)
         => new()
         {
@@ -59,9 +64,13 @@ public sealed class OpeningBalanceAssistTests : IDisposable
             ExpectedVersion = version,
         };
 
-    /// <summary>「未录入辅助核算」空组合行（本币），即待分配残差行。</summary>
+    /// <summary>「未录入辅助核算」空组合行（本币）——现在只是普通明细行，其值由提交决定，不再由后端推算。</summary>
     private static OpeningAssistLineInput Unassigned(decimal amount)
         => new() { CurrencyId = Guid.Empty, Assists = Array.Empty<AssistRefDto>(), Amount = amount };
+
+    /// <summary>显式删除声明：只带行标识与当前版本，无需币种/辅助维度。</summary>
+    private static OpeningAssistLineInput DeleteLine(Guid id, int expectedVersion)
+        => new() { Id = id, Delete = true, ExpectedVersion = expectedVersion };
 
     /// <summary>直连库写入辅助明细（绕过服务校验），用于构造历史非法状态。</summary>
     private async Task SeedLinesAsync((Guid Item, decimal Amount)[] nonEmpty, decimal unassignedAmount, decimal accountTotal)
@@ -88,87 +97,54 @@ public sealed class OpeningBalanceAssistTests : IDisposable
     }
 
     [Fact]
-    public async Task Save_ContinueSplitAfterReload_RejectsInflatedTotal()
+    public async Task Save_OverAllocation_AllowedAndUnassignedKeepsItsOwnValue()
     {
-        // 旧余额 2000，第一次分配：未分配 500 + 客户甲 1500。
-        var legacyAcc = await new AccountRepository(_db.Context).GetAllWithSettingsAsync(_accountSet.Id);
-        legacyAcc.First(a => a.Id == _account.Id).SetOpeningBalance(2000m);
+        // 旧额 2000，先拆为：未分配 500 + 客户甲 1500（合计 2000）。
+        var legacyAcc = (await new AccountRepository(_db.Context).GetAllWithSettingsAsync(_accountSet.Id))
+            .First(a => a.Id == _account.Id);
+        legacyAcc.SetOpeningBalance(2000m);
         await _db.Context.SaveChangesAsync();
         _db.DetachAll();
 
         await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
         {
-            Items = [new OpeningBalanceItem
-            {
-                AccountId = _account.Id,
-                AssistLines =
-                [
-                    new OpeningAssistLineInput { CurrencyId = Guid.Empty, Assists = Array.Empty<AssistRefDto>(), Amount = 500m },
-                    Line(null, _custA, 1500m),
-                ],
-            }],
+            Items = [new OpeningBalanceItem { AccountId = _account.Id, AssistLines = [Unassigned(500m), Line(null, _custA, 1500m)] }],
         });
         _db.DetachAll();
 
-        // 重新打开后继续分配（模拟旧逻辑错误：未分配没扣减、甲加到 2000 → 合计 2500）→ 必须拒绝。
-        await Assert.ThrowsAsync<OpeningBalanceException>(() => _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
-        {
-            Items = [new OpeningBalanceItem
-            {
-                AccountId = _account.Id,
-                AssistLines =
-                [
-                    new OpeningAssistLineInput { CurrencyId = Guid.Empty, Assists = Array.Empty<AssistRefDto>(), Amount = 500m },
-                    Line(null, _custA, 2000m),
-                ],
-            }],
-        }));
-        _db.DetachAll();
-
-        // 正确载荷：未分配扣到 0、甲 2000 → 合计仍 2000，通过。
+        // 守恒锁取消后，「超额」只是普通编辑：甲改 2500、未分配仍提交 500 → 总额按明细求和为 3000，
+        // 未分配行保留自身独立值，不被后端反向兜底成 −500、也不被清零。
         await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
         {
-            Items = [new OpeningBalanceItem
-            {
-                AccountId = _account.Id,
-                AssistLines =
-                [
-                    new OpeningAssistLineInput { CurrencyId = Guid.Empty, Assists = Array.Empty<AssistRefDto>(), Amount = 0m },
-                    Line(null, _custA, 2000m),
-                ],
-            }],
+            Items = [new OpeningBalanceItem { AccountId = _account.Id, AssistLines = [Unassigned(500m), Line(null, _custA, 2500m)] }],
         });
 
-        var acc = await _db.NewContext().Accounts.SingleAsync(a => a.Id == _account.Id);
-        Assert.Equal(2000m, acc.OpeningBalance); // 分次拆分后不虚增
+        var (total, byCombo) = await ReloadAsync();
+        Assert.Equal(3000m, total);
+        Assert.Equal(500m, byCombo[string.Empty]);
+        Assert.Equal(2500m, byCombo[ComboA]);
     }
 
     [Fact]
-    public async Task Save_LegacySplit_ResidualKeepsTotalConstant()
+    public async Task Save_LinesIncludingUnassigned_AccountTotalIsActualSum()
     {
-        // 拆分模式落地：未分配残差 500 + 职员甲 1500 = 科目总额 2000（前端负责算残差，后端按明细求和）。
+        // 多行按实际值汇总：甲 600 + 乙 400 + 未分配 200 = 1200，后端不要求与任何历史总额相等。
         await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
         {
-            Items = [new OpeningBalanceItem
-            {
-                AccountId = _account.Id,
-                AssistLines =
-                [
-                    new OpeningAssistLineInput { CurrencyId = Guid.Empty, Assists = Array.Empty<AssistRefDto>(), Amount = 500m },
-                    Line(null, _custA, 1500m),
-                ],
-            }],
+            Items = [new OpeningBalanceItem { AccountId = _account.Id, AssistLines = [Line(null, _custA, 600m), Line(null, _custB, 400m), Unassigned(200m)] }],
         });
 
-        var acc = await _db.NewContext().Accounts.SingleAsync(a => a.Id == _account.Id);
-        Assert.Equal(2000m, acc.OpeningBalance); // 不重复累计
+        var (total, byCombo) = await ReloadAsync();
+        Assert.Equal(1200m, total);
+        Assert.Equal(600m, byCombo[ComboA]);
+        Assert.Equal(400m, byCombo[ComboB]);
+        Assert.Equal(200m, byCombo[string.Empty]);
     }
 
     [Fact]
-    public async Task Save_SplitQuantityInflatedFromLegacy_Rejects()
+    public async Task Save_QuantityMismatchWithAccount_SumsActualLineValues()
     {
-        // 数量核算 + 客户辅助核算的旧科目：期初总额 1000 元 / 10 件，客户端拆分时把数量录成 20 件——
-        // 与 Save_ContinueSplitAfterReload_RejectsInflatedTotal 同理，数量虚增必须拒绝，防「数量翻倍、金额不动」。
+        // 数量核算科目：客户端把数量录成 20 件、旧科目挂 10 件——数量守恒锁取消后不再拒绝，按提交值汇总。
         var qtyAcc = _db.AddAccount(_accountSet, "1405", "库存商品");
         var tracked = _db.Context.Accounts.Find(qtyAcc.Id)
             ?? throw new InvalidOperationException("测试前置：库存商品科目应先入库。");
@@ -179,8 +155,7 @@ public sealed class OpeningBalanceAssistTests : IDisposable
         await _db.Context.SaveChangesAsync();
         _db.DetachAll();
 
-        // 单行拆分「客户甲 1000 元 / 20 件」，合计数量与科目 OpeningQuantity 不符 → 拒绝。
-        await Assert.ThrowsAsync<OpeningBalanceException>(() => _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
+        await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
         {
             Items = [new OpeningBalanceItem
             {
@@ -193,12 +168,14 @@ public sealed class OpeningBalanceAssistTests : IDisposable
                     Quantity = 20m,
                 }],
             }],
-        }));
+        });
 
-        // 库里那科目的数量不被写坏，仍是原 10 件。
-        var persisted = await _db.NewContext().Accounts.SingleAsync(a => a.Id == qtyAcc.Id);
-        Assert.Equal(10m, persisted.OpeningQuantity);
-        Assert.Empty(persisted.OpeningAssistLines);
+        await using var verify = _db.NewContext();
+        var persisted = await verify.Accounts.Include(a => a.OpeningAssistLines).SingleAsync(a => a.Id == qtyAcc.Id);
+        Assert.Equal(1000m, persisted.OpeningBalance);
+        Assert.Equal(20m, persisted.OpeningQuantity);
+        var line = Assert.Single(persisted.OpeningAssistLines);
+        Assert.Equal(20m, line.OpeningQuantity);
     }
 
     [Fact]
@@ -242,7 +219,7 @@ public sealed class OpeningBalanceAssistTests : IDisposable
     [Fact]
     public async Task Save_MissingRequiredDimension_Throws()
     {
-        // 空组合（未录入辅助核算）作为待分配承接允许，但缺必填维度的「部分填写」组合应拒绝：
+        // 空组合（未录入辅助核算）作为普通明细行允许，但缺必填维度的「部分填写」组合应拒绝：
         // 这里构造一个引用了未配置维度（项目）的组合来触发维度校验。
         await Assert.ThrowsAsync<OpeningBalanceException>(() => _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
         {
@@ -298,7 +275,7 @@ public sealed class OpeningBalanceAssistTests : IDisposable
         });
         var line = dto.Rows.First(r => r.AccountId == _account.Id).AssistRows.First(a => !OpeningAssistCombo.IsEmpty(a.ComboKey));
 
-        // 携带过期的期望版本重放 → 并发覆盖，拒绝。
+        // 携带错误的期望版本重放 → 并发覆盖，拒绝。
         await Assert.ThrowsAsync<OpeningBalanceException>(() => _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
         {
             Items = [new OpeningBalanceItem
@@ -322,7 +299,7 @@ public sealed class OpeningBalanceAssistTests : IDisposable
         });
         var saved = dto.Rows.First(r => r.AccountId == _account.Id).AssistRows.First(a => !OpeningAssistCombo.IsEmpty(a.ComboKey));
 
-        // 提交里省略了这条有余额的既有行 = 删除有数据行 → 拒绝，静默丢数被挡住。
+        // 提交里省略了这条有余额的既有行 = 隐式删除有数据行 → 拒绝，静默丢数被挡住。
         await Assert.ThrowsAsync<OpeningBalanceException>(() => _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
         {
             Items = [new OpeningBalanceItem
@@ -341,6 +318,73 @@ public sealed class OpeningBalanceAssistTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_ExplicitDelete_RemovesLineWithoutCompensatingUnassigned()
+    {
+        // 甲 1000 + 乙 600，总额按明细求和 = 1600。
+        var dto = await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
+        {
+            Items = [new OpeningBalanceItem
+            {
+                AccountId = _account.Id,
+                AssistLines = [Line(null, _custA, 1000m), Line(null, _custB, 600m)],
+            }],
+        });
+        var rows = dto.Rows.Single(r => r.AccountId == _account.Id);
+        var lineA = rows.AssistRows.Single(a => a.ComboKey == ComboA);
+        _db.DetachAll();
+
+        // 显式删除甲行（同 assistLines 内声明 Delete），乙行原值提交 → 总额降到 600，余额不转移给「未录入辅助核算」。
+        await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
+        {
+            Items = [new OpeningBalanceItem
+            {
+                AccountId = _account.Id,
+                AssistLines = [DeleteLine(lineA.Id, lineA.Version), Line(null, _custB, 600m)],
+            }],
+        });
+
+        var (total, byCombo) = await ReloadAsync();
+        Assert.Equal(600m, total);
+        Assert.Equal(600m, Assert.Single(byCombo).Value);
+        Assert.DoesNotContain(ComboA, byCombo.Keys);
+        Assert.DoesNotContain(string.Empty, byCombo.Keys);
+
+        var remaining = await _db.NewContext().AccountOpeningAssistLines
+            .Where(l => l.AccountId == _account.Id)
+            .ToListAsync();
+        Assert.Single(remaining);
+    }
+
+    [Fact]
+    public async Task Save_ExplicitDeleteWithWrongVersion_ThrowsAndKeepsLine()
+    {
+        var dto = await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
+        {
+            Items = [new OpeningBalanceItem
+            {
+                AccountId = _account.Id,
+                AssistLines = [Line(null, _custA, 1000m)],
+            }],
+        });
+        var lineA = dto.Rows.Single(r => r.AccountId == _account.Id).AssistRows.Single(a => a.ComboKey == ComboA);
+        _db.DetachAll();
+
+        // 显式删除同样受版本并发保护：错误版本 → 拒绝。
+        await Assert.ThrowsAsync<OpeningBalanceException>(() => _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
+        {
+            Items = [new OpeningBalanceItem
+            {
+                AccountId = _account.Id,
+                AssistLines = [DeleteLine(lineA.Id, lineA.Version + 1)],
+            }],
+        }));
+
+        var (total, byCombo) = await ReloadAsync();
+        Assert.Equal(1000m, total);
+        Assert.Equal(1000m, byCombo[ComboA]);
+    }
+
+    [Fact]
     public async Task Get_NoAssistLines_VirtualRowCarriesLegacyBalance()
     {
         // 模拟旧数据：科目已有期初总额，但尚未拆任何辅助明细（刚开启辅助核算）。
@@ -353,45 +397,40 @@ public sealed class OpeningBalanceAssistTests : IDisposable
         var row = Assert.Single(dto.Rows, r => r.AccountId == _account.Id);
         var virtualRow = Assert.Single(row.AssistRows);
         Assert.True(OpeningAssistCombo.IsEmpty(virtualRow.ComboKey));
-        // P0：虚拟行承接原额，不因开启辅助核算被清零。
+        // 无持久化明细时仍回显实际历史余额，不因开启辅助核算被清零。
         Assert.Equal(5000m, virtualRow.OpeningBalance);
         Assert.True(row.HasUnassigned);
     }
 
     [Fact]
-    public async Task Save_OverAllocation_NegativeUnassigned_RejectedAndNotPersisted()
+    public async Task Save_DeletesVirtualLegacyLine_DoesNotRestoreTheOldValues()
     {
-        // 旧额 2000，先拆为：未分配 500 + 客户甲 1500。
-        var legacyAcc = (await new AccountRepository(_db.Context).GetAllWithSettingsAsync(_accountSet.Id))
-            .First(a => a.Id == _account.Id);
-        legacyAcc.SetOpeningBalance(2000m);
+        // 旧余额和累计尚无持久明细，删除该行后应一并清除。
+        var acc = await new AccountRepository(_db.Context).GetByIdWithSettingsAsync(_accountSet.Id, _account.Id);
+        acc!.SetOpeningBalance(5000m);
+        acc.SetOpeningAccumulations(60m, 40m);
         await _db.Context.SaveChangesAsync();
         _db.DetachAll();
 
         await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
         {
-            Items = [new OpeningBalanceItem { AccountId = _account.Id, AssistLines = [Unassigned(500m), Line(null, _custA, 1500m)] }],
+            Items = [new OpeningBalanceItem { AccountId = _account.Id, AssistLines = [] }],
         });
         _db.DetachAll();
 
-        // 超额分配：甲加到 2500，让未分配兜底成 −500 —— 总额仍守恒可过原校验，但方向反向 → 必须拒绝。
-        await Assert.ThrowsAsync<OpeningBalanceException>(() => _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
-        {
-            Items = [new OpeningBalanceItem { AccountId = _account.Id, AssistLines = [Unassigned(-500m), Line(null, _custA, 2500m)] }],
-        }));
-        _db.DetachAll();
-
-        // 保存失败不得持久化：明细与总额维持上一次合法状态。
-        var (total, byCombo) = await ReloadAsync();
-        Assert.Equal(2000m, total);
-        Assert.Equal(500m, byCombo[string.Empty]);
-        Assert.Equal(1500m, byCombo[OpeningAssistCombo.Normalize([new AssistRef(AssistType.Customer, _custA)])]);
+        var dto = await _service.GetAsync(_accountSet.Id);
+        var row = Assert.Single(dto.Rows, r => r.AccountId == _account.Id);
+        Assert.Empty(row.AssistRows);
+        Assert.Equal(0m, row.OpeningBalance);
+        Assert.Null(row.DebitAccum);
+        Assert.Null(row.CreditAccum);
+        Assert.False(row.HasUnassigned);
     }
 
     [Fact]
     public async Task Save_FullyAllocatedAccount_AdjustOpeningAllowed()
     {
-        // 已分配完成（无残差）的科目，正常改期初不应被拆分锁或超额校验误伤。
+        // 已分配完成的科目，再次调整按提交值覆盖即可，无须与上次总额相等。
         await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
         {
             Items = [new OpeningBalanceItem { AccountId = _account.Id, AssistLines = [Line(null, _custA, 600m), Line(null, _custB, 400m)] }],
@@ -405,46 +444,35 @@ public sealed class OpeningBalanceAssistTests : IDisposable
 
         var (total, byCombo) = await ReloadAsync();
         Assert.Equal(1200m, total);
-        Assert.Equal(800m, byCombo[OpeningAssistCombo.Normalize([new AssistRef(AssistType.Customer, _custA)])]);
+        Assert.Equal(800m, byCombo[ComboA]);
     }
 
     [Fact]
-    public async Task Save_NegativeAllocationWithinTotal_Allowed()
+    public async Task Save_NegativeLine_AllowedAndKeptAsSubmitted()
     {
-        // 负向合法分配：反方向明细行（贷方余额挂在借方科目）合计不超原额，应放行。
-        var legacyAcc = (await new AccountRepository(_db.Context).GetAllWithSettingsAsync(_accountSet.Id))
-            .First(a => a.Id == _account.Id);
-        legacyAcc.SetOpeningBalance(2000m);
-        await _db.Context.SaveChangesAsync();
-        _db.DetachAll();
-
-        await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
-        {
-            Items = [new OpeningBalanceItem { AccountId = _account.Id, AssistLines = [Unassigned(500m), Line(null, _custA, 1500m)] }],
-        });
-        _db.DetachAll();
-
-        // 重分配：甲 2500、乙 −500、未分配 0 → 合计 2000 守恒且未分配不反向，合法。
+        // 反向明细行（贷方余额挂在借方科目）按提交值原样落库，总额按含负值的实际明细求和。
         await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
         {
             Items = [new OpeningBalanceItem
             {
                 AccountId = _account.Id,
-                AssistLines = [Unassigned(0m), Line(null, _custA, 2500m), Line(null, _custB, -500m)],
+                AssistLines = [Unassigned(300m), Line(null, _custA, 2500m), Line(null, _custB, -500m)],
             }],
         });
 
         var (total, byCombo) = await ReloadAsync();
-        Assert.Equal(2000m, total);
-        Assert.Equal(2500m, byCombo[OpeningAssistCombo.Normalize([new AssistRef(AssistType.Customer, _custA)])]);
-        Assert.Equal(-500m, byCombo[OpeningAssistCombo.Normalize([new AssistRef(AssistType.Customer, _custB)])]);
+        Assert.Equal(2300m, total);
+        Assert.Equal(2500m, byCombo[ComboA]);
+        Assert.Equal(-500m, byCombo[ComboB]);
+        Assert.Equal(300m, byCombo[string.Empty]);
     }
 
     [Fact]
-    public async Task Save_HistoricalOverAllocation_CanFixBackToLegal()
+    public async Task Save_HistoricalLegacyLines_OverwrittenBySubmittedValues()
     {
-        // 历史遗留超额（旧版本落库）：甲 2500、未分配 −500、总额 2000。改回合法提交须放行。
-        await SeedLinesAsync([( _custA, 2500m)], -500m, 2000m);
+        // 历史遗留状态（旧版本落库）：甲 2500、未分配 −500、总额 2000。新规则下不按历史额设限，
+        // 按提交值覆盖：未分配行可调，甲行改 2000 → 总额 = 求和 = 2000。
+        await SeedLinesAsync([(_custA, 2500m)], -500m, 2000m);
 
         await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
         {
@@ -454,32 +482,27 @@ public sealed class OpeningBalanceAssistTests : IDisposable
         var (total, byCombo) = await ReloadAsync();
         Assert.Equal(2000m, total);
         Assert.Equal(0m, byCombo[string.Empty]);
-        Assert.Equal(2000m, byCombo[OpeningAssistCombo.Normalize([new AssistRef(AssistType.Customer, _custA)])]);
+        Assert.Equal(2000m, byCombo[ComboA]);
     }
 
     [Fact]
-    public async Task Save_ZeroTotal_NonZeroUnassigned_Rejected()
+    public async Task Save_ZeroHistoryTotal_NonZeroLines_AllowedAndSummed()
     {
-        // 原总额为 0 但拆分残差仍在进行（甲 500、未分配 −500）：无兜底方向，未分配非零一律拒绝；清零则可保存。
+        // 原总额为 0 不再限制拆分（原「无兜底方向」校验取消）：未分配 300、甲 700 → 总额按求和 = 1000。
         await SeedLinesAsync([(_custA, 500m)], -500m, 0m);
 
-        await Assert.ThrowsAsync<OpeningBalanceException>(() => _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
+        await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
         {
             Items = [new OpeningBalanceItem
             {
                 AccountId = _account.Id,
-                AssistLines = [Unassigned(-700m), Line(null, _custA, 700m)],
+                AssistLines = [Unassigned(300m), Line(null, _custA, 700m)],
             }],
-        }));
-        _db.DetachAll();
-
-        await _service.SaveAsync(_accountSet.Id, new SaveOpeningBalancesRequest
-        {
-            Items = [new OpeningBalanceItem { AccountId = _account.Id, AssistLines = [Unassigned(0m), Line(null, _custA, 0m)] }],
         });
 
         var (total, byCombo) = await ReloadAsync();
-        Assert.Equal(0m, total);
-        Assert.Equal(0m, byCombo[string.Empty]);
+        Assert.Equal(1000m, total);
+        Assert.Equal(300m, byCombo[string.Empty]);
+        Assert.Equal(700m, byCombo[ComboA]);
     }
 }

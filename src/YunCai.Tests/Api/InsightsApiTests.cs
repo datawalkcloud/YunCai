@@ -47,6 +47,12 @@ public sealed class InsightsApiTests : IDisposable
         Assert.Equal(7, overview.UserGrowth.Count);
         Assert.Equal(7, overview.TenantGrowth.Count);
         Assert.Equal(7, overview.UserActivity.Count);
+        // 增长序列最后一天累计值应等于全量用户/账套总数（区间前存量 + 区间内新增）。
+        Assert.Equal(overview.Summary.TotalUsers, overview.UserGrowth[^1].Total);
+        Assert.Equal(overview.Summary.TotalTenants, overview.TenantGrowth[^1].Total);
+        // 当日注册 cohort 在当日有登录，留存应为 2（数据库端 cohort 关联聚合）。
+        Assert.True(overview.Retention[^1].Registered >= 2);
+        Assert.True(overview.Retention[^1].Retained >= 2);
 
         // 默认账套 + 测试内建的账套；至少覆盖到刚播种的默认账套。
         Assert.True(overview.Summary.TotalTenants >= 1);

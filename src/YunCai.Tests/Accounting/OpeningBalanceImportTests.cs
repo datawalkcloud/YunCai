@@ -23,7 +23,8 @@ public sealed class OpeningBalanceImportTests : IDisposable
 
     public OpeningBalanceImportTests()
     {
-        _accountSet = _db.AddAccountSet("导入测试账套");
+        // 年中启用才有「年初至启用月前」的借/贷累计（1 月启用会锁零）。
+        _accountSet = _db.AddAccountSet("导入测试账套", startMonth: 7);
         _account = _db.AddAccount(_accountSet, "1001", "库存现金");
         _account.SetQuantityAccounting(true, "件");
         _db.Context.SaveChanges();

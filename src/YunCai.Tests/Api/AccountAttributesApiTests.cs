@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using YunCai.Modules.Accounting.Domain;
+using YunCai.Modules.Assist.Domain;
 using Xunit;
 
 namespace YunCai.Tests.Api;
@@ -129,7 +130,10 @@ public sealed class AccountAttributesApiTests : IDisposable
         string? Unit,
         bool IsForeignCurrencyAccounted,
         List<Guid> CurrencyIds,
+        List<AssistTypeSettingModel>? AssistTypes,
         bool IsLeaf);
+
+    private sealed record AssistTypeSettingModel(int Type, bool IsRequired);
 
     private sealed record CurrencyModel(Guid Id, string Code, string Name, bool IsBase);
 
@@ -392,6 +396,34 @@ public sealed class AccountAttributesApiTests : IDisposable
         Assert.True(renamed.Status == HttpStatusCode.OK, Explain(HttpStatusCode.OK, renamed));
         Assert.Equal("100103", renamed.Account!.Code);
         Assert.Equal(["1001", "100102", "100103"], (await ListAsync(id)).Select(a => a.Code).ToArray());
+    }
+
+    [Fact]
+    public async Task List_AndDetail_IncludeAssistTypesInOneResponse()
+    {
+        var id = await _h.CreateAccountSetAsync("科目随附辅助维度");
+        var created = await CreateAsync(id, new { code = "1122", name = "应收账款", category = 1, direction = 1 });
+        var accountId = created.Account!.Id;
+
+        // 先在账套上启用类别，再把维度整体挂到科目上（写入顺序与期望返回顺序相反，验证按类别升序）。
+        var enable = await _client.PutAsJsonAsync($"/AccountSets/{id}/assist-types",
+            new[] { (int)AssistType.Customer, (int)AssistType.Vendor });
+        Assert.True(enable.IsSuccessStatusCode, await enable.Content.ReadAsStringAsync());
+        var setting = await _client.PutAsJsonAsync($"{AccountsPath(id)}/{accountId}/assist-types", new[]
+        {
+            new { type = (int)AssistType.Vendor, isRequired = false },
+            new { type = (int)AssistType.Customer, isRequired = true },
+        });
+        Assert.True(setting.IsSuccessStatusCode, await setting.Content.ReadAsStringAsync());
+
+        // 列表与详情都应随科目一次返回维度，前端不再逐科目回读 assist-types。
+        var fromList = (await ListAsync(id)).Single(a => a.Id == accountId);
+        Assert.Equal(
+            [((int)AssistType.Customer, true), ((int)AssistType.Vendor, false)],
+            fromList.AssistTypes!.Select(a => (a.Type, a.IsRequired)).ToArray());
+
+        var detail = await _client.GetFromJsonAsync<AccountModel>($"{AccountsPath(id)}/{accountId}");
+        Assert.Equal(fromList.AssistTypes, detail!.AssistTypes);
     }
 
     [Fact]

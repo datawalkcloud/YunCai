@@ -114,6 +114,9 @@ public sealed class BookingAccountResolverTests
         public Task<IReadOnlyList<Account>> GetAllWithSettingsAsync(Guid accountSetId, CancellationToken cancellationToken = default)
             => GetAllAsync(accountSetId, cancellationToken);
 
+        public Task<IReadOnlyList<Account>> GetAllForDisplayAsync(Guid accountSetId, CancellationToken cancellationToken = default)
+            => GetAllAsync(accountSetId, cancellationToken);
+
         public Task<IReadOnlyList<Account>> GetChildrenAsync(Guid accountSetId, Guid? parentId, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<Account>>(_accounts.Where(a => a.ParentId == parentId).ToList());
 
