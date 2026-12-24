@@ -315,6 +315,16 @@ h1 u{text-decoration:none;color:var(--brand)}
 .foot-grid{display:grid;grid-template-columns:1.5fr repeat(4,1fr) auto;gap:40px;padding-bottom:52px}
 .foot .logo-txt strong{color:#fff}
 .foot-tag{margin:20px 0 0;font-size:13px;line-height:2;color:#8492ac;max-width:300px}
+.foot-sis{margin-top:24px;padding-top:16px;border-top:1px solid #1c2740;max-width:300px}
+.foot-sis-k{display:block;margin-bottom:4px;font:700 10px/1 var(--mono);letter-spacing:.16em;color:#7c8aa8}
+.foot-sis a{display:flex;align-items:baseline;gap:8px;padding:8px 0;font-size:13.5px;line-height:1.5}
+.foot-sis a b{flex:0 0 auto;font-weight:700;letter-spacing:.06em;color:#fff;white-space:nowrap}
+.foot-sis a i{font-style:normal;font-size:12.5px;color:#8492ac}
+.foot-sis a em{margin-left:auto;font-style:normal;font:600 11px/1.4 var(--mono);letter-spacing:.02em;color:var(--gold);white-space:nowrap}
+.foot-sis a[aria-current]{cursor:default}
+.foot-sis a[aria-current] em{color:#5f6d8a}
+.foot-sis a:not([aria-current]):hover b,.foot-sis a:not([aria-current]):hover i{color:#fff}
+.foot-sis a:not([aria-current]):hover em{color:#fff;text-decoration:underline;text-underline-offset:3px}
 .foot h4{margin:0 0 16px;font:700 10px/1 var(--mono);letter-spacing:.18em;color:var(--gold)}
 .foot ul{margin:0;padding:0;list-style:none}
 .foot ul li{margin:9px 0;font-size:13.5px}
@@ -338,6 +348,10 @@ h1 u{text-decoration:none;color:var(--brand)}
   .to-top{transition:none}
 }
 
+@media (max-width:1360px){
+  /* 页脚有 6 个区块，窄于 1360 单行排会挤窄品牌列（旗下产品网址折行），提前收成两列 */
+  .foot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media (max-width:1180px){
   .metrics{grid-template-columns:repeat(3,1fr)}
   .metrics>div:nth-child(3){border-right:0}
@@ -380,6 +394,8 @@ h1 u{text-decoration:none;color:var(--brand)}
   .contact{padding:56px 0}
   .contact-form{padding:22px 18px}
   .cf-row{grid-template-columns:minmax(0,1fr);gap:0}
+  .foot-grid>div:first-child{grid-column:1/-1}
+  .foot-sis{max-width:none}
   .foot ul li{margin:0}
   .foot ul a{display:block;padding:11px 0;border-bottom:1px solid #1c2740}
   .foot-bar{gap:2px 20px}
@@ -739,6 +755,11 @@ http://&lt;服务器地址&gt;</pre>
           <span class="logo-txt"><strong>云财</strong><small>YUNCAI</small></span>
         </a>
         <p class="foot-tag">开源免费企业级财务系统。凭证、账簿、报表、出纳、发票、工资、资产、档案共用一套科目底座，保存即入账，数据可导出、可私有化部署。</p>
+        <div class="foot-sis" aria-label="杭州数从科技旗下产品">
+          <span class="foot-sis-k">杭州数从科技 · 旗下产品</span>
+          <a href="#" aria-current="page"><b>云财</b><i>企业财务系统</i><em>当前站点</em></a>
+          <a href="https://bh.datawalk.cn/" target="_blank" rel="noopener noreferrer"><b>磅禾</b><i>粮站收粮系统</i><em>bh.datawalk.cn ↗</em></a>
+        </div>
       </div>
       <div><h4>产品</h4><ul><li><a href="#workstation">凭证与账簿</a></li><li><a href="#modules">财务报表</a></li><li><a href="#workstation">资金出纳</a></li><li><a href="#modules">期末结转</a></li><li><a href="#modules">自定义报表</a></li></ul></div>
       <div><h4>能力</h4><ul><li><a href="#modules">四套准则</a></li><li><a href="#modules">七类辅助核算</a></li><li><a href="#modules">账套级权限</a></li><li><a href="#deploy">全量导出</a></li><li><a href="#deploy">私有化部署</a></li></ul></div>
@@ -747,7 +768,7 @@ http://&lt;服务器地址&gt;</pre>
       <div class="foot-qr"><h4>公众号</h4><img src="/wechat-qr.jpg" alt="云财微信公众号二维码" width="132" height="132" loading="lazy"><span>扫码关注微信公众号</span></div>
     </div>
     <div class="foot-bar">
-      <span>© 2026 云财 YUNCAI</span><span class="sep"></span>
+      <span>© 2026 杭州数从科技 · 云财 YUNCAI</span><span class="sep"></span>
       <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2025207105号-4</a><span class="sep"></span>
       <a href="#faq">常见问题</a><span class="sep"></span>
       <a href="#deploy">安全合规</a><span class="sep"></span>
