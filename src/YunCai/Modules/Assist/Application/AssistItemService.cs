@@ -277,7 +277,24 @@ namespace YunCai.Modules.Assist.Application
             var account = await _accountRepository.GetByIdWithSettingsAsync(accountSetId, accountId, cancellationToken)
                           ?? throw new AssistanceException("指定的科目不存在。");
 
-            return account.AssistTypes.Select(AccountAssistTypeDto.FromDomain).ToList();
+            // 自定义类别（type >= 8）不在 AssistType 枚举内，AssistTypeText.Of 只能回退为数字，
+            // 这里统一用类别元数据的真实名称回填 TypeText，保证凭证侧维度标签正确。
+            var categories = await _categoryService.GetListAsync(accountSetId, cancellationToken);
+            var nameByType = categories.ToDictionary(c => c.Type, c => c.Name);
+
+            return account.AssistTypes.Select(setting =>
+            {
+                var baseText = AssistTypeText.Of(setting.Type);
+                var typeText = nameByType.TryGetValue((int)setting.Type, out var name) && !string.IsNullOrWhiteSpace(name)
+                    ? name
+                    : baseText;
+                return new AccountAssistTypeDto
+                {
+                    Type = setting.Type,
+                    TypeText = typeText,
+                    IsRequired = setting.IsRequired,
+                };
+            }).ToList();
         }
 
         /// <summary>

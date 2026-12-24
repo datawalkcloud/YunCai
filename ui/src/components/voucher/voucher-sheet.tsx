@@ -55,7 +55,7 @@ import { AmountCells, AmountHeaderCell } from "@/components/voucher/amount-grid"
 import { VOUCHER_AMOUNT_WIDTH, VOUCHER_HEAD_H, VOUCHER_ROW_H } from "@/components/voucher/voucher-paper"
 import { AssistItemSelect } from "@/components/assist/assist-item-select"
 import { assistLabel } from "@/components/assist/constants"
-import { useAccountAssistConfigs, useAssistItemsMany } from "@/components/assist/assist-store"
+import { useAccountAssistConfigs, useAssistCategories, useAssistItemsMany } from "@/components/assist/assist-store"
 import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context"
 
 /* ================= 常量 ================= */
@@ -900,6 +900,13 @@ export default function VoucherSheet({
         return [...types]
     }, [assistConfigs])
     const assistItemsByType = useAssistItemsMany(accountSetId, assistTypeList, token)
+    // 自定义类别（type ≥ 8）的层级标记不在内置映射里，取类别元数据回填，供选择器正确过滤末级档案。
+    const { categories: assistCategories } = useAssistCategories(accountSetId, token)
+    const assistHierarchical = useMemo(() => {
+        const map = new Map<number, boolean>()
+        for (const c of assistCategories) if (c.type != null) map.set(c.type, c.hierarchical === true)
+        return map
+    }, [assistCategories])
     const assistTextOf = (row: EntryRow) =>
         assistTypesOf(row.accountId)
             .map((cfg) => {
@@ -1369,7 +1376,7 @@ export default function VoucherSheet({
             }
             const missing = assistTypesOf(r.accountId)
                 .filter((c) => c.isRequired !== false && !r.assists[c.type as number])
-                .map((c) => assistLabel(c.type))
+                .map((c) => c.typeText || assistLabel(c.type))
             if (missing.length > 0) noAssist.push(`第 ${line} 行缺 ${missing.join("、")}`)
         })
         const problems = [
@@ -2397,7 +2404,7 @@ export default function VoucherSheet({
                                                         {assistConfigsOfRow.map((cfg) => (
                                                             <div key={cfg.type} className="flex items-center gap-2 py-0.5">
                                                                 <span className="w-10 shrink-0 text-[12px] text-(--muted-foreground)">
-                                                                    {assistLabel(cfg.type)}
+                                                                    {cfg.typeText || assistLabel(cfg.type)}
                                                                     {cfg.isRequired !== false && (
                                                                         <span className="text-(--danger)">*</span>
                                                                     )}
@@ -2407,6 +2414,7 @@ export default function VoucherSheet({
                                                                     accountSetId={accountSetId}
                                                                     token={token}
                                                                     type={cfg.type as number}
+                                                                    hierarchical={assistHierarchical.get(cfg.type as number)}
                                                                     value={r.assists[cfg.type as number] ?? ""}
                                                                     onChange={(itemId) =>
                                                                         patchRow(r.key, {

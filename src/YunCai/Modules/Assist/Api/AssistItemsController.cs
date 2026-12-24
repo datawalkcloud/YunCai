@@ -40,12 +40,14 @@ namespace YunCai.Modules.Assist.Api
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<AssistItemDto>>> GetAll(
             Guid accountSetId,
-            [FromQuery] AssistType type,
+            // 自定义类别编号从 8 起，超出 AssistType 枚举定义域；若按枚举绑定，[ApiController] 会对 ?type=8 直接返回 400，
+            // 导致自定义类别的档案列表恒为空。这里按 int 接收，交由服务层校验类别是否真实存在。
+            [FromQuery] int type,
             CancellationToken cancellationToken)
         {
             try
             {
-                return Ok(await _assistItemService.GetAllAsync(accountSetId, type, cancellationToken));
+                return Ok(await _assistItemService.GetAllAsync(accountSetId, (AssistType)type, cancellationToken));
             }
             catch (AssistanceException ex)
             {
@@ -57,13 +59,13 @@ namespace YunCai.Modules.Assist.Api
         [HttpGet("children")]
         public async Task<ActionResult<IReadOnlyList<AssistItemDto>>> GetChildren(
             Guid accountSetId,
-            [FromQuery] AssistType type,
+            [FromQuery] int type,
             [FromQuery] Guid? parentId,
             CancellationToken cancellationToken)
         {
             try
             {
-                return Ok(await _assistItemService.GetChildrenAsync(accountSetId, type, parentId, cancellationToken));
+                return Ok(await _assistItemService.GetChildrenAsync(accountSetId, (AssistType)type, parentId, cancellationToken));
             }
             catch (AssistanceException ex)
             {
@@ -78,13 +80,13 @@ namespace YunCai.Modules.Assist.Api
         [HttpGet("next-code")]
         public async Task<ActionResult<string>> NextCode(
             Guid accountSetId,
-            [FromQuery] AssistType type,
+            [FromQuery] int type,
             [FromQuery] Guid? parentId,
             CancellationToken cancellationToken)
         {
             try
             {
-                return Ok(await _assistItemService.NextCodeAsync(accountSetId, type, parentId, cancellationToken));
+                return Ok(await _assistItemService.NextCodeAsync(accountSetId, (AssistType)type, parentId, cancellationToken));
             }
             catch (AssistanceException ex)
             {
