@@ -100,27 +100,29 @@ namespace YunCai.Modules.Accounting.Application
             var helper = data.GetDataValidationHelper();
             for (var i = 0; i < dims.Count; i++)
             {
-                var codes = itemsByType[dims[i].Type].Select(x => x.Code).ToList();
-                if (codes.Count == 0)
+                var values = itemsByType[dims[i].Type].Select(x => x.Name).ToList();
+                if (values.Count == 0)
                 {
                     continue;
                 }
 
                 var colLetter = ColLetter(i);
-                for (var r = 0; r < codes.Count; r++)
+                for (var r = 0; r < values.Count; r++)
                 {
-                    source.CreateRow(r).CreateCell(i).SetCellValue(codes[r]);
+                    // XSSF 的 CreateRow 对已存在行会清空重建，逐列写会抹掉前一列，必须 GetRow ?? CreateRow。
+                    var row = source.GetRow(r) ?? source.CreateRow(r);
+                    row.CreateCell(i).SetCellValue(values[r]);
                 }
 
-                var constraint = helper.CreateFormulaListConstraint($"'{SourceSheet}'!${colLetter}$1:${colLetter}${codes.Count}");
+                var constraint = helper.CreateFormulaListConstraint($"'{SourceSheet}'!${colLetter}$1:${colLetter}${values.Count}");
                 var range = new CellRangeAddressList(1, DataRows, i, i);
                 var validation = helper.CreateValidation(constraint, range);
                 validation.ErrorStyle = 0;
-                validation.ShowErrorBox = false; // 允许自由输入（如按名称），不硬拦截非下拉值
+                validation.ShowErrorBox = false; // 允许自由输入（如按编码），不硬拦截非下拉值
                 // XSSF 语义反转：SuppressDropDownArrow=true 才会显示单元格下拉箭头（POI/NPOI 已知坑）。
                 validation.SuppressDropDownArrow = true;
                 validation.ShowPromptBox = true;
-                validation.CreatePromptBox(dims[i].Label, "可从下拉选择编码，也可直接输入名称");
+                validation.CreatePromptBox(dims[i].Label, "可从下拉选择名称，也可直接输入编码");
                 data.AddValidationData(validation);
             }
 

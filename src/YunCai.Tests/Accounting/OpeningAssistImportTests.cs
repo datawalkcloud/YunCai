@@ -104,6 +104,11 @@ public sealed class OpeningAssistImportTests : IDisposable
         var sourceIdx = wb.GetSheetIndex("下拉数据");
         Assert.True(sourceIdx >= 0);
         Assert.Equal(SheetVisibility.Hidden, wb.GetSheetVisibility(sourceIdx));
+        // 下拉源逐列写：首列（客户）也必须落数据，防止 XSSF CreateRow 覆盖导致某列被抹空。
+        // 源列写的是档案名称；客户按编码 Ordinal 排序首位是 "0001"→「客户丙」。
+        var src = wb.GetSheet("下拉数据");
+        Assert.Equal("客户丙", src.GetRow(0).GetCell(0).StringCellValue);
+        Assert.Equal("项目A", src.GetRow(0).GetCell(1).StringCellValue);
         Assert.Equal(2, ((XSSFSheet)data).GetDataValidations().Count);
         var header = data.GetRow(0);
         Assert.Equal("客户*", header.GetCell(0).StringCellValue);
