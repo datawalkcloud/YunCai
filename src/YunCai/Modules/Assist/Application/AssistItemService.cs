@@ -237,6 +237,11 @@ namespace YunCai.Modules.Assist.Application
                 throw new AssistanceException($"该档案已被 {references} 条分录引用，请改用停用。");
             }
 
+            var accounts = await _accountRepository.GetAllWithSettingsAsync(accountSetId, cancellationToken);
+            if (accounts.SelectMany(a => a.OpeningAssistLines)
+                .Any(l => OpeningAssistCombo.Parse(l.ComboKey).Any(r => r.ItemId == id)))
+                throw new AssistanceException("该档案已被辅助期初引用，请先清理对应明细或改用停用。");
+
             _assistItemRepository.Remove(item);
             await _assistItemRepository.SaveChangesAsync(cancellationToken);
             return true;
@@ -330,6 +335,14 @@ namespace YunCai.Modules.Assist.Application
             if (wanted.Count > MaxAssistTypesPerAccount)
             {
                 throw new AssistanceException($"您最多只能设置{MaxAssistTypesPerAccount}个辅助核算类别。");
+            }
+
+            foreach (var line in account.OpeningAssistLines)
+            {
+                var types = OpeningAssistCombo.Parse(line.ComboKey).Select(r => r.Type).ToHashSet();
+                if (types.Any(t => !wanted.ContainsKey(t)) || (line.HasData && wanted.Count == 0)
+                    || (types.Count > 0 && wanted.Any(p => p.Value && !types.Contains(p.Key))))
+                    throw new AssistanceException("现有辅助期初明细与新维度配置不一致，请先调整期初明细。");
             }
 
             // account_assist_types 上有 (account_id, type) 唯一索引，而一次 SaveChanges 内新增先于删除执行，

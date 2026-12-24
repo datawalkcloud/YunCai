@@ -1,3 +1,4 @@
+using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.SharedKernel.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +15,7 @@ namespace YunCai.Modules.AccountSets.Infrastructure
             _context = context;
         }
 
-        /// <summary>清空账套全部业务数据。科目：删除非预置科目（预置科目保留但清零期初余额）。</summary>
+        /// <summary>清空账套全部业务数据。科目：删除非预置科目（预置科目保留但清零期初余额 / 数量 / 累计），辅助期初明细行整表清空。</summary>
         public async Task<IReadOnlyDictionary<string, int>> WipeBusinessDataAsync(Guid accountSetId, CancellationToken cancellationToken = default)
         {
             var wiped = new Dictionary<string, int>();
@@ -36,6 +37,11 @@ namespace YunCai.Modules.AccountSets.Infrastructure
             wiped["收支类别"] = await _context.EntryCategories.Where(c => c.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["辅助核算档案"] = await _context.AssistItems.Where(a => a.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
 
+            // 辅助核算期初明细行随业务数据一并清空（科目行本身由下面的删除 / 清零处理）。
+            wiped["辅助期初明细"] = await _context.Set<AccountOpeningAssistLine>()
+                .Where(l => l.AccountSetId == accountSetId)
+                .ExecuteDeleteAsync(cancellationToken);
+
             // 科目：预置科目保留并清零期初余额；非预置（新增）科目删除。
             var accounts = await _context.Accounts
                 .Where(a => a.AccountSetId == accountSetId)
@@ -44,9 +50,17 @@ namespace YunCai.Modules.AccountSets.Infrastructure
             wiped["非预置科目"] = await _context.Accounts
                 .Where(a => a.AccountSetId == accountSetId && !a.IsPreset)
                 .ExecuteDeleteAsync(cancellationToken);
+            await _context.Set<AccountCurrency>().Where(c => presetIds.Contains(c.AccountId))
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.ForeignAmount, 0m)
+                    .SetProperty(c => c.ExchangeRate, 0m).SetProperty(c => c.ConvertType, 0), cancellationToken);
+            // 保留科目设置，清空期初金额、数量和累计。
             await _context.Accounts
                 .Where(a => a.AccountSetId == accountSetId && presetIds.Contains(a.Id))
-                .ExecuteUpdateAsync(s => s.SetProperty(a => a.OpeningBalance, 0m), cancellationToken);
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(a => a.OpeningBalance, 0m)
+                    .SetProperty(a => a.OpeningQuantity, 0m)
+                    .SetProperty(a => a.OpeningDebitAccum, (decimal?)null)
+                    .SetProperty(a => a.OpeningCreditAccum, (decimal?)null), cancellationToken);
 
             return wiped;
         }

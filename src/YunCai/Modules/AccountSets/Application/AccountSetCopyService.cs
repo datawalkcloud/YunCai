@@ -1,4 +1,5 @@
 using YunCai.Modules.AccountSets.Domain;
+using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.AccountSets.Infrastructure;
 using YunCai.Modules.Auditing.Application;
 using YunCai.SharedKernel.Infrastructure.Data;
@@ -40,7 +41,7 @@ namespace YunCai.Modules.AccountSets.Application
         private static readonly string[] OrderedTables =
         {
             "accounts", "currencies", "voucher_words", "entry_categories", "assist_categories", "assist_columns",
-            "assist_items", "account_assist_types", "account_currencies", "fixed_asset_categories",
+            "assist_items", "account_assist_types", "account_currencies", "account_opening_assist_lines", "fixed_asset_categories",
             "fixed_asset_voucher_settings", "salary_voucher_settings", "employees", "insurance_items",
             "employee_insurances", "voucher_templates", "voucher_template_lines", "closing_templates",
             "closing_template_lines", "cash_flow_formulas", "custom_reports", "archive_categories", "journals",
@@ -322,6 +323,8 @@ namespace YunCai.Modules.AccountSets.Application
             var result = new List<string>();
             foreach (var table in OrderedTables)
             {
+                if (mode == AccountSetCopyMode.Basic && table == "account_opening_assist_lines")
+                    continue;
                 if (mode != AccountSetCopyMode.Full && HistoryTables.Contains(table))
                 {
                     continue;
@@ -451,6 +454,20 @@ namespace YunCai.Modules.AccountSets.Application
                     }
                 }
 
+                if (table == "account_opening_assist_lines")
+                {
+                    Guid Remap(string source, Guid id) =>
+                        idMaps.TryGetValue(source, out var ids) && ids.TryGetValue(id, out var mapped)
+                            ? mapped : throw new AccountSetCopyException("辅助期初引用的科目、币别或档案未复制，请检查源数据并勾选往来档案。");
+
+                    row["account_id"] = Remap("accounts", (Guid)row["account_id"]!);
+                    if (row["currency_id"] is Guid currency && currency != OpeningAssistCombo.LocalCurrencyId)
+                        row["currency_id"] = Remap("currencies", currency);
+                    var items = OpeningAssistCombo.Parse((string)row["combo_key"]!);
+                    row["combo_key"] = OpeningAssistCombo.Normalize(items.Select(r =>
+                        r with { ItemId = Remap("assist_items", r.ItemId) }));
+                }
+
                 // 基础资料模式抹掉期初，得到干净的新账；带期初 / 完整保留。
                 // accounts 除期初余额/数量外，还有本年累计借贷（opening_debit_accum / opening_credit_accum），一并清零避免新账带旧累计额。
                 if (mode == AccountSetCopyMode.Basic)
@@ -467,6 +484,12 @@ namespace YunCai.Modules.AccountSets.Application
                         {
                             row["opening_credit_accum"] = null;
                         }
+                    }
+                    else if (table == "account_currencies")
+                    {
+                        row["foreign_amount"] = 0m;
+                        row["exchange_rate"] = 0m;
+                        row["convert_type"] = 0;
                     }
                     else if (table == "journals")
                     {

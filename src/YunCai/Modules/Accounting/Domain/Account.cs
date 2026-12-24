@@ -265,6 +265,10 @@ namespace YunCai.Modules.Accounting.Domain
         /// </summary>
         public void SetQuantityAccounting(bool isEnabled, string? unit = null)
         {
+            if (IsQuantityAccounted && (!isEnabled || unit?.Trim() != Unit)
+                && (OpeningQuantity != 0 || _openingAssistLines.Any(l => l.OpeningQuantity != 0)))
+                throw new InvalidOperationException("科目已有期初数量，请先清理期初数量再停用或更换计量单位。");
+
             if (!isEnabled)
             {
                 IsQuantityAccounted = false;
@@ -295,6 +299,8 @@ namespace YunCai.Modules.Accounting.Domain
         public void SetForeignCurrencyAccounting(bool isEnabled, IEnumerable<Guid>? currencyIds = null)
         {
             // 关闭只需清列表，不要求传币别；判空必须放在开启分支之后，否则 SetForeignCurrencyAccounting(false) 直接抛 ArgumentNullException。
+            if (_openingAssistLines.Any(l => l.CurrencyId != Guid.Empty && (!isEnabled || currencyIds?.Contains(l.CurrencyId) != true)))
+                throw new InvalidOperationException("该币别已用于辅助期初，请先清理对应明细。");
             if (_currencies.Any(c => c.ForeignAmount != 0 && (!isEnabled || currencyIds?.Contains(c.CurrencyId) != true)))
                 throw new InvalidOperationException("请先清空要移除币别的外币期初余额。");
             if (!isEnabled)
@@ -381,6 +387,26 @@ namespace YunCai.Modules.Accounting.Domain
 
             OpeningDebitAccum = debitAccum;
             OpeningCreditAccum = creditAccum;
+        }
+
+        /// <summary>启用前累计按明细汇总，未拆分的旧账沿用科目值。未知与已确认零发生分开处理。</summary>
+        public (decimal? Debit, decimal? Credit) OpeningFlows()
+        {
+            if (_openingAssistLines.Count == 0)
+                return (OpeningDebitAccum, OpeningCreditAccum);
+
+            // 空白占位行不应令已录全的累计变为未知。
+            var lines = _openingAssistLines.Where(l => l.HasData || l.DebitAccum.HasValue || l.CreditAccum.HasValue).ToList();
+            return (lines.Count > 0 && lines.All(l => l.DebitAccum.HasValue) ? lines.Sum(l => l.DebitAccum) : null,
+                    lines.Count > 0 && lines.All(l => l.CreditAccum.HasValue) ? lines.Sum(l => l.CreditAccum) : null);
+        }
+
+        /// <summary>启用年度年初净额，借正贷负。缺少任一累计时兼容旧账的启用期初口径。</summary>
+        public decimal YearOpeningNet()
+        {
+            var net = Direction == BalanceDirection.Debit ? OpeningBalance : -OpeningBalance;
+            var (debit, credit) = OpeningFlows();
+            return net - ((debit - credit) ?? 0m);
         }
 
         /// <summary>启用科目。</summary>

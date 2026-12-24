@@ -24,6 +24,8 @@ namespace YunCai.Modules.Accounting.Infrastructure
             return _context.Accounts
                 .Include(a => a.AssistTypes)
                 .Include(a => a.Currencies)
+                .Include(a => a.OpeningAssistLines)
+                .AsSplitQuery()
                 .SingleOrDefaultAsync(a => a.AccountSetId == accountSetId && a.Id == id, cancellationToken);
         }
 
@@ -46,6 +48,7 @@ namespace YunCai.Modules.Accounting.Infrastructure
                 .Include(a => a.AssistTypes)
                 .Include(a => a.Currencies)
                 .Include(a => a.OpeningAssistLines)
+                .AsSplitQuery()
                 .Where(a => a.AccountSetId == accountSetId)
                 .OrderBy(a => a.Code)
                 .ToListAsync(cancellationToken);
