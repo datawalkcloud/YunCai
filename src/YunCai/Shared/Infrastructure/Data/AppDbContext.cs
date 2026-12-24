@@ -115,6 +115,9 @@ namespace YunCai.SharedKernel.Infrastructure.Data
         /// <summary>账套角色（预置 + 自建），权限以「模块.操作」键文本保存。</summary>
         public DbSet<AccountSetRole> AccountSetRoles { get; set; } = null!;
 
+        /// <summary>账套成员邀请（手机号邀请 + 自助接受设密）。</summary>
+        public DbSet<AccountSetInvitation> AccountSetInvitations { get; set; } = null!;
+
         public DbSet<Invoice> Invoices { get; set; } = null!;
 
         public DbSet<InvoiceLine> InvoiceLines { get; set; } = null!;
@@ -1282,6 +1285,33 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsRequired();
 
                 entity.HasIndex(e => new { e.AccountSetId, e.Name }).IsUnique();
+
+                entity.HasOne<AccountSet>()
+                      .WithMany()
+                      .HasForeignKey(e => e.AccountSetId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<AccountSetInvitation>(entity =>
+            {
+                entity.ToTable("account_set_invitations");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.Phone).HasColumnName("phone").IsRequired().HasMaxLength(20);
+                entity.Property(e => e.Name).HasColumnName("name").IsRequired().HasMaxLength(20);
+                entity.Property(e => e.Email).HasColumnName("email").HasMaxLength(100);
+                entity.Property(e => e.RoleId).HasColumnName("role_id").IsRequired();
+                entity.Property(e => e.Token).HasColumnName("token").IsRequired().HasMaxLength(64);
+                entity.Property(e => e.Status).HasColumnName("status").HasConversion<int>().IsRequired();
+                entity.Property(e => e.InvitedBy).HasColumnName("invited_by").HasMaxLength(32);
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+                entity.Property(e => e.ExpiresAt).HasColumnName("expires_at").IsRequired();
+                entity.Property(e => e.AcceptedAt).HasColumnName("accepted_at");
+
+                entity.HasIndex(e => e.Token).IsUnique();
+                entity.HasIndex(e => new { e.AccountSetId, e.Phone });
 
                 entity.HasOne<AccountSet>()
                       .WithMany()

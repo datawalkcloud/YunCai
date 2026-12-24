@@ -24,6 +24,7 @@ import {
     CurrenciesApi,
     MembersApi,
     OperationLogsApi,
+    InvitationsApi,
     ReinitApi,
     ReportsApi,
     RolesApi,
@@ -32,6 +33,8 @@ import {
     type AccountDto,
     type AccountSetMemberDto,
     type AccountSetRoleDto,
+    type AccountSetInvitationDto,
+    type CreateInvitationRequest,
     type BackupRestoreResultDto,
     type CurrencyDto,
     type FinancialSummaryDto,
@@ -950,9 +953,24 @@ const ACTION_LABELS: Record<string, string> = {
     export: "导出",
     print: "打印",
     execute: "操作",
+    // P2 敏感操作
+    unpost: "反过账",
+    view_detail: "查看明细",
+    close: "结账",
+    reopen: "反结账",
+    unreverse: "撤销结转",
+    login: "税局登录",
+    declare: "纳税申报",
+    pay: "缴款",
+    restore: "数据恢复",
 };
-const ACTION_ORDER = ["view", "edit", "delete", "import", "export", "print", "execute"];
+const NORMAL_ACTION_ORDER = ["view", "edit", "delete", "import", "export", "print"];
 const actionLabel = (key: string) => ACTION_LABELS[key] ?? key;
+/** 模块内某敏感动作是否被「编辑」隐含（对应后端 ExtraImplies：该模块存在 edit 时，edit⇒其敏感项）。 */
+const isImpliedByEdit = (module: PermissionModuleDto, actionKey: string) =>
+    (module.actions ?? []).some((a) => a.key === "edit") &&
+    (module.actions ?? []).some((a) => a.key === actionKey && a.sensitive);
+
 
 /** 把权限键还原为「模块 · 动作」清单，按目录顺序展示，用于查看角色权限 / 变更预览。 */
 function describePerms(catalog: PermissionModuleDto[], keys: string[]): string[] {
@@ -994,6 +1012,10 @@ export function Permission() {
     const [onlyGranted, setOnlyGranted] = useState(false);
     const [roleSaving, setRoleSaving] = useState(false);
     const [preview, setPreview] = useState<{ added: string[]; removed: string[] } | null>(null);
+    const [invitations, setInvitations] = useState<AccountSetInvitationDto[]>([]);
+    const [inviteOpen, setInviteOpen] = useState(false);
+    const [inviteForm] = Form.useForm();
+    const [inviteSaving, setInviteSaving] = useState(false);
 
     const load = useCallback(async () => {
         if (!accountSetId) return;
@@ -1007,7 +1029,51 @@ export function Permission() {
         } finally {
             setLoading(false);
         }
+        // 待接受邀请仅管理员可见；非管理员会 403，静默忽略。
+        try {
+            const invs = await new InvitationsApi(apiConfig(token)).accountsetsAccountSetIdInvitationsGet({ accountSetId, pendingOnly: true });
+            setInvitations(invs);
+        } catch {
+            setInvitations([]);
+        }
     }, [accountSetId, token]);
+
+    async function submitInvite() {
+        const v = await inviteForm.validateFields().catch(() => null);
+        if (!v) return;
+        setInviteSaving(true);
+        try {
+            const body: CreateInvitationRequest = { phone: String(v.phone).trim(), name: String(v.name).trim(), email: String(v.email ?? "").trim() || undefined, roleId: v.roleId };
+            const created = await new InvitationsApi(apiConfig(token)).accountsetsAccountSetIdInvitationsPost({ accountSetId, createInvitationRequest: body });
+            setInvitations((prev) => [created, ...prev]);
+            setInviteOpen(false);
+            inviteForm.resetFields();
+            setToast(`已向 ${created.phone} 发出邀请，请把接受链接发给 TA。`);
+        } catch (err) {
+            setToast(await apiErrorMessage(err, "发送邀请失败。"));
+        } finally {
+            setInviteSaving(false);
+        }
+    }
+
+    async function cancelInvite(id: string) {
+        try {
+            await new InvitationsApi(apiConfig(token)).accountsetsAccountSetIdInvitationsIdDelete({ accountSetId, id });
+            setInvitations((prev) => prev.filter((i) => i.id !== id));
+        } catch (err) {
+            setToast(await apiErrorMessage(err, "撤销邀请失败。"));
+        }
+    }
+
+    const inviteAcceptUrl = (tk?: string) => `${window.location.origin}/invite/${tk ?? ""}`;
+    async function copyInviteLink(tk?: string) {
+        try {
+            await navigator.clipboard.writeText(inviteAcceptUrl(tk));
+            setToast("接受链接已复制。");
+        } catch {
+            setToast("复制失败，请手动复制接受链接。");
+        }
+    }
 
     useEffect(() => {
         void load();
@@ -1110,11 +1176,22 @@ export function Permission() {
 
     const cols = useMemo(() => {
         const present = new Set<string>();
-        for (const m of catalog) for (const a of m.actions ?? []) present.add(a.key ?? "");
-        const ordered = ACTION_ORDER.filter((k) => present.has(k));
-        const extras = [...present].filter((k) => k && !ACTION_ORDER.includes(k));
+        for (const m of catalog) for (const a of m.actions ?? []) if (!a.sensitive) present.add(a.key ?? "");
+        const ordered = NORMAL_ACTION_ORDER.filter((k) => present.has(k));
+        const extras = [...present].filter((k) => k && !NORMAL_ACTION_ORDER.includes(k));
         return [...ordered, ...extras].map((k) => ({ key: k, label: actionLabel(k) }));
     }, [catalog]);
+
+    // 敏感操作：目录中标记 sensitive 的动作，单独成区（浅橙提示、不参与普通全选）。
+    const sensitiveGroups = useMemo(() => {
+        const out: { module: PermissionModuleDto; actions: { key: string; label: string }[] }[] = [];
+        for (const m of catalog) {
+            const acts = (m.actions ?? []).filter((a) => a.sensitive).map((a) => ({ key: a.key ?? "", label: a.name ?? actionLabel(a.key ?? "") }));
+            if (acts.length) out.push({ module: m, actions: acts });
+        }
+        return out;
+    }, [catalog]);
+
 
     const selectedRole = roles.find((r) => r.id === selectedRoleId) ?? null;
     const isAdminRole = Boolean(selectedRole?.isAdmin);
@@ -1224,20 +1301,42 @@ export function Permission() {
     }, [catalog, permSearch, onlyGranted, matrix]);
 
     const toggleCell = (moduleKey: string, actionKey: string, checked: boolean) => {
-        const k = `${moduleKey}.${actionKey}`;
+        const module = catalog.find((m) => m.key === moduleKey);
+        const hasView = (module?.actions ?? []).some((a) => a.key === "view");
         setMatrix((prev) => {
             const next = new Set(prev);
-            if (checked) next.add(k);
-            else next.delete(k);
+            const k = `${moduleKey}.${actionKey}`;
+            if (checked) {
+                next.add(k);
+                // 依赖：授予任一写操作隐含查看。
+                if (hasView && actionKey !== "view") next.add(`${moduleKey}.view`);
+            } else {
+                next.delete(k);
+                // 取消查看：连带移除该模块其它普通动作（它们本应隐含查看）。
+                if (actionKey === "view" && hasView) {
+                    for (const a of module?.actions ?? []) {
+                        if (!a.sensitive && a.key !== "view") next.delete(`${moduleKey}.${a.key}`);
+                    }
+                }
+            }
             return next;
         });
     };
 
     const toggleRow = (moduleKey: string, checked: boolean) => {
-        const keys = (catalog.find((m) => m.key === moduleKey)?.actions ?? []).map((a) => `${moduleKey}.${a.key}`);
+        const module = catalog.find((m) => m.key === moduleKey);
+        const keys = (module?.actions ?? []).filter((a) => !a.sensitive).map((a) => `${moduleKey}.${a.key}`);
+        const hasView = (module?.actions ?? []).some((a) => a.key === "view");
         setMatrix((prev) => {
             const next = new Set(prev);
             keys.forEach((k) => (checked ? next.add(k) : next.delete(k)));
+            // 敏感项随普通项整体勾选而联动（与校验层 Covers 的 edit⇒敏感 一致）。
+            if (checked && (module?.actions ?? []).some((a) => a.key === "edit")) {
+                for (const a of module?.actions ?? []) if (a.sensitive) next.add(`${moduleKey}.${a.key}`);
+            } else if (!checked) {
+                for (const a of module?.actions ?? []) if (a.sensitive) next.delete(`${moduleKey}.${a.key}`);
+            }
+            void hasView;
             return next;
         });
     };
@@ -1246,15 +1345,21 @@ export function Permission() {
         setMatrix((prev) => {
             const next = new Set(prev);
             visibleRows.forEach((m) => {
-                if ((m.actions ?? []).some((a) => a.key === actionKey)) {
+                if ((m.actions ?? []).some((a) => a.key === actionKey && !a.sensitive)) {
                     const k = `${m.key}.${actionKey}`;
-                    if (checked) next.add(k);
-                    else next.delete(k);
+                    const hasView = (m.actions ?? []).some((a) => a.key === "view");
+                    if (checked) {
+                        next.add(k);
+                        if (hasView && actionKey !== "view") next.add(`${m.key}.view`);
+                    } else {
+                        next.delete(k);
+                    }
                 }
             });
             return next;
         });
     };
+
 
     function requestSaveRole() {
         if (isAdminRole) return;
@@ -1339,15 +1444,16 @@ export function Permission() {
     const accountSetName = accountSet?.companyName || accountSet?.name || "—";
 
     const rowState = (m: PermissionModuleDto) => {
-        const acts = (m.actions ?? []).map((a) => a.key ?? "");
+        const acts = (m.actions ?? []).filter((a) => !a.sensitive).map((a) => a.key ?? "");
         const sel = acts.filter((k) => matrix.has(`${m.key}.${k}`)).length;
         return { sel, total: acts.length, all: acts.length > 0 && sel === acts.length, some: sel > 0 && sel < acts.length };
     };
     const colState = (actionKey: string) => {
-        const mods = visibleRows.filter((m) => (m.actions ?? []).some((a) => a.key === actionKey));
+        const mods = visibleRows.filter((m) => (m.actions ?? []).some((a) => a.key === actionKey && !a.sensitive));
         const sel = mods.filter((m) => matrix.has(`${m.key}.${actionKey}`)).length;
         return { sel, total: mods.length, all: mods.length > 0 && sel === mods.length, some: sel > 0 && sel < mods.length };
     };
+
     const drawerRoleId = (Form.useWatch("roleId", memberForm) as string | undefined) ?? "";
     const drawerRole = roles.find((r) => r.id === drawerRoleId) ?? null;
 
@@ -1411,6 +1517,7 @@ export function Permission() {
                             ]}
                         />
                         <div className="flex-1" />
+                        <Btn onClick={() => setInviteOpen(true)}>邀请成员</Btn>
                         <Btn variant="primary" onClick={openAddMember}>
                             + 添加成员
                         </Btn>
@@ -1504,6 +1611,32 @@ export function Permission() {
                         <span className="text-(--warn-icon)">⚠</span>
                         成员按角色共享同一账套数据；创建者固定为账套管理员，不可停用或移出。
                     </div>
+
+                    {invitations.length > 0 && (
+                        <div className="mt-6">
+                            <div className="mb-2 text-[13px] font-medium text-(--foreground)">待接受邀请（{invitations.length}）</div>
+                            <div className="flex flex-col gap-2">
+                                {invitations.map((inv) => (
+                                    <div key={inv.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-(--border) px-4 py-2.5 text-[13px]">
+                                        <span className="font-medium text-(--foreground)">{inv.name}</span>
+                                        <span className="text-(--muted-foreground)">{inv.phone}</span>
+                                        <span className="rounded bg-(--brand-soft) px-1.5 py-0.5 text-[12px] text-(--brand)">{inv.roleName}</span>
+                                        {inv.expired ? (
+                                            <span className="text-[12px] text-(--danger)">已过期</span>
+                                        ) : (
+                                            <span className="text-[12px] text-(--muted-foreground)">
+                                                {inv.expiresAt ? inv.expiresAt.toLocaleDateString("zh-CN") : "—"} 前有效
+                                            </span>
+                                        )}
+                                        <div className="flex-1" />
+                                        <LinkAction onClick={() => void copyInviteLink(inv.token)}>复制接受链接</LinkAction>
+                                        <LinkAction danger onClick={() => void cancelInvite(inv.id ?? "")}>撤销</LinkAction>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="mt-2 text-[12px] text-(--muted-foreground)">被邀请人打开链接后，用该手机号验证码登录即可自助接受并设置密码，无需代设密码。</div>
+                        </div>
+                    )}
                 </div>
             ) : (
                 <div className="flex min-h-[540px] gap-0 py-1">
@@ -1666,6 +1799,48 @@ export function Permission() {
                                     </table>
                                 </div>
 
+                                {(() => {
+                                    const q = permSearch.trim();
+                                    const groups = sensitiveGroups.filter(({ module, actions }) => {
+                                        if (q && !((module.name ?? "").includes(q) || (module.key ?? "").includes(q))) return false;
+                                        if (onlyGranted && !actions.some((a) => matrix.has(`${module.key}.${a.key}`))) return false;
+                                        return true;
+                                    });
+                                    if (groups.length === 0) return null;
+                                    return (
+                                        <div className="mt-3 rounded-lg border border-(--warn-border) bg-(--warn-bg) px-3 py-2">
+                                            <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-(--foreground)">
+                                                <span className="text-(--warn-icon)">⚠</span>敏感操作
+                                                <span className="text-[12px] font-normal text-(--warn-text)">不参与普通全选；被「编辑」隐含的项不可单独取消，如需收回请先去掉编辑权限。</span>
+                                            </div>
+                                            <div className="flex flex-col gap-1.5">
+                                                {groups.map(({ module, actions }) => (
+                                                    <div key={module.key} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                                                        <span className="w-[120px] shrink-0 text-[13px] text-(--foreground)">{module.name}</span>
+                                                        {actions.map((a) => {
+                                                            const key = `${module.key}.${a.key}`;
+                                                            const derived = isImpliedByEdit(module, a.key) && matrix.has(`${module.key}.edit`);
+                                                            const checked = derived || matrix.has(key);
+                                                            return (
+                                                                <Checkbox
+                                                                    key={key}
+                                                                    className="text-[13px]"
+                                                                    checked={checked}
+                                                                    disabled={isAdminRole || derived}
+                                                                    onChange={(e) => toggleCell(module.key ?? "", a.key, e.target.checked)}
+                                                                >
+                                                                    {a.label}
+                                                                    {derived && <span className="ml-1 text-[11px] text-(--warn-text)">（编辑隐含）</span>}
+                                                                </Checkbox>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
+
                                 {!isAdminRole && (
                                     <div className="mt-3 flex items-center justify-between">
                                         <div>
@@ -1780,7 +1955,50 @@ export function Permission() {
                 </div>
             </Drawer>
 
-            {/* 查看角色完整权限（只读） */}
+            {/* 邀请成员抽屉 */}
+            <Drawer
+                title="邀请成员"
+                placement="right"
+                width={480}
+                open={inviteOpen}
+                onClose={() => setInviteOpen(false)}
+                destroyOnHidden
+            >
+                <Form form={inviteForm} layout="vertical" className="text-[13px]">
+                    <div className="mb-2 text-[13px] font-medium text-(--foreground)">被邀请人</div>
+                    <Form.Item label="姓名" name="name" rules={[{ required: true, whitespace: true, message: "请填写姓名" }]}>
+                        <Input placeholder="请输入姓名" maxLength={20} />
+                    </Form.Item>
+                    <Form.Item
+                        label="手机号"
+                        name="phone"
+                        rules={[
+                            { required: true, message: "请填写 11 位手机号" },
+                            { validator: (_, v) => (!v || /^1\d{10}$/.test(String(v)) ? Promise.resolve() : Promise.reject(new Error("手机号需为 11 位数字且以 1 开头"))) },
+                        ]}
+                    >
+                        <Input placeholder="被邀请人登录手机号" maxLength={11} />
+                    </Form.Item>
+                    <Form.Item label="邮箱" name="email">
+                        <Input placeholder="选填" />
+                    </Form.Item>
+                    <div className="mb-2 mt-2 text-[13px] font-medium text-(--foreground)">分配角色</div>
+                    <Form.Item name="roleId" rules={[{ required: true, message: "请选择角色" }]}>
+                        <AntSelect placeholder="请选择角色" options={roleOptions} className="w-full" />
+                    </Form.Item>
+                    <div className="rounded-lg border border-(--border) bg-(--muted) px-4 py-3 text-[12.5px] leading-5 text-(--muted-foreground)">
+                        被邀请人将收到接受链接，用该手机号验证码登录（未注册会自动建号）后自助接受并设置密码，无需你代为设置。邀请 7 天内有效。
+                    </div>
+                </Form>
+                <div className="flex items-center justify-end gap-2 border-t border-(--border) pt-4">
+                    <Btn onClick={() => setInviteOpen(false)}>取消</Btn>
+                    <Btn variant="primary" disabled={inviteSaving} onClick={() => void submitInvite()}>
+                        {inviteSaving ? "发送中…" : "发送邀请"}
+                    </Btn>
+                </div>
+            </Drawer>
+
+
             {viewRole && (
                 <Dialog
                     title={`角色权限：${viewRole.name}`}

@@ -5,6 +5,7 @@ import type { ComponentType, ReactNode } from "react";
 import NoAccountSetGuide from "@/pages/onboarding";
 import { PrivacyPage, TermsPage } from "@/pages/legal";
 import LoginPage from "@/pages/login";
+import InviteAcceptPage from "@/pages/invite";
 import DashboardLayout from "@/components/layout/dashboard/DashboardLayout";
 import AdminLayout from "@/components/layout/admin/AdminLayout";
 import { ContentErrorElement, ErrorBoundary, RouteErrorElement } from "@/components/error/ErrorBoundary";
@@ -293,6 +294,19 @@ const router = createBrowserRouter([
             { path: "tickets", ...lazyRoute(() => import("./groups/admin"), "AdminTickets") },
             { path: "tickets/:ticketId", ...lazyRoute(() => import("./groups/admin"), "AdminTicketDetail") },
         ],
+    },
+    {
+        // 被邀请人接受邀请：需登录（未登录跳登录并带来源，登录后回到本页继续接受）。
+        path: "/invite/:token",
+        element: (
+            <ErrorBoundary>
+                <RequireAuth>
+                    <InviteAcceptPage />
+                </RequireAuth>
+            </ErrorBoundary>
+        ),
+        errorElement: <RouteErrorElement />,
+        hydrateFallbackElement: <AppLoading />,
     },
     {
         // 独立登录页：表单在登录页内完成，登录成功后由 RedirectIfAuthed 依据

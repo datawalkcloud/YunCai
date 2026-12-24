@@ -213,6 +213,8 @@ builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.IAccountSetMem
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Domain.IAccountSetRoleRepository, YunCai.Modules.AccountSets.Infrastructure.AccountSetRoleRepository>();
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.RoleService>();
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.MemberService>();
+builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.IAccountSetInvitationRepository, YunCai.Modules.AccountSets.Infrastructure.AccountSetInvitationRepository>();
+builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.InvitationService>();
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Api.AccountSetAccessFilter>();
 // 税局密码加解密只依赖配置，无状态，做成单例避免每次请求重派密钥。
 builder.Services.AddSingleton<YunCai.Modules.AccountSets.Application.ITaxCredentialProtector, YunCai.Modules.AccountSets.Infrastructure.AesTaxCredentialProtector>();
