@@ -54,6 +54,18 @@ namespace YunCai.Modules.Accounting.Infrastructure
                 .ToListAsync(cancellationToken);
         }
 
+        public async Task<IReadOnlyList<Account>> GetAllForDisplayAsync(Guid accountSetId, CancellationToken cancellationToken = default)
+        {
+            return await _context.Accounts
+                .AsNoTracking()
+                .Include(a => a.AssistTypes)
+                .Include(a => a.Currencies)
+                .AsSplitQuery()
+                .Where(a => a.AccountSetId == accountSetId)
+                .OrderBy(a => a.Code)
+                .ToListAsync(cancellationToken);
+        }
+
         public async Task<IReadOnlyList<Account>> GetChildrenAsync(Guid accountSetId, Guid? parentId, CancellationToken cancellationToken = default)
         {
             return await _context.Accounts

@@ -1,4 +1,5 @@
 using YunCai.Modules.Accounting.Domain;
+using YunCai.Modules.Assist.Domain;
 
 namespace YunCai.Modules.Accounting.Application
 {
@@ -31,6 +32,12 @@ namespace YunCai.Modules.Accounting.Application
         /// <summary>外币核算可选的币别标识（未开启时为空集合）。</summary>
         public IReadOnlyList<Guid> CurrencyIds { get; init; } = [];
 
+        /// <summary>
+        /// 该科目已挂的辅助核算维度（未设置时为空集合）。随列表与详情一次返回，
+        /// 调用方无需再逐科目回读「科目辅助维度」接口。
+        /// </summary>
+        public IReadOnlyList<AccountAssistTypeSettingDto> AssistTypes { get; init; } = [];
+
         public BalanceDirection Direction { get; init; }
 
         public Guid? ParentId { get; init; }
@@ -58,6 +65,10 @@ namespace YunCai.Modules.Accounting.Application
             Unit = account.Unit,
             IsForeignCurrencyAccounted = account.IsForeignCurrencyAccounted,
             CurrencyIds = account.Currencies.Select(c => c.CurrencyId).ToList(),
+            AssistTypes = account.AssistTypes
+                .OrderBy(a => a.Type)
+                .Select(AccountAssistTypeSettingDto.FromDomain)
+                .ToList(),
             Direction = account.Direction,
             ParentId = account.ParentId,
             Level = account.Level,
@@ -65,6 +76,22 @@ namespace YunCai.Modules.Accounting.Application
             IsEnabled = account.IsEnabled,
             Mnemonic = account.Mnemonic,
             OpeningBalance = account.OpeningBalance,
+        };
+    }
+
+    /// <summary>科目已挂的辅助核算维度（类别 + 制单是否必录），用于科目响应回显。</summary>
+    public sealed class AccountAssistTypeSettingDto
+    {
+        /// <summary>辅助核算类别。</summary>
+        public AssistType Type { get; init; }
+
+        /// <summary>制单时该维度是否必录。</summary>
+        public bool IsRequired { get; init; }
+
+        public static AccountAssistTypeSettingDto FromDomain(AccountAssistType setting) => new()
+        {
+            Type = setting.Type,
+            IsRequired = setting.IsRequired,
         };
     }
 

@@ -22,8 +22,8 @@ namespace YunCai.Modules.Accounting.Application
 
     /// <summary>
     /// 科目期初下的辅助明细行（虚拟子行）：展示用编码/名称由前端按科目编码 + 档案编码拼接。
-    /// 年初余额由服务端按「借方科目＝期初－借方累计＋贷方累计；贷方科目＝期初＋借方累计－贷方累计」反算，
-    /// 累计为 null（未知）时年初余额返回 null，前端显示「待补录」。
+    /// 年初余额由服务端按「借方科目＝期初＋贷方累计－借方累计；贷方科目＝期初＋借方累计－贷方累计」反算，
+    /// 累计留空按 0 计；年初启用（1 月）时累计锁定为零，年初余额即期初余额。
     /// </summary>
     public sealed class OpeningAssistRowDto
     {
@@ -49,13 +49,13 @@ namespace YunCai.Modules.Accounting.Application
 
         public decimal OpeningQuantity { get; init; }
 
-        /// <summary>借方累计；null＝未知（年初待补录）。</summary>
+        /// <summary>借方累计；null＝未填写（按 0 参与年初反算）。</summary>
         public decimal? DebitAccum { get; init; }
 
-        /// <summary>贷方累计；null＝未知。</summary>
+        /// <summary>贷方累计；null＝未填写（按 0 参与年初反算）。</summary>
         public decimal? CreditAccum { get; init; }
 
-        /// <summary>年初余额（反算）；累计未知时为 null。</summary>
+        /// <summary>年初余额（反算）。</summary>
         public decimal? YearOpeningBalance { get; init; }
 
         /// <summary>乐观并发版本；保存时回传。</summary>
@@ -100,7 +100,7 @@ namespace YunCai.Modules.Accounting.Application
         /// <summary>科目行贷方累计（同上）。</summary>
         public decimal? CreditAccum { get; init; }
 
-        /// <summary>辅助明细子行（仅辅助核算末级科目返回；未配置明细时返回一条「未录入辅助核算」空组合行）。</summary>
+        /// <summary>辅助明细子行（仅辅助核算末级科目返回；无持久明细时，实际历史数据以未录入辅助核算行返回）。</summary>
         public IReadOnlyList<OpeningAssistRowDto> AssistRows { get; init; } = Array.Empty<OpeningAssistRowDto>();
 
         /// <summary>是否存在尚未分配完的辅助余额（必填维度未指定 / 科目总额与明细合差不一致）。</summary>
@@ -118,7 +118,7 @@ namespace YunCai.Modules.Accounting.Application
         /// <summary>贷方列示金额（净额为贷方时）。</summary>
         public decimal Credit { get; init; }
 
-        /// <summary>年初余额（与期初页的「年初余额」列一致）。</summary>
+        /// <summary>年初余额（与期初页的「年初余额」列一致；由期初与累计反算，不手工录入）。</summary>
         public decimal YearOpeningBalance { get; init; }
     }
 
@@ -172,6 +172,9 @@ namespace YunCai.Modules.Accounting.Application
 
         /// <summary>已有行的期望版本；新增行传 null。不一致则拒绝（并发覆盖）。</summary>
         public int? ExpectedVersion { get; init; }
+
+        /// <summary>显式删除已有明细，必须提供该行标识与期望版本。</summary>
+        public bool Delete { get; init; }
     }
 
     /// <summary>批量保存期初余额请求。</summary>

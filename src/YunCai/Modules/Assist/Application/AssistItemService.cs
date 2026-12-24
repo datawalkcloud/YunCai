@@ -44,6 +44,28 @@ namespace YunCai.Modules.Assist.Application
         public async Task<IReadOnlyList<AssistCategoryDto>> GetCategoriesAsync(Guid accountSetId, CancellationToken cancellationToken = default)
             => await _categoryService.GetListAsync(accountSetId, cancellationToken);
 
+        public async Task<IReadOnlyList<LedgerAssistCategoryDto>> GetLedgerCategoriesAsync(Guid accountSetId, CancellationToken cancellationToken = default)
+        {
+            var accountSet = await LoadAccountSet(accountSetId, cancellationToken);
+            var names = await _categoryService.GetNamesAsync(accountSetId, cancellationToken);
+            return accountSet.EnabledAssistTypeList()
+                .OrderBy(type => (int)type)
+                .Select(type => new LedgerAssistCategoryDto((int)type, names.GetValueOrDefault((int)type, AssistTypeText.Of(type))))
+                .ToList();
+        }
+
+        public async Task<IReadOnlyList<LedgerAssistItemDto>> GetLedgerItemsAsync(
+            Guid accountSetId, AssistType type, CancellationToken cancellationToken = default)
+        {
+            var accountSet = await LoadAccountSet(accountSetId, cancellationToken);
+            if (!accountSet.EnabledAssistTypeList().Contains(type))
+            {
+                throw new AssistanceException("请选择本账套已启用的辅助核算类别。");
+            }
+            var items = await _assistItemRepository.GetByTypeAsync(accountSetId, type, cancellationToken);
+            return items.Select(item => new LedgerAssistItemDto(item.Id, item.Code, item.Name)).ToList();
+        }
+
         /// <summary>获取指定类别的全部档案（按编码排序，含非末级与已停用者，前端自行组树）。</summary>
         public async Task<IReadOnlyList<AssistItemDto>> GetAllAsync(Guid accountSetId, AssistType type, CancellationToken cancellationToken = default)
         {
@@ -284,8 +306,8 @@ namespace YunCai.Modules.Assist.Application
 
             // 自定义类别（type >= 8）不在 AssistType 枚举内，AssistTypeText.Of 只能回退为数字，
             // 这里统一用类别元数据的真实名称回填 TypeText，保证凭证侧维度标签正确。
-            var categories = await _categoryService.GetListAsync(accountSetId, cancellationToken);
-            var nameByType = categories.ToDictionary(c => c.Type, c => c.Name);
+            // 只取编号与名称：本接口是回显维度用的，不需要列定义与档案计数。
+            var nameByType = await _categoryService.GetNamesAsync(accountSetId, cancellationToken);
 
             return account.AssistTypes.Select(setting =>
             {

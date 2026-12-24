@@ -41,9 +41,10 @@ namespace YunCai.Modules.Accounting.Application
         /// <summary>获取指定账套的期初余额表（全部科目，按编码排序，含试算平衡合计）。</summary>
         public async Task<OpeningBalancesDto> GetAsync(Guid accountSetId, CancellationToken cancellationToken = default)
         {
-            await EnsureAccountSetExists(accountSetId, cancellationToken);
+            var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
+                             ?? throw new OpeningBalanceException("指定的账套不存在。");
             var accounts = await _accountRepository.GetAllWithSettingsAsync(accountSetId, cancellationToken);
-            return Build(accounts);
+            return Build(accounts, lockAccum: accountSet.StartMonth == 1);
         }
 
         /// <summary>
@@ -65,6 +66,8 @@ namespace YunCai.Modules.Accounting.Application
 
             var accounts = await _accountRepository.GetAllWithSettingsAsync(accountSetId, cancellationToken);
             var accountsById = accounts.ToDictionary(a => a.Id, a => a);
+            // 年初启用（1 月）的账套不存在「年初至启用月前」的累计发生额：累计锁定为零，年初余额即期初余额。
+            var lockAccum = accountSet.StartMonth == 1;
 
             var items = request.Items ?? [];
             var needsForeign = items.Any(i => i.ForeignBalances?.Count > 0
@@ -91,7 +94,7 @@ namespace YunCai.Modules.Accounting.Application
 
                 if (account.IsAssistAccounted)
                 {
-                    ApplyAssistAccount(account, item, currencies, assistItemIndex);
+                    ApplyAssistAccount(account, item, currencies, assistItemIndex, lockAccum);
                     continue;
                 }
 
@@ -121,7 +124,9 @@ namespace YunCai.Modules.Accounting.Application
 
                     account.SetOpeningBalance(item.Amount);
                     account.SetOpeningQuantity(item.Quantity);
-                    account.SetOpeningAccumulations(item.DebitAccum, item.CreditAccum);
+                    account.SetOpeningAccumulations(
+                        lockAccum ? null : item.DebitAccum,
+                        lockAccum ? null : item.CreditAccum);
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -130,7 +135,7 @@ namespace YunCai.Modules.Accounting.Application
             }
 
             await _accountRepository.SaveChangesAsync(cancellationToken);
-            return Build(accounts);
+            return Build(accounts, lockAccum);
         }
 
         /// <summary>
@@ -140,7 +145,8 @@ namespace YunCai.Modules.Accounting.Application
             Account account,
             OpeningBalanceItem item,
             Dictionary<Guid, Currency> currencies,
-            IReadOnlyDictionary<Guid, AssistType>? assistItemIndex)
+            IReadOnlyDictionary<Guid, AssistType>? assistItemIndex,
+            bool lockAccum)
         {
             if (item.AssistLines is null)
             {
@@ -150,28 +156,33 @@ namespace YunCai.Modules.Accounting.Application
             var configured = account.AssistTypes.Select(t => t.Type).ToHashSet();
             var required = account.AssistTypes.Where(t => t.IsRequired).Select(t => t.Type).ToList();
             var existingById = account.OpeningAssistLines.ToDictionary(l => l.Id);
-            // 保存前快照：拆分未分配残差（拆分进行中＝非零）。用它守「拆分前后总额一致」。
-            var prevTotal = account.OpeningBalance;
-            var prevResidual = account.OpeningAssistLines.Count == 0
-                ? prevTotal
-                : prevTotal - account.OpeningAssistLines.Where(l => !OpeningAssistCombo.IsEmpty(l.ComboKey)).Sum(l => l.OpeningBalance);
-            var legacy = existingById.Count == 0;
-            var previousFlows = account.OpeningFlows();
-            var previousFx = legacy
-                ? account.Currencies.ToDictionary(c => c.CurrencyId, c => c.ForeignAmount)
-                : existingById.Values.Where(l => l.CurrencyId != Guid.Empty)
-                    .GroupBy(l => l.CurrencyId).ToDictionary(g => g.Key, g => g.Sum(l => l.ForeignAmount));
-            var splitting = prevResidual != 0m || (legacy
-                ? account.OpeningQuantity != 0 || previousFlows.Debit is not (null or 0)
-                    || previousFlows.Credit is not (null or 0) || previousFx.Values.Any(v => v != 0)
-                : existingById.Values.Any(l => OpeningAssistCombo.IsEmpty(l.ComboKey) && l.HasData));
             var keepIds = new HashSet<Guid>();
-            var seenKeys = new HashSet<(Guid Currency, string Combo)>([
-                // 组合键与币别的重复检测域
-            ]);
+            var deleteIds = new HashSet<Guid>();
+            var seenKeys = new HashSet<(Guid Currency, string Combo)>();
 
             foreach (var input in item.AssistLines)
             {
+                if (input.Delete)
+                {
+                    if (input.Id is not { } deleteId || !existingById.TryGetValue(deleteId, out var target))
+                    {
+                        throw new OpeningBalanceException("存在无效的辅助明细行标识，请刷新后重试。");
+                    }
+
+                    if (input.ExpectedVersion != target.Version)
+                    {
+                        throw new OpeningBalanceException("有辅助期初明细已被他人修改，请刷新后重试。");
+                    }
+
+                    if (!seenKeys.Add((target.CurrencyId, target.ComboKey)))
+                    {
+                        throw new OpeningBalanceException("同一辅助期初明细行不能重复操作。");
+                    }
+
+                    deleteIds.Add(deleteId);
+                    continue;
+                }
+
                 var refs = (input.Assists ?? Array.Empty<AssistRefDto>())
                     .Where(a => a.ItemId != Guid.Empty)
                     .Select(a => new AssistRef((AssistType)a.Type, a.ItemId))
@@ -274,14 +285,16 @@ namespace YunCai.Modules.Accounting.Application
                 }
 
                 line.SetAmounts(local, input.Quantity);
-                line.SetAccumulations(input.DebitAccum, input.CreditAccum);
+                line.SetAccumulations(
+                    lockAccum ? null : input.DebitAccum,
+                    lockAccum ? null : input.CreditAccum);
                 line.BumpVersion();
             }
 
-            // 删除保护：本次未保留、且已有数据的明细行禁止静默删除（删除期初行，保留辅助档案）。
+            // 仅显式删除允许移除有数据的行，防止漏传明细误删余额。
             foreach (var stale in account.OpeningAssistLines.Where(l => !keepIds.Contains(l.Id)).ToList())
             {
-                if (stale.HasData)
+                if (stale.HasData && !deleteIds.Contains(stale.Id))
                 {
                     throw new OpeningBalanceException("含金额、累计、数量或外币的辅助期初明细行不能直接删除，请先清空或转移其余额。");
                 }
@@ -291,56 +304,8 @@ namespace YunCai.Modules.Accounting.Application
 
             // 科目总额/数量由明细汇总派生（按科目方向为正）。
             var total = account.OpeningAssistLines.Sum(l => l.OpeningBalance);
-            // 拆分一致性：尚有待分配残差时，只能重分配、不得改变原额（未分配应自动扣减，防重复计入）。
-            // 分配完成（残差为 0）后解除锁定，允许正常调整总额。
-            if (splitting)
-            {
-                if (total != prevTotal)
-                {
-                    throw new OpeningBalanceException(
-                        $"辅助期初拆分期间总额必须与原额一致（未分配行应随分配自动扣减）：原额 {prevTotal:0.00}，当前明细合计 {total:0.00}。");
-                }
-
-                // 超额分配：本币空组合（未分配）不得相对原总额反向，防「负未分配」自动兜底超分金额；
-                // 原总额为 0 时无方向可言，未分配非零即超额。存在外币空组合时，再防各币别空组合合计反向。
-                var emptyLines = account.OpeningAssistLines
-                    .Where(l => OpeningAssistCombo.IsEmpty(l.ComboKey))
-                    .ToList();
-                var unassignedLocal = emptyLines
-                    .Where(l => l.CurrencyId == OpeningAssistCombo.LocalCurrencyId)
-                    .Sum(l => l.OpeningBalance);
-                if (IsOverAllocated(unassignedLocal, prevTotal))
-                {
-                    throw new OpeningBalanceException(
-                        $"辅助期初已分配金额超出原额（本币差额 {unassignedLocal:0.00}，原额 {prevTotal:0.00}），请调整明细金额。");
-                }
-
-                if (emptyLines.Any(l => l.CurrencyId != OpeningAssistCombo.LocalCurrencyId))
-                {
-                    var unassignedAll = emptyLines.Sum(l => l.OpeningBalance);
-                    if (IsOverAllocated(unassignedAll, prevTotal))
-                    {
-                        throw new OpeningBalanceException(
-                            $"辅助期初已分配金额超出原额（各币别未分配合计 {unassignedAll:0.00}，原额 {prevTotal:0.00}），请调整明细金额。");
-                    }
-                }
-            }
             var totalQty = account.OpeningAssistLines.Sum(l => l.OpeningQuantity);
-            var flows = account.OpeningFlows();
-            if (splitting)
-            {
-                if (totalQty != account.OpeningQuantity)
-                    throw new OpeningBalanceException("辅助期初拆分前后的数量必须一致。");
-                if (previousFlows.Debit.HasValue && previousFlows.Debit != flows.Debit
-                    || previousFlows.Credit.HasValue && previousFlows.Credit != flows.Credit)
-                    throw new OpeningBalanceException("辅助期初拆分前后的已知借贷累计必须一致。");
-                foreach (var currency in account.Currencies)
-                {
-                    var allocated = account.OpeningAssistLines.Where(l => l.CurrencyId == currency.CurrencyId).Sum(l => l.ForeignAmount);
-                    if (allocated != previousFx.GetValueOrDefault(currency.CurrencyId))
-                        throw new OpeningBalanceException("辅助期初拆分前后各币别原币合计必须一致。");
-                }
-            }
+            var flows = account.OpeningAssistLines.Count == 0 ? (Debit: (decimal?)null, Credit: (decimal?)null) : account.OpeningFlows();
             account.SetOpeningBalance(total);
             account.SetOpeningQuantity(totalQty);
             account.SetOpeningAccumulations(flows.Debit, flows.Credit);
@@ -349,35 +314,51 @@ namespace YunCai.Modules.Accounting.Application
         }
 
         /// <summary>
-        /// 未分配（空组合）余额是否相对原总额超额：与原额反向即视为超分；
-        /// 原额为 0 时无兜底方向可言，任何非零未分配均视为超额。金额一律按 decimal 本币口径比较。
+        /// 年初余额反算：借方科目＝期初＋本年累计贷方－本年累计借方，贷方科目＝期初＋本年累计借方－本年累计贷方。
+        /// 累计留空按 0 计（未填视为未发生）；年初启用（1 月）时累计整体锁定为零，年初＝期初。
         /// </summary>
-        private static bool IsOverAllocated(decimal unassigned, decimal prevTotal)
-            => unassigned != 0m && (prevTotal == 0m || Math.Sign(unassigned) != Math.Sign(prevTotal));
-
-        /// <summary>
-        /// 年初余额反算：借方科目＝期初－借方累计＋贷方累计，贷方科目＝期初＋借方累计－贷方累计。
-        /// 任一累计未知（null）时返回 null，表示「待补录」。
-        /// </summary>
-        private static decimal? ComputeYear(BalanceDirection direction, decimal opening, decimal? debitAccum, decimal? creditAccum)
+        private static decimal ComputeYear(BalanceDirection direction, decimal opening, decimal? debitAccum, decimal? creditAccum)
         {
-            if (debitAccum is null || creditAccum is null)
-            {
-                return null;
-            }
-
+            var debit = debitAccum ?? 0m;
+            var credit = creditAccum ?? 0m;
             return direction == BalanceDirection.Debit
-                ? opening - debitAccum.Value + creditAccum.Value
-                : opening + debitAccum.Value - creditAccum.Value;
+                ? opening + credit - debit
+                : opening + debit - credit;
         }
 
-        /// <summary>构建期初余额表：末级取自身余额，非末级按下级末级科目净额向上汇总。</summary>
-        private static OpeningBalancesDto Build(IReadOnlyList<Account> accounts)
+        /// <summary>
+        /// 年初余额反算所需的累计发生额（借/贷）：辅助科目按明细行汇总，逐行把留空累计按 0 计；
+        /// 普通科目取自身列。年初启用时统一按 0。
+        /// </summary>
+        private static (decimal Debit, decimal Credit) YearAccumulations(Account account, bool lockAccum)
+        {
+            if (lockAccum)
+            {
+                return (0m, 0m);
+            }
+
+            if (account.IsAssistAccounted && account.OpeningAssistLines.Count > 0)
+            {
+                return (account.OpeningAssistLines.Sum(l => l.DebitAccum ?? 0m),
+                    account.OpeningAssistLines.Sum(l => l.CreditAccum ?? 0m));
+            }
+
+            return (account.OpeningDebitAccum ?? 0m, account.OpeningCreditAccum ?? 0m);
+        }
+
+        /// <summary>
+        /// 构建期初余额表：末级取自身余额，非末级按下级末级科目净额向上汇总。
+        /// 年初余额同口径沿上级汇总（年初净额＝期初净额－（借累计－贷累计）），
+        /// 上级行因此与「期初＋累计」公式在整棵子树上一致。
+        /// </summary>
+        private static OpeningBalancesDto Build(IReadOnlyList<Account> accounts, bool lockAccum)
         {
             // 净借方余额（借-贷视角）：末级科目按方向换算，再沿上级链路向上累计。
             var netDebitById = new Dictionary<Guid, decimal>();
             // 净借方数量（借-贷视角）：同口径向上累计，供数量核算科目汇总期初数量。
             var netQtyById = new Dictionary<Guid, decimal>();
+            // 年初净借方余额（借-贷视角）：期初净额扣掉年初至启用月前的累计净发生（借－贷），沿上级汇总。
+            var yearNetById = new Dictionary<Guid, decimal>();
             var accountsById = accounts.ToDictionary(a => a.Id, a => a);
 
             foreach (var account in accounts.Where(a => a.IsLeaf))
@@ -388,12 +369,15 @@ namespace YunCai.Modules.Accounting.Application
                 var netQty = account.Direction == BalanceDirection.Debit
                     ? account.OpeningQuantity
                     : -account.OpeningQuantity;
+                var (yearDebit, yearCredit) = YearAccumulations(account, lockAccum);
+                var yearNet = netDebit - (yearDebit - yearCredit);
 
                 var current = account;
                 while (current is not null)
                 {
                     netDebitById[current.Id] = netDebitById.GetValueOrDefault(current.Id) + netDebit;
                     netQtyById[current.Id] = netQtyById.GetValueOrDefault(current.Id) + netQty;
+                    yearNetById[current.Id] = yearNetById.GetValueOrDefault(current.Id) + yearNet;
                     current = current.ParentId is { } parentId ? accountsById.GetValueOrDefault(parentId) : null;
                 }
             }
@@ -402,7 +386,7 @@ namespace YunCai.Modules.Accounting.Application
                 .OrderBy(a => a.Code, StringComparer.Ordinal)
                 .Select(a =>
                 {
-                    var assistRows = BuildAssistRows(a);
+                    var assistRows = BuildAssistRows(a, lockAccum);
                     // 科目行累计：辅助科目按明细行汇总（任一未知则整体未知）；普通科目取自身列。
                     decimal? debitAccum;
                     decimal? creditAccum;
@@ -410,7 +394,7 @@ namespace YunCai.Modules.Accounting.Application
                     if (a.IsAssistAccounted)
                     {
                         var persisted = a.OpeningAssistLines;
-                        (debitAccum, creditAccum) = a.OpeningFlows();
+                        (debitAccum, creditAccum) = lockAccum ? (null, null) : a.OpeningFlows();
                         // 待分配：有真实空组合明细且带数据；或尚无任何明细但科目本身已有总额（旧科目刚开启辅助核算）。
                         hasUnassigned = persisted.Count == 0
                             ? (a.OpeningBalance != 0m || a.OpeningQuantity != 0m || debitAccum is not (null or 0)
@@ -419,15 +403,14 @@ namespace YunCai.Modules.Accounting.Application
                     }
                     else
                     {
-                        debitAccum = a.OpeningDebitAccum;
-                        creditAccum = a.OpeningCreditAccum;
+                        debitAccum = lockAccum ? null : a.OpeningDebitAccum;
+                        creditAccum = lockAccum ? null : a.OpeningCreditAccum;
                         hasUnassigned = false;
                     }
 
                     var netDebit = netDebitById.GetValueOrDefault(a.Id);
-                    var year = a.IsLeaf
-                        ? ComputeYear(a.Direction, a.OpeningBalance, debitAccum, creditAccum) ?? a.OpeningBalance
-                        : (a.Direction == BalanceDirection.Debit ? netDebit : -netDebit);
+                    var yearNet = yearNetById.GetValueOrDefault(a.Id);
+                    var year = a.Direction == BalanceDirection.Debit ? yearNet : -yearNet;
 
                     return new OpeningBalanceRowDto
                     {
@@ -492,9 +475,9 @@ namespace YunCai.Modules.Accounting.Application
         }
 
         /// <summary>
-        /// 生成辅助核算末级科目的虚拟子行。无持久明细时返回一条「未录入辅助核算」空组合占位行（不落库）。
+        /// 返回辅助期初明细，尚无明细的旧科目仅将实际历史数据投影为空组合行。
         /// </summary>
-        private static List<OpeningAssistRowDto> BuildAssistRows(Account a)
+        private static List<OpeningAssistRowDto> BuildAssistRows(Account a, bool lockAccum)
         {
             if (!a.IsAssistAccounted)
             {
@@ -504,22 +487,27 @@ namespace YunCai.Modules.Accounting.Application
             var rows = a.OpeningAssistLines
                 .OrderBy(l => l.ComboKey, StringComparer.Ordinal)
                 .ThenBy(l => l.CurrencyId.ToString("N"), StringComparer.Ordinal)
-                .Select(l => new OpeningAssistRowDto
+                .Select(l =>
                 {
-                    Id = l.Id,
-                    ComboKey = l.ComboKey,
-                    Assists = OpeningAssistCombo.Parse(l.ComboKey)
-                        .Select(r => new AssistRefDto { Type = (int)r.Type, ItemId = r.ItemId }).ToList(),
-                    CurrencyId = l.CurrencyId,
-                    ForeignAmount = l.ForeignAmount,
-                    ExchangeRate = l.ExchangeRate,
-                    ConvertType = l.ConvertType,
-                    OpeningBalance = l.OpeningBalance,
-                    OpeningQuantity = l.OpeningQuantity,
-                    DebitAccum = l.DebitAccum,
-                    CreditAccum = l.CreditAccum,
-                    YearOpeningBalance = ComputeYear(a.Direction, l.OpeningBalance, l.DebitAccum, l.CreditAccum),
-                    Version = l.Version,
+                    var debitAccum = lockAccum ? null : l.DebitAccum;
+                    var creditAccum = lockAccum ? null : l.CreditAccum;
+                    return new OpeningAssistRowDto
+                    {
+                        Id = l.Id,
+                        ComboKey = l.ComboKey,
+                        Assists = OpeningAssistCombo.Parse(l.ComboKey)
+                            .Select(r => new AssistRefDto { Type = (int)r.Type, ItemId = r.ItemId }).ToList(),
+                        CurrencyId = l.CurrencyId,
+                        ForeignAmount = l.ForeignAmount,
+                        ExchangeRate = l.ExchangeRate,
+                        ConvertType = l.ConvertType,
+                        OpeningBalance = l.OpeningBalance,
+                        OpeningQuantity = l.OpeningQuantity,
+                        DebitAccum = debitAccum,
+                        CreditAccum = creditAccum,
+                        YearOpeningBalance = ComputeYear(a.Direction, l.OpeningBalance, debitAccum, creditAccum),
+                        Version = l.Version,
+                    };
                 })
                 .ToList();
 
@@ -536,34 +524,28 @@ namespace YunCai.Modules.Accounting.Application
                     {
                         CurrencyId = c.CurrencyId, ForeignAmount = c.ForeignAmount, ExchangeRate = c.ExchangeRate,
                         ConvertType = c.ConvertType, OpeningBalance = local,
-                        DebitAccum = a.OpeningDebitAccum.HasValue ? 0 : null,
-                        CreditAccum = a.OpeningCreditAccum.HasValue ? 0 : null,
+                        DebitAccum = lockAccum ? null : a.OpeningDebitAccum.HasValue ? 0 : null,
+                        CreditAccum = lockAccum ? null : a.OpeningCreditAccum.HasValue ? 0 : null,
+                        YearOpeningBalance = ComputeYear(a.Direction, local, null, null),
                     });
                 }
-                rows.Add(new OpeningAssistRowDto
+                var debitAccum = lockAccum ? null : a.OpeningDebitAccum;
+                var creditAccum = lockAccum ? null : a.OpeningCreditAccum;
+                if (remaining != 0m || a.OpeningQuantity != 0m || debitAccum is not (null or 0) || creditAccum is not (null or 0))
                 {
-                    Id = Guid.Empty,
-                    ComboKey = string.Empty,
-                    Assists = Array.Empty<AssistRefDto>(),
-                    CurrencyId = OpeningAssistCombo.LocalCurrencyId,
-                    OpeningBalance = remaining,
-                    OpeningQuantity = a.OpeningQuantity,
-                    DebitAccum = a.OpeningDebitAccum,
-                    CreditAccum = a.OpeningCreditAccum,
-                    YearOpeningBalance = ComputeYear(a.Direction, remaining, a.OpeningDebitAccum, a.OpeningCreditAccum),
-                    Version = 0,
-                });
+                    rows.Add(new OpeningAssistRowDto
+                    {
+                        CurrencyId = OpeningAssistCombo.LocalCurrencyId,
+                        OpeningBalance = remaining,
+                        OpeningQuantity = a.OpeningQuantity,
+                        DebitAccum = debitAccum,
+                        CreditAccum = creditAccum,
+                        YearOpeningBalance = ComputeYear(a.Direction, remaining, debitAccum, creditAccum),
+                    });
+                }
             }
 
             return rows;
-        }
-
-        private async Task EnsureAccountSetExists(Guid accountSetId, CancellationToken cancellationToken)
-        {
-            if (accountSetId == Guid.Empty || await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken) is null)
-            {
-                throw new OpeningBalanceException("指定的账套不存在。");
-            }
         }
     }
 }

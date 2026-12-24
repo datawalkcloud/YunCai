@@ -144,8 +144,8 @@ namespace YunCai.Modules.Accounting.Api
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<AccountDto>>> GetAll(Guid accountSetId, [FromQuery] bool leafOnly, CancellationToken cancellationToken)
         {
-            // 编辑弹窗直接吃列表里的 currencyIds：少了 Include 会把外币配置读成空，保存时覆盖掉真实数据。
-            var accounts = await _accountRepository.GetAllWithSettingsAsync(accountSetId, cancellationToken);
+            // 编辑弹窗直接吃列表里的 currencyIds 与 assistTypes：少了 Include 会把外币 / 辅助维度读成空，保存时覆盖掉真实数据。
+            var accounts = await _accountRepository.GetAllForDisplayAsync(accountSetId, cancellationToken);
             IEnumerable<Account> query = accounts;
             if (leafOnly)
             {

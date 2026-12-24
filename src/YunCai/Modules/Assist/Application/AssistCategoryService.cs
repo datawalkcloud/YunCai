@@ -46,6 +46,19 @@ namespace YunCai.Modules.Assist.Application
             return await LoadAsync(accountSetId, cancellationToken);
         }
 
+        /// <summary>
+        /// 只取「类别编号 → 名称」，供仅需回显类别名的调用方使用。不加载列定义、不统计档案数，
+        /// 也不做懒播种写库；类别尚未初始化的账套返回空字典，由调用方回落到内置枚举文案。
+        /// </summary>
+        public async Task<IReadOnlyDictionary<int, string>> GetNamesAsync(Guid accountSetId, CancellationToken cancellationToken = default)
+        {
+            return await _db.AssistCategories
+                .AsNoTracking()
+                .Where(c => c.AccountSetId == accountSetId)
+                .Select(c => new { c.Type, c.Name })
+                .ToDictionaryAsync(c => c.Type, c => c.Name, cancellationToken);
+        }
+
         /// <summary>获取账套全部类别（含列定义、启用状态与档案数）。</summary>
         public async Task<IReadOnlyList<AssistCategoryDto>> GetListAsync(Guid accountSetId, CancellationToken cancellationToken = default)
         {

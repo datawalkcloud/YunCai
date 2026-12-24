@@ -27,6 +27,12 @@ namespace YunCai.Modules.Accounting.Domain
         /// </summary>
         Task<IReadOnlyList<Account>> GetAllWithSettingsAsync(Guid accountSetId, CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// 获取指定账套的全部科目，并载入列表与编辑展示所需的科目级设置（辅助核算维度 + 外币核算币别）。
+        /// 只读查询不跟踪、不载入期初辅助行，避免列表接口拖入数据量最大的子表。
+        /// </summary>
+        Task<IReadOnlyList<Account>> GetAllForDisplayAsync(Guid accountSetId, CancellationToken cancellationToken = default);
+
         /// <summary>获取指定上级下的直接下级科目（限定账套）；parentId 为 null 时返回顶级科目。</summary>
         Task<IReadOnlyList<Account>> GetChildrenAsync(Guid accountSetId, Guid? parentId, CancellationToken cancellationToken = default);
 

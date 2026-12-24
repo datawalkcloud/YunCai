@@ -110,7 +110,7 @@ namespace YunCai.Modules.Accounting.Domain
         /// <summary>期初数量（数量核算科目专用，按科目余额方向为正）。非数量科目恒为 0。</summary>
         public decimal OpeningQuantity { get; private set; }
 
-        /// <summary>年初至启用月前的借方累计发生额；null 表示未知（年初余额待补录），显式 0 表示确认无发生。仅末级科目持有。</summary>
+        /// <summary>年初至启用月前的借方累计发生额；null 表示未填写（按 0 参与年初反算），显式 0 表示确认无发生。仅末级科目持有。</summary>
         public decimal? OpeningDebitAccum { get; private set; }
 
         /// <summary>年初至启用月前的贷方累计发生额；null 表示未知，显式 0 表示确认无发生。仅末级科目持有。</summary>
@@ -375,7 +375,7 @@ namespace YunCai.Modules.Accounting.Domain
         }
 
         /// <summary>
-        /// 设置普通科目的年初累计发生额（借/贷各一列）。null＝未知（年初余额待补录），0＝确认无发生。
+        /// 设置普通科目的年初累计发生额（借/贷各一列）。null＝未填写（按 0 参与年初反算），0＝确认无发生。
         /// 仅末级科目持有；辅助科目的累计以各明细行为准，科目行由服务按明细汇总派生。
         /// </summary>
         public void SetOpeningAccumulations(decimal? debitAccum, decimal? creditAccum)

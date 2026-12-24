@@ -1,5 +1,6 @@
 using YunCai.Modules.Assist.Application;
 using YunCai.Modules.Assist.Domain;
+using YunCai.Modules.AccountSets.Api;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -20,6 +21,38 @@ namespace YunCai.Modules.Assist.Api
         public AssistItemsController(AssistItemService assistItemService)
         {
             _assistItemService = assistItemService;
+        }
+
+        /// <summary>账页筛选使用的已启用辅助核算类别。</summary>
+        [HttpGet("ledger-categories")]
+        [RequirePermission("ledgers.view")]
+        public async Task<ActionResult<IReadOnlyList<LedgerAssistCategoryDto>>> GetLedgerCategories(
+            Guid accountSetId, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _assistItemService.GetLedgerCategoriesAsync(accountSetId, cancellationToken));
+            }
+            catch (AssistanceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>账页筛选使用的档案编码和名称，包含有历史账务的停用档案。</summary>
+        [HttpGet("ledger-items")]
+        [RequirePermission("ledgers.view")]
+        public async Task<ActionResult<IReadOnlyList<LedgerAssistItemDto>>> GetLedgerItems(
+            Guid accountSetId, [FromQuery] int type, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _assistItemService.GetLedgerItemsAsync(accountSetId, (AssistType)type, cancellationToken));
+            }
+            catch (AssistanceException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         /// <summary>获取七个辅助核算类别的概览：中文名、本账套是否启用、该类别下的档案数。</summary>

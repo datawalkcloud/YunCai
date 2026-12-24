@@ -336,7 +336,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.Mnemonic).HasColumnName("mnemonic").HasMaxLength(50);
                 entity.Property(e => e.OpeningBalance).HasColumnName("opening_balance").HasColumnType("numeric(18,2)").IsRequired().HasDefaultValue(0m);
                 entity.Property(e => e.OpeningQuantity).HasColumnName("opening_quantity").HasColumnType("numeric(20,8)").IsRequired().HasDefaultValue(0m);
-                // 普通科目年初至启用月前的借/贷累计发生额；null＝未知（年初待补录）。辅助科目由明细行汇总。
+                // 普通科目年初至启用月前的借/贷累计发生额；null＝未填写（按 0 参与年初反算）。辅助科目由明细行汇总。
                 entity.Property(e => e.OpeningDebitAccum).HasColumnName("opening_debit_accum").HasColumnType("numeric(18,2)");
                 entity.Property(e => e.OpeningCreditAccum).HasColumnName("opening_credit_accum").HasColumnType("numeric(18,2)");
 

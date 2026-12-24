@@ -90,9 +90,9 @@ namespace YunCai.Modules.Accounting.Application
             var current = await _openingBalanceService.GetAsync(accountSetId, cancellationToken);
             var rowsById = current.Rows.Where(r => r.IsLeaf).ToDictionary(r => r.AccountId, r => r);
             var existing = rowsById.ToDictionary(kv => kv.Key, kv => kv.Value.OpeningBalance);
-            // 已有持久辅助明细的科目（含真实档案行，非占位空组合）：导入总额会覆盖，按设计拒绝。
+            // 总额模板没有币别和原币字段，不能覆盖明细或旧科目已有的外币期初。
             var accountsWithAssistDetail = current.Rows
-                .Where(r => r.IsAssistAccounted && r.AssistRows.Any(a => a.Id != Guid.Empty))
+                .Where(r => r.IsAssistAccounted && r.AssistRows.Any(a => a.Id != Guid.Empty || a.ForeignAmount != 0m))
                 .Select(r => r.AccountId)
                 .ToHashSet();
 

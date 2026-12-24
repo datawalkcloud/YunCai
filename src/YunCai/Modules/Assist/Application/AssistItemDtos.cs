@@ -3,6 +3,10 @@ using YunCai.Modules.Assist.Domain;
 
 namespace YunCai.Modules.Assist.Application
 {
+    public sealed record LedgerAssistCategoryDto(int Type, string Name);
+
+    public sealed record LedgerAssistItemDto(Guid Id, string Code, string Name);
+
     /// <summary>档案自定义列的一项值（键为列标识）。用列表而非字典，避免 OpenAPI 生成器输出无效 TS。</summary>
     public sealed class AssistAttributeItem
     {
