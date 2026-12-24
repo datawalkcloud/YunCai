@@ -33,6 +33,10 @@ import type {
   InvoiceVoucherPreviewResultDto,
   InvoiceVoucherResultDto,
   OffsetInvoiceRequest,
+  RecognitionCheckRequest,
+  RecognitionCheckResponse,
+  RecognitionConfirmRequest,
+  RecognitionConfirmResponse,
   SaveInvoiceRequest,
 } from '../models/index';
 import {
@@ -72,6 +76,14 @@ import {
     InvoiceVoucherResultDtoToJSON,
     OffsetInvoiceRequestFromJSON,
     OffsetInvoiceRequestToJSON,
+    RecognitionCheckRequestFromJSON,
+    RecognitionCheckRequestToJSON,
+    RecognitionCheckResponseFromJSON,
+    RecognitionCheckResponseToJSON,
+    RecognitionConfirmRequestFromJSON,
+    RecognitionConfirmRequestToJSON,
+    RecognitionConfirmResponseFromJSON,
+    RecognitionConfirmResponseToJSON,
     SaveInvoiceRequestFromJSON,
     SaveInvoiceRequestToJSON,
 } from '../models/index';
@@ -214,6 +226,16 @@ export interface AccountsetsAccountSetIdInvoicesPostRequest {
     accountSetId: string;
     saveInvoiceRequest: SaveInvoiceRequest;
     direction?: number;
+}
+
+export interface AccountsetsAccountSetIdInvoicesRecognitionCheckPostRequest {
+    accountSetId: string;
+    recognitionCheckRequest: RecognitionCheckRequest;
+}
+
+export interface AccountsetsAccountSetIdInvoicesRecognitionConfirmPostRequest {
+    accountSetId: string;
+    recognitionConfirmRequest: RecognitionConfirmRequest;
 }
 
 export interface AccountsetsAccountSetIdInvoicesSummaryGetRequest {
@@ -819,6 +841,52 @@ export interface InvoicesApiInterface {
     /**
      */
     accountsetsAccountSetIdInvoicesPost(requestParameters: AccountsetsAccountSetIdInvoicesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<InvoiceDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdInvoicesRecognitionCheckPost without sending the request
+     * @param {string} accountSetId 
+     * @param {RecognitionCheckRequest} recognitionCheckRequest 
+     * @throws {RequiredError}
+     * @memberof InvoicesApiInterface
+     */
+    accountsetsAccountSetIdInvoicesRecognitionCheckPostRequestOpts(requestParameters: AccountsetsAccountSetIdInvoicesRecognitionCheckPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {RecognitionCheckRequest} recognitionCheckRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InvoicesApiInterface
+     */
+    accountsetsAccountSetIdInvoicesRecognitionCheckPostRaw(requestParameters: AccountsetsAccountSetIdInvoicesRecognitionCheckPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<RecognitionCheckResponse>>;
+
+    /**
+     */
+    accountsetsAccountSetIdInvoicesRecognitionCheckPost(requestParameters: AccountsetsAccountSetIdInvoicesRecognitionCheckPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<RecognitionCheckResponse>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdInvoicesRecognitionConfirmPost without sending the request
+     * @param {string} accountSetId 
+     * @param {RecognitionConfirmRequest} recognitionConfirmRequest 
+     * @throws {RequiredError}
+     * @memberof InvoicesApiInterface
+     */
+    accountsetsAccountSetIdInvoicesRecognitionConfirmPostRequestOpts(requestParameters: AccountsetsAccountSetIdInvoicesRecognitionConfirmPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {RecognitionConfirmRequest} recognitionConfirmRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InvoicesApiInterface
+     */
+    accountsetsAccountSetIdInvoicesRecognitionConfirmPostRaw(requestParameters: AccountsetsAccountSetIdInvoicesRecognitionConfirmPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<RecognitionConfirmResponse>>;
+
+    /**
+     */
+    accountsetsAccountSetIdInvoicesRecognitionConfirmPost(requestParameters: AccountsetsAccountSetIdInvoicesRecognitionConfirmPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<RecognitionConfirmResponse>;
 
     /**
      * Creates request options for accountsetsAccountSetIdInvoicesSummaryGet without sending the request
@@ -2209,6 +2277,112 @@ export class InvoicesApi extends runtime.BaseAPI implements InvoicesApiInterface
      */
     async accountsetsAccountSetIdInvoicesPost(requestParameters: AccountsetsAccountSetIdInvoicesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<InvoiceDto> {
         const response = await this.accountsetsAccountSetIdInvoicesPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdInvoicesRecognitionCheckPost without sending the request
+     */
+    async accountsetsAccountSetIdInvoicesRecognitionCheckPostRequestOpts(requestParameters: AccountsetsAccountSetIdInvoicesRecognitionCheckPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdInvoicesRecognitionCheckPost().'
+            );
+        }
+
+        if (requestParameters['recognitionCheckRequest'] == null) {
+            throw new runtime.RequiredError(
+                'recognitionCheckRequest',
+                'Required parameter "recognitionCheckRequest" was null or undefined when calling accountsetsAccountSetIdInvoicesRecognitionCheckPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/invoices/recognition/check`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: RecognitionCheckRequestToJSON(requestParameters['recognitionCheckRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdInvoicesRecognitionCheckPostRaw(requestParameters: AccountsetsAccountSetIdInvoicesRecognitionCheckPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<RecognitionCheckResponse>> {
+        const requestOptions = await this.accountsetsAccountSetIdInvoicesRecognitionCheckPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => RecognitionCheckResponseFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdInvoicesRecognitionCheckPost(requestParameters: AccountsetsAccountSetIdInvoicesRecognitionCheckPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<RecognitionCheckResponse> {
+        const response = await this.accountsetsAccountSetIdInvoicesRecognitionCheckPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdInvoicesRecognitionConfirmPost without sending the request
+     */
+    async accountsetsAccountSetIdInvoicesRecognitionConfirmPostRequestOpts(requestParameters: AccountsetsAccountSetIdInvoicesRecognitionConfirmPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdInvoicesRecognitionConfirmPost().'
+            );
+        }
+
+        if (requestParameters['recognitionConfirmRequest'] == null) {
+            throw new runtime.RequiredError(
+                'recognitionConfirmRequest',
+                'Required parameter "recognitionConfirmRequest" was null or undefined when calling accountsetsAccountSetIdInvoicesRecognitionConfirmPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/invoices/recognition/confirm`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: RecognitionConfirmRequestToJSON(requestParameters['recognitionConfirmRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdInvoicesRecognitionConfirmPostRaw(requestParameters: AccountsetsAccountSetIdInvoicesRecognitionConfirmPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<RecognitionConfirmResponse>> {
+        const requestOptions = await this.accountsetsAccountSetIdInvoicesRecognitionConfirmPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => RecognitionConfirmResponseFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdInvoicesRecognitionConfirmPost(requestParameters: AccountsetsAccountSetIdInvoicesRecognitionConfirmPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<RecognitionConfirmResponse> {
+        const response = await this.accountsetsAccountSetIdInvoicesRecognitionConfirmPostRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

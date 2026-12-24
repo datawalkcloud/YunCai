@@ -1,6 +1,6 @@
 # InvoicesApi
 
-All URIs are relative to *http://localhost*
+All URIs are relative to *http://localhost:5271*
 
 | Method | HTTP request | Description |
 |------------- | ------------- | -------------|
@@ -27,6 +27,8 @@ All URIs are relative to *http://localhost*
 | [**accountsetsAccountSetIdInvoicesOffsetSuggestionsGet**](InvoicesApi.md#accountsetsaccountsetidinvoicesoffsetsuggestionsget) | **GET** /accountsets/{accountSetId}/invoices/offset-suggestions |  |
 | [**accountsetsAccountSetIdInvoicesPdfGet**](InvoicesApi.md#accountsetsaccountsetidinvoicespdfget) | **GET** /accountsets/{accountSetId}/invoices/pdf |  |
 | [**accountsetsAccountSetIdInvoicesPost**](InvoicesApi.md#accountsetsaccountsetidinvoicespost) | **POST** /accountsets/{accountSetId}/invoices |  |
+| [**accountsetsAccountSetIdInvoicesRecognitionCheckPost**](InvoicesApi.md#accountsetsaccountsetidinvoicesrecognitioncheckpost) | **POST** /accountsets/{accountSetId}/invoices/recognition/check |  |
+| [**accountsetsAccountSetIdInvoicesRecognitionConfirmPost**](InvoicesApi.md#accountsetsaccountsetidinvoicesrecognitionconfirmpost) | **POST** /accountsets/{accountSetId}/invoices/recognition/confirm |  |
 | [**accountsetsAccountSetIdInvoicesSummaryGet**](InvoicesApi.md#accountsetsaccountsetidinvoicessummaryget) | **GET** /accountsets/{accountSetId}/invoices/summary |  |
 | [**accountsetsAccountSetIdInvoicesVoucherPreviewPost**](InvoicesApi.md#accountsetsaccountsetidinvoicesvoucherpreviewpost) | **POST** /accountsets/{accountSetId}/invoices/voucher-preview |  |
 | [**accountsetsAccountSetIdInvoicesVouchersPost**](InvoicesApi.md#accountsetsaccountsetidinvoicesvoucherspost) | **POST** /accountsets/{accountSetId}/invoices/vouchers |  |
@@ -1653,6 +1655,142 @@ example().catch(console.error);
 ### Return type
 
 [**InvoiceDto**](InvoiceDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdInvoicesRecognitionCheckPost
+
+> RecognitionCheckResponse accountsetsAccountSetIdInvoicesRecognitionCheckPost(accountSetId, recognitionCheckRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  InvoicesApi,
+} from '';
+import type { AccountsetsAccountSetIdInvoicesRecognitionCheckPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new InvoicesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // RecognitionCheckRequest
+    recognitionCheckRequest: ...,
+  } satisfies AccountsetsAccountSetIdInvoicesRecognitionCheckPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdInvoicesRecognitionCheckPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **recognitionCheckRequest** | [RecognitionCheckRequest](RecognitionCheckRequest.md) |  | |
+
+### Return type
+
+[**RecognitionCheckResponse**](RecognitionCheckResponse.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdInvoicesRecognitionConfirmPost
+
+> RecognitionConfirmResponse accountsetsAccountSetIdInvoicesRecognitionConfirmPost(accountSetId, recognitionConfirmRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  InvoicesApi,
+} from '';
+import type { AccountsetsAccountSetIdInvoicesRecognitionConfirmPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new InvoicesApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // RecognitionConfirmRequest
+    recognitionConfirmRequest: ...,
+  } satisfies AccountsetsAccountSetIdInvoicesRecognitionConfirmPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdInvoicesRecognitionConfirmPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **recognitionConfirmRequest** | [RecognitionConfirmRequest](RecognitionConfirmRequest.md) |  | |
+
+### Return type
+
+[**RecognitionConfirmResponse**](RecognitionConfirmResponse.md)
 
 ### Authorization
 

@@ -41,6 +41,12 @@ export interface PermissionModuleDto {
     name?: string;
     /**
      * 
+     * @type {string}
+     * @memberof PermissionModuleDto
+     */
+    group?: string;
+    /**
+     * 
      * @type {Array<PermissionActionDto>}
      * @memberof PermissionModuleDto
      */
@@ -66,6 +72,7 @@ export function PermissionModuleDtoFromJSONTyped(json: any, ignoreDiscriminator:
         
         'key': json['key'] == null ? undefined : json['key'],
         'name': json['name'] == null ? undefined : json['name'],
+        'group': json['group'] == null ? undefined : json['group'],
         'actions': json['actions'] == null ? undefined : ((json['actions'] as Array<any>).map(PermissionActionDtoFromJSON)),
     };
 }
@@ -83,6 +90,7 @@ export function PermissionModuleDtoToJSONTyped(value?: PermissionModuleDto | nul
         
         'key': value['key'],
         'name': value['name'],
+        'group': value['group'],
         'actions': value['actions'] == null ? undefined : ((value['actions'] as Array<any>).map(PermissionActionDtoToJSON)),
     };
 }

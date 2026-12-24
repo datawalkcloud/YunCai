@@ -17,6 +17,12 @@ Name | Type
 `isLeaf` | boolean
 `isQuantityAccounted` | boolean
 `unit` | string
+`isAssistAccounted` | boolean
+`assistDims` | [Array&lt;AssistDimDto&gt;](AssistDimDto.md)
+`debitAccum` | number
+`creditAccum` | number
+`assistRows` | [Array&lt;OpeningAssistRowDto&gt;](OpeningAssistRowDto.md)
+`hasUnassigned` | boolean
 `openingBalance` | number
 `openingQuantity` | number
 `debit` | number
@@ -41,6 +47,12 @@ const example = {
   "isLeaf": null,
   "isQuantityAccounted": null,
   "unit": null,
+  "isAssistAccounted": null,
+  "assistDims": null,
+  "debitAccum": null,
+  "creditAccum": null,
+  "assistRows": null,
+  "hasUnassigned": null,
   "openingBalance": null,
   "openingQuantity": null,
   "debit": null,

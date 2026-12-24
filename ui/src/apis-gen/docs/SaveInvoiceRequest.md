@@ -19,6 +19,7 @@ Name | Type
 `voucherTemplateId` | string
 `bizType` | string
 `remark` | string
+`suspended` | boolean
 `lines` | [Array&lt;SaveInvoiceLineRequest&gt;](SaveInvoiceLineRequest.md)
 
 ## Example
@@ -41,6 +42,7 @@ const example = {
   "voucherTemplateId": null,
   "bizType": null,
   "remark": null,
+  "suspended": null,
   "lines": null,
 } satisfies SaveInvoiceRequest
 

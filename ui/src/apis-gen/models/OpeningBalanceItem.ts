@@ -20,6 +20,13 @@ import {
     ForeignBalanceDtoToJSON,
     ForeignBalanceDtoToJSONTyped,
 } from './ForeignBalanceDto';
+import type { OpeningAssistLineInput } from './OpeningAssistLineInput';
+import {
+    OpeningAssistLineInputFromJSON,
+    OpeningAssistLineInputFromJSONTyped,
+    OpeningAssistLineInputToJSON,
+    OpeningAssistLineInputToJSONTyped,
+} from './OpeningAssistLineInput';
 
 /**
  * 
@@ -51,6 +58,24 @@ export interface OpeningBalanceItem {
      * @memberof OpeningBalanceItem
      */
     quantity?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof OpeningBalanceItem
+     */
+    debitAccum?: number | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof OpeningBalanceItem
+     */
+    creditAccum?: number | null;
+    /**
+     * 
+     * @type {Array<OpeningAssistLineInput>}
+     * @memberof OpeningBalanceItem
+     */
+    assistLines?: Array<OpeningAssistLineInput> | null;
 }
 
 /**
@@ -74,6 +99,9 @@ export function OpeningBalanceItemFromJSONTyped(json: any, ignoreDiscriminator: 
         'foreignBalances': json['foreignBalances'] == null ? undefined : ((json['foreignBalances'] as Array<any>).map(ForeignBalanceDtoFromJSON)),
         'amount': json['amount'] == null ? undefined : json['amount'],
         'quantity': json['quantity'] == null ? undefined : json['quantity'],
+        'debitAccum': json['debitAccum'] == null ? undefined : json['debitAccum'],
+        'creditAccum': json['creditAccum'] == null ? undefined : json['creditAccum'],
+        'assistLines': json['assistLines'] == null ? undefined : ((json['assistLines'] as Array<any>).map(OpeningAssistLineInputFromJSON)),
     };
 }
 
@@ -92,6 +120,9 @@ export function OpeningBalanceItemToJSONTyped(value?: OpeningBalanceItem | null,
         'foreignBalances': value['foreignBalances'] == null ? undefined : ((value['foreignBalances'] as Array<any>).map(ForeignBalanceDtoToJSON)),
         'amount': value['amount'],
         'quantity': value['quantity'],
+        'debitAccum': value['debitAccum'],
+        'creditAccum': value['creditAccum'],
+        'assistLines': value['assistLines'] == null ? undefined : ((value['assistLines'] as Array<any>).map(OpeningAssistLineInputToJSON)),
     };
 }
 

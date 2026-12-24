@@ -1,6 +1,6 @@
 # AdminInsightsApi
 
-All URIs are relative to *http://localhost*
+All URIs are relative to *http://localhost:5271*
 
 | Method | HTTP request | Description |
 |------------- | ------------- | -------------|

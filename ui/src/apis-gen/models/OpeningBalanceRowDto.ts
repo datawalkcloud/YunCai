@@ -13,6 +13,13 @@
  */
 
 import { mapValues } from '../runtime';
+import type { AssistDimDto } from './AssistDimDto';
+import {
+    AssistDimDtoFromJSON,
+    AssistDimDtoFromJSONTyped,
+    AssistDimDtoToJSON,
+    AssistDimDtoToJSONTyped,
+} from './AssistDimDto';
 import type { ForeignBalanceDto } from './ForeignBalanceDto';
 import {
     ForeignBalanceDtoFromJSON,
@@ -20,6 +27,13 @@ import {
     ForeignBalanceDtoToJSON,
     ForeignBalanceDtoToJSONTyped,
 } from './ForeignBalanceDto';
+import type { OpeningAssistRowDto } from './OpeningAssistRowDto';
+import {
+    OpeningAssistRowDtoFromJSON,
+    OpeningAssistRowDtoFromJSONTyped,
+    OpeningAssistRowDtoToJSON,
+    OpeningAssistRowDtoToJSONTyped,
+} from './OpeningAssistRowDto';
 
 /**
  * 
@@ -95,6 +109,42 @@ export interface OpeningBalanceRowDto {
     unit?: string | null;
     /**
      * 
+     * @type {boolean}
+     * @memberof OpeningBalanceRowDto
+     */
+    isAssistAccounted?: boolean;
+    /**
+     * 
+     * @type {Array<AssistDimDto>}
+     * @memberof OpeningBalanceRowDto
+     */
+    assistDims?: Array<AssistDimDto>;
+    /**
+     * 
+     * @type {number}
+     * @memberof OpeningBalanceRowDto
+     */
+    debitAccum?: number | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof OpeningBalanceRowDto
+     */
+    creditAccum?: number | null;
+    /**
+     * 
+     * @type {Array<OpeningAssistRowDto>}
+     * @memberof OpeningBalanceRowDto
+     */
+    assistRows?: Array<OpeningAssistRowDto>;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof OpeningBalanceRowDto
+     */
+    hasUnassigned?: boolean;
+    /**
+     * 
      * @type {number}
      * @memberof OpeningBalanceRowDto
      */
@@ -153,6 +203,12 @@ export function OpeningBalanceRowDtoFromJSONTyped(json: any, ignoreDiscriminator
         'isLeaf': json['isLeaf'] == null ? undefined : json['isLeaf'],
         'isQuantityAccounted': json['isQuantityAccounted'] == null ? undefined : json['isQuantityAccounted'],
         'unit': json['unit'] == null ? undefined : json['unit'],
+        'isAssistAccounted': json['isAssistAccounted'] == null ? undefined : json['isAssistAccounted'],
+        'assistDims': json['assistDims'] == null ? undefined : ((json['assistDims'] as Array<any>).map(AssistDimDtoFromJSON)),
+        'debitAccum': json['debitAccum'] == null ? undefined : json['debitAccum'],
+        'creditAccum': json['creditAccum'] == null ? undefined : json['creditAccum'],
+        'assistRows': json['assistRows'] == null ? undefined : ((json['assistRows'] as Array<any>).map(OpeningAssistRowDtoFromJSON)),
+        'hasUnassigned': json['hasUnassigned'] == null ? undefined : json['hasUnassigned'],
         'openingBalance': json['openingBalance'] == null ? undefined : json['openingBalance'],
         'openingQuantity': json['openingQuantity'] == null ? undefined : json['openingQuantity'],
         'debit': json['debit'] == null ? undefined : json['debit'],
@@ -183,6 +239,12 @@ export function OpeningBalanceRowDtoToJSONTyped(value?: OpeningBalanceRowDto | n
         'isLeaf': value['isLeaf'],
         'isQuantityAccounted': value['isQuantityAccounted'],
         'unit': value['unit'],
+        'isAssistAccounted': value['isAssistAccounted'],
+        'assistDims': value['assistDims'] == null ? undefined : ((value['assistDims'] as Array<any>).map(AssistDimDtoToJSON)),
+        'debitAccum': value['debitAccum'],
+        'creditAccum': value['creditAccum'],
+        'assistRows': value['assistRows'] == null ? undefined : ((value['assistRows'] as Array<any>).map(OpeningAssistRowDtoToJSON)),
+        'hasUnassigned': value['hasUnassigned'],
         'openingBalance': value['openingBalance'],
         'openingQuantity': value['openingQuantity'],
         'debit': value['debit'],

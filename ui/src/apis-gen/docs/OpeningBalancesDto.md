@@ -10,6 +10,7 @@ Name | Type
 `totalDebit` | number
 `totalCredit` | number
 `balanced` | boolean
+`unassignedAccountCount` | number
 
 ## Example
 
@@ -22,6 +23,7 @@ const example = {
   "totalDebit": null,
   "totalCredit": null,
   "balanced": null,
+  "unassignedAccountCount": null,
 } satisfies OpeningBalancesDto
 
 console.log(example)

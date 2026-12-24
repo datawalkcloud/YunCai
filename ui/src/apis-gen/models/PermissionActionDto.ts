@@ -31,6 +31,12 @@ export interface PermissionActionDto {
      * @memberof PermissionActionDto
      */
     name?: string;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof PermissionActionDto
+     */
+    sensitive?: boolean;
 }
 
 /**
@@ -52,6 +58,7 @@ export function PermissionActionDtoFromJSONTyped(json: any, ignoreDiscriminator:
         
         'key': json['key'] == null ? undefined : json['key'],
         'name': json['name'] == null ? undefined : json['name'],
+        'sensitive': json['sensitive'] == null ? undefined : json['sensitive'],
     };
 }
 
@@ -68,6 +75,7 @@ export function PermissionActionDtoToJSONTyped(value?: PermissionActionDto | nul
         
         'key': value['key'],
         'name': value['name'],
+        'sensitive': value['sensitive'],
     };
 }
 

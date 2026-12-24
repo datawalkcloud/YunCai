@@ -10,6 +10,9 @@ Name | Type
 `foreignBalances` | [Array&lt;ForeignBalanceDto&gt;](ForeignBalanceDto.md)
 `amount` | number
 `quantity` | number
+`debitAccum` | number
+`creditAccum` | number
+`assistLines` | [Array&lt;OpeningAssistLineInput&gt;](OpeningAssistLineInput.md)
 
 ## Example
 
@@ -22,6 +25,9 @@ const example = {
   "foreignBalances": null,
   "amount": null,
   "quantity": null,
+  "debitAccum": null,
+  "creditAccum": null,
+  "assistLines": null,
 } satisfies OpeningBalanceItem
 
 console.log(example)

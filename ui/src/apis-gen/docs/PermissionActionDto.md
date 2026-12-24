@@ -8,6 +8,7 @@ Name | Type
 ------------ | -------------
 `key` | string
 `name` | string
+`sensitive` | boolean
 
 ## Example
 
@@ -18,6 +19,7 @@ import type { PermissionActionDto } from ''
 const example = {
   "key": null,
   "name": null,
+  "sensitive": null,
 } satisfies PermissionActionDto
 
 console.log(example)

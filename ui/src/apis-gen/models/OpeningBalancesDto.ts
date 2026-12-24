@@ -51,6 +51,12 @@ export interface OpeningBalancesDto {
      * @memberof OpeningBalancesDto
      */
     balanced?: boolean;
+    /**
+     * 
+     * @type {number}
+     * @memberof OpeningBalancesDto
+     */
+    unassignedAccountCount?: number;
 }
 
 /**
@@ -74,6 +80,7 @@ export function OpeningBalancesDtoFromJSONTyped(json: any, ignoreDiscriminator: 
         'totalDebit': json['totalDebit'] == null ? undefined : json['totalDebit'],
         'totalCredit': json['totalCredit'] == null ? undefined : json['totalCredit'],
         'balanced': json['balanced'] == null ? undefined : json['balanced'],
+        'unassignedAccountCount': json['unassignedAccountCount'] == null ? undefined : json['unassignedAccountCount'],
     };
 }
 
@@ -92,6 +99,7 @@ export function OpeningBalancesDtoToJSONTyped(value?: OpeningBalancesDto | null,
         'totalDebit': value['totalDebit'],
         'totalCredit': value['totalCredit'],
         'balanced': value['balanced'],
+        'unassignedAccountCount': value['unassignedAccountCount'],
     };
 }
 

@@ -8,6 +8,7 @@ Name | Type
 ------------ | -------------
 `key` | string
 `name` | string
+`group` | string
 `actions` | [Array&lt;PermissionActionDto&gt;](PermissionActionDto.md)
 
 ## Example
@@ -19,6 +20,7 @@ import type { PermissionModuleDto } from ''
 const example = {
   "key": null,
   "name": null,
+  "group": null,
   "actions": null,
 } satisfies PermissionModuleDto
 

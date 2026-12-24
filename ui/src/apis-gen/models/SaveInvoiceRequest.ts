@@ -107,6 +107,12 @@ export interface SaveInvoiceRequest {
     remark?: string | null;
     /**
      * 
+     * @type {boolean}
+     * @memberof SaveInvoiceRequest
+     */
+    suspended?: boolean | null;
+    /**
+     * 
      * @type {Array<SaveInvoiceLineRequest>}
      * @memberof SaveInvoiceRequest
      */
@@ -143,6 +149,7 @@ export function SaveInvoiceRequestFromJSONTyped(json: any, ignoreDiscriminator: 
         'voucherTemplateId': json['voucherTemplateId'] == null ? undefined : json['voucherTemplateId'],
         'bizType': json['bizType'] == null ? undefined : json['bizType'],
         'remark': json['remark'] == null ? undefined : json['remark'],
+        'suspended': json['suspended'] == null ? undefined : json['suspended'],
         'lines': json['lines'] == null ? undefined : ((json['lines'] as Array<any>).map(SaveInvoiceLineRequestFromJSON)),
     };
 }
@@ -171,6 +178,7 @@ export function SaveInvoiceRequestToJSONTyped(value?: SaveInvoiceRequest | null,
         'voucherTemplateId': value['voucherTemplateId'],
         'bizType': value['bizType'],
         'remark': value['remark'],
+        'suspended': value['suspended'],
         'lines': value['lines'] == null ? undefined : ((value['lines'] as Array<any>).map(SaveInvoiceLineRequestToJSON)),
     };
 }
