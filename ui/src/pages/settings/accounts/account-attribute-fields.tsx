@@ -37,6 +37,7 @@ interface FieldsProps {
     errors?: AccountAttributeErrors
     /** 账套已启用的辅助核算类别（type → 是否启用）；未启用且未勾选的类别不可点。 */
     assistEnabledByType: Record<number, boolean>
+    assistDisabled?: boolean
     /** 类别名（含自定义类别）；未提供时回落到内置常量。 */
     assistLabels?: Record<number, string>
     /** 账套币别档案。 */
@@ -55,6 +56,7 @@ export function AccountAttributeFields({
     onChange,
     errors,
     assistEnabledByType,
+    assistDisabled = false,
     assistLabels,
     currencies,
     currenciesUnavailable = false,
@@ -116,7 +118,7 @@ export function AccountAttributeFields({
             >
                 <div className="flex items-center gap-3">
                     <Switch
-                        disabled={inherited}
+                        disabled={inherited || assistDisabled}
                         checked={assistVisible}
                         onChange={(checked) => {
                             setAssistOpen(checked)
@@ -157,7 +159,7 @@ export function AccountAttributeFields({
                                 <Fragment key={row.type}>
                                     <Checkbox
                                         checked={row.checked}
-                                        disabled={!enabledInSet && !row.checked}
+                                        disabled={assistDisabled || (!enabledInSet && !row.checked)}
                                         onChange={(e) => {
                                             if (e.target.checked && checkedAssistCount >= MAX_ASSIST_TYPES) {
                                                 message.warning(`您最多只能设置${MAX_ASSIST_TYPES}个辅助核算类别`)
@@ -178,6 +180,7 @@ export function AccountAttributeFields({
                                     {row.checked ? (
                                         <Checkbox
                                             aria-label={`「${label}」制单必录`}
+                                            disabled={assistDisabled}
                                             checked={row.isRequired}
                                             onChange={(e) =>
                                                 onChange({

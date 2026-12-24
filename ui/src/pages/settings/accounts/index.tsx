@@ -51,6 +51,7 @@ import {
     emptyAccountAttributes,
     toAssistRows,
     type AccountAttributes,
+    type AssistRow,
 } from "./account-attributes"
 
 /** 科目导入支持的文件格式。 */
@@ -167,6 +168,8 @@ export default function AccountsPage() {
     const [error, setError] = useState("")
     const [saving, setSaving] = useState(false)
     const [open, setOpen] = useState(false)
+    // 新增顶级科目：POST 已成功返回 id，但辅助核算 PUT 失败时保留上下文，重试仅补写辅助、不再重复创建。
+    const [createdAssistId, setCreatedAssistId] = useState<string | null>(null)
 
     // ── 科目导入相关状态 ──
     const importInputRef = useRef<HTMLInputElement>(null)
@@ -182,6 +185,13 @@ export default function AccountsPage() {
     const [editTarget, setEditTarget] = useState<AccountDto | null>(null)
     const [editSaving, setEditSaving] = useState(false)
     const [editError, setEditError] = useState("")
+    // 编辑回读防竞态：每次打开/关闭递增，异步回读回来后 seq 变了就丢弃，避免旧回读覆盖新面板或已关面板。
+    const editReadbackSeq = useRef(0)
+    const [editAssistRead, setEditAssistRead] = useState<"loading" | "failed" | "ready">("loading")
+    // 基础字段 PUT 已成功、辅助 PUT 失败时记录待补写的辅助维度；重试只发辅助，除非基础字段又改动。
+    const [editAssistRetry, setEditAssistRetry] = useState(false)
+    // 上一次成功保存的基础字段签名，用于判断重试时基础是否有新改动（有则允许再次写基础）。
+    const [editBasicSaved, setEditBasicSaved] = useState<string | null>(null)
 
     // ── 编码方案弹窗 ──
     const [schemeModalOpen, setSchemeModalOpen] = useState(false)
@@ -208,6 +218,11 @@ export default function AccountsPage() {
     )
     const assistEnabledByType = useMemo(
         () => Object.fromEntries(assistCategories.map((c) => [c.type as number, c.isEnabled === true])),
+        [assistCategories],
+    )
+    // name 缺失或为空时不写入映射，保留子组件的既有回退，避免显示空标签。
+    const assistLabelsByType = useMemo(
+        () => Object.fromEntries(assistCategories.flatMap(({ type, name }) => type != null && name ? [[type, name] as const] : [])),
         [assistCategories],
     )
 
@@ -414,15 +429,19 @@ export default function AccountsPage() {
 
     /** 打开新增抽屉；从某行「新增」进入时预填上级科目（类别、方向与核算属性随上级继承）。 */
     function openDrawer(parentNode?: AccountDto) {
+        // 顶级科目可内联维护辅助核算维度，列出账套当前启用（含自定义）的动态类别；明细科目继承上级，留空即可。
+        const initialAssistRows: AssistRow[] = parentNode?.id ? [] : toAssistRows([], assistCategories)
         createForm.fill({
             ...emptyCreateForm,
             parentId: parentNode?.id ?? null,
             category: parentNode?.category ?? 1,
             direction: parentNode?.direction ?? 1,
+            assistRows: initialAssistRows,
         })
         if (parentNode?.id) {
             setExpandedKeys((prev) => [...new Set([...prev, parentNode.id as string])])
         }
+        setCreatedAssistId(null)
         setError("")
         setOpen(true)
     }
@@ -510,8 +529,44 @@ export default function AccountsPage() {
         }
     }
 
+    /** 整体覆盖某科目的辅助核算维度，成功后回写共享缓存并刷新列表列。 */
+    async function commitAssistTypes(accountId: string, rows: AssistRow[]) {
+        const list = await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsIdAssistTypesPut({
+            accountSetId,
+            id: accountId,
+            accountAssistTypeRequest: assistRowsToRequest(rows),
+        })
+        setAccountAssistTypesCache(accountSetId, accountId, list)
+        applyAssistConfig(accountId, list)
+        return list
+    }
+
+    /** 关闭新增抽屉并清理重试上下文（列表已由成功/部分成功路径刷新）。 */
+    function closeCreateDrawer() {
+        setCreatedAssistId(null)
+        setError("")
+        setOpen(false)
+    }
+
     async function addAccount() {
         if (saving) return
+
+        // 重试路径：基础已创建（有 createdAssistId），本次只补写辅助维度，绝不重复 POST。
+        if (createdAssistId) {
+            setSaving(true)
+            setError("")
+            try {
+                await commitAssistTypes(createdAssistId, createForm.values.assistRows)
+                closeCreateDrawer()
+                await load()
+            } catch (err) {
+                setError(`${await apiErrorMessage(err, "辅助核算设置保存失败。")} 科目已创建，重试只会补写辅助设置，不会重复建科目。`)
+            } finally {
+                setSaving(false)
+            }
+            return
+        }
+
         if (!createForm.check()) return
         const values = createForm.values
         const trimmedCode = values.code.trim()
@@ -519,10 +574,11 @@ export default function AccountsPage() {
             setError("科目编码已存在。")
             return
         }
+        const assist = values.parentId == null ? assistRowsToRequest(values.assistRows) : []
         setSaving(true)
         setError("")
         try {
-            await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsPost({
+            const created = await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsPost({
                 accountSetId,
                 // 明细科目的类别、方向与核算属性由后端继承上级，这里仍按顶级取值传入（后端忽略）。
                 createAccountRequest: {
@@ -541,8 +597,33 @@ export default function AccountsPage() {
                     currencyIds: values.currencyIds,
                 },
             })
+            const newId = created?.id ?? null
+
+            // 顶级科目且勾选了辅助维度：基础已落库，记录 id 供失败重试，再写辅助。
+            if (values.parentId == null && assist.length > 0) {
+                if (newId) setCreatedAssistId(newId)
+                if (!newId) {
+                    // 拿不到新科目 id，无法补写辅助；刷新列表让新建科目可见，提示去编辑里再设。
+                    await load()
+                    setError("科目已创建，但未返回科目 id，辅助核算未能自动设置，请在该科目的「编辑」中补录。")
+                    return
+                }
+                try {
+                    await commitAssistTypes(newId, values.assistRows)
+                    closeCreateDrawer()
+                    await load()
+                } catch (assistErr) {
+                    // 部分成功：基础科目已建，刷新列表体现，保留弹窗上下文只重试辅助。
+                    await load()
+                    setError(
+                        `${await apiErrorMessage(assistErr, "辅助核算设置保存失败。")} 基础字段已保存，重试仅补写辅助设置，不会重复建科目。`,
+                    )
+                }
+                return
+            }
+
             if (values.parentId != null) setExpandedKeys((prev) => [...new Set([...prev, values.parentId as string])])
-            setOpen(false)
+            closeCreateDrawer()
             await load()
         } catch (err) {
             setError(await apiErrorMessage(err, "新增科目失败，请重试。"))
@@ -647,10 +728,58 @@ export default function AccountsPage() {
     }
 
     // ── 科目编辑处理 ──
+    /** 编辑弹窗的基础字段签名（不含辅助维度），用于判断重试时基础是否有新改动。 */
+    function basicSignature(v: EditForm) {
+        return JSON.stringify({
+            code: v.code.trim(),
+            name: v.name.trim(),
+            direction: v.direction,
+            mnemonic: v.mnemonic.trim(),
+            isEnabled: v.isEnabled,
+            subCategory: v.subCategory ?? null,
+            isCashAccount: v.isCashAccount,
+            isQuantityAccounted: v.isQuantityAccounted,
+            unit: v.unit.trim(),
+            isForeignCurrencyAccounted: v.isForeignCurrencyAccounted,
+            currencyIds: v.currencyIds,
+        })
+    }
+
+    /** 关闭编辑面板：递增 seq 使在途回读失效，清理重试上下文。 */
+    function closeEditDrawer() {
+        editReadbackSeq.current += 1
+        setEditOpen(false)
+        setEditTarget(null)
+        setEditAssistRetry(false)
+        setEditBasicSaved(null)
+        setEditError("")
+    }
+
+    async function readEditAssist(id: string) {
+        const seq = ++editReadbackSeq.current
+        setEditAssistRead("loading")
+        setEditError("")
+        try {
+            const list = await fetchAccountAssistTypes(accountSetId, id, token, true)
+            if (seq !== editReadbackSeq.current) return
+            const rows = toAssistRows(list, assistCategories)
+            editForm.patch({ assistRows: rows })
+            setEditAssistBaseline(JSON.stringify(assistRowsToRequest(rows)))
+            setEditAssistRead("ready")
+        } catch (err) {
+            const error = await apiErrorMessage(err, "加载辅助核算设置失败，请重试。")
+            if (seq !== editReadbackSeq.current) return
+            setEditError(error)
+            setEditAssistRead("failed")
+        }
+    }
+
     async function openEditDrawer(account: AccountDto) {
         if (!account.id) return
         const id = account.id
         setEditTarget(account)
+        setEditAssistRetry(false)
+        setEditBasicSaved(null)
         editForm.fill({
             code: account.code ?? "",
             name: account.name ?? "",
@@ -668,60 +797,92 @@ export default function AccountsPage() {
         setEditAssistBaseline(JSON.stringify(assistRowsToRequest(toAssistRows(assistConfigs[id] ?? [], assistCategories))))
         setEditError("")
         setEditOpen(true)
-        try {
-            // 维度配置逐科目回读，确保弹窗里的「必录」是后端最新口径（列表缓存可能还没覆盖这一行）。
-            const rows = toAssistRows(await fetchAccountAssistTypes(accountSetId, id, token, true), assistCategories)
-            editForm.patch({ assistRows: rows })
-            setEditAssistBaseline(JSON.stringify(assistRowsToRequest(rows)))
-        } catch (err) {
-            setEditError(await apiErrorMessage(err, "加载辅助核算设置失败，请重试。"))
-        }
+        await readEditAssist(id)
+    }
+
+    /** 写基础字段（PUT），成功后记录基础签名并把列表刷新到新值。 */
+    async function saveEditBasic(id: string) {
+        const values = editForm.values
+        await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsIdPut({
+            accountSetId,
+            id,
+            updateAccountRequest: {
+                code: values.code.trim(),
+                name: values.name.trim(),
+                // 非末级科目的方向由下级决定，后端拒改，故不提交该字段。
+                direction: editTarget?.isLeaf ? values.direction : undefined,
+                mnemonic: values.mnemonic.trim() || null,
+                isEnabled: values.isEnabled,
+                // 二级类别是整体覆盖：清空要显式传 null，缺省同义于清空。
+                subCategory: values.subCategory ?? null,
+                isCashAccount: values.isCashAccount,
+                isQuantityAccounted: values.isQuantityAccounted,
+                unit: values.unit.trim(),
+                isForeignCurrencyAccounted: values.isForeignCurrencyAccounted,
+                currencyIds: values.currencyIds,
+            },
+        })
+        setEditBasicSaved(basicSignature(values))
     }
 
     async function saveEdit() {
-        if (editSaving || !editTarget?.id) return
-        if (!editForm.check()) return
+        if (editSaving || !editTarget?.id || editAssistRead !== "ready") return
+        const id = editTarget.id
         const values = editForm.values
+        const basicChanged = editBasicSaved !== basicSignature(values)
+
+        // 仅补写辅助的重试：此前基础已成功、只辅助失败，且基础字段没再改动 → 不重复写基础。
+        if (editAssistRetry && !basicChanged) {
+            if (!editForm.check()) return
+            setEditSaving(true)
+            setEditError("")
+            try {
+                await commitAssistTypes(id, values.assistRows)
+                setEditAssistRetry(false)
+                closeEditDrawer()
+                void load()
+            } catch (err) {
+                setEditError(`${await apiErrorMessage(err, "辅助核算设置保存失败。")} 基础字段已保存，重试仅补写辅助设置。`)
+            } finally {
+                setEditSaving(false)
+            }
+            return
+        }
+
+        if (!editForm.check()) return
         setEditSaving(true)
         setEditError("")
+
+        const signature = JSON.stringify(assistRowsToRequest(values.assistRows))
+
         try {
-            await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsIdPut({
-                accountSetId,
-                id: editTarget.id,
-                updateAccountRequest: {
-                    code: values.code.trim(),
-                    name: values.name.trim(),
-                    // 非末级科目的方向由下级决定，后端拒改，故不提交该字段。
-                    direction: editTarget.isLeaf ? values.direction : undefined,
-                    mnemonic: values.mnemonic.trim() || null,
-                    isEnabled: values.isEnabled,
-                    // 二级类别是整体覆盖：清空要显式传 null，缺省同义于清空。
-                    subCategory: values.subCategory ?? null,
-                    isCashAccount: values.isCashAccount,
-                    isQuantityAccounted: values.isQuantityAccounted,
-                    unit: values.unit.trim(),
-                    isForeignCurrencyAccounted: values.isForeignCurrencyAccounted,
-                    currencyIds: values.currencyIds,
-                },
-            })
-
-            // 辅助核算维度是独立接口，只在确有改动时整体覆盖，避免每次保存都重写一遍维度表。
-            const signature = JSON.stringify(assistRowsToRequest(values.assistRows))
-            if (signature !== editAssistBaseline) {
-                const list = await new AccountsApi(apiConfig(token)).accountsetsAccountSetIdAccountsIdAssistTypesPut({
-                    accountSetId,
-                    id: editTarget.id,
-                    accountAssistTypeRequest: assistRowsToRequest(values.assistRows),
-                })
-                setAccountAssistTypesCache(accountSetId, editTarget.id, list)
-                applyAssistConfig(editTarget.id, list)
-            }
-
-            setEditOpen(false)
-            setEditTarget(null)
-            void load()
+            await saveEditBasic(id)
         } catch (err) {
             setEditError(await apiErrorMessage(err, "更新科目失败，请重试。"))
+            setEditSaving(false)
+            return
+        }
+
+        // 基础已落库，先刷新列表把新值体现出来（辅助列此时仍按旧配置）。
+        void load()
+
+        // 辅助核算维度是独立接口，只在确有改动时整体覆盖，避免每次保存都重写一遍维度表。
+        if (signature === editAssistBaseline) {
+            setEditAssistRetry(false)
+            closeEditDrawer()
+            setEditSaving(false)
+            return
+        }
+
+        try {
+            await commitAssistTypes(id, values.assistRows)
+            setEditAssistRetry(false)
+            closeEditDrawer()
+            void load()
+        } catch (err) {
+            // 部分成功：基础字段已保存，辅助写失败 → 保留面板上下文，重试仅补辅助。
+            setEditAssistRetry(true)
+            setEditError(`${await apiErrorMessage(err, "辅助核算设置保存失败。")} 基础字段已保存，列表已刷新；重试仅补写辅助设置，不会重复写基础。`)
         } finally {
             setEditSaving(false)
         }
@@ -964,13 +1125,13 @@ export default function AccountsPage() {
                 open={open}
                 size={512}
                 title="新增科目"
-                onClose={() => setOpen(false)}
+                onClose={() => { if (!saving) closeCreateDrawer() }}
                 styles={{ body: { display: "flex", flexDirection: "column", gap: 16 } }}
                 footer={
                     <div className="flex justify-end gap-2">
-                        <Button onClick={() => setOpen(false)}>取消</Button>
-                        <Button type="primary" loading={saving} icon={<AddIcon />} onClick={() => void addAccount()}>
-                            添加科目
+                        <Button disabled={saving} onClick={closeCreateDrawer}>{createdAssistId ? "关闭" : "取消"}</Button>
+                        <Button type="primary" loading={saving} icon={createdAssistId ? undefined : <AddIcon />} onClick={() => void addAccount()}>
+                            {createdAssistId ? "重试辅助核算设置" : "添加科目"}
                         </Button>
                     </div>
                 }
@@ -1046,11 +1207,12 @@ export default function AccountsPage() {
                     direction={createForm.values.direction}
                     onDirectionChange={(d) => createForm.patch({ direction: d })}
                     inherited={parent !== null}
-                    value={attrsOf(createForm.values)}
+                    value={{ ...attrsOf(createForm.values), assistRows: toAssistRows(assistRowsToRequest(createForm.values.assistRows), assistCategories) }}
+                    assistDisabled={saving}
                     onChange={(patch) => createForm.patch(patch)}
                     errors={createForm.errors}
                     assistEnabledByType={assistEnabledByType}
-                    assistLabels={Object.fromEntries(assistCategories.map((c) => [c.type as number, c.name ?? ""]))}
+                    assistLabels={assistLabelsByType}
                     currencies={currencies}
                     currenciesUnavailable={currenciesUnavailable}
                 />
@@ -1092,23 +1254,13 @@ export default function AccountsPage() {
                 open={editOpen}
                 size={512}
                 title={`编辑科目 — ${editTarget?.code ?? ""}`}
-                onClose={() => {
-                    setEditOpen(false)
-                    setEditTarget(null)
-                }}
+                onClose={() => { if (!editSaving) closeEditDrawer() }}
                 styles={{ body: { display: "flex", flexDirection: "column", gap: 16 } }}
                 footer={
                     <div className="flex justify-end gap-2">
-                        <Button
-                            onClick={() => {
-                                setEditOpen(false)
-                                setEditTarget(null)
-                            }}
-                        >
-                            取消
-                        </Button>
-                        <Button type="primary" loading={editSaving} onClick={() => void saveEdit()}>
-                            保存
+                        <Button disabled={editSaving} onClick={closeEditDrawer}>{editAssistRetry ? "关闭" : "取消"}</Button>
+                        <Button type="primary" loading={editSaving} disabled={editAssistRead !== "ready"} onClick={() => void saveEdit()}>
+                            {editAssistRetry ? "重试辅助核算设置" : "保存"}
                         </Button>
                     </div>
                 }
@@ -1158,10 +1310,12 @@ export default function AccountsPage() {
                             direction={editForm.values.direction}
                             onDirectionChange={(d) => editForm.patch({ direction: d })}
                             directionDisabled={!editTarget.isLeaf}
-                            value={attrsOf(editForm.values)}
+                            value={{ ...attrsOf(editForm.values), assistRows: toAssistRows(assistRowsToRequest(editForm.values.assistRows), assistCategories) }}
+                            assistDisabled={editSaving || editAssistRead !== "ready"}
                             onChange={(patch) => editForm.patch(patch)}
                             errors={editForm.errors}
                             assistEnabledByType={assistEnabledByType}
+                            assistLabels={assistLabelsByType}
                             currencies={currencies}
                             currenciesUnavailable={currenciesUnavailable}
                         />
@@ -1182,7 +1336,11 @@ export default function AccountsPage() {
                                 onChange={(e) => editForm.patch({ isEnabled: e.target.value === 1 })}
                             />
                         </FormField>
-                        {editError && <Alert type="error" showIcon title={editError} />}
+                        {editAssistRead === "loading" && <span role="status">正在加载辅助核算设置…</span>}
+                        {editError && <Alert type="error" showIcon title={editError}
+                            action={editAssistRead === "failed" && editTarget.id
+                                ? <Button size="small" onClick={() => void readEditAssist(editTarget.id!)}>重新加载</Button>
+                                : undefined} />}
                     </>
                 )}
             </Drawer>

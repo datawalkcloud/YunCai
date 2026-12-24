@@ -59,7 +59,11 @@ export interface AssistRow {
     isRequired: boolean
 }
 
-/** 把科目已有的维度配置映射为七个固定类别的展示行（未配置的默认必录）。 */
+/**
+ * 把科目已有的维度配置映射为展示行（未配置的默认必录）。
+ * configured 中出现、但类别元数据（categories 尚未加载完成或为自定义类别）里没有的维度，
+ * 会追加到末尾并保留其勾选与必录状态，避免异步顺序导致自定义项或已选项被丢弃。
+ */
 export function toAssistRows(
     configured: AccountAssistTypeDto[],
     categories?: { type?: number; label?: string | null }[],
@@ -71,16 +75,25 @@ export function toAssistRows(
                   .filter((c) => c.type != null)
                   .map((c) => ({ value: c.type as number, label: c.label ?? "" }))
             : ASSIST_TYPES.map((t) => ({ value: t.value, label: t.label }))
-    return source.map((t) => ({
+    const rows = source.map((t) => ({
         type: t.value,
         checked: byType.has(t.value),
         isRequired: byType.get(t.value)?.isRequired ?? true,
     }))
+    const known = new Set(rows.map((r) => r.type))
+    for (const c of configured) {
+        const type = c.type as number | undefined
+        if (type == null || known.has(type)) continue
+        known.add(type)
+        rows.push({ type, checked: true, isRequired: c.isRequired ?? true })
+    }
+    return rows
 }
 
 /** 勾选中的维度转成后端请求体（未勾选不提交）。 */
 export function assistRowsToRequest(rows: AssistRow[]): { type: number; isRequired: boolean }[] {
     return rows.filter((r) => r.checked).map((r) => ({ type: r.type, isRequired: r.isRequired }))
+        .sort((left, right) => left.type - right.type)
 }
 
 /** 科目上可编辑的核算属性。 */
