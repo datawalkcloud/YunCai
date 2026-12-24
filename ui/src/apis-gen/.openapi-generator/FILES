@@ -49,6 +49,7 @@ apis/index.ts
 docs/AcceptInvitationRequest.md
 docs/AccountAssistTypeDto.md
 docs/AccountAssistTypeRequest.md
+docs/AccountAssistTypeSettingDto.md
 docs/AccountDto.md
 docs/AccountImportResult.md
 docs/AccountSetCopyApi.md
@@ -79,8 +80,12 @@ docs/ArchiveUsageDto.md
 docs/ArchivesApi.md
 docs/AssistAttributeItem.md
 docs/AssistBalanceAccountDto.md
+docs/AssistBalanceCellDto.md
+docs/AssistBalanceColumnDto.md
 docs/AssistBalanceDto.md
 docs/AssistBalanceRowDto.md
+docs/AssistBalanceViewDto.md
+docs/AssistBalanceViewRowDto.md
 docs/AssistCategoriesApi.md
 docs/AssistCategoryDto.md
 docs/AssistColumnDto.md
@@ -316,6 +321,8 @@ docs/JournalVoucherAccountOverride.md
 docs/JournalVoucherPreviewDto.md
 docs/JournalVoucherSuggestionDto.md
 docs/JournalsApi.md
+docs/LedgerAssistCategoryDto.md
+docs/LedgerAssistItemDto.md
 docs/LedgerMetaDto.md
 docs/LedgersApi.md
 docs/LinkVoucherRequest.md
@@ -507,6 +514,7 @@ docs/UpdateUserRequest.md
 docs/UpdateVoucherRequest.md
 docs/UserDto.md
 docs/UsersApi.md
+docs/VoucherAssistBalanceDto.md
 docs/VoucherAttachmentDto.md
 docs/VoucherDetailDto.md
 docs/VoucherEntryAssistDto.md
@@ -533,6 +541,7 @@ index.ts
 models/AcceptInvitationRequest.ts
 models/AccountAssistTypeDto.ts
 models/AccountAssistTypeRequest.ts
+models/AccountAssistTypeSettingDto.ts
 models/AccountDto.ts
 models/AccountImportResult.ts
 models/AccountSetDto.ts
@@ -554,8 +563,12 @@ models/ArchiveItemDto.ts
 models/ArchiveUsageDto.ts
 models/AssistAttributeItem.ts
 models/AssistBalanceAccountDto.ts
+models/AssistBalanceCellDto.ts
+models/AssistBalanceColumnDto.ts
 models/AssistBalanceDto.ts
 models/AssistBalanceRowDto.ts
+models/AssistBalanceViewDto.ts
+models/AssistBalanceViewRowDto.ts
 models/AssistCategoryDto.ts
 models/AssistColumnDto.ts
 models/AssistColumnSaveItem.ts
@@ -772,6 +785,8 @@ models/JournalVoucherAccountDto.ts
 models/JournalVoucherAccountOverride.ts
 models/JournalVoucherPreviewDto.ts
 models/JournalVoucherSuggestionDto.ts
+models/LedgerAssistCategoryDto.ts
+models/LedgerAssistItemDto.ts
 models/LedgerMetaDto.ts
 models/LinkVoucherRequest.ts
 models/LoginCommand.ts
@@ -947,6 +962,7 @@ models/UpdateJournalRequest.ts
 models/UpdateUserRequest.ts
 models/UpdateVoucherRequest.ts
 models/UserDto.ts
+models/VoucherAssistBalanceDto.ts
 models/VoucherAttachmentDto.ts
 models/VoucherDetailDto.ts
 models/VoucherEntryAssistDto.ts

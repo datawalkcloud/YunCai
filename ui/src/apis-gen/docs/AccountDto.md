@@ -16,6 +16,7 @@ Name | Type
 `unit` | string
 `isForeignCurrencyAccounted` | boolean
 `currencyIds` | Array&lt;string&gt;
+`assistTypes` | [Array&lt;AccountAssistTypeSettingDto&gt;](AccountAssistTypeSettingDto.md)
 `direction` | number
 `parentId` | string
 `level` | number
@@ -41,6 +42,7 @@ const example = {
   "unit": null,
   "isForeignCurrencyAccounted": null,
   "currencyIds": null,
+  "assistTypes": null,
   "direction": null,
   "parentId": null,
   "level": null,

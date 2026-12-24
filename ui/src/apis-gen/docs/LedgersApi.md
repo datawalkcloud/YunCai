@@ -1,6 +1,6 @@
 # LedgersApi
 
-All URIs are relative to *http://localhost:5271*
+All URIs are relative to *http://localhost*
 
 | Method | HTTP request | Description |
 |------------- | ------------- | -------------|
@@ -14,6 +14,7 @@ All URIs are relative to *http://localhost:5271*
 | [**accountsetsAccountSetIdLedgersKindPdfGet**](LedgersApi.md#accountsetsaccountsetidledgerskindpdfget) | **GET** /accountsets/{accountSetId}/Ledgers/{kind}/pdf |  |
 | [**accountsetsAccountSetIdLedgersMultiColumnGet**](LedgersApi.md#accountsetsaccountsetidledgersmulticolumnget) | **GET** /accountsets/{accountSetId}/Ledgers/multi-column |  |
 | [**accountsetsAccountSetIdLedgersSubsidiaryGet**](LedgersApi.md#accountsetsaccountsetidledgerssubsidiaryget) | **GET** /accountsets/{accountSetId}/Ledgers/subsidiary |  |
+| [**accountsetsAccountSetIdLedgersVoucherAssistBalanceGet**](LedgersApi.md#accountsetsaccountsetidledgersvoucherassistbalanceget) | **GET** /accountsets/{accountSetId}/Ledgers/voucher-assist-balance |  |
 | [**accountsetsAccountSetIdLedgersVoucherSummaryGet**](LedgersApi.md#accountsetsaccountsetidledgersvouchersummaryget) | **GET** /accountsets/{accountSetId}/Ledgers/voucher-summary |  |
 
 
@@ -106,7 +107,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersAssistBalanceGet
 
-> AssistBalanceDto accountsetsAccountSetIdLedgersAssistBalanceGet(accountSetId, assistType, startDate, endDate, accountFrom, accountTo, assistItemId, hideZeroBalance, hideNoActivity, includeIdleAccounts, showQtyAmount)
+> AssistBalanceDto accountsetsAccountSetIdLedgersAssistBalanceGet(accountSetId, assistType, startDate, endDate, accountFrom, accountTo, assistItemId, hideZeroBalance, hideNoActivity, includeIdleAccounts, showQtyAmount, showAccount, showAccountHorizontal, showYearToDate)
 
 
 
@@ -126,8 +127,8 @@ async function example() {
   const body = {
     // string
     accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
-    // number (optional)
-    assistType: 56,
+    // string (optional)
+    assistType: assistType_example,
     // Date (optional)
     startDate: 2013-10-20,
     // Date (optional)
@@ -146,6 +147,12 @@ async function example() {
     includeIdleAccounts: true,
     // boolean (optional)
     showQtyAmount: true,
+    // boolean (optional)
+    showAccount: true,
+    // boolean (optional)
+    showAccountHorizontal: true,
+    // boolean (optional)
+    showYearToDate: true,
   } satisfies AccountsetsAccountSetIdLedgersAssistBalanceGetRequest;
 
   try {
@@ -166,7 +173,7 @@ example().catch(console.error);
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
 | **accountSetId** | `string` |  | [Defaults to `undefined`] |
-| **assistType** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **assistType** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **startDate** | `Date` |  | [Optional] [Defaults to `undefined`] |
 | **endDate** | `Date` |  | [Optional] [Defaults to `undefined`] |
 | **accountFrom** | `string` |  | [Optional] [Defaults to `undefined`] |
@@ -176,6 +183,9 @@ example().catch(console.error);
 | **hideNoActivity** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **includeIdleAccounts** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showAccount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showAccountHorizontal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showYearToDate** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 
@@ -313,8 +323,8 @@ async function example() {
   const body = {
     // string
     accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
-    // number (optional)
-    assistType: 56,
+    // string (optional)
+    assistType: assistType_example,
     // Date (optional)
     startDate: 2013-10-20,
     // Date (optional)
@@ -355,7 +365,7 @@ example().catch(console.error);
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
 | **accountSetId** | `string` |  | [Defaults to `undefined`] |
-| **assistType** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **assistType** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **startDate** | `Date` |  | [Optional] [Defaults to `undefined`] |
 | **endDate** | `Date` |  | [Optional] [Defaults to `undefined`] |
 | **accountFrom** | `string` |  | [Optional] [Defaults to `undefined`] |
@@ -578,7 +588,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersKindExportGet
 
-> accountsetsAccountSetIdLedgersKindExportGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount, showAccount, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, currencyId, ageingDays)
+> accountsetsAccountSetIdLedgersKindExportGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount, showAccount, showAccountHorizontal, showYearToDate, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, currencyId, ageingDays)
 
 
 
@@ -635,9 +645,13 @@ async function example() {
     // boolean (optional)
     showAccount: true,
     // boolean (optional)
+    showAccountHorizontal: true,
+    // boolean (optional)
+    showYearToDate: true,
+    // boolean (optional)
     showPrimaryTotal: true,
-    // number (optional)
-    assistType: 56,
+    // string (optional)
+    assistType: assistType_example,
     // number (optional)
     secondaryAssistType: 56,
     // string (optional)
@@ -686,8 +700,10 @@ example().catch(console.error);
 | **includeIdleAccounts** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showAccount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showAccountHorizontal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showYearToDate** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showPrimaryTotal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
-| **assistType** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **assistType** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **secondaryAssistType** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **assistItemId** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
@@ -718,7 +734,7 @@ No authorization required
 
 ## accountsetsAccountSetIdLedgersKindPdfGet
 
-> accountsetsAccountSetIdLedgersKindPdfGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount, showAccount, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, currencyId, ageingDays)
+> accountsetsAccountSetIdLedgersKindPdfGet(accountSetId, kind, startDate, endDate, accountFrom, accountTo, maxLevel, minLevel, summaryKeyword, sortBy, showAssist, showCounterAccount, showOnlyLeaf, hideZeroBalance, hideNoActivity, hideTotalsNoActivity, includeIdleAccounts, showQtyAmount, showAccount, showAccountHorizontal, showYearToDate, showPrimaryTotal, assistType, secondaryAssistType, assistItemId, accountId, currencyId, ageingDays)
 
 
 
@@ -775,9 +791,13 @@ async function example() {
     // boolean (optional)
     showAccount: true,
     // boolean (optional)
+    showAccountHorizontal: true,
+    // boolean (optional)
+    showYearToDate: true,
+    // boolean (optional)
     showPrimaryTotal: true,
-    // number (optional)
-    assistType: 56,
+    // string (optional)
+    assistType: assistType_example,
     // number (optional)
     secondaryAssistType: 56,
     // string (optional)
@@ -826,8 +846,10 @@ example().catch(console.error);
 | **includeIdleAccounts** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showQtyAmount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showAccount** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showAccountHorizontal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
+| **showYearToDate** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showPrimaryTotal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
-| **assistType** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **assistType** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **secondaryAssistType** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **assistItemId** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
@@ -1030,6 +1052,80 @@ example().catch(console.error);
 ### Return type
 
 [**SubsidiaryLedgerDto**](SubsidiaryLedgerDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdLedgersVoucherAssistBalanceGet
+
+> VoucherAssistBalanceDto accountsetsAccountSetIdLedgersVoucherAssistBalanceGet(accountSetId, accountId, endDate, comboKey)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  LedgersApi,
+} from '';
+import type { AccountsetsAccountSetIdLedgersVoucherAssistBalanceGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new LedgersApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string (optional)
+    accountId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // Date (optional)
+    endDate: 2013-10-20,
+    // string (optional)
+    comboKey: comboKey_example,
+  } satisfies AccountsetsAccountSetIdLedgersVoucherAssistBalanceGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdLedgersVoucherAssistBalanceGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
+| **endDate** | `Date` |  | [Optional] [Defaults to `undefined`] |
+| **comboKey** | `string` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**VoucherAssistBalanceDto**](VoucherAssistBalanceDto.md)
 
 ### Authorization
 

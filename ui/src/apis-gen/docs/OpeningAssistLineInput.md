@@ -17,6 +17,7 @@ Name | Type
 `exchangeRate` | number
 `convertType` | number
 `expectedVersion` | number
+`_delete` | boolean
 
 ## Example
 
@@ -36,6 +37,7 @@ const example = {
   "exchangeRate": null,
   "convertType": null,
   "expectedVersion": null,
+  "_delete": null,
 } satisfies OpeningAssistLineInput
 
 console.log(example)

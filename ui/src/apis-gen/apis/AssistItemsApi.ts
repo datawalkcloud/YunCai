@@ -18,6 +18,8 @@ import type {
   AssistCategoryDto,
   AssistItemDto,
   CreateAssistItemRequest,
+  LedgerAssistCategoryDto,
+  LedgerAssistItemDto,
   SetAssistItemEnabledRequest,
   UpdateAssistItemRequest,
 } from '../models/index';
@@ -28,6 +30,10 @@ import {
     AssistItemDtoToJSON,
     CreateAssistItemRequestFromJSON,
     CreateAssistItemRequestToJSON,
+    LedgerAssistCategoryDtoFromJSON,
+    LedgerAssistCategoryDtoToJSON,
+    LedgerAssistItemDtoFromJSON,
+    LedgerAssistItemDtoToJSON,
     SetAssistItemEnabledRequestFromJSON,
     SetAssistItemEnabledRequestToJSON,
     UpdateAssistItemRequestFromJSON,
@@ -64,6 +70,15 @@ export interface AccountsetsAccountSetIdAssistItemsIdPutRequest {
     accountSetId: string;
     id: string;
     updateAssistItemRequest: UpdateAssistItemRequest;
+}
+
+export interface AccountsetsAccountSetIdAssistItemsLedgerCategoriesGetRequest {
+    accountSetId: string;
+}
+
+export interface AccountsetsAccountSetIdAssistItemsLedgerItemsGetRequest {
+    accountSetId: string;
+    type?: number;
 }
 
 export interface AccountsetsAccountSetIdAssistItemsNextCodeGetRequest {
@@ -225,6 +240,50 @@ export interface AssistItemsApiInterface {
     /**
      */
     accountsetsAccountSetIdAssistItemsIdPut(requestParameters: AccountsetsAccountSetIdAssistItemsIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssistItemDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdAssistItemsLedgerCategoriesGet without sending the request
+     * @param {string} accountSetId 
+     * @throws {RequiredError}
+     * @memberof AssistItemsApiInterface
+     */
+    accountsetsAccountSetIdAssistItemsLedgerCategoriesGetRequestOpts(requestParameters: AccountsetsAccountSetIdAssistItemsLedgerCategoriesGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AssistItemsApiInterface
+     */
+    accountsetsAccountSetIdAssistItemsLedgerCategoriesGetRaw(requestParameters: AccountsetsAccountSetIdAssistItemsLedgerCategoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<LedgerAssistCategoryDto>>>;
+
+    /**
+     */
+    accountsetsAccountSetIdAssistItemsLedgerCategoriesGet(requestParameters: AccountsetsAccountSetIdAssistItemsLedgerCategoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<LedgerAssistCategoryDto>>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdAssistItemsLedgerItemsGet without sending the request
+     * @param {string} accountSetId 
+     * @param {number} [type] 
+     * @throws {RequiredError}
+     * @memberof AssistItemsApiInterface
+     */
+    accountsetsAccountSetIdAssistItemsLedgerItemsGetRequestOpts(requestParameters: AccountsetsAccountSetIdAssistItemsLedgerItemsGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {number} [type] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AssistItemsApiInterface
+     */
+    accountsetsAccountSetIdAssistItemsLedgerItemsGetRaw(requestParameters: AccountsetsAccountSetIdAssistItemsLedgerItemsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<LedgerAssistItemDto>>>;
+
+    /**
+     */
+    accountsetsAccountSetIdAssistItemsLedgerItemsGet(requestParameters: AccountsetsAccountSetIdAssistItemsLedgerItemsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<LedgerAssistItemDto>>;
 
     /**
      * Creates request options for accountsetsAccountSetIdAssistItemsNextCodeGet without sending the request
@@ -591,6 +650,96 @@ export class AssistItemsApi extends runtime.BaseAPI implements AssistItemsApiInt
      */
     async accountsetsAccountSetIdAssistItemsIdPut(requestParameters: AccountsetsAccountSetIdAssistItemsIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssistItemDto> {
         const response = await this.accountsetsAccountSetIdAssistItemsIdPutRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdAssistItemsLedgerCategoriesGet without sending the request
+     */
+    async accountsetsAccountSetIdAssistItemsLedgerCategoriesGetRequestOpts(requestParameters: AccountsetsAccountSetIdAssistItemsLedgerCategoriesGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdAssistItemsLedgerCategoriesGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/AssistItems/ledger-categories`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdAssistItemsLedgerCategoriesGetRaw(requestParameters: AccountsetsAccountSetIdAssistItemsLedgerCategoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<LedgerAssistCategoryDto>>> {
+        const requestOptions = await this.accountsetsAccountSetIdAssistItemsLedgerCategoriesGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(LedgerAssistCategoryDtoFromJSON));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdAssistItemsLedgerCategoriesGet(requestParameters: AccountsetsAccountSetIdAssistItemsLedgerCategoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<LedgerAssistCategoryDto>> {
+        const response = await this.accountsetsAccountSetIdAssistItemsLedgerCategoriesGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdAssistItemsLedgerItemsGet without sending the request
+     */
+    async accountsetsAccountSetIdAssistItemsLedgerItemsGetRequestOpts(requestParameters: AccountsetsAccountSetIdAssistItemsLedgerItemsGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdAssistItemsLedgerItemsGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['type'] != null) {
+            queryParameters['type'] = requestParameters['type'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/AssistItems/ledger-items`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdAssistItemsLedgerItemsGetRaw(requestParameters: AccountsetsAccountSetIdAssistItemsLedgerItemsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<LedgerAssistItemDto>>> {
+        const requestOptions = await this.accountsetsAccountSetIdAssistItemsLedgerItemsGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(LedgerAssistItemDtoFromJSON));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdAssistItemsLedgerItemsGet(requestParameters: AccountsetsAccountSetIdAssistItemsLedgerItemsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<LedgerAssistItemDto>> {
+        const response = await this.accountsetsAccountSetIdAssistItemsLedgerItemsGetRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

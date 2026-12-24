@@ -22,6 +22,7 @@ import type {
   GeneralLedgerDto,
   MultiColumnDto,
   SubsidiaryLedgerDto,
+  VoucherAssistBalanceDto,
   VoucherJournalDto,
   VoucherSummaryDto,
 } from '../models/index';
@@ -40,6 +41,8 @@ import {
     MultiColumnDtoToJSON,
     SubsidiaryLedgerDtoFromJSON,
     SubsidiaryLedgerDtoToJSON,
+    VoucherAssistBalanceDtoFromJSON,
+    VoucherAssistBalanceDtoToJSON,
     VoucherJournalDtoFromJSON,
     VoucherJournalDtoToJSON,
     VoucherSummaryDtoFromJSON,
@@ -59,7 +62,7 @@ export interface AccountsetsAccountSetIdLedgersAgeingGetRequest {
 
 export interface AccountsetsAccountSetIdLedgersAssistBalanceGetRequest {
     accountSetId: string;
-    assistType?: number;
+    assistType?: string;
     startDate?: Date;
     endDate?: Date;
     accountFrom?: string;
@@ -69,6 +72,9 @@ export interface AccountsetsAccountSetIdLedgersAssistBalanceGetRequest {
     hideNoActivity?: boolean;
     includeIdleAccounts?: boolean;
     showQtyAmount?: boolean;
+    showAccount?: boolean;
+    showAccountHorizontal?: boolean;
+    showYearToDate?: boolean;
 }
 
 export interface AccountsetsAccountSetIdLedgersAssistCombineGetRequest {
@@ -86,7 +92,7 @@ export interface AccountsetsAccountSetIdLedgersAssistCombineGetRequest {
 
 export interface AccountsetsAccountSetIdLedgersAssistSubsidiaryGetRequest {
     accountSetId: string;
-    assistType?: number;
+    assistType?: string;
     startDate?: Date;
     endDate?: Date;
     accountFrom?: string;
@@ -146,8 +152,10 @@ export interface AccountsetsAccountSetIdLedgersKindExportGetRequest {
     includeIdleAccounts?: boolean;
     showQtyAmount?: boolean;
     showAccount?: boolean;
+    showAccountHorizontal?: boolean;
+    showYearToDate?: boolean;
     showPrimaryTotal?: boolean;
-    assistType?: number;
+    assistType?: string;
     secondaryAssistType?: number;
     assistItemId?: string;
     accountId?: string;
@@ -175,8 +183,10 @@ export interface AccountsetsAccountSetIdLedgersKindPdfGetRequest {
     includeIdleAccounts?: boolean;
     showQtyAmount?: boolean;
     showAccount?: boolean;
+    showAccountHorizontal?: boolean;
+    showYearToDate?: boolean;
     showPrimaryTotal?: boolean;
-    assistType?: number;
+    assistType?: string;
     secondaryAssistType?: number;
     assistItemId?: string;
     accountId?: string;
@@ -211,6 +221,13 @@ export interface AccountsetsAccountSetIdLedgersSubsidiaryGetRequest {
     includeIdleAccounts?: boolean;
     showQtyAmount?: boolean;
     currencyId?: string;
+}
+
+export interface AccountsetsAccountSetIdLedgersVoucherAssistBalanceGetRequest {
+    accountSetId: string;
+    accountId?: string;
+    endDate?: Date;
+    comboKey?: string;
 }
 
 export interface AccountsetsAccountSetIdLedgersVoucherSummaryGetRequest {
@@ -268,7 +285,7 @@ export interface LedgersApiInterface {
     /**
      * Creates request options for accountsetsAccountSetIdLedgersAssistBalanceGet without sending the request
      * @param {string} accountSetId 
-     * @param {number} [assistType] 
+     * @param {string} [assistType] 
      * @param {Date} [startDate] 
      * @param {Date} [endDate] 
      * @param {string} [accountFrom] 
@@ -278,6 +295,9 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
      * @param {boolean} [showQtyAmount] 
+     * @param {boolean} [showAccount] 
+     * @param {boolean} [showAccountHorizontal] 
+     * @param {boolean} [showYearToDate] 
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
      */
@@ -286,7 +306,7 @@ export interface LedgersApiInterface {
     /**
      * 
      * @param {string} accountSetId 
-     * @param {number} [assistType] 
+     * @param {string} [assistType] 
      * @param {Date} [startDate] 
      * @param {Date} [endDate] 
      * @param {string} [accountFrom] 
@@ -296,6 +316,9 @@ export interface LedgersApiInterface {
      * @param {boolean} [hideNoActivity] 
      * @param {boolean} [includeIdleAccounts] 
      * @param {boolean} [showQtyAmount] 
+     * @param {boolean} [showAccount] 
+     * @param {boolean} [showAccountHorizontal] 
+     * @param {boolean} [showYearToDate] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof LedgersApiInterface
@@ -348,7 +371,7 @@ export interface LedgersApiInterface {
     /**
      * Creates request options for accountsetsAccountSetIdLedgersAssistSubsidiaryGet without sending the request
      * @param {string} accountSetId 
-     * @param {number} [assistType] 
+     * @param {string} [assistType] 
      * @param {Date} [startDate] 
      * @param {Date} [endDate] 
      * @param {string} [accountFrom] 
@@ -367,7 +390,7 @@ export interface LedgersApiInterface {
     /**
      * 
      * @param {string} accountSetId 
-     * @param {number} [assistType] 
+     * @param {string} [assistType] 
      * @param {Date} [startDate] 
      * @param {Date} [endDate] 
      * @param {string} [accountFrom] 
@@ -489,8 +512,10 @@ export interface LedgersApiInterface {
      * @param {boolean} [includeIdleAccounts] 
      * @param {boolean} [showQtyAmount] 
      * @param {boolean} [showAccount] 
+     * @param {boolean} [showAccountHorizontal] 
+     * @param {boolean} [showYearToDate] 
      * @param {boolean} [showPrimaryTotal] 
-     * @param {number} [assistType] 
+     * @param {string} [assistType] 
      * @param {number} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
@@ -522,8 +547,10 @@ export interface LedgersApiInterface {
      * @param {boolean} [includeIdleAccounts] 
      * @param {boolean} [showQtyAmount] 
      * @param {boolean} [showAccount] 
+     * @param {boolean} [showAccountHorizontal] 
+     * @param {boolean} [showYearToDate] 
      * @param {boolean} [showPrimaryTotal] 
-     * @param {number} [assistType] 
+     * @param {string} [assistType] 
      * @param {number} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
@@ -560,8 +587,10 @@ export interface LedgersApiInterface {
      * @param {boolean} [includeIdleAccounts] 
      * @param {boolean} [showQtyAmount] 
      * @param {boolean} [showAccount] 
+     * @param {boolean} [showAccountHorizontal] 
+     * @param {boolean} [showYearToDate] 
      * @param {boolean} [showPrimaryTotal] 
-     * @param {number} [assistType] 
+     * @param {string} [assistType] 
      * @param {number} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
@@ -593,8 +622,10 @@ export interface LedgersApiInterface {
      * @param {boolean} [includeIdleAccounts] 
      * @param {boolean} [showQtyAmount] 
      * @param {boolean} [showAccount] 
+     * @param {boolean} [showAccountHorizontal] 
+     * @param {boolean} [showYearToDate] 
      * @param {boolean} [showPrimaryTotal] 
-     * @param {number} [assistType] 
+     * @param {string} [assistType] 
      * @param {number} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
@@ -693,6 +724,33 @@ export interface LedgersApiInterface {
     /**
      */
     accountsetsAccountSetIdLedgersSubsidiaryGet(requestParameters: AccountsetsAccountSetIdLedgersSubsidiaryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SubsidiaryLedgerDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdLedgersVoucherAssistBalanceGet without sending the request
+     * @param {string} accountSetId 
+     * @param {string} [accountId] 
+     * @param {Date} [endDate] 
+     * @param {string} [comboKey] 
+     * @throws {RequiredError}
+     * @memberof LedgersApiInterface
+     */
+    accountsetsAccountSetIdLedgersVoucherAssistBalanceGetRequestOpts(requestParameters: AccountsetsAccountSetIdLedgersVoucherAssistBalanceGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} [accountId] 
+     * @param {Date} [endDate] 
+     * @param {string} [comboKey] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LedgersApiInterface
+     */
+    accountsetsAccountSetIdLedgersVoucherAssistBalanceGetRaw(requestParameters: AccountsetsAccountSetIdLedgersVoucherAssistBalanceGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<VoucherAssistBalanceDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdLedgersVoucherAssistBalanceGet(requestParameters: AccountsetsAccountSetIdLedgersVoucherAssistBalanceGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<VoucherAssistBalanceDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdLedgersVoucherSummaryGet without sending the request
@@ -856,6 +914,18 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
 
         if (requestParameters['showQtyAmount'] != null) {
             queryParameters['showQtyAmount'] = requestParameters['showQtyAmount'];
+        }
+
+        if (requestParameters['showAccount'] != null) {
+            queryParameters['showAccount'] = requestParameters['showAccount'];
+        }
+
+        if (requestParameters['showAccountHorizontal'] != null) {
+            queryParameters['showAccountHorizontal'] = requestParameters['showAccountHorizontal'];
+        }
+
+        if (requestParameters['showYearToDate'] != null) {
+            queryParameters['showYearToDate'] = requestParameters['showYearToDate'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};
@@ -1304,6 +1374,14 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
             queryParameters['ShowAccount'] = requestParameters['showAccount'];
         }
 
+        if (requestParameters['showAccountHorizontal'] != null) {
+            queryParameters['ShowAccountHorizontal'] = requestParameters['showAccountHorizontal'];
+        }
+
+        if (requestParameters['showYearToDate'] != null) {
+            queryParameters['ShowYearToDate'] = requestParameters['showYearToDate'];
+        }
+
         if (requestParameters['showPrimaryTotal'] != null) {
             queryParameters['ShowPrimaryTotal'] = requestParameters['showPrimaryTotal'];
         }
@@ -1448,6 +1526,14 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
 
         if (requestParameters['showAccount'] != null) {
             queryParameters['ShowAccount'] = requestParameters['showAccount'];
+        }
+
+        if (requestParameters['showAccountHorizontal'] != null) {
+            queryParameters['ShowAccountHorizontal'] = requestParameters['showAccountHorizontal'];
+        }
+
+        if (requestParameters['showYearToDate'] != null) {
+            queryParameters['ShowYearToDate'] = requestParameters['showYearToDate'];
         }
 
         if (requestParameters['showPrimaryTotal'] != null) {
@@ -1675,6 +1761,61 @@ export class LedgersApi extends runtime.BaseAPI implements LedgersApiInterface {
      */
     async accountsetsAccountSetIdLedgersSubsidiaryGet(requestParameters: AccountsetsAccountSetIdLedgersSubsidiaryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SubsidiaryLedgerDto> {
         const response = await this.accountsetsAccountSetIdLedgersSubsidiaryGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdLedgersVoucherAssistBalanceGet without sending the request
+     */
+    async accountsetsAccountSetIdLedgersVoucherAssistBalanceGetRequestOpts(requestParameters: AccountsetsAccountSetIdLedgersVoucherAssistBalanceGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdLedgersVoucherAssistBalanceGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['accountId'] != null) {
+            queryParameters['accountId'] = requestParameters['accountId'];
+        }
+
+        if (requestParameters['endDate'] != null) {
+            queryParameters['endDate'] = (requestParameters['endDate'] as any).toISOString().substring(0,10);
+        }
+
+        if (requestParameters['comboKey'] != null) {
+            queryParameters['comboKey'] = requestParameters['comboKey'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/Ledgers/voucher-assist-balance`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdLedgersVoucherAssistBalanceGetRaw(requestParameters: AccountsetsAccountSetIdLedgersVoucherAssistBalanceGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<VoucherAssistBalanceDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdLedgersVoucherAssistBalanceGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => VoucherAssistBalanceDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdLedgersVoucherAssistBalanceGet(requestParameters: AccountsetsAccountSetIdLedgersVoucherAssistBalanceGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<VoucherAssistBalanceDto> {
+        const response = await this.accountsetsAccountSetIdLedgersVoucherAssistBalanceGetRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

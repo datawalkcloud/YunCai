@@ -13,6 +13,13 @@
  */
 
 import { mapValues } from '../runtime';
+import type { AssistBalanceViewDto } from './AssistBalanceViewDto';
+import {
+    AssistBalanceViewDtoFromJSON,
+    AssistBalanceViewDtoFromJSONTyped,
+    AssistBalanceViewDtoToJSON,
+    AssistBalanceViewDtoToJSONTyped,
+} from './AssistBalanceViewDto';
 import type { LedgerMetaDto } from './LedgerMetaDto';
 import {
     LedgerMetaDtoFromJSON,
@@ -52,6 +59,12 @@ export interface AssistBalanceDto {
      * @memberof AssistBalanceDto
      */
     accounts?: Array<AssistBalanceAccountDto>;
+    /**
+     * 
+     * @type {AssistBalanceViewDto}
+     * @memberof AssistBalanceDto
+     */
+    view?: AssistBalanceViewDto | null;
 }
 
 /**
@@ -76,6 +89,7 @@ export function AssistBalanceDtoFromJSONTyped(json: any, ignoreDiscriminator: bo
         'meta': LedgerMetaDtoFromJSON(json['meta']),
         'assistTypeText': json['assistTypeText'],
         'accounts': json['accounts'] == null ? undefined : ((json['accounts'] as Array<any>).map(AssistBalanceAccountDtoFromJSON)),
+        'view': json['view'] == null ? undefined : AssistBalanceViewDtoFromJSON(json['view']),
     };
 }
 
@@ -93,6 +107,7 @@ export function AssistBalanceDtoToJSONTyped(value?: AssistBalanceDto | null, ign
         'meta': LedgerMetaDtoToJSON(value['meta']),
         'assistTypeText': value['assistTypeText'],
         'accounts': value['accounts'] == null ? undefined : ((value['accounts'] as Array<any>).map(AssistBalanceAccountDtoToJSON)),
+        'view': AssistBalanceViewDtoToJSON(value['view']),
     };
 }
 

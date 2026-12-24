@@ -13,6 +13,14 @@
  */
 
 import { mapValues } from '../runtime';
+import type { AccountAssistTypeSettingDto } from './AccountAssistTypeSettingDto';
+import {
+    AccountAssistTypeSettingDtoFromJSON,
+    AccountAssistTypeSettingDtoFromJSONTyped,
+    AccountAssistTypeSettingDtoToJSON,
+    AccountAssistTypeSettingDtoToJSONTyped,
+} from './AccountAssistTypeSettingDto';
+
 /**
  * 
  * @export
@@ -79,6 +87,12 @@ export interface AccountDto {
      * @memberof AccountDto
      */
     currencyIds?: Array<string>;
+    /**
+     * 
+     * @type {Array<AccountAssistTypeSettingDto>}
+     * @memberof AccountDto
+     */
+    assistTypes?: Array<AccountAssistTypeSettingDto>;
     /**
      * 
      * @type {number}
@@ -150,6 +164,7 @@ export function AccountDtoFromJSONTyped(json: any, ignoreDiscriminator: boolean)
         'unit': json['unit'] == null ? undefined : json['unit'],
         'isForeignCurrencyAccounted': json['isForeignCurrencyAccounted'] == null ? undefined : json['isForeignCurrencyAccounted'],
         'currencyIds': json['currencyIds'] == null ? undefined : json['currencyIds'],
+        'assistTypes': json['assistTypes'] == null ? undefined : ((json['assistTypes'] as Array<any>).map(AccountAssistTypeSettingDtoFromJSON)),
         'direction': json['direction'] == null ? undefined : json['direction'],
         'parentId': json['parentId'] == null ? undefined : json['parentId'],
         'level': json['level'] == null ? undefined : json['level'],
@@ -181,6 +196,7 @@ export function AccountDtoToJSONTyped(value?: AccountDto | null, ignoreDiscrimin
         'unit': value['unit'],
         'isForeignCurrencyAccounted': value['isForeignCurrencyAccounted'],
         'currencyIds': value['currencyIds'],
+        'assistTypes': value['assistTypes'] == null ? undefined : ((value['assistTypes'] as Array<any>).map(AccountAssistTypeSettingDtoToJSON)),
         'direction': value['direction'],
         'parentId': value['parentId'],
         'level': value['level'],

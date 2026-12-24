@@ -9,6 +9,7 @@ Name | Type
 `meta` | [LedgerMetaDto](LedgerMetaDto.md)
 `assistTypeText` | string
 `accounts` | [Array&lt;AssistBalanceAccountDto&gt;](AssistBalanceAccountDto.md)
+`view` | [AssistBalanceViewDto](AssistBalanceViewDto.md)
 
 ## Example
 
@@ -20,6 +21,7 @@ const example = {
   "meta": null,
   "assistTypeText": null,
   "accounts": null,
+  "view": null,
 } satisfies AssistBalanceDto
 
 console.log(example)

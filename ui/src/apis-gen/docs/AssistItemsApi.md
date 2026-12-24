@@ -1,6 +1,6 @@
 # AssistItemsApi
 
-All URIs are relative to *http://localhost:5271*
+All URIs are relative to *http://localhost*
 
 | Method | HTTP request | Description |
 |------------- | ------------- | -------------|
@@ -10,6 +10,8 @@ All URIs are relative to *http://localhost:5271*
 | [**accountsetsAccountSetIdAssistItemsIdDelete**](AssistItemsApi.md#accountsetsaccountsetidassistitemsiddelete) | **DELETE** /accountsets/{accountSetId}/AssistItems/{id} |  |
 | [**accountsetsAccountSetIdAssistItemsIdEnabledPatch**](AssistItemsApi.md#accountsetsaccountsetidassistitemsidenabledpatch) | **PATCH** /accountsets/{accountSetId}/AssistItems/{id}/enabled |  |
 | [**accountsetsAccountSetIdAssistItemsIdPut**](AssistItemsApi.md#accountsetsaccountsetidassistitemsidput) | **PUT** /accountsets/{accountSetId}/AssistItems/{id} |  |
+| [**accountsetsAccountSetIdAssistItemsLedgerCategoriesGet**](AssistItemsApi.md#accountsetsaccountsetidassistitemsledgercategoriesget) | **GET** /accountsets/{accountSetId}/AssistItems/ledger-categories |  |
+| [**accountsetsAccountSetIdAssistItemsLedgerItemsGet**](AssistItemsApi.md#accountsetsaccountsetidassistitemsledgeritemsget) | **GET** /accountsets/{accountSetId}/AssistItems/ledger-items |  |
 | [**accountsetsAccountSetIdAssistItemsNextCodeGet**](AssistItemsApi.md#accountsetsaccountsetidassistitemsnextcodeget) | **GET** /accountsets/{accountSetId}/AssistItems/next-code |  |
 | [**accountsetsAccountSetIdAssistItemsPost**](AssistItemsApi.md#accountsetsaccountsetidassistitemspost) | **POST** /accountsets/{accountSetId}/AssistItems |  |
 
@@ -418,6 +420,139 @@ No authorization required
 ### HTTP request headers
 
 - **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdAssistItemsLedgerCategoriesGet
+
+> Array&lt;LedgerAssistCategoryDto&gt; accountsetsAccountSetIdAssistItemsLedgerCategoriesGet(accountSetId)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  AssistItemsApi,
+} from '';
+import type { AccountsetsAccountSetIdAssistItemsLedgerCategoriesGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new AssistItemsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdAssistItemsLedgerCategoriesGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdAssistItemsLedgerCategoriesGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+[**Array&lt;LedgerAssistCategoryDto&gt;**](LedgerAssistCategoryDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdAssistItemsLedgerItemsGet
+
+> Array&lt;LedgerAssistItemDto&gt; accountsetsAccountSetIdAssistItemsLedgerItemsGet(accountSetId, type)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  AssistItemsApi,
+} from '';
+import type { AccountsetsAccountSetIdAssistItemsLedgerItemsGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new AssistItemsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    type: 56,
+  } satisfies AccountsetsAccountSetIdAssistItemsLedgerItemsGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdAssistItemsLedgerItemsGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **type** | `number` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**Array&lt;LedgerAssistItemDto&gt;**](LedgerAssistItemDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
 - **Accept**: `text/plain`, `application/json`, `text/json`
 
 

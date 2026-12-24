@@ -24,6 +24,12 @@ export interface AssistBalanceRowDto {
      * @type {string}
      * @memberof AssistBalanceRowDto
      */
+    itemId?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AssistBalanceRowDto
+     */
     code: string;
     /**
      * 
@@ -109,6 +115,18 @@ export interface AssistBalanceRowDto {
      * @memberof AssistBalanceRowDto
      */
     endingQty?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistBalanceRowDto
+     */
+    yearDebit?: number | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof AssistBalanceRowDto
+     */
+    yearCredit?: number | null;
 }
 
 /**
@@ -131,6 +149,7 @@ export function AssistBalanceRowDtoFromJSONTyped(json: any, ignoreDiscriminator:
     }
     return {
         
+        'itemId': json['itemId'] == null ? undefined : json['itemId'],
         'code': json['code'],
         'name': json['name'],
         'openingDebit': json['openingDebit'] == null ? undefined : json['openingDebit'],
@@ -146,6 +165,8 @@ export function AssistBalanceRowDtoFromJSONTyped(json: any, ignoreDiscriminator:
         'periodInQty': json['periodInQty'] == null ? undefined : json['periodInQty'],
         'periodOutQty': json['periodOutQty'] == null ? undefined : json['periodOutQty'],
         'endingQty': json['endingQty'] == null ? undefined : json['endingQty'],
+        'yearDebit': json['yearDebit'] == null ? undefined : json['yearDebit'],
+        'yearCredit': json['yearCredit'] == null ? undefined : json['yearCredit'],
     };
 }
 
@@ -160,6 +181,7 @@ export function AssistBalanceRowDtoToJSONTyped(value?: AssistBalanceRowDto | nul
 
     return {
         
+        'itemId': value['itemId'],
         'code': value['code'],
         'name': value['name'],
         'openingDebit': value['openingDebit'],
@@ -175,6 +197,8 @@ export function AssistBalanceRowDtoToJSONTyped(value?: AssistBalanceRowDto | nul
         'periodInQty': value['periodInQty'],
         'periodOutQty': value['periodOutQty'],
         'endingQty': value['endingQty'],
+        'yearDebit': value['yearDebit'],
+        'yearCredit': value['yearCredit'],
     };
 }
 

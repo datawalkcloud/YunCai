@@ -93,6 +93,12 @@ export interface OpeningAssistLineInput {
      * @memberof OpeningAssistLineInput
      */
     expectedVersion?: number | null;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof OpeningAssistLineInput
+     */
+    _delete?: boolean;
 }
 
 /**
@@ -123,6 +129,7 @@ export function OpeningAssistLineInputFromJSONTyped(json: any, ignoreDiscriminat
         'exchangeRate': json['exchangeRate'] == null ? undefined : json['exchangeRate'],
         'convertType': json['convertType'] == null ? undefined : json['convertType'],
         'expectedVersion': json['expectedVersion'] == null ? undefined : json['expectedVersion'],
+        '_delete': json['delete'] == null ? undefined : json['delete'],
     };
 }
 
@@ -148,6 +155,7 @@ export function OpeningAssistLineInputToJSONTyped(value?: OpeningAssistLineInput
         'exchangeRate': value['exchangeRate'],
         'convertType': value['convertType'],
         'expectedVersion': value['expectedVersion'],
+        'delete': value['_delete'],
     };
 }
 

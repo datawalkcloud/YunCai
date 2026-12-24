@@ -6,6 +6,7 @@
 
 Name | Type
 ------------ | -------------
+`itemId` | string
 `code` | string
 `name` | string
 `openingDebit` | number
@@ -21,6 +22,8 @@ Name | Type
 `periodInQty` | number
 `periodOutQty` | number
 `endingQty` | number
+`yearDebit` | number
+`yearCredit` | number
 
 ## Example
 
@@ -29,6 +32,7 @@ import type { AssistBalanceRowDto } from ''
 
 // TODO: Update the object below with actual values
 const example = {
+  "itemId": null,
   "code": null,
   "name": null,
   "openingDebit": null,
@@ -44,6 +48,8 @@ const example = {
   "periodInQty": null,
   "periodOutQty": null,
   "endingQty": null,
+  "yearDebit": null,
+  "yearCredit": null,
 } satisfies AssistBalanceRowDto
 
 console.log(example)
