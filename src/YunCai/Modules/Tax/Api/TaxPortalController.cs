@@ -1,5 +1,6 @@
 using YunCai.TaxGateway.Contracts;
 using System.Security.Claims;
+using YunCai.Modules.AccountSets.Api;
 using YunCai.Modules.AccountSets.Application;
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Tax.Application;
@@ -56,6 +57,7 @@ namespace YunCai.Modules.Tax.Api
 
         /// <summary>用账套里保存的税局资料发起服务端登录；返回会话后前端轮询状态。</summary>
         [HttpPost("{accountSetId:guid}/login")]
+        [RequirePermission("tax.login")]
         public async Task<ActionResult<TaxPortalLoginStatusDto>> Login(Guid accountSetId, CancellationToken cancellationToken)
         {
             var accountSet = await _accountSets.GetByIdAsync(accountSetId, cancellationToken);

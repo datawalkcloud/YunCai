@@ -127,7 +127,9 @@ namespace YunCai.Modules.AccountSets.Api
             }
 
             var required = ResolveRequiredKeys(context);
-            if (required.Count > 0 && !required.Any(key => access.Permissions.Contains(key)))
+            // 用「有效权限闭包」判定：编辑蕴含查看、编辑蕴含其拆分出的敏感项，
+            // 既实现权限依赖，又保证存量角色不因敏感拆分而失去原有能力。
+            if (required.Count > 0 && !RolePermissionCatalog.Covers(access.Permissions, required))
             {
                 context.Result = Forbidden($"该操作需要权限：{string.Join(" 或 ", required.Select(Describe))}。");
                 return;
@@ -177,9 +179,11 @@ namespace YunCai.Modules.AccountSets.Api
                 return descriptor?.ActionName switch
                 {
                     "Create" => ["accountset-add.execute"],
-                    "Update" or "SetAssistTypes" or "CreateTaxLoginTicket" => ["settings.edit"],
+                    "Update" or "SetAssistTypes" => ["settings.edit"],
+                    "CreateTaxLoginTicket" => ["tax.login"],
                     "Delete" => ["accountset-delete.execute"],
-                    "ClosePeriod" or "ReopenPeriod" => ["closing.edit"],
+                    "ClosePeriod" => ["closing.close"],
+                    "ReopenPeriod" => ["closing.reopen"],
                     // 列表 / 详情 / 切换当前账套只要求成员身份。
                     _ => []
                 };

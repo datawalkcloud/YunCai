@@ -29,6 +29,13 @@ const EMPTY = new Set<string>()
 /** 伪权限键：只对系统管理员开放的功能（如用户管理）。 */
 export const SYSTEM_ADMIN_PERMISSION = "__sysadmin"
 
+/**
+ * 伪权限键：只对「账套管理员」开放的功能（如成员与角色管理）。
+ * 后端 RolesController / MembersController 均以 [RequireAccountSetAdmin] 硬校验，
+ * 前端入口必须同口径，否则会出现「能进页面却处处 403」。
+ */
+export const ACCOUNT_SET_ADMIN_PERMISSION = "__accountset_admin"
+
 const PermissionsContext = createContext<PermissionsValue>({
     loading: false,
     error: null,
@@ -94,7 +101,11 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
             isAdmin,
             permissionText,
             has: (key) =>
-                key === SYSTEM_ADMIN_PERMISSION ? user?.isSystemAdmin === true : isAdmin || keys.has(key),
+                key === SYSTEM_ADMIN_PERMISSION
+                    ? user?.isSystemAdmin === true
+                    : key === ACCOUNT_SET_ADMIN_PERMISSION
+                      ? isAdmin
+                      : isAdmin || keys.has(key),
             canView: (module) => isAdmin || keys.has(`${module}.view`),
         }),
         [loading, error, roleName, isAdmin, permissionText, keys, user?.isSystemAdmin],

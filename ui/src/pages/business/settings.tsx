@@ -11,13 +11,14 @@
  * - 账套 / 科目 / 期初 / 辅助核算：能力引导页（真实管理走既有页面或后续迭代）。
  * 视觉遵循全站统一「云财蓝」：主色 #273cf3、slate 灰阶文字、白卡，控件一律用 ./components/ui 基元。
  */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AutoComplete, Checkbox, Form, Input, InputNumber, Radio, Select as AntSelect, Table as AntTable } from "antd";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, AutoComplete, Checkbox, Drawer, Dropdown, Form, Input, InputNumber, Select as AntSelect, Table as AntTable } from "antd";
 import { ErrorCircleFilledIcon } from "tdesign-icons-react";
 
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { useCurrentAccountSet, useDefaultAccountingPeriod } from "@/accountSets/useCurrentAccountSet";
+import { usePermissions } from "@/accountSets/PermissionsContext";
 import {
     AccountsApi,
     CurrenciesApi,
@@ -940,60 +941,59 @@ function summarizePermissions(modules: PermissionModuleDto[], permissions: strin
     return parts.join(" | ");
 }
 
-type RoleDraft = { id: string; name: string; isSystem: boolean; isAdmin: boolean; permissions: string[] };
+/* 动作列顺序与展示名：第一阶段沿用后端目录既有动作（查看/编辑/删除/导入/导出/打印/操作），不新增细分权限。 */
+const ACTION_LABELS: Record<string, string> = {
+    view: "查看",
+    edit: "编辑",
+    delete: "删除",
+    import: "导入",
+    export: "导出",
+    print: "打印",
+    execute: "操作",
+};
+const ACTION_ORDER = ["view", "edit", "delete", "import", "export", "print", "execute"];
+const actionLabel = (key: string) => ACTION_LABELS[key] ?? key;
 
-const emptyRoleDraft = (): RoleDraft => ({ id: "", name: "", isSystem: false, isAdmin: false, permissions: [] });
-
-const emptyMemberForm = (roleId = ""): SaveAccountSetMemberRequest => ({ name: "", phone: "", email: "", roleId, password: "" });
-
-/** 受控权限勾选网格：作为 antd Form.Item(name="permissions") 的控件，value 为已选权限键数组。 */
-function PermissionsGrid({ value = [], onChange, catalog }: { value?: string[]; onChange?: (v: string[]) => void; catalog: PermissionModuleDto[] }) {
-    const togglePermission = (key: string, checked: boolean) =>
-        onChange?.(checked ? Array.from(new Set([...value, key])) : value.filter((k) => k !== key));
-    const toggleModule = (module: PermissionModuleDto, checked: boolean) => {
-        const keys = (module.actions ?? []).map((a) => `${module.key}.${a.key}`);
-        onChange?.(checked ? Array.from(new Set([...value, ...keys])) : value.filter((k) => !keys.includes(k)));
-    };
-    return (
-        <div className="max-h-[380px] overflow-auto rounded-lg border border-(--border) px-3">
-            {catalog.length === 0 ? (
-                <div className="py-4 text-center text-[13px] text-(--muted-foreground)">权限目录加载中…</div>
-            ) : (
-                catalog.map((module) => {
-                    const actions = module.actions ?? [];
-                    const moduleKeys = actions.map((a) => `${module.key}.${a.key}`);
-                    const allChecked = moduleKeys.length > 0 && moduleKeys.every((k) => value.includes(k));
-                    return (
-                        <div key={module.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-(--border) py-2 last:border-b-0">
-                            <span className="w-[92px] shrink-0 text-[13px] text-(--foreground)">{module.name}</span>
-                            <CheckBox label="全选" checked={allChecked} onChange={(checked) => toggleModule(module, checked)} />
-                            {actions.map((action) => {
-                                const key = `${module.key}.${action.key}`;
-                                return <CheckBox key={key} label={action.name} checked={value.includes(key)} onChange={(checked) => togglePermission(key, checked)} />;
-                            })}
-                        </div>
-                    );
-                })
-            )}
-        </div>
-    );
+/** 把权限键还原为「模块 · 动作」清单，按目录顺序展示，用于查看角色权限 / 变更预览。 */
+function describePerms(catalog: PermissionModuleDto[], keys: string[]): string[] {
+    const set = new Set(keys);
+    const out: string[] = [];
+    for (const m of catalog) for (const a of m.actions ?? []) if (set.has(`${m.key}.${a.key}`)) out.push(`${m.name} · ${a.name}`);
+    return out;
 }
+
+const emptyMemberForm = (): SaveAccountSetMemberRequest => ({ name: "", phone: "", email: "", roleId: "", password: "" });
 
 export function Permission() {
     const { accountSetId, token } = useAccountContext();
     const accountSet = useCurrentAccountSet();
+    const { isAdmin, loading: permsLoading } = usePermissions();
     const [roles, setRoles] = useState<AccountSetRoleDto[]>([]);
     const [catalog, setCatalog] = useState<PermissionModuleDto[]>([]);
     const [members, setMembers] = useState<AccountSetMemberDto[]>([]);
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
+
+    /* 成员管理页签 */
+    const [tab, setTab] = useState(0);
+    const [mSearch, setMSearch] = useState("");
+    const [mRole, setMRole] = useState("all");
+    const [mStatus, setMStatus] = useState("all");
+    const [drawerOpen, setDrawerOpen] = useState(false);
     const [editing, setEditing] = useState<AccountSetMemberDto | null>(null);
     const [memberForm] = Form.useForm();
     const [saving, setSaving] = useState(false);
-    const [roleDraft, setRoleDraft] = useState<RoleDraft | null>(null);
-    const [roleForm] = Form.useForm();
-    const rolePerms = (Form.useWatch("permissions", roleForm) as string[] | undefined) ?? [];
+    const [viewRole, setViewRole] = useState<AccountSetRoleDto | null>(null);
+
+    /* 角色管理页签 */
+    const [selectedRoleId, setSelectedRoleId] = useState("");
+    const [matrix, setMatrix] = useState<Set<string>>(new Set());
+    const [matrixName, setMatrixName] = useState("");
+    const [matrixIsNew, setMatrixIsNew] = useState(false);
+    const [permSearch, setPermSearch] = useState("");
+    const [onlyGranted, setOnlyGranted] = useState(false);
     const [roleSaving, setRoleSaving] = useState(false);
+    const [preview, setPreview] = useState<{ added: string[]; removed: string[] } | null>(null);
 
     const load = useCallback(async () => {
         if (!accountSetId) return;
@@ -1029,26 +1029,23 @@ export function Permission() {
         };
     }, [accountSetId, token]);
 
-    // 首次加载或角色被删除后，保证表单里选中的角色仍然有效；新增成员默认给第一个非管理员角色。
-    useEffect(() => {
-        if (roles.length === 0) return;
-        const current = String(memberForm.getFieldValue("roleId") ?? "");
-        if (!roles.some((r) => r.id === current)) {
-            memberForm.setFieldsValue({ roleId: roles.find((r) => !r.isAdmin)?.id ?? roles[0].id ?? "" });
-        }
-    }, [roles, memberForm]);
+    /* ---------- 成员管理 ---------- */
 
-    function resetForm() {
+    function openAddMember() {
         setEditing(null);
-        memberForm.setFieldsValue({ ...emptyMemberForm(roles.find((r) => !r.isAdmin)?.id ?? roles[0]?.id ?? "") });
+        memberForm.resetFields();
+        memberForm.setFieldsValue({ ...emptyMemberForm() });
+        setDrawerOpen(true);
     }
 
-    function startEdit(m: AccountSetMemberDto) {
+    function openEditMember(m: AccountSetMemberDto) {
         setEditing(m);
+        memberForm.resetFields();
         memberForm.setFieldsValue({ name: m.name ?? "", phone: m.phone ?? "", email: m.email ?? "", roleId: m.roleId ?? "", password: "" });
+        setDrawerOpen(true);
     }
 
-    async function save() {
+    async function saveMember() {
         const v = await memberForm.validateFields().catch(() => null);
         if (!v) return;
         const name = String(v.name ?? "").trim();
@@ -1067,7 +1064,7 @@ export function Permission() {
                     saveAccountSetMemberRequest: { ...body, password: password || null },
                 });
             }
-            resetForm();
+            setDrawerOpen(false);
             await load();
         } catch (err) {
             setToast(await apiErrorMessage(err, "保存成员失败。"));
@@ -1076,7 +1073,7 @@ export function Permission() {
         }
     }
 
-    async function toggle(m: AccountSetMemberDto) {
+    async function toggleMember(m: AccountSetMemberDto) {
         try {
             await new MembersApi(apiConfig(token)).accountsetsAccountSetIdMembersIdEnabledPut({
                 accountSetId,
@@ -1089,59 +1086,126 @@ export function Permission() {
         }
     }
 
-    async function remove(m: AccountSetMemberDto) {
-        if (!window.confirm(`确定删除成员「${m.name}」吗？`)) return;
+    async function removeMember(m: AccountSetMemberDto) {
+        if (!window.confirm(`确定将成员「${m.name}」移出账套吗？移出后该成员不再拥有本账套权限，系统账号本身不受影响。`)) return;
         try {
             await new MembersApi(apiConfig(token)).accountsetsAccountSetIdMembersIdDelete({ accountSetId, id: m.id ?? "" });
             await load();
         } catch (err) {
-            setToast(await apiErrorMessage(err, "删除成员失败。"));
+            setToast(await apiErrorMessage(err, "移出成员失败。"));
         }
     }
 
-    function openRoleEditor(role: AccountSetRoleDto) {
-        const permissions = [...(role.permissions ?? [])];
-        setRoleDraft({
-            id: role.id ?? "",
-            name: role.name ?? "",
-            isSystem: role.isSystem ?? false,
-            isAdmin: role.isAdmin ?? false,
-            permissions,
-        });
-        roleForm.setFieldsValue({ name: role.name ?? "", permissions });
+    const roleOptions = roles.map((r) => ({ value: r.id ?? "", label: r.name ?? "" }));
+    const filteredMembers = members.filter((m) => {
+        if (mRole !== "all" && m.roleId !== mRole) return false;
+        if (mStatus === "enabled" && !m.enabled) return false;
+        if (mStatus === "disabled" && m.enabled) return false;
+        const q = mSearch.trim();
+        if (q && !((m.name ?? "").includes(q) || (m.phone ?? "").includes(q))) return false;
+        return true;
+    });
+
+    /* ---------- 角色管理 ---------- */
+
+    const cols = useMemo(() => {
+        const present = new Set<string>();
+        for (const m of catalog) for (const a of m.actions ?? []) present.add(a.key ?? "");
+        const ordered = ACTION_ORDER.filter((k) => present.has(k));
+        const extras = [...present].filter((k) => k && !ACTION_ORDER.includes(k));
+        return [...ordered, ...extras].map((k) => ({ key: k, label: actionLabel(k) }));
+    }, [catalog]);
+
+    const selectedRole = roles.find((r) => r.id === selectedRoleId) ?? null;
+    const isAdminRole = Boolean(selectedRole?.isAdmin);
+
+    const dirty = useMemo(() => {
+        if (matrixIsNew) return matrix.size > 0 || matrixName.trim() !== "";
+        if (!selectedRole) return false;
+        const orig = new Set(selectedRole.permissions ?? []);
+        if ((selectedRole.name ?? "") !== matrixName) return true;
+        if (orig.size !== matrix.size) return true;
+        for (const k of matrix) if (!orig.has(k)) return true;
+        return false;
+    }, [matrixIsNew, matrix, matrixName, selectedRole]);
+
+    // 进入角色页签或角色被删除后，默认选中一个可编辑角色（管理员只读除外，仍可选中查看）。
+    useEffect(() => {
+        if (tab !== 1 || roles.length === 0 || matrixIsNew || selectedRoleId) return;
+        const first = roles.find((r) => !r.isAdmin) ?? roles[0];
+        setSelectedRoleId(first.id ?? "");
+        setMatrix(new Set(first.permissions ?? []));
+        setMatrixName(first.name ?? "");
+    }, [tab, roles, matrixIsNew, selectedRoleId]);
+
+    const presetRoles = roles.filter((r) => r.isSystem);
+    const customRoles = roles.filter((r) => !r.isSystem);
+    const memberCountOf = (roleId?: string) => members.filter((m) => m.roleId === roleId).length;
+
+    function selectRole(role: AccountSetRoleDto) {
+        const id = role.id ?? "";
+        if (id === selectedRoleId) return;
+        if (dirty && !window.confirm("当前角色有未保存的修改，确定切换吗？")) return;
+        setSelectedRoleId(id);
+        setMatrix(new Set(role.permissions ?? []));
+        setMatrixName(role.name ?? "");
+        setMatrixIsNew(false);
+        setPermSearch("");
+        setOnlyGranted(false);
     }
 
-    async function saveRole() {
-        if (!roleDraft) return;
-        const v = await roleForm.validateFields().catch(() => null);
-        if (!v) return;
-        const name = String(v.name).trim();
-        const permissions = (v.permissions as string[]) ?? [];
+    function newRole() {
+        if (dirty && !window.confirm("当前角色有未保存的修改，确定切换吗？")) return;
+        setSelectedRoleId("");
+        setMatrix(new Set());
+        setMatrixName("");
+        setMatrixIsNew(true);
+        setPermSearch("");
+        setOnlyGranted(false);
+    }
+
+    async function copyRole(role: AccountSetRoleDto) {
+        if (dirty && !window.confirm("当前角色有未保存的修改，确定切换吗？")) return;
+        const base = role.name ?? "角色";
+        const taken = new Set(roles.map((r) => r.name));
+        let name = `${base} 副本`;
+        let i = 2;
+        while (taken.has(name)) name = `${base} 副本${i++}`;
         setRoleSaving(true);
         try {
-            const api = new RolesApi(apiConfig(token));
-            const body: SaveAccountSetRoleRequest = { name, permissions };
-            if (roleDraft.id) {
-                await api.accountsetsAccountSetIdRolesIdPut({ accountSetId, id: roleDraft.id, saveAccountSetRoleRequest: body });
-            } else {
-                await api.accountsetsAccountSetIdRolesPost({ accountSetId, saveAccountSetRoleRequest: body });
-            }
-            setRoleDraft(null);
+            const created = await new RolesApi(apiConfig(token)).accountsetsAccountSetIdRolesPost({
+                accountSetId,
+                saveAccountSetRoleRequest: { name, permissions: role.permissions ?? [] },
+            });
             await load();
+            setSelectedRoleId(created.id ?? "");
+            setMatrix(new Set(created.permissions ?? []));
+            setMatrixName(created.name ?? name);
+            setMatrixIsNew(false);
+            setPermSearch("");
+            setOnlyGranted(false);
         } catch (err) {
-            setToast(await apiErrorMessage(err, "保存角色失败。"));
+            setToast(await apiErrorMessage(err, "复制角色失败。"));
         } finally {
             setRoleSaving(false);
         }
     }
 
-    async function removeRole() {
-        if (!roleDraft?.id) return;
-        if (!window.confirm(`确定删除角色「${roleDraft.name}」吗？`)) return;
+    async function deleteRole(role: AccountSetRoleDto) {
+        if (role.isSystem) {
+            setToast("预置角色不可删除。");
+            return;
+        }
+        const cnt = memberCountOf(role.id);
+        if (cnt > 0) {
+            setToast(`该角色下还有 ${cnt} 位成员，请先调整成员角色后再删除。`);
+            return;
+        }
+        if (!window.confirm(`确定删除角色「${role.name}」吗？`)) return;
         setRoleSaving(true);
         try {
-            await new RolesApi(apiConfig(token)).accountsetsAccountSetIdRolesIdDelete({ accountSetId, id: roleDraft.id });
-            setRoleDraft(null);
+            await new RolesApi(apiConfig(token)).accountsetsAccountSetIdRolesIdDelete({ accountSetId, id: role.id ?? "" });
+            if (role.id === selectedRoleId) newRole();
             await load();
         } catch (err) {
             setToast(await apiErrorMessage(err, "删除角色失败。"));
@@ -1150,202 +1214,655 @@ export function Permission() {
         }
     }
 
+    const visibleRows = useMemo(() => {
+        const q = permSearch.trim();
+        return catalog.filter((m) => {
+            if (onlyGranted && !(m.actions ?? []).some((a) => matrix.has(`${m.key}.${a.key}`))) return false;
+            if (q && !((m.name ?? "").includes(q) || (m.key ?? "").includes(q))) return false;
+            return true;
+        });
+    }, [catalog, permSearch, onlyGranted, matrix]);
+
+    const toggleCell = (moduleKey: string, actionKey: string, checked: boolean) => {
+        const k = `${moduleKey}.${actionKey}`;
+        setMatrix((prev) => {
+            const next = new Set(prev);
+            if (checked) next.add(k);
+            else next.delete(k);
+            return next;
+        });
+    };
+
+    const toggleRow = (moduleKey: string, checked: boolean) => {
+        const keys = (catalog.find((m) => m.key === moduleKey)?.actions ?? []).map((a) => `${moduleKey}.${a.key}`);
+        setMatrix((prev) => {
+            const next = new Set(prev);
+            keys.forEach((k) => (checked ? next.add(k) : next.delete(k)));
+            return next;
+        });
+    };
+
+    const toggleCol = (actionKey: string, checked: boolean) => {
+        setMatrix((prev) => {
+            const next = new Set(prev);
+            visibleRows.forEach((m) => {
+                if ((m.actions ?? []).some((a) => a.key === actionKey)) {
+                    const k = `${m.key}.${actionKey}`;
+                    if (checked) next.add(k);
+                    else next.delete(k);
+                }
+            });
+            return next;
+        });
+    };
+
+    function requestSaveRole() {
+        if (isAdminRole) return;
+        const name = matrixName.trim();
+        if (matrixIsNew) {
+            if (!name) {
+                setToast("请填写角色名称。");
+                return;
+            }
+            if (matrix.size === 0) {
+                setToast("请至少勾选一项权限。");
+                return;
+            }
+            void createRole(name);
+            return;
+        }
+        if (!selectedRole) return;
+        if (!dirty) {
+            setToast("没有需要保存的修改。");
+            return;
+        }
+        if (matrix.size === 0) {
+            setToast("请至少勾选一项权限。");
+            return;
+        }
+        const orig = new Set(selectedRole.permissions ?? []);
+        const added = [...matrix].filter((k) => !orig.has(k));
+        const removed = [...orig].filter((k) => !matrix.has(k));
+        if (added.length === 0 && removed.length === 0) {
+            void commitRole();
+            return;
+        }
+        setPreview({ added: describePerms(catalog, added), removed: describePerms(catalog, removed) });
+    }
+
+    async function createRole(name: string) {
+        setRoleSaving(true);
+        try {
+            const created = await new RolesApi(apiConfig(token)).accountsetsAccountSetIdRolesPost({
+                accountSetId,
+                saveAccountSetRoleRequest: { name, permissions: [...matrix] },
+            });
+            await load();
+            setSelectedRoleId(created.id ?? "");
+            setMatrix(new Set(created.permissions ?? [...matrix]));
+            setMatrixName(created.name ?? name);
+            setMatrixIsNew(false);
+            setToast(`已创建角色「${created.name ?? name}」。`);
+        } catch (err) {
+            setToast(await apiErrorMessage(err, "创建角色失败。"));
+        } finally {
+            setRoleSaving(false);
+        }
+    }
+
+    async function commitRole() {
+        if (!selectedRole) return;
+        setRoleSaving(true);
+        try {
+            const body: SaveAccountSetRoleRequest = {
+                name: selectedRole.isSystem ? (selectedRole.name ?? "") : matrixName.trim(),
+                permissions: [...matrix],
+            };
+            const saved = await new RolesApi(apiConfig(token)).accountsetsAccountSetIdRolesIdPut({
+                accountSetId,
+                id: selectedRole.id ?? "",
+                saveAccountSetRoleRequest: body,
+            });
+            setPreview(null);
+            await load();
+            setMatrix(new Set(saved.permissions ?? [...matrix]));
+            setMatrixName(saved.name ?? matrixName);
+            setToast(`已保存角色「${saved.name ?? matrixName}」的权限。`);
+        } catch (err) {
+            setToast(await apiErrorMessage(err, "保存角色失败。"));
+        } finally {
+            setRoleSaving(false);
+        }
+    }
+
+    const affectedMembers = selectedRole ? members.filter((m) => m.roleId === selectedRole.id) : [];
     const accountSetName = accountSet?.companyName || accountSet?.name || "—";
 
-    return (
-        <Page>
-            <ToolRow right={<RefreshIcon onClick={() => void load()} />} />
-            <div className="mx-auto w-full max-w-[900px] px-4 pb-4">
-                <div className="rounded-lg bg-(--muted) px-6 py-5">
-                    <div className="mb-5 flex items-center justify-between">
-                        <span className="text-[13px] text-(--foreground)">
-                            当前账套：<span className="text-(--foreground)">{accountSetName}</span>
-                        </span>
-                        <span className="text-[12.5px] text-(--muted-foreground)">
-                            {editing ? `正在编辑：${editing.name ?? ""}` : "新增成员"}
-                        </span>
-                    </div>
+    const rowState = (m: PermissionModuleDto) => {
+        const acts = (m.actions ?? []).map((a) => a.key ?? "");
+        const sel = acts.filter((k) => matrix.has(`${m.key}.${k}`)).length;
+        return { sel, total: acts.length, all: acts.length > 0 && sel === acts.length, some: sel > 0 && sel < acts.length };
+    };
+    const colState = (actionKey: string) => {
+        const mods = visibleRows.filter((m) => (m.actions ?? []).some((a) => a.key === actionKey));
+        const sel = mods.filter((m) => matrix.has(`${m.key}.${actionKey}`)).length;
+        return { sel, total: mods.length, all: mods.length > 0 && sel === mods.length, some: sel > 0 && sel < mods.length };
+    };
+    const drawerRoleId = (Form.useWatch("roleId", memberForm) as string | undefined) ?? "";
+    const drawerRole = roles.find((r) => r.id === drawerRoleId) ?? null;
 
-                    <Form
-                        form={memberForm}
-                        layout="horizontal"
-                        labelAlign="right"
-                        labelCol={{ style: { width: 88 } }}
-                        wrapperCol={{ flex: 1 }}
-                        className="text-[13px]"
-                    >
-                        <Form.Item label="成员姓名" name="name" rules={[{ required: true, whitespace: true, message: "请填写成员姓名" }]}>
-                            <Input placeholder="请输入成员姓名" />
-                        </Form.Item>
-                        <Form.Item
-                            label="手机用户"
-                            name="phone"
-                            rules={[
-                                { required: !editing, message: "请填写 11 位手机号" },
-                                { validator: (_, v) => (!v || /^1\d{10}$/.test(String(v)) ? Promise.resolve() : Promise.reject(new Error("手机号需为 11 位数字且以 1 开头"))) },
-                            ]}
-                        >
-                            <Input placeholder="请输入 11 位手机号" />
-                        </Form.Item>
-                        <Form.Item label="邮箱" name="email">
-                            <Input placeholder="可留空" />
-                        </Form.Item>
-                        {!editing && (
-                            <Form.Item
-                                label="初始密码"
-                                name="password"
-                                rules={[{ validator: (_, v) => (!v || (String(v).length >= 8 && String(v).length <= 64) ? Promise.resolve() : Promise.reject(new Error("初始密码长度需为 8～64 位"))) }]}
-                            >
-                                <Input.Password placeholder="可留空；填写后即以此手机号+密码开通登录账号（8～64 位）" />
-                            </Form.Item>
-                        )}
-                        {roles.length === 0 ? (
-                            <Form.Item label="角色权限">
-                                <div className="py-2 text-[13px] text-(--muted-foreground)">{loading ? "加载中…" : "暂无角色"}</div>
-                            </Form.Item>
-                        ) : (
-                            <Form.Item label="角色权限" name="roleId" rules={[{ required: true, message: "请选择角色" }]}>
-                                <Radio.Group className="flex w-full flex-col gap-1">
-                                    {roles.map((role) => (
-                                        <div key={role.id} className="flex items-start gap-2">
-                                            <Radio value={role.id ?? ""} disabled={Boolean(editing?.isOwner) && !role.isAdmin}>
-                                                <span className="text-[13px] text-(--foreground)">{role.name}</span>
-                                            </Radio>
-                                            <span className="min-w-0 flex-1 pt-[5px] text-[12.5px] leading-5 text-(--muted-foreground)">
-                                                {role.permissionText}
-                                            </span>
-                                            {!role.isAdmin && (
-                                                <LinkAction className="shrink-0" onClick={() => openRoleEditor(role)}>
-                                                    编辑
-                                                </LinkAction>
-                                            )}
-                                        </div>
-                                    ))}
-                                </Radio.Group>
-                            </Form.Item>
-                        )}
-                        <div className="pl-[88px]">
-                            <LinkAction onClick={() => setRoleDraft(emptyRoleDraft())}>+ 新增角色</LinkAction>
-                            {editing?.isOwner && (
-                                <div className="mt-1 text-[12px] text-(--muted-foreground)">创建者固定为账套管理员，不能更换角色。</div>
-                            )}
-                        </div>
-                    </Form>
+    const roleRows: { group: string; items: AccountSetRoleDto[] }[] = [];
+    if (presetRoles.length) roleRows.push({ group: "预置角色", items: presetRoles });
+    if (customRoles.length) roleRows.push({ group: "自定义角色", items: customRoles });
 
-                    <div className="mt-5 flex items-center gap-3 pl-[100px]">
-                        <Btn variant="primary" onClick={() => void save()} disabled={saving}>
-                            {saving ? "保存中…" : "保存"}
-                        </Btn>
-                        <Btn onClick={resetForm}>取消</Btn>
-                    </div>
+    if (!permsLoading && !isAdmin) {
+        return (
+            <Page>
+                <div className="flex flex-col items-center justify-center gap-2 py-20 text-center">
+                    <span className="text-[15px] font-medium text-(--foreground)">仅账套管理员可管理成员与角色</span>
+                    <span className="text-[13px] text-(--muted-foreground)">如需调整权限，请联系本账套的账套管理员。</span>
                 </div>
+                {toast && <Toast text={toast} onClose={() => setToast(null)} />}
+            </Page>
+        );
+    }
 
-                <div className="mt-6 rounded-lg bg-(--muted) px-4 py-3">
-                    <div className="mb-2 text-[13px] font-medium text-(--foreground)">已加入成员</div>
+    return (
+        <Page
+            tabs={[`成员管理 ${members.length}`, `角色管理 ${roles.length}`]}
+            active={tab}
+            onTabChange={(i) => {
+                if (i !== tab && tab === 1 && dirty && !window.confirm("当前角色有未保存的修改，确定切换吗？")) return;
+                setTab(i);
+            }}
+        >
+            <div className="flex items-center justify-between px-1 py-1">
+                <span className="text-[13px] text-(--muted-foreground)">
+                    当前账套：<span className="text-(--foreground)">{accountSetName}</span>
+                </span>
+                <RefreshIcon loading={loading} onClick={() => void load()} />
+            </div>
+
+            {tab === 0 ? (
+                <div className="py-2">
+                    {/* 工具行 */}
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                        <Input
+                            allowClear
+                            value={mSearch}
+                            onChange={(e) => setMSearch(e.target.value)}
+                            placeholder="搜索姓名、手机号"
+                            className="w-[220px]"
+                        />
+                        <AntSelect
+                            value={mRole}
+                            onChange={setMRole}
+                            style={{ width: 140 }}
+                            options={[{ value: "all", label: "全部角色" }, ...roleOptions]}
+                        />
+                        <AntSelect
+                            value={mStatus}
+                            onChange={setMStatus}
+                            style={{ width: 120 }}
+                            options={[
+                                { value: "all", label: "全部状态" },
+                                { value: "enabled", label: "正常" },
+                                { value: "disabled", label: "停用" },
+                            ]}
+                        />
+                        <div className="flex-1" />
+                        <Btn variant="primary" onClick={openAddMember}>
+                            + 添加成员
+                        </Btn>
+                    </div>
+
                     <AntTable<AccountSetMemberDto>
                         rowKey={(m) => m.id ?? ""}
-                        pagination={false}
-                        dataSource={members}
-                        locale={{ emptyText: loading ? "加载中…" : "暂无数据" }}
+                        loading={loading}
+                        dataSource={filteredMembers}
+                        scroll={{ x: 760 }}
+                        pagination={{ pageSize: 10, hideOnSinglePage: true, showTotal: (t) => `共 ${t} 位成员` }}
+                        locale={{ emptyText: loading ? "加载中…" : "暂无成员" }}
                         columns={[
                             {
-                                title: "用户",
-                                width: 200,
+                                title: "成员姓名",
+                                width: 180,
                                 render: (_, m) => (
-                                    <span>
+                                    <span className="flex items-center gap-2">
                                         <span className="font-medium text-(--foreground)">{m.name}</span>
                                         {m.isOwner && (
-                                            <span className="ml-2 rounded bg-(--brand-soft) px-1.5 py-0.5 text-[11px] text-(--brand)">创建者</span>
+                                            <span className="rounded bg-(--brand-soft) px-1.5 py-0.5 text-[11px] text-(--brand)">创建者</span>
                                         )}
-                                        {m.email && <span className="ml-2 text-[12px] text-(--muted-foreground)">{m.email}</span>}
                                     </span>
                                 ),
                             },
-                            { title: "手机号", width: 110, render: (_, m) => m.phone || "—" },
+                            { title: "手机号", width: 130, render: (_, m) => m.phone || "—" },
                             {
-                                title: "权限",
+                                title: "角色",
+                                width: 150,
                                 render: (_, m) => (
-                                    <span>
-                                        <span className="mr-2 text-(--foreground)">{m.roleName}</span>
-                                        <span className="text-[12px] text-(--muted-foreground)">{m.permissionText}</span>
-                                    </span>
+                                    <LinkAction
+                                        onClick={() => {
+                                            const role = roles.find((r) => r.id === m.roleId);
+                                            if (role) setViewRole(role);
+                                        }}
+                                    >
+                                        {m.roleName || "—"}
+                                    </LinkAction>
                                 ),
                             },
                             {
                                 title: "状态",
-                                width: 70,
+                                width: 90,
                                 render: (_, m) => (
-                                    <span className={m.enabled ? "text-(--success)" : "text-(--muted-foreground)"}>
-                                        {m.enabled ? "启用" : "停用"}
+                                    <span className="flex items-center gap-1.5">
+                                        <span className={`inline-block size-2 rounded-full ${m.enabled ? "bg-(--success)" : "bg-(--border)"}`} />
+                                        <span className={m.enabled ? "text-(--success)" : "text-(--muted-foreground)"}>{m.enabled ? "正常" : "停用"}</span>
                                     </span>
                                 ),
                             },
                             {
-                                title: "操作", fixed: "right",
-                                width: 160,
-                                render: (_, m) =>
-                                    m.isOwner ? (
-                                        <span className="text-[12px] text-(--muted-foreground)">不可停用 / 删除</span>
-                                    ) : (
+                                title: "操作",
+                                fixed: "right",
+                                width: 150,
+                                render: (_, m) => {
+                                    const role = roles.find((r) => r.id === m.roleId) ?? null;
+                                    const moreItems = [
+                                        { key: "view", label: "查看权限" },
+                                        ...(m.isOwner
+                                            ? []
+                                            : [
+                                                  { key: "toggle", label: m.enabled ? "停用" : "启用" },
+                                                  { key: "remove", label: <span className="text-(--danger)">移出账套</span>, danger: true },
+                                              ]),
+                                    ];
+                                    return (
                                         <div className="flex items-center gap-3">
-                                            <LinkAction onClick={() => startEdit(m)}>编辑</LinkAction>
-                                            <LinkAction onClick={() => void toggle(m)}>{m.enabled ? "停用" : "启用"}</LinkAction>
-                                            <LinkAction danger onClick={() => void remove(m)}>删除</LinkAction>
+                                            <LinkAction onClick={() => setViewRole(role)}>查看权限</LinkAction>
+                                            {!m.isOwner && <LinkAction onClick={() => openEditMember(m)}>编辑</LinkAction>}
+                                            {!m.isOwner && moreItems.length > 2 && (
+                                                <Dropdown
+                                                    trigger={["click"]}
+                                                    menu={{
+                                                        items: moreItems.slice(1).map((it) => ({ key: it.key, label: it.label })),
+                                                        onClick: ({ key }) => {
+                                                            if (key === "toggle") void toggleMember(m);
+                                                            else if (key === "remove") void removeMember(m);
+                                                        },
+                                                    }}
+                                                >
+                                                    <LinkAction>···</LinkAction>
+                                                </Dropdown>
+                                            )}
                                         </div>
-                                    ),
+                                    );
+                                },
                             },
                         ]}
                     />
-                    <div className="mt-4 flex items-center gap-2 rounded-xl bg-(--table-zebra-bg) px-4 py-3 text-[13px] text-(--muted-foreground)">
+                    <div className="mt-3 flex items-center gap-2 rounded-xl bg-(--table-zebra-bg) px-4 py-3 text-[12.5px] text-(--muted-foreground)">
                         <span className="text-(--warn-icon)">⚠</span>
-                        成员按角色共享同一账套数据；创建者固定为账套管理员，不可停用或删除。
+                        成员按角色共享同一账套数据；创建者固定为账套管理员，不可停用或移出。
                     </div>
                 </div>
-            </div>
+            ) : (
+                <div className="flex min-h-[540px] gap-0 py-1">
+                    {/* 左侧角色列表 */}
+                    <div className="w-[196px] shrink-0 border-r border-(--border) pr-3">
+                        <Btn variant="primary" className="mb-3 w-full" onClick={newRole} disabled={matrixIsNew}>
+                            + 新建角色
+                        </Btn>
+                        {roleRows.map((g) => (
+                            <div key={g.group}>
+                                <div className="mb-1 mt-2 text-[12px] text-(--muted-foreground)">{g.group}</div>
+                                {g.items.map((role) => {
+                                    const activeSel = role.id === selectedRoleId && !matrixIsNew;
+                                    return (
+                                        <div
+                                            key={role.id}
+                                            onClick={() => selectRole(role)}
+                                            className={`mb-0.5 flex cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-[13px] ${
+                                                activeSel ? "bg-(--brand-soft) text-(--brand)" : "text-(--foreground) hover:bg-(--muted)"
+                                            }`}
+                                        >
+                                            <span className="flex items-center gap-1 truncate">
+                                                {role.isAdmin && <span className="text-[11px]">🔒</span>}
+                                                {activeSel && !role.isAdmin && <span className="text-(--brand)">▶</span>}
+                                                {role.name}
+                                            </span>
+                                            <span className="text-[12px] text-(--muted-foreground)">{memberCountOf(role.id)}</span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ))}
+                        {loading && roles.length === 0 && <div className="mt-2 text-[13px] text-(--muted-foreground)">加载中…</div>}
+                    </div>
 
-            {roleDraft && (
-                <Dialog
-                    title={roleDraft.id ? `编辑角色：${roleDraft.name}` : "新增角色"}
-                    width={720}
-                    onClose={() => setRoleDraft(null)}
-                    footer={
-                        <div className="flex items-center justify-between">
-                            <span>
-                                {roleDraft.id && !roleDraft.isSystem && (
-                                    <LinkAction danger disabled={roleSaving} onClick={() => void removeRole()}>
-                                        删除角色
-                                    </LinkAction>
+                    {/* 右侧权限矩阵 */}
+                    <div className="flex min-w-0 flex-1 flex-col pl-4">
+                        {matrixIsNew || selectedRole ? (
+                            <>
+                                <div className="flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2">
+                                        {matrixIsNew || !selectedRole?.isSystem ? (
+                                            <Input
+                                                value={matrixName}
+                                                onChange={(e) => setMatrixName(e.target.value)}
+                                                placeholder={matrixIsNew ? "新角色名称" : "角色名称"}
+                                                className="w-[180px]"
+                                                maxLength={20}
+                                            />
+                                        ) : (
+                                            <span className="flex items-center gap-1.5 text-[15px] font-medium text-(--foreground)">
+                                                {isAdminRole && <span className="text-[13px]">🔒</span>}
+                                                {matrixName || selectedRole?.name}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center gap-3 text-[13px]">
+                                        {selectedRole && !matrixIsNew && (
+                                            <>
+                                                <LinkAction
+                                                    onClick={() => {
+                                                        setMRole(selectedRole.id ?? "");
+                                                        setTab(0);
+                                                    }}
+                                                >
+                                                    关联成员 {memberCountOf(selectedRole.id)} 人
+                                                </LinkAction>
+                                                <Btn onClick={() => void copyRole(selectedRole)} disabled={roleSaving}>
+                                                    复制角色
+                                                </Btn>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+                                {isAdminRole && (
+                                    <div className="mt-2 rounded-md bg-[#fff7e6] px-3 py-2 text-[12.5px] text-(--muted-foreground)">
+                                        账套管理员拥有本账套全部权限，不可修改。
+                                    </div>
                                 )}
-                            </span>
-                            <span className="flex items-center gap-2">
-                                <Btn onClick={() => setRoleDraft(null)}>取消</Btn>
-                                <Btn variant="primary" disabled={roleSaving} onClick={() => void saveRole()}>
-                                    {roleSaving ? "保存中…" : "保存"}
-                                </Btn>
-                            </span>
+                                {selectedRole?.isSystem && !isAdminRole && (
+                                    <div className="mt-2 text-[12.5px] text-(--muted-foreground)">预置角色名称不可修改，可调整权限后保存到所有关联成员。</div>
+                                )}
+
+                                <div className="mb-2 mt-3 flex items-center gap-3">
+                                    <Input
+                                        allowClear
+                                        value={permSearch}
+                                        onChange={(e) => setPermSearch(e.target.value)}
+                                        placeholder="搜索权限模块"
+                                        className="w-[220px]"
+                                    />
+                                    <Checkbox checked={onlyGranted} onChange={(e) => setOnlyGranted(e.target.checked)} disabled={isAdminRole}>
+                                        <span className="text-[13px]">仅显示已授权</span>
+                                    </Checkbox>
+                                </div>
+
+                                <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-(--border)">
+                                    <table className="w-full border-collapse text-[13px]">
+                                        <thead className="sticky top-0 z-10 bg-(--card)">
+                                            <tr className="border-b border-(--border)">
+                                                <th className="w-[180px] px-3 py-2 text-left font-medium text-(--foreground)">功能模块</th>
+                                                <th className="w-[60px] px-2 py-2 text-center font-medium text-(--muted-foreground)">全选</th>
+                                                {cols.map((col) => {
+                                                    const st = colState(col.key);
+                                                    return (
+                                                        <th key={col.key} className="min-w-[64px] px-2 py-2 text-center font-medium text-(--muted-foreground)">
+                                                            <div className="flex flex-col items-center gap-1">
+                                                                <Checkbox
+                                                                    checked={st.all}
+                                                                    indeterminate={st.some}
+                                                                    disabled={isAdminRole || st.total === 0}
+                                                                    onChange={(e) => toggleCol(col.key, e.target.checked)}
+                                                                />
+                                                                {col.label}
+                                                            </div>
+                                                        </th>
+                                                    );
+                                                })}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {visibleRows.length === 0 && (
+                                                <tr>
+                                                    <td colSpan={cols.length + 2} className="px-3 py-8 text-center text-(--muted-foreground)">
+                                                        {loading ? "加载中…" : "没有匹配的权限模块"}
+                                                    </td>
+                                                </tr>
+                                            )}
+                                            {visibleRows.map((m) => {
+                                                const st = rowState(m);
+                                                const supported = new Set((m.actions ?? []).map((a) => a.key ?? ""));
+                                                return (
+                                                    <tr key={m.key} className="border-b border-(--border) last:border-0 hover:bg-(--muted)">
+                                                        <td className="px-3 py-2 text-(--foreground)">{m.name}</td>
+                                                        <td className="px-2 py-2 text-center">
+                                                            <Checkbox
+                                                                checked={st.all}
+                                                                indeterminate={st.some}
+                                                                disabled={isAdminRole || st.total === 0}
+                                                                onChange={(e) => toggleRow(m.key ?? "", e.target.checked)}
+                                                            />
+                                                        </td>
+                                                        {cols.map((col) => (
+                                                            <td key={col.key} className="px-2 py-2 text-center">
+                                                                {supported.has(col.key) ? (
+                                                                    <Checkbox
+                                                                        checked={matrix.has(`${m.key}.${col.key}`)}
+                                                                        disabled={isAdminRole}
+                                                                        onChange={(e) => toggleCell(m.key ?? "", col.key, e.target.checked)}
+                                                                    />
+                                                                ) : (
+                                                                    <span className="text-(--border)">—</span>
+                                                                )}
+                                                            </td>
+                                                        ))}
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                {!isAdminRole && (
+                                    <div className="mt-3 flex items-center justify-between">
+                                        <div>
+                                            {!matrixIsNew && selectedRole && !selectedRole.isSystem && (
+                                                <LinkAction danger disabled={roleSaving} onClick={() => void deleteRole(selectedRole)}>
+                                                    删除角色
+                                                </LinkAction>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            {!matrixIsNew && selectedRole && (
+                                                <Btn
+                                                    onClick={() => {
+                                                        setMatrix(new Set(selectedRole.permissions ?? []));
+                                                        setMatrixName(selectedRole.name ?? "");
+                                                    }}
+                                                    disabled={!dirty}
+                                                >
+                                                    取消修改
+                                                </Btn>
+                                            )}
+                                            <Btn variant="primary" disabled={roleSaving || (!dirty && !matrixIsNew)} onClick={() => requestSaveRole()}>
+                                                {roleSaving ? "保存中…" : matrixIsNew ? "创建角色" : "保存"}
+                                            </Btn>
+                                        </div>
+                                    </div>
+                                )}
+                            </>
+                        ) : (
+                            <div className="flex flex-1 items-center justify-center text-[13px] text-(--muted-foreground)">
+                                {loading ? "加载中…" : "请从左侧选择或新建一个角色"}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* 添加 / 编辑成员抽屉 */}
+            <Drawer
+                title={editing ? `编辑成员：${editing.name ?? ""}` : "添加成员"}
+                placement="right"
+                width={480}
+                open={drawerOpen}
+                onClose={() => setDrawerOpen(false)}
+                destroyOnHidden
+            >
+                <Form form={memberForm} layout="vertical" className="text-[13px]">
+                    <div className="mb-2 text-[13px] font-medium text-(--foreground)">基本信息</div>
+                    <Form.Item label="成员姓名" name="name" rules={[{ required: true, whitespace: true, message: "请填写成员姓名" }]}>
+                        <Input placeholder="请输入姓名" />
+                    </Form.Item>
+                    <Form.Item
+                        label="手机号"
+                        name="phone"
+                        rules={[
+                            { required: true, message: "请填写 11 位手机号" },
+                            { validator: (_, v) => (!v || /^1\d{10}$/.test(String(v)) ? Promise.resolve() : Promise.reject(new Error("手机号需为 11 位数字且以 1 开头"))) },
+                        ]}
+                    >
+                        <Input placeholder="请输入手机号" maxLength={11} />
+                    </Form.Item>
+                    <Form.Item label="邮箱" name="email">
+                        <Input placeholder="选填" />
+                    </Form.Item>
+
+                    <div className="mb-2 mt-2 text-[13px] font-medium text-(--foreground)">分配角色</div>
+                    <Form.Item name="roleId" rules={[{ required: true, message: "请选择角色" }]}>
+                        <AntSelect placeholder="请选择角色" options={roleOptions} className="w-full" />
+                    </Form.Item>
+                    {drawerRole && (
+                        <div className="mb-2 rounded-lg border border-(--border) bg-(--muted) px-4 py-3">
+                            {drawerRole.isAdmin && (
+                                <Alert
+                                    type="warning"
+                                    showIcon
+                                    className="mb-2"
+                                    message="账套管理员拥有本账套全部权限，请谨慎分配。"
+                                />
+                            )}
+                            <div className="text-[13px] font-medium text-(--foreground)">{drawerRole.name}</div>
+                            <div className="mt-1 whitespace-pre-line text-[12.5px] leading-5 text-(--muted-foreground)">
+                                {drawerRole.permissionText || summarizePermissions(catalog, drawerRole.permissions ?? [])}
+                            </div>
+                            <div className="mt-2 text-right">
+                                <LinkAction onClick={() => setViewRole(drawerRole)}>查看完整权限 →</LinkAction>
+                            </div>
+                        </div>
+                    )}
+                    {Boolean(editing?.isOwner) && (
+                        <div className="mb-2 text-[12px] text-(--muted-foreground)">创建者固定为账套管理员，不能更换角色。</div>
+                    )}
+
+                    {!editing && (
+                        <>
+                            <div className="mb-2 mt-4 text-[13px] font-medium text-(--foreground)">登录账号</div>
+                            <Form.Item
+                                label="开通密码登录（选填）"
+                                name="password"
+                                extra="留空则仅登记成员；填写初始密码后，后端按手机号+密码开通可登录账号（8～64 位）。"
+                                rules={[{ validator: (_, v) => (!v || (String(v).length >= 8 && String(v).length <= 64) ? Promise.resolve() : Promise.reject(new Error("初始密码长度需为 8～64 位"))) }]}
+                            >
+                                <Input.Password placeholder="选填初始密码" />
+                            </Form.Item>
+                        </>
+                    )}
+                </Form>
+                <div className="flex items-center justify-end gap-2 border-t border-(--border) pt-4">
+                    <Btn onClick={() => setDrawerOpen(false)}>取消</Btn>
+                    <Btn variant="primary" disabled={saving} onClick={() => void saveMember()}>
+                        {saving ? "保存中…" : editing ? "保存" : "确认添加"}
+                    </Btn>
+                </div>
+            </Drawer>
+
+            {/* 查看角色完整权限（只读） */}
+            {viewRole && (
+                <Dialog
+                    title={`角色权限：${viewRole.name}`}
+                    width={640}
+                    onClose={() => setViewRole(null)}
+                    footer={<Btn onClick={() => setViewRole(null)}>关闭</Btn>}
+                >
+                    <div className="max-h-[60vh] space-y-3 overflow-auto">
+                        {catalog
+                            .map((m) => ({
+                                module: m,
+                                acts: (m.actions ?? []).filter((a) => (viewRole.permissions ?? []).includes(`${m.key}.${a.key}`)),
+                            }))
+                            .filter((x) => x.acts.length > 0)
+                            .map((x) => (
+                                <div key={x.module.key} className="flex items-start gap-3 text-[13px]">
+                                    <span className="w-[140px] shrink-0 font-medium text-(--foreground)">{x.module.name}</span>
+                                    <span className="flex flex-1 flex-wrap gap-2">
+                                        {x.acts.map((a) => (
+                                            <span key={a.key} className="rounded bg-(--muted) px-2 py-0.5 text-[12px] text-(--muted-foreground)">
+                                                {a.name}
+                                            </span>
+                                        ))}
+                                    </span>
+                                </div>
+                            ))}
+                        {(viewRole.permissions ?? []).length === 0 && <div className="text-[13px] text-(--muted-foreground)">该角色暂无权限。</div>}
+                    </div>
+                </Dialog>
+            )}
+
+            {/* 权限变更预览 */}
+            {preview && (
+                <Dialog
+                    title="确认修改角色权限"
+                    width={520}
+                    onClose={() => setPreview(null)}
+                    footer={
+                        <div className="flex items-center justify-end gap-2">
+                            <Btn onClick={() => setPreview(null)}>取消</Btn>
+                            <Btn variant="primary" disabled={roleSaving} onClick={() => void commitRole()}>
+                                {roleSaving ? "保存中…" : "确认修改"}
+                            </Btn>
                         </div>
                     }
                 >
-                    <Form form={roleForm} layout="horizontal" labelAlign="right" labelCol={{ style: { width: 70 } }} wrapperCol={{ flex: 1 }}>
-                        <Form.Item label="角色名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写角色名称" }]}>
-                            <Input placeholder="如：审核员" disabled={roleDraft.isSystem} />
-                        </Form.Item>
-                        {roleDraft.isSystem && (
-                            <div className="pl-[82px] text-[12px] text-(--muted-foreground)">预置角色名称不可修改，可调整权限。</div>
-                        )}
-                        <div className="mb-2 rounded-lg bg-(--table-zebra-bg) px-3 py-2 text-[12.5px] leading-5 text-(--muted-foreground)">
-                            权限说明：{summarizePermissions(catalog, rolePerms)}
+                    <div className="space-y-3 text-[13px]">
+                        <div>
+                            角色：<span className="font-medium text-(--foreground)">{selectedRole?.name}</span>
                         </div>
-                        <Form.Item
-                            label="权限"
-                            name="permissions"
-                            rules={[{ validator: (_, v) => ((v as string[] | undefined)?.length ? Promise.resolve() : Promise.reject(new Error("请至少勾选一项权限"))) }]}
-                        >
-                            <PermissionsGrid catalog={catalog} />
-                        </Form.Item>
-                    </Form>
+                        {preview.added.length > 0 && (
+                            <div>
+                                <div className="mb-1 text-(--muted-foreground)">新增权限</div>
+                                <ul className="space-y-0.5">
+                                    {preview.added.map((t) => (
+                                        <li key={t} className="text-(--success)">
+                                            + {t}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                        {preview.removed.length > 0 && (
+                            <div>
+                                <div className="mb-1 text-(--muted-foreground)">移除权限</div>
+                                <ul className="space-y-0.5">
+                                    {preview.removed.map((t) => (
+                                        <li key={t} className="text-(--danger)">
+                                            - {t}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                        <div className="rounded-lg bg-(--table-zebra-bg) px-3 py-2 text-[12.5px] leading-5 text-(--muted-foreground)">
+                            受影响成员：{affectedMembers.filter((m) => m.enabled).length} 名启用，
+                            {affectedMembers.filter((m) => !m.enabled).length} 名停用。停用成员重新启用后将使用新权限。
+                        </div>
+                    </div>
                 </Dialog>
             )}
+
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
         </Page>
     );
@@ -1922,9 +2439,19 @@ export function Log() {
             <ToolRow
                 left={
                     <>
-                        <DateInput value={start} onChange={setStart} className="w-[150px]" />
+                        <DateInput
+                            value={start}
+                            onChange={setStart}
+                            className="w-[150px]"
+                            presetKeys={["last7DaysStart", "last30DaysStart", "monthStart", "lastMonthStart"]}
+                        />
                         <span className="text-(--muted-foreground)">至</span>
-                        <DateInput value={end} onChange={setEnd} className="w-[150px]" />
+                        <DateInput
+                            value={end}
+                            onChange={setEnd}
+                            className="w-[150px]"
+                            presetKeys={["today", "monthEnd", "lastMonthEnd"]}
+                        />
                         <TextInput value={keyword} onChange={setKeyword} placeholder="请输入日志的关键字搜索" className="w-[260px]" />
                         <Btn variant="primary" onClick={() => void load()}>查询</Btn>
                         <RefreshIcon />

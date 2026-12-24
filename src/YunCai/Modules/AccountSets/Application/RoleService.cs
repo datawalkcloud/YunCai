@@ -29,8 +29,9 @@ namespace YunCai.Modules.AccountSets.Application
                 {
                     Key = m.Key,
                     Name = m.Name,
+                    Group = m.Group,
                     Actions = m.Actions
-                        .Select(a => new PermissionActionDto { Key = a.Key, Name = a.Name })
+                        .Select(a => new PermissionActionDto { Key = a.Key, Name = a.Name, Sensitive = a.Sensitive })
                         .ToList(),
                 })
                 .ToList();
@@ -182,6 +183,8 @@ namespace YunCai.Modules.AccountSets.Application
 
         private static AccountSetRoleDto ToDto(AccountSetRole role)
         {
+            // 角色矩阵按用户实际勾选（原始存储键）渲染；依赖与敏感隐含由校验层 Covers 处理，
+            // 敏感项在「我的权限」里以闭包形式下发给前端做菜单门控。
             var permissions = role.IsAdmin ? RolePermissionCatalog.AllKeys : role.PermissionKeys;
             return new AccountSetRoleDto
             {

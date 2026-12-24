@@ -1,3 +1,4 @@
+using YunCai.Modules.AccountSets.Api;
 using YunCai.Modules.Auditing.Application;
 using YunCai.Modules.Closing.Application;
 using YunCai.SharedKernel.Infrastructure.Security;
@@ -183,6 +184,7 @@ namespace YunCai.Modules.Closing.Api
 
         /// <summary>结账：把下一个待结期间标记为已结账（须先完成结转，且期间内凭证全部已过账）。</summary>
         [HttpPost("close")]
+        [RequirePermission("closing.close")]
         [RequireStepUp]
         public async Task<ActionResult<ClosingStatusDto>> Close(
             Guid accountSetId,
@@ -203,6 +205,7 @@ namespace YunCai.Modules.Closing.Api
 
         /// <summary>反结账：从指定已结期间起撤销结账（该期间及其后全部退回，可指定任意已结期间）；不传期间时退回最近一次结账。结转进度保持不变。</summary>
         [HttpPost("reopen")]
+        [RequirePermission("closing.reopen")]
         [RequireStepUp]
         public async Task<ActionResult<ClosingStatusDto>> Reopen(
             Guid accountSetId,
@@ -227,6 +230,7 @@ namespace YunCai.Modules.Closing.Api
 
         /// <summary>撤销结转：删除指定期间及其后已结转期间的系统结转凭证并退回结转进度（已结账的期间须先反结账）。</summary>
         [HttpPost("cancel-carry")]
+        [RequirePermission("closing.unreverse")]
         [RequireStepUp]
         public async Task<ActionResult<CancelCarryResultDto>> CancelCarry(
             Guid accountSetId,

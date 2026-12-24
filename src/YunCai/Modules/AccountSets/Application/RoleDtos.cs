@@ -31,20 +31,24 @@ namespace YunCai.Modules.AccountSets.Application
         public IReadOnlyList<string> Permissions { get; init; } = [];
     }
 
-    /// <summary>权限目录里的一个操作。</summary>
+    /// <summary>权限目录里的一个操作。Sensitive 为真表示敏感操作，前端单独成区、不参与普通全选。</summary>
     public sealed class PermissionActionDto
     {
         public string Key { get; init; } = null!;
 
         public string Name { get; init; } = null!;
+
+        public bool Sensitive { get; init; }
     }
 
-    /// <summary>权限目录里的一个功能模块。</summary>
+    /// <summary>权限目录里的一个功能模块。Group 为业务分组标题，前端按组折叠展示。</summary>
     public sealed class PermissionModuleDto
     {
         public string Key { get; init; } = null!;
 
         public string Name { get; init; } = null!;
+
+        public string Group { get; init; } = string.Empty;
 
         public IReadOnlyList<PermissionActionDto> Actions { get; init; } = [];
     }

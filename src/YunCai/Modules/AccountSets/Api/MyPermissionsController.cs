@@ -38,13 +38,15 @@ namespace YunCai.Modules.AccountSets.Api
                 return Forbid();
             }
 
+            // 返回有效权限闭包（编辑⇒查看、编辑⇒其拆分敏感项），前端菜单与操作入口据此门控。
+            var effective = access.IsAdmin ? RolePermissionCatalog.AllKeys : RolePermissionCatalog.ExpandDependencies(access.Permissions);
             return Ok(new MyPermissionsDto
             {
                 RoleId = access.RoleId,
                 RoleName = access.RoleName,
                 IsAdmin = access.IsAdmin,
-                Permissions = access.Permissions,
-                PermissionText = RolePermissionCatalog.BuildSummary(access.Permissions),
+                Permissions = effective,
+                PermissionText = RolePermissionCatalog.BuildSummary(effective),
             });
         }
     }
