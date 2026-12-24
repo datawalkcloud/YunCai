@@ -1,230 +1,339 @@
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
-import type { TableColumnsType, TableColumnType } from "antd"
+import { Alert, Button, Checkbox, Select, type TableColumnGroupType, type TableColumnsType, type TableColumnType } from "antd"
+import { SearchIcon } from "tdesign-icons-react"
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
-import { type AssistBalanceRowDto, LedgersApi } from "@/apis-gen"
-import { apiConfig } from "@/lib/api-client"
+import {
+    AssistItemsApi,
+    type AssistBalanceColumnDto,
+    type AssistBalanceViewRowDto,
+    type AssistBalanceCellDto,
+    LedgersApi,
+    type LedgerAssistCategoryDto,
+    type LedgerAssistItemDto,
+} from "@/apis-gen"
+import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { fmtAmount } from "@/lib/format"
 import { AMOUNT_COL } from "@/components/page/styles"
-import { LedgerSection, LedgerTable } from "@/components/ledger/LedgerTable"
+import { LedgerTable } from "@/components/ledger/LedgerTable"
 import { LedgerPageShell } from "@/components/ledger/LedgerPageShell"
 import { LedgerQueryPanel, type LedgerField } from "@/components/ledger/LedgerQueryPanel"
 import { LedgerPrintButton, LedgerExportButton } from "@/components/ledger/LedgerExportButton"
-import {
-    asDate,
-    assistTypeLabel,
-    type LedgerConditions,
-} from "@/components/ledger/types"
-import { useAssistCategories, useAssistItems } from "@/components/ledger/useLedgerOptions"
+import { asDate, type LedgerConditions } from "@/components/ledger/types"
 import { useLedgerQuery } from "@/components/ledger/useLedgerQuery"
 
-/** 档案余额行加上稳定行键。 */
-type BalanceRow = AssistBalanceRowDto & { rowKey: string }
+/** 余额表一行按视图列的下标取单元格，附加稳定行键。 */
+type BalanceRow = AssistBalanceViewRowDto & { rowKey: string }
 
-type AmountKey =
-    | "openingDebit"
-    | "openingCredit"
-    | "periodDebit"
-    | "periodCredit"
-    | "endingDebit"
-    | "endingCredit"
+const FIELDS: readonly LedgerField[] = ["date", "accountRange", "assistItem"]
+const SWITCHES = ["hideZeroBalance", "hideNoActivity", "includeIdleAccounts"] as const
 
-type QtyKey = "openingQty" | "periodInQty" | "periodOutQty" | "endingQty"
-
-const FIELDS: readonly LedgerField[] = ["date", "accountRange", "assistType", "assistItem"]
-const SWITCHES = ["showQtyAmount", "hideZeroBalance", "hideNoActivity", "includeIdleAccounts"] as const
+const INITIAL: LedgerConditions = {}
+const quantityFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 8 })
 
 /** 后端把 assistType 作为必填参数，未选类别时不发请求。 */
 const canQuery = (conditions: LedgerConditions) => Boolean(conditions.assistType)
 
-/** 金额叶子列：0 显示为空，其余千分位保留两位。 */
-const amount = (dataIndex: AmountKey, title: string): TableColumnType<BalanceRow> => ({
-    title,
-    dataIndex,
-    render: (v) => fmtAmount(v),
-    ...AMOUNT_COL,
-})
-
-/** 数量叶子列：0 显示为空，非 0 千分位。 */
-const qtyCol = (dataIndex: QtyKey, title: string): TableColumnType<BalanceRow> => ({
-    title,
-    dataIndex,
-    render: (v) => (v ? fmtAmount(v) : ""),
-    ...AMOUNT_COL,
-})
-
-/** 档案两列的表头跟着类别中文名走，例如「客户编码」「客户名称」。开启数量金额式再追加「数量」分组四列。 */
-function buildColumns(assistTypeText: string, showQty: boolean): TableColumnsType<BalanceRow> {
-    const cols: TableColumnsType<BalanceRow> = [
-        { title: `${assistTypeText}编码`, dataIndex: "code" },
-        { title: `${assistTypeText}名称`, dataIndex: "name" },
-        {
-            key: "opening",
-            title: "期初余额",
-            children: [amount("openingDebit", "借方"), amount("openingCredit", "贷方")],
-        },
-        {
-            key: "period",
-            title: "本期发生额",
-            children: [amount("periodDebit", "借方"), amount("periodCredit", "贷方")],
-        },
-        {
-            key: "ending",
-            title: "期末余额",
-            children: [amount("endingDebit", "借方"), amount("endingCredit", "贷方")],
-        },
-    ]
-    if (showQty) {
-        cols.push({
-            key: "qty",
-            title: "数量",
-            children: [
-                qtyCol("openingQty", "期初"),
-                qtyCol("periodInQty", "收入"),
-                qtyCol("periodOutQty", "发出"),
-                qtyCol("endingQty", "结存"),
-            ],
-        })
+function leaf(column: AssistBalanceColumnDto, index: number): TableColumnType<BalanceRow> {
+    const isQuantity = column.group === "数量" || column.subGroup === "数量"
+    const renderCell = (cell: AssistBalanceCellDto | undefined) => {
+        const amount = cell?.amount
+        if (amount == null) return cell?.text ?? ""
+        return isQuantity ? (amount ? quantityFormat.format(amount) : "") : fmtAmount(amount)
     }
-    return cols
+
+    return {
+        key: `leaf-${index}`,
+        title: column.title,
+        render: (_, row) => renderCell(row.cells?.[index]),
+        ...(column.isNumeric ? AMOUNT_COL : {}),
+    }
 }
 
-export default function AssistBalancePage() {
-    const { token } = useAuth()
-    const accountSetId = useCurrentAccountSetId() ?? ""
+/**
+ * 把后端视图列组装成最多三级的表头：分组 → 子分组 → 明细。
+ * 单元格按其在扁平列数组里的下标对齐，因此叶子用闭包记住 index。
+ */
+function buildColumns(columns: AssistBalanceColumnDto[]): TableColumnsType<BalanceRow> {
+    const result: TableColumnsType<BalanceRow> = []
+    let currentGroup: TableColumnGroupType<BalanceRow> | null = null
+    let currentSub: TableColumnGroupType<BalanceRow> | null = null
 
+    columns.forEach((col, index) => {
+        const group = col.group
+        const subGroup = col.subGroup
+        if (!group) {
+            currentGroup = null
+            currentSub = null
+            result.push(leaf(col, index))
+            return
+        }
+        if (currentGroup?.title !== group) {
+            currentGroup = { key: `group-${index}`, title: group, children: [] }
+            result.push(currentGroup)
+            currentSub = null
+        }
+        if (!subGroup) {
+            currentSub = null
+            currentGroup.children.push(leaf(col, index))
+            return
+        }
+        if (currentSub?.title !== subGroup) {
+            currentSub = { key: `${currentGroup.key}-${subGroup}`, title: subGroup, children: [] }
+            currentGroup.children.push(currentSub)
+        }
+        currentSub.children.push(leaf(col, index))
+    })
+    return result
+}
+
+function AssistBalanceContent({ accountSetId, token }: { accountSetId: string; token?: string | null }) {
     const query = useLedgerQuery({
         accountSetId,
         token,
+        initial: INITIAL,
         canQuery,
         fallbackError: "加载核算项目余额表失败，请重试。",
         fetch: ({ accountSetId: id, conditions }) =>
             new LedgersApi(apiConfig(token)).accountsetsAccountSetIdLedgersAssistBalanceGet({
                 accountSetId: id,
-                assistType: conditions.assistType,
+                assistType: conditions.assistType?.toString(),
                 startDate: asDate(conditions.startDate),
                 endDate: asDate(conditions.endDate),
                 accountFrom: conditions.accountFrom,
                 accountTo: conditions.accountTo,
                 assistItemId: conditions.assistItemId,
+                showAccount: conditions.showAccount ?? false,
+                // 「科目横向展示」仅在开启「显示科目」时生效。
+                showAccountHorizontal: Boolean(conditions.showAccount) && Boolean(conditions.showAccountHorizontal),
+                showQtyAmount: conditions.showQtyAmount,
                 hideZeroBalance: conditions.hideZeroBalance,
                 hideNoActivity: conditions.hideNoActivity,
                 includeIdleAccounts: conditions.includeIdleAccounts,
-                showQtyAmount: conditions.showQtyAmount,
+                showYearToDate: conditions.showYearToDate,
             }),
     })
-
-    const categories = useAssistCategories(accountSetId, token)
-    const enabledTypes = useMemo(
-        () => categories.filter((item) => item.isEnabled).map((item) => item.type ?? 0).filter((type) => type > 0),
-        [categories],
-    )
-
-    const assistType = query.conditions.assistType
-    const assistItems = useAssistItems(accountSetId, token, assistType)
     const patch = query.patch
+    const draftType = query.conditions.assistType
 
-    const seeded = useRef(false)
-    // 类别必填：进入页面后自动选中第一个已启用的类别并立即查询，只补一次。
+    // 启用类别（含自定义）：失败要显式报错并可重试，不能当成「没有类别」。
+    const [categories, setCategories] = useState<LedgerAssistCategoryDto[] | null>(null)
+    const [categoryError, setCategoryError] = useState<string | null>(null)
+    const [categoryReloadKey, setCategoryReloadKey] = useState(0)
+    const categoryLoading = categories === null && categoryError === null
+
     useEffect(() => {
-        if (!accountSetId) {
-            seeded.current = false
+        if (!accountSetId) return
+        let cancelled = false
+        setCategories(null)
+        setCategoryError(null)
+        new AssistItemsApi(apiConfig(token))
+            .accountsetsAccountSetIdAssistItemsLedgerCategoriesGet({ accountSetId })
+            .then((res) => {
+                if (!cancelled) setCategories(res)
+            })
+            .catch(async (err) => {
+                if (cancelled) return
+                const message = await apiErrorMessage(err, "加载辅助核算类别失败，请重试。")
+                if (!cancelled) setCategoryError(message)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [accountSetId, token, categoryReloadKey])
+
+    // 档案跟随草稿类别，供「核算项目」下拉候选；失败只影响档案筛选，仍可按全部档案查。
+    const [items, setItems] = useState<LedgerAssistItemDto[]>([])
+    const [itemsError, setItemsError] = useState<string | null>(null)
+    const [itemsReloadKey, setItemsReloadKey] = useState(0)
+
+    useEffect(() => {
+        if (!accountSetId || draftType == null) {
+            setItems([])
+            setItemsError(null)
             return
         }
-        if (seeded.current || assistType != null) return
-        const first = enabledTypes[0]
-        if (first === undefined) return
+        let cancelled = false
+        setItems([])
+        setItemsError(null)
+        new AssistItemsApi(apiConfig(token))
+            .accountsetsAccountSetIdAssistItemsLedgerItemsGet({ accountSetId, type: draftType })
+            .then((res) => {
+                if (!cancelled) setItems(res)
+            })
+            .catch(async (err) => {
+                if (cancelled) return
+                const message = await apiErrorMessage(err, "加载核算项目档案失败，可按全部档案查询。")
+                if (!cancelled) setItemsError(message)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [accountSetId, token, draftType, itemsReloadKey])
+
+    const seeded = useRef(false)
+    // 类别加载成功后自动选中第一个并立即查询，只补一次。
+    useEffect(() => {
+        const first = categories?.[0]?.type
+        if (seeded.current || first == null) return
+        if (draftType != null) {
+            seeded.current = true
+            return
+        }
         seeded.current = true
         patch({ assistType: first }, true)
-    }, [accountSetId, enabledTypes, assistType, patch])
+    }, [categories, draftType, patch])
 
-    // 未选类别时按「客户」展示表头，与默认页签一致
-    const assistTypeText = query.data?.assistTypeText || assistTypeLabel(assistType) || "客户"
-    const columns = useMemo(
-        () => buildColumns(assistTypeText, query.conditions.showQtyAmount ?? false),
-        [assistTypeText, query.conditions.showQtyAmount],
+    const view = query.data?.view
+    const columns = useMemo(() => buildColumns(view?.columns ?? []), [view?.columns])
+    const rows = useMemo<BalanceRow[]>(
+        () => (view?.rows ?? []).map((row, index) => ({ ...row, rowKey: String(index) })),
+        [view?.rows],
     )
-    const accounts = query.data?.accounts ?? []
+
+    const categoryOptions = useMemo(
+        () => (categories ?? []).flatMap(({ type, name }) => (type == null ? [] : [{ value: type, label: name }])),
+        [categories],
+    )
+    const hasCategory = categoryOptions.length > 0
+
+    const reset = () => {
+        query.reset()
+        // 重置回到默认展示设置 + 第一个类别，而不是清空必填类别。
+        const first = categories?.[0]?.type
+        if (first !== undefined) patch({ assistType: first, assistItemId: undefined }, true)
+    }
+
+    const busy = query.loading
+    const display = query.committed
+    const displayDisabled = busy || !display.assistType
 
     return (
         <LedgerPageShell
             panel={
                 <LedgerQueryPanel
                     value={query.conditions}
-                    onChange={query.patch}
+                    onChange={patch}
                     onQuery={query.query}
                     onCancel={query.cancel}
-                    onReset={query.reset}
+                    onReset={reset}
                     fields={FIELDS}
-                    caption={`类别：${assistType ? assistTypeText : "未选择"}`}
                     switches={SWITCHES}
-                    enabledAssistTypes={enabledTypes}
-                    assistItems={assistItems}
-                    loading={query.loading}
-                    extra={
-                        <>
-                            <LedgerExportButton
-                                kind="assist-balance"
-                                accountSetId={accountSetId}
-                                token={token}
-                                conditions={query.committed}
+                    assistItems={items}
+                    loading={busy}
+                    quickFilters={
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[13px]">辅助核算类别</span>
+                            <Select
+                                aria-label="辅助核算类别"
+                                className="w-[168px]"
+                                placeholder={categoryLoading ? "类别加载中…" : "辅助核算类别"}
+                                disabled={!accountSetId || categoryLoading || categoryError !== null || !hasCategory}
+                                loading={categoryLoading}
+                                value={draftType ?? undefined}
+                                options={categoryOptions}
+                                onChange={(next: number) => patch({ assistType: next, assistItemId: undefined })}
                             />
-                            <LedgerPrintButton
-                                kind="assist-balance"
-                                accountSetId={accountSetId}
-                                token={token}
-                                conditions={query.committed}
-                            />
-                        </>
+                            <Button
+                                type="primary"
+                                icon={<SearchIcon />}
+                                disabled={!accountSetId || busy || draftType == null}
+                                onClick={query.query}
+                            >
+                                查询
+                            </Button>
+                        </div>
                     }
-                    disabled={!accountSetId}
+                    extra={
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <Checkbox checked={Boolean(display.showAccount)} disabled={displayDisabled}
+                                onChange={(event) => query.patchCommitted(event.target.checked
+                                    ? { showAccount: true } : { showAccount: false, showAccountHorizontal: false })}>
+                                显示科目
+                            </Checkbox>
+                            <Checkbox checked={Boolean(display.showAccountHorizontal)} disabled={displayDisabled || !display.showAccount}
+                                onChange={(event) => query.patchCommitted({ showAccountHorizontal: event.target.checked })}>
+                                科目横向展示
+                            </Checkbox>
+                            <Checkbox checked={Boolean(display.showQtyAmount)} disabled={displayDisabled}
+                                onChange={(event) => query.patchCommitted({ showQtyAmount: event.target.checked })}>
+                                显示数量金额
+                            </Checkbox>
+                            <Checkbox checked={Boolean(display.showYearToDate)} disabled={displayDisabled}
+                                onChange={(event) => query.patchCommitted({ showYearToDate: event.target.checked })}>
+                                显示本年累计
+                            </Checkbox>
+                            {!busy && view && !categoryError && (
+                                <>
+                                    <LedgerPrintButton kind="assist-balance" accountSetId={accountSetId} token={token} conditions={display} />
+                                    <LedgerExportButton kind="assist-balance" accountSetId={accountSetId} token={token} conditions={display} />
+                                </>
+                            )}
+                        </div>
+                    }
+                    disabled={!accountSetId || !hasCategory}
                 />
             }
             meta={query.meta}
-            error={query.error}
         >
             {!accountSetId ? (
                 <span className="py-4 text-muted-foreground">请先选择账套。</span>
-            ) : !assistType ? (
-                // 未选类别也渲染表头与页脚
-                <LedgerTable<BalanceRow>
-                    columns={columns}
-                    data={[]}
-                    emptyText="请先选择辅助核算类别。"
-                    rowKey={(row) => row.rowKey}
+            ) : categoryLoading ? (
+                <LedgerTable<BalanceRow> columns={columns} data={[]} loading rowKey={(row) => row.rowKey} />
+            ) : categoryError ? (
+                <Alert
+                    type="error"
+                    showIcon
+                    title={categoryError}
+                    action={
+                        <Button size="small" onClick={() => setCategoryReloadKey((key) => key + 1)}>
+                            重试
+                        </Button>
+                    }
                 />
-            ) : accounts.length === 0 && !query.loading ? (
-                // 空数据也渲染表头与页脚，仅表体提示
-                <LedgerTable<BalanceRow>
-                    columns={columns}
-                    data={[]}
-                    emptyText="该期间暂无核算项目余额，请确认凭证为正常状态。"
-                    rowKey={(row) => row.rowKey}
-                />
+            ) : !hasCategory ? (
+                <span className="py-4 text-muted-foreground">当前账套未启用任何辅助核算类别，请先在辅助核算设置中启用。</span>
             ) : (
-                accounts.map((account) => {
-                    const rows: BalanceRow[] = (account.rows ?? []).map((row, index) => ({
-                        ...row,
-                        rowKey: `${account.code}-${row.code}-${index}`,
-                    }))
-                    return (
-                        <LedgerSection
-                            key={account.code}
-                            heading={`${account.code} ${account.name}`}
-                        >
-                            <LedgerTable
-                                columns={columns}
-                                data={rows}
-                                loading={query.loading}
-                                emptyText="本科目该期间无辅助核算档案余额。"
-                                rowKey={(row) => row.rowKey}
-                            />
-                        </LedgerSection>
-                    )
-                })
+                <>
+                    {itemsError && (
+                        <Alert
+                            type="warning"
+                            showIcon
+                            title={itemsError}
+                            action={
+                                <Button size="small" onClick={() => setItemsReloadKey((key) => key + 1)}>
+                                    重试
+                                </Button>
+                            }
+                        />
+                    )}
+                    {query.error ? (
+                        <Alert type="error" showIcon title={query.error}
+                            action={<Button size="small" disabled={busy} onClick={query.reload}>重试</Button>} />
+                    ) : !busy && query.data && !view ? (
+                        <Alert type="error" showIcon title="服务未返回余额表视图。"
+                            action={<Button size="small" onClick={query.reload}>重试</Button>} />
+                    ) : (
+                        <LedgerTable<BalanceRow>
+                            columns={columns}
+                            data={busy ? [] : rows}
+                            loading={busy}
+                            rowKey={(row) => row.rowKey}
+                            rowClassName={(row) => (row.isTotal ? "font-semibold" : undefined)}
+                            emptyText="当前查询条件下暂无核算项目余额。"
+                        />
+                    )}
+                </>
             )}
         </LedgerPageShell>
     )
+}
+
+export default function AssistBalancePage() {
+    const { token } = useAuth()
+    const accountSetId = useCurrentAccountSetId() ?? ""
+    // 按账套重建内层组件，切账套时草稿、类别、档案等状态一并归零（科目隔离）。
+    return <AssistBalanceContent key={accountSetId} accountSetId={accountSetId} token={token} />
 }

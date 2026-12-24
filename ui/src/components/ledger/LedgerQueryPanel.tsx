@@ -53,6 +53,8 @@ export interface LedgerQueryPanelProps {
     extra?: ReactNode
     /** 收起条上、期间之后的说明（如「类别：客户」）。 */
     caption?: ReactNode
+    /** 期间筛选旁可直接操作的条件与查询按钮。 */
+    quickFilters?: ReactNode
     className?: string
 }
 
@@ -78,6 +80,7 @@ export function LedgerQueryPanel({
     disabled,
     extra,
     caption,
+    quickFilters,
     className,
 }: LedgerQueryPanelProps) {
     const [open, setOpen] = useState(false)
@@ -239,6 +242,7 @@ export function LedgerQueryPanel({
                 row(
                     "核算项目",
                     <Select
+                        aria-label="核算项目"
                         className="w-full"
                         placeholder="全部档案"
                         allowClear
@@ -332,6 +336,7 @@ export function LedgerQueryPanel({
                 </Popover>
 
                 {caption ? <span className="truncate text-[12.5px] text-(--muted-foreground)">{caption}</span> : null}
+                {quickFilters}
 
                 <div className="ml-auto flex items-center gap-2">
                     {loading && <Spin size="small" />}

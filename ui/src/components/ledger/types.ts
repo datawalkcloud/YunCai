@@ -50,6 +50,10 @@ export interface LedgerConditions {
     accountId?: string
     /** 组合表：明细行上带出科目编码与名称。 */
     showAccount?: boolean
+    /** 核算项目余额表按科目横向展开。 */
+    showAccountHorizontal?: boolean
+    /** 核算项目余额表显示期末所属年度的累计发生额。 */
+    showYearToDate?: boolean
     /** 组合表：每个主档案之后追加一行该主档案的合计。 */
     showPrimaryTotal?: boolean
     /** 账龄分析的档位上限天数（递增正整数），如 [30, 60, 90]；未设即后端默认档。 */

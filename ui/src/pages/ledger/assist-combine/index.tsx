@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from "react"
 
-import { Table } from "antd"
+import { Button, Checkbox, Select, Table } from "antd"
 import type { TableColumnsType, TableColumnType } from "antd"
+import { SearchIcon } from "tdesign-icons-react"
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useAuth } from "@/auth/AuthContext"
@@ -35,8 +36,8 @@ type AmountKey =
 
 type QtyKey = "openingQty" | "periodInQty" | "periodOutQty" | "endingQty"
 
-const FIELDS: readonly LedgerField[] = ["date", "accountRange", "assistType", "secondaryAssistType"]
-const SWITCHES = ["showQtyAmount", "showAccount", "showPrimaryTotal"] as const
+// 主 / 次辅助类别与显示开关都平铺在期间条上（与核算项目余额表、明细账一致），浮层只留期间与科目区间。
+const FIELDS: readonly LedgerField[] = ["date", "accountRange"]
 
 /** 主、次两个类别都选定才取数，否则后端直接报「请先选择辅助核算类别」。 */
 const canQuery = (conditions: LedgerConditions) =>
@@ -98,8 +99,12 @@ export default function AssistCombinePage() {
     const { token } = useAuth()
     const accountSetId = useCurrentAccountSetId() ?? ""
     const categories = useAssistCategories(accountSetId, token)
-    const enabledTypes = useMemo(
-        () => categories.filter((c) => c.isEnabled === true).map((c) => c.type as number),
+    // 下拉只显示账套已启用的类别，标签用类别名（支持自定义类别），与余额表 / 明细账同口径。
+    const categoryOptions = useMemo(
+        () =>
+            categories
+                .filter((c) => c.isEnabled === true && c.type != null)
+                .map((c) => ({ value: c.type as number, label: c.name || assistTypeLabel(c.type) })),
         [categories],
     )
     // 默认值优先挑已有档案的类别，否则交叉出来是空表。
@@ -164,31 +169,88 @@ export default function AssistCombinePage() {
                     onCancel={query.cancel}
                     onReset={query.reset}
                     fields={FIELDS}
-                    switches={SWITCHES}
-                    caption={
-                        canQuery(query.conditions)
-                            ? `类别：${assistTypeLabel(query.conditions.assistType)} × ${assistTypeLabel(
-                                  query.conditions.secondaryAssistType,
-                              )}`
-                            : "类别：未选择"
-                    }
-                    enabledAssistTypes={enabledTypes}
                     loading={query.loading}
+                    quickFilters={
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[13px]">主辅助类别</span>
+                            <Select
+                                aria-label="主辅助类别"
+                                className="w-[150px]"
+                                placeholder="请选择"
+                                disabled={!accountSetId}
+                                value={query.conditions.assistType}
+                                options={categoryOptions}
+                                onChange={(next: number) =>
+                                    query.patch({
+                                        assistType: next,
+                                        // 主、次撞同一个类别时清掉次类别，免得交叉出空表。
+                                        secondaryAssistType:
+                                            next === query.conditions.secondaryAssistType
+                                                ? undefined
+                                                : query.conditions.secondaryAssistType,
+                                    })
+                                }
+                            />
+                            <span className="text-[13px]">次辅助类别</span>
+                            <Select
+                                aria-label="次辅助类别"
+                                className="w-[150px]"
+                                placeholder="请选择"
+                                disabled={!accountSetId}
+                                value={query.conditions.secondaryAssistType}
+                                options={categoryOptions.filter((o) => o.value !== query.conditions.assistType)}
+                                onChange={(next: number) => query.patch({ secondaryAssistType: next })}
+                            />
+                            <Button
+                                type="primary"
+                                icon={<SearchIcon />}
+                                disabled={!accountSetId || query.loading || !canQuery(query.conditions)}
+                                onClick={query.query}
+                            >
+                                查询
+                            </Button>
+                        </div>
+                    }
                     extra={
-                        <>
-                            <LedgerExportButton
-                                kind="assist-combine"
-                                accountSetId={accountSetId}
-                                token={token}
-                                conditions={query.committed}
-                            />
-                            <LedgerPrintButton
-                                kind="assist-combine"
-                                accountSetId={accountSetId}
-                                token={token}
-                                conditions={query.committed}
-                            />
-                        </>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <Checkbox
+                                checked={Boolean(query.committed.showAccount)}
+                                disabled={!canQuery(query.committed)}
+                                onChange={(e) => query.patchCommitted({ showAccount: e.target.checked })}
+                            >
+                                显示科目
+                            </Checkbox>
+                            <Checkbox
+                                checked={Boolean(query.committed.showPrimaryTotal)}
+                                disabled={!canQuery(query.committed)}
+                                onChange={(e) => query.patchCommitted({ showPrimaryTotal: e.target.checked })}
+                            >
+                                显示主辅助类别合计
+                            </Checkbox>
+                            <Checkbox
+                                checked={Boolean(query.committed.showQtyAmount)}
+                                disabled={!canQuery(query.committed)}
+                                onChange={(e) => query.patchCommitted({ showQtyAmount: e.target.checked })}
+                            >
+                                显示数量金额
+                            </Checkbox>
+                            {!query.loading && query.data && (
+                                <>
+                                    <LedgerExportButton
+                                        kind="assist-combine"
+                                        accountSetId={accountSetId}
+                                        token={token}
+                                        conditions={query.committed}
+                                    />
+                                    <LedgerPrintButton
+                                        kind="assist-combine"
+                                        accountSetId={accountSetId}
+                                        token={token}
+                                        conditions={query.committed}
+                                    />
+                                </>
+                            )}
+                        </div>
                     }
                     disabled={!accountSetId}
                 />

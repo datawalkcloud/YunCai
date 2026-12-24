@@ -49,6 +49,8 @@ export interface LedgerQueryState<T> {
     committed: LedgerConditions
     /** 局部更新条件；immediate 为真时同时提交并立即重查。 */
     patch: (next: Partial<LedgerConditions>, immediate?: boolean) => void
+    /** 立即应用单独的显示设置，保留其余筛选草稿。 */
+    patchCommitted: (next: Partial<LedgerConditions>) => void
     /** 把面板条件提交给后端。 */
     query: () => void
     /** 丢弃未提交的编辑，回到已提交条件（不重查）。 */
@@ -137,6 +139,13 @@ export function useLedgerQuery<T extends LedgerResponse>({
         setCommitted(seed)
     }, [])
 
+    const patchCommitted = useCallback((next: Partial<LedgerConditions>) => {
+        const merged = { ...draftRef.current, ...next }
+        draftRef.current = merged
+        setDraft(merged)
+        setCommitted((current) => ({ ...current, ...next }))
+    }, [])
+
     // 账套当前会计期间就绪或切换账套后：期间仍是代填的默认值时跟随更新并重查；
     // 用户手动改过期间则不再覆盖。seedOwnsRange 的账页（下钻带来的区间）不参与。
     useEffect(() => {
@@ -182,7 +191,8 @@ export function useLedgerQuery<T extends LedgerResponse>({
                 if (cancelled) return
                 setData(null)
                 setMeta(null)
-                setError(await apiErrorMessage(err, fallbackError))
+                const message = await apiErrorMessage(err, fallbackError)
+                if (!cancelled) setError(message)
             })
             .finally(() => {
                 if (!cancelled) setLoading(false)
@@ -192,5 +202,5 @@ export function useLedgerQuery<T extends LedgerResponse>({
         }
     }, [accountSetId, token, committed, fallbackError])
 
-    return { conditions: draft, committed, patch, query: run, cancel, reset, reload: run, data, meta, loading, error }
+    return { conditions: draft, committed, patch, patchCommitted, query: run, cancel, reset, reload: run, data, meta, loading, error }
 }

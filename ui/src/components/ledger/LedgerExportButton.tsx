@@ -63,6 +63,8 @@ function buildQuery(conditions: LedgerConditions): string {
         includeIdleAccounts: conditions.includeIdleAccounts,
         showQtyAmount: conditions.showQtyAmount,
         showAccount: conditions.showAccount,
+        showAccountHorizontal: conditions.showAccountHorizontal,
+        showYearToDate: conditions.showYearToDate,
         showPrimaryTotal: conditions.showPrimaryTotal,
     })) {
         if (value != null) params.set(key, value ? "true" : "false")

@@ -80,7 +80,6 @@ const accountingGroups: MenuGroup[] = [
             { label: "新增凭证", to: "vouchers/new", icon: <AddCircleIcon className={leafIcon} /> },
             { label: "查看凭证", to: "vouchers/manage", icon: <FileSearchIcon className={leafIcon} /> },
             { label: "会计电子档案", to: "vouchers/erecord", icon: <FolderOpenIcon className={leafIcon} /> },
-            { label: "收票宝", to: "vouchers/spb", wip: true, icon: <BillIcon className={leafIcon} /> },
         ],
     },
     {
