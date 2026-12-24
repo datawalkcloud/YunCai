@@ -203,35 +203,37 @@ export function useAssistItemsMany(accountSetId: string, types: readonly number[
  * 某类别档案列表（走共享缓存）。reload(true) 用于档案维护后立即取最新数据。
  */
 export function useAssistItems(accountSetId: string, type: number | null, token?: string | null) {
-    const [items, setItems] = useState<AssistItemDto[]>([])
-    const [loading, setLoading] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const key = accountSetId && type != null ? itemsKey(accountSetId, type) : ""
+    const [snapshot, setSnapshot] = useState<{ key: string; items: AssistItemDto[]; loading: boolean; error: string | null }>({
+        key: "", items: [], loading: false, error: null,
+    })
+    const requestId = useRef(0)
 
     const reload = useCallback(
         async (force = true) => {
-            if (!accountSetId || type == null) {
-                setItems([])
-                return
-            }
-            setLoading(true)
-            setError(null)
+            const id = ++requestId.current
+            if (!key || type == null) return
+            setSnapshot((prev) => ({ key, items: prev.key === key ? prev.items : [], loading: true, error: null }))
             try {
-                setItems(await fetchAssistItems(accountSetId, type, token, force))
+                const items = await fetchAssistItems(accountSetId, type, token, force)
+                if (requestId.current === id) setSnapshot({ key, items, loading: false, error: null })
             } catch (err) {
-                setError(err instanceof Error ? err.message : "加载核算项目档案失败，请重试。")
-                setItems([])
-            } finally {
-                setLoading(false)
+                if (requestId.current !== id) return
+                const error = err instanceof Error ? err.message : "加载核算项目档案失败，请重试。"
+                setSnapshot((prev) => ({ ...prev, loading: false, error }))
             }
         },
-        [accountSetId, type, token],
+        [key, accountSetId, type, token],
     )
 
     useEffect(() => {
         void reload(false)
+        return () => { requestId.current += 1 }
     }, [reload])
 
-    return { items, loading, error, reload }
+    return snapshot.key === key
+        ? { items: snapshot.items, loading: snapshot.loading, error: snapshot.error, reload }
+        : { items: [] as AssistItemDto[], loading: !!key, error: null, reload }
 }
 
 /** 账套下七个类别的概览（启用状态 + 档案数），供档案页与科目设置弹窗共用。 */

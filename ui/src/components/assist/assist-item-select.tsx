@@ -18,6 +18,7 @@ function optionLabel(item: AssistItemDto, hierarchical: boolean): string {
 /**
  * 单个辅助核算维度的档案选择器：凭证分录、科目设置等处共用。
  * 只列出「启用中的末级档案」（平铺类别本身就是末级），非末级与已停用档案不可选用。
+ * 档案加载失败时在下拉内明示并支持重试，且保留最近一次成功的选项与已选回显，与正常空数据区分。
  */
 export function AssistItemSelect({
     accountSetId,
@@ -45,7 +46,7 @@ export function AssistItemSelect({
     hierarchical?: boolean
 }) {
     const hierarchical = hierarchicalProp ?? assistSupportsHierarchy(type)
-    const { items, loading } = useAssistItems(accountSetId, type, token)
+    const { items, loading, error, reload } = useAssistItems(accountSetId, type, token)
 
     const options = useMemo(() => {
         const selectable = items.filter((i) => assistItemSelectable(i, hierarchical))
@@ -75,6 +76,36 @@ export function AssistItemSelect({
             value={value || undefined}
             onChange={(id) => onChange((id as string) ?? "")}
             options={options}
+            notFoundContent={
+                loading ? (
+                    <span className="text-[12px] text-(--muted-foreground)">加载中…</span>
+                ) : error ? (
+                    <span className="text-[12px] text-(--danger)">档案加载失败</span>
+                ) : (
+                    <span className="text-[12px] text-(--muted-foreground)">暂无可选档案</span>
+                )
+            }
+            popupRender={(menu) => (
+                <div>
+                    {error && (
+                        <div
+                            className="flex items-center justify-between gap-2 border-b border-(--border) px-2 py-1 text-[12px] text-(--danger)"
+                            onMouseDown={(e) => e.preventDefault()}
+                        >
+                            <span>辅助档案加载失败</span>
+                            <button
+                                type="button"
+                                className="shrink-0 underline disabled:opacity-50"
+                                disabled={loading}
+                                onClick={() => void reload(true)}
+                            >
+                                {loading ? "重试中…" : "重试"}
+                            </button>
+                        </div>
+                    )}
+                    {menu}
+                </div>
+            )}
         />
     )
 }

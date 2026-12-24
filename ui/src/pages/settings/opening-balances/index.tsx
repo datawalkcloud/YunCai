@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Alert, Button, Empty, Input, Spin, Table, Tabs } from "antd"
+import { Alert, Button, ConfigProvider, Empty, Input, Spin, Table, Tabs } from "antd"
 import type { TableColumnsType } from "antd"
 import {
     AddIcon,
@@ -17,19 +17,23 @@ import {
 import { useAuth } from "@/auth/AuthContext"
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import {
-    AssistItemsApi,
     CurrenciesApi,
     type CurrencyDto,
+    type OpeningAssistLineInput,
+    type OpeningBalanceItem,
     type OpeningBalanceRowDto,
 } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { fmtAmount } from "@/lib/format"
 import { convertForeign } from "@/lib/foreign-currency"
+import { assistLabel } from "@/components/assist/constants"
+import { fetchAssistItems, useAssistCategories } from "@/components/assist/assist-store"
 import { cn } from "@/lib/utils"
 import { SectionCard } from "@/components/page/section"
 import { StatusPill } from "@/components/page/status-pill"
 import { NumberField } from "@/components/fields/number-field"
-import { AssistCombosModal, type AssistDim, type AssistRefLocal } from "./assist-combos-modal"
+import { AssistCombosModal } from "./assist-combos-modal"
+import { comboFromAssists, type AssistRefLocal } from "./assist-combo"
 
 /**
  * 说明：本页面读取/提交的「辅助期初明细」字段（isAssistAccounted / assistDims / assistRows、
@@ -51,17 +55,14 @@ const CATEGORY_TABS = [
     { value: 5, label: "损益" },
 ]
 
-const ASSIST_TYPE_LABEL: Record<number, string> = {
-    1: "客户", 2: "供应商", 3: "职员", 4: "部门", 5: "项目", 6: "存货", 7: "现金流",
-}
-
 /** 科目层级缩进。 */
 const LEVEL_INDENT = ["", "pl-4", "pl-8", "pl-12", "pl-16", "pl-20", "pl-24", "pl-28", "pl-32", "pl-36"]
 function indentFor(level?: number): string {
     return LEVEL_INDENT[Math.max(0, Math.min(LEVEL_INDENT.length - 1, (level ?? 1) - 1))]
 }
 
-type ForeignCell = { amount?: number | null; rate?: number; base?: number | null; convertType?: number }
+type ForeignEdit = { amount: number | null; rate: number }
+type ForeignCell = { amount?: number | null; rate?: number; convertType?: number }
 
 /** 后端返回的期初科目行（含新增辅助字段）的本地镜像。 */
 interface RowExt extends OpeningBalanceRowDto {
@@ -111,23 +112,30 @@ interface AssistDraft {
 
 const EMPTY_COMBO_KEY = ""
 
-function makeKey(): string {
-    return typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `k-${Math.random().toString(36).slice(2)}`
+/** 外币空组合保留自身金额，只有本币空组合承接差额。 */
+function isResidualCarrier(d: Pick<AssistDraft, "comboKey" | "currencyId">): boolean {
+    return d.comboKey === EMPTY_COMBO_KEY && (d.currencyId || ZERO_GUID) === ZERO_GUID
 }
 
-function comboFromAssists(assists: AssistRefLocal[]): string {
-    return assists
-        .filter((a) => a.itemId)
-        .slice()
-        .sort((x, y) => x.type - y.type || x.itemId.localeCompare(y.itemId))
-        .map((a) => `${a.type}:${a.itemId.replace(/-/g, "").toLowerCase()}`)
-        .join(";")
+/** 辅助分配状态（由实时草稿推导，供顶部汇总 / 科目标签 / 子行文案共用）：
+ *  over=超额分配（金额取残差绝对值）；pending=待分配（amount=null 表示仅空组合含数量/累计/外币）；none=无提示。 */
+type AssistAllocStatus = { kind: "none" } | { kind: "pending"; amount: number | null } | { kind: "over"; amount: number }
+
+function makeKey(): string {
+    return typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `k-${Math.random().toString(36).slice(2)}`
 }
 
 /** 年初余额反算：借方＝期初－借累计＋贷累计；贷方＝期初＋借累计－贷累计。任一未知返回 null。 */
 function computeYear(direction: number, opening: number, debit: number | null, credit: number | null): number | null {
     if (debit === null || credit === null) return null
     return direction === 1 ? opening - debit + credit : opening + debit - credit
+}
+
+/** 科目行上的辅助分配提示标签：超额红色（含金额），待分配琥珀色（金额残差时带金额）。 */
+function AssistStatusPill({ status }: { status?: AssistAllocStatus }) {
+    if (!status || status.kind === "none") return null
+    if (status.kind === "over") return <StatusPill tone="red">超额分配 {fmtAmount(status.amount)}</StatusPill>
+    return <StatusPill tone="amber">{status.amount != null ? `待分配 ${fmtAmount(status.amount)}` : "待分配"}</StatusPill>
 }
 
 export default function OpeningBalancesPage() {
@@ -137,6 +145,8 @@ export default function OpeningBalancesPage() {
     const [data, setData] = useState<{ rows: RowExt[]; totalDebit?: number; totalCredit?: number; balanced?: boolean } | null>(null)
     const [loading, setLoading] = useState(false)
     const [saving, setSaving] = useState(false)
+    /** 保存进行中的同步标记：保存响应返回前冻结编辑/刷新/导入，防止成功回包覆盖保存期间的新改动；失败时草稿原样保留。 */
+    const savingRef = useRef(false)
     const [error, setError] = useState<string | null>(null)
     const [savedTip, setSavedTip] = useState(false)
     const [checkMessage, setCheckMessage] = useState<string | null>(null)
@@ -151,7 +161,7 @@ export default function OpeningBalancesPage() {
     /** 普通科目：accountId -> 期初余额 / 数量 / 外币。 */
     const [edits, setEdits] = useState<Record<string, number>>({})
     const [qtyEdits, setQtyEdits] = useState<Record<string, number>>({})
-    const [foreignEdits, setForeignEdits] = useState<Record<string, Record<string, ForeignCell>>>({})
+    const [foreignEdits, setForeignEdits] = useState<Record<string, Record<string, ForeignEdit>>>({})
     const [accumEdits, setAccumEdits] = useState<Record<string, { debit?: number | null; credit?: number | null }>>({})
 
     /** 辅助科目草稿：accountId -> 子行列表（权威集合）。仅在用户展开/编辑/增删后置入。 */
@@ -165,6 +175,8 @@ export default function OpeningBalancesPage() {
     const [comboModalAccount, setComboModalAccount] = useState<RowExt | null>(null)
     /** 受控展开的行键。 */
     const [expandedKeys, setExpandedKeys] = useState<string[]>([])
+    /** 弹窗新增后待定位聚焦的首条子行键（渲染后 useEffect 消费）。 */
+    const pendingFocusKeyRef = useRef<string | null>(null)
 
     // —— 数据加载 —— //
     const applyDto = useCallback((dto: any) => {
@@ -192,12 +204,14 @@ export default function OpeningBalancesPage() {
                 debitUnknown: a.debitAccum == null,
                 creditAccum: a.creditAccum ?? null,
                 creditUnknown: a.creditAccum == null,
-                foreign: a.foreignAmount ? { amount: a.foreignAmount, rate: a.exchangeRate, base: a.openingBalance, convertType: a.convertType } : undefined,
+                foreign: a.foreignAmount ? { amount: a.foreignAmount, rate: a.exchangeRate, convertType: a.convertType } : undefined,
                 version: a.version ?? 0,
             }))
-            // 拆分模式：科目有既存期初（不论是否已部分分配）时记录待分配总额，未分配行＝原额−已分配（只读），
-            // 只有当已分配＝原额（残差为 0）才退出拆分、转入正常录入。修复「重新打开后继续分配仍虚增总额」（P0）。
-            if ((row.openingBalance ?? 0) !== 0) legacy[row.accountId] = row.openingBalance ?? 0
+            // 未分配金额包含本币和外币空组合，两者都计入保存前的拆分锁。
+            const original = row.openingBalance ?? 0
+            const allocated = seeded[row.accountId].filter((d) => d.comboKey !== EMPTY_COMBO_KEY)
+                .reduce((sum, d) => sum + (d.amount ?? 0), 0)
+            if (Math.abs(original - allocated) >= 0.005) legacy[row.accountId] = original
         }
         setAssistDraft(seeded)
         setLegacyTotals(legacy)
@@ -205,7 +219,7 @@ export default function OpeningBalancesPage() {
     }, [])
 
     const load = useCallback(async () => {
-        if (!accountSetId) return
+        if (!accountSetId || savingRef.current) return
         setLoading(true)
         setError(null)
         try {
@@ -237,21 +251,44 @@ export default function OpeningBalancesPage() {
     }, [token, accountSetId])
 
     // —— 辅助子行：草稿已在加载时按回显预置 —— //
-    const draftOf = useCallback((row: RowExt): AssistDraft[] => assistDraft[row.accountId!] ?? [], [assistDraft])
+    const draftOf = useCallback((row: Pick<RowExt, "accountId">): AssistDraft[] => assistDraft[row.accountId!] ?? [], [assistDraft])
 
-    // 已分配（非空组合）金额合计（按方向为正）。
-    const allocatedSum = useCallback(
-        (list: AssistDraft[]) => list.filter((d) => d.comboKey !== EMPTY_COMBO_KEY)
-            .reduce((s, d) => s + (d.amount ?? 0), 0),
-        [])
-    // 拆分模式下的「未录入辅助核算」残差 = 原额 − 已分配；非拆分模式返回 null（该行按草稿独立值）。
-    const residualOf = useCallback(
-        (id: string, list: AssistDraft[]) => (legacyTotals[id] !== undefined ? legacyTotals[id] - allocatedSum(list) : null),
-        [legacyTotals, allocatedSum])
-    // 拆分是否「进行中」：有原额且尚未分配完（残差非零）。分配完即退出锁定，转入正常录入。
-    const isSplitting = useCallback(
-        (id: string, list: AssistDraft[]) => legacyTotals[id] !== undefined && Math.abs(legacyTotals[id] - allocatedSum(list)) >= 0.005,
-        [legacyTotals, allocatedSum])
+    // 辅助类别名：优先当前账套的档案名，回退 assistLabel 内置名，再兜底「辅助类别（编号 N）」。
+    const { categories } = useAssistCategories(accountSetId ?? "", token)
+    const dimLabel = useCallback((type: number) => {
+        const name = categories.find((category) => category.type === type)?.name?.trim()
+        return name || assistLabel(type) || `辅助类别（编号 ${type}）`
+    }, [categories])
+    const modalDims = useMemo(() => (comboModalAccount?.assistDims ?? []).map((d) => ({
+        ...d, label: dimLabel(d.type),
+    })), [comboModalAccount, dimLabel])
+
+    // 锁定持续到保存并重新加载，在此之前空组合始终取实时差额（包含已分配完的 0）。
+    const residualOf = useCallback((id: string, list: AssistDraft[]) => {
+        const original = legacyTotals[id]
+        if (original === undefined) return null
+        const accounted = list.filter((d) => !isResidualCarrier(d)).reduce((sum, d) => sum + (d.amount ?? 0), 0)
+        return Math.round((original - accounted) * 100) / 100
+    }, [legacyTotals])
+
+    const assistAllocStatus = useCallback((id: string, list: AssistDraft[]): AssistAllocStatus => {
+        const residual = residualOf(id, list)
+        if (residual !== null) {
+            const foreignUnassigned = list.filter((d) => d.comboKey === EMPTY_COMBO_KEY && !isResidualCarrier(d))
+                .reduce((sum, d) => sum + (d.amount ?? 0), 0)
+            const allUnassigned = Math.round((residual + foreignUnassigned) * 100) / 100
+            const original = legacyTotals[id]
+            const isOver = (amount: number) => amount !== 0 && (original === 0 || Math.sign(amount) !== Math.sign(original))
+            if (isOver(residual)) return { kind: "over", amount: Math.abs(residual) }
+            if (isOver(allUnassigned)) return { kind: "over", amount: Math.abs(allUnassigned) }
+            if (allUnassigned) return { kind: "pending", amount: Math.abs(allUnassigned) }
+        }
+        if (list.some((d) => d.comboKey === EMPTY_COMBO_KEY
+            && (d.quantity || d.debitAccum || d.creditAccum || d.foreign?.amount || (residual === null && d.amount)))) {
+            return { kind: "pending", amount: null }
+        }
+        return { kind: "none" }
+    }, [legacyTotals, residualOf])
 
     const patchAssist = useCallback((accountId: string, key: string, patch: Partial<AssistDraft>) => {
         setAssistTouched((prev) => (prev[accountId] ? prev : { ...prev, [accountId]: true }))
@@ -278,49 +315,65 @@ export default function OpeningBalancesPage() {
         setSavedTip(false)
     }, [assistDraft])
 
-    /** 打开「＋」弹窗。 */
+    /** 打开「添加辅助明细」弹窗（只做新增）。 */
     const openComboModal = useCallback((row: RowExt) => {
         setComboModalAccount(row)
     }, [])
 
-    /** 弹窗保存：以弹窗返回的本币组合集合为准「增/删」，保留既有数值与外币行、未分配行（含删除保护）。 */
-    const onCombosApplied = useCallback((row: RowExt, combos: { assists: AssistRefLocal[]; currencyId: string }[]) => {
+    /** 弹窗确认（只做新增）：仅把合法新行附加到草稿末尾，不删除、不覆盖任何已有子行（外币、残差、旧本币均不动）。 */
+    const onCombosApplied = useCallback((row: RowExt, combos: AssistRefLocal[][]) => {
+        const accountId = row.accountId
+        if (!accountId) return
         const cur = draftOf(row)
-        const comboOf = (a: AssistRefLocal[]) => comboFromAssists(a)
-        const wanted = new Set(combos.map((c) => comboOf(c.assists)))
-
-        // 删除保护：弹窗里被移除、但草稿中本币行仍有数据（金额/累计/数量/外币）的，禁止静默删除，整体拒绝。
-        const blocked = cur.filter((d) => d.comboKey !== EMPTY_COMBO_KEY && (d.currencyId || ZERO_GUID) === ZERO_GUID
-            && !wanted.has(comboOf(d.assists))
-            && (d.amount || d.quantity || !d.debitUnknown || !d.creditUnknown || d.foreign?.amount))
-        if (blocked.length > 0) {
-            setError("弹窗中删除的辅助明细仍有金额/累计/数量，请先在主表清空后再删除。")
-            return
-        }
-
-        const existingKeys = new Set(cur.map((d) => comboOf(d.assists) + "|" + (d.currencyId || ZERO_GUID)))
-        const kept = cur.filter((d) =>
-            d.comboKey === EMPTY_COMBO_KEY // 未分配行始终保留
-            || (d.currencyId || ZERO_GUID) !== ZERO_GUID // 外币行弹窗不管理，保留
-            || wanted.has(comboOf(d.assists))) // 本币：保留仍在集合内的
+        const existingKeys = new Set(cur.filter((d) => (d.currencyId || ZERO_GUID) === ZERO_GUID).map((d) => comboFromAssists(d.assists)))
         const added: AssistDraft[] = []
-        for (const c of combos) {
-            const k = comboOf(c.assists) + "|" + (c.currencyId || ZERO_GUID)
-            if (existingKeys.has(k)) continue
-            existingKeys.add(k)
+        for (const assists of combos) {
+            const comboKey = comboFromAssists(assists)
+            if (existingKeys.has(comboKey)) continue
+            existingKeys.add(comboKey)
             added.push({
-                key: makeKey(), comboKey: comboOf(c.assists), assists: c.assists,
-                currencyId: c.currencyId || ZERO_GUID, amount: null, quantity: 0,
+                key: makeKey(), comboKey, assists,
+                currencyId: ZERO_GUID, amount: null, quantity: 0,
                 debitAccum: null, debitUnknown: true, creditAccum: null, creditUnknown: true, version: 0,
             })
         }
-        const next = [...kept, ...added]
-        setAssistDraft((prev) => ({ ...prev, [row.accountId!]: next }))
-        setAssistTouched((prev) => (prev[row.accountId!] ? prev : { ...prev, [row.accountId!]: true }))
-        setExpandedKeys((prev) => (prev.includes(row.accountId!) ? prev : [...prev, row.accountId!]))
+        if (added.length > 0) {
+            setAssistDraft((prev) => ({ ...prev, [accountId]: [...(prev[accountId] ?? []), ...added] }))
+            setAssistTouched((prev) => (prev[accountId] ? prev : { ...prev, [accountId]: true }))
+            pendingFocusKeyRef.current = added[0].key
+        }
+        setExpandedKeys((prev) => (prev.includes(accountId) ? prev : [...prev, accountId]))
         setComboModalAccount(null)
         setSavedTip(false)
     }, [draftOf])
+
+    // 新增后定位第一条新增行的金额框并聚焦；搜索过滤把新增行隐藏时先清筛选词再试。
+    useEffect(() => {
+        const key = pendingFocusKeyRef.current
+        if (!key) return
+        const el = document.getElementById(`assist-amount-${key}`)
+        if (el) {
+            pendingFocusKeyRef.current = null
+            el.focus()
+        } else if (keyword.trim()) {
+            setKeyword("")
+        } else {
+            pendingFocusKeyRef.current = null
+        }
+    }, [assistDraft, expandedKeys, keyword])
+
+    // —— 普通外币科目：原币 + 汇率编辑，折合本币按口径推导（带原币的辅助子行本币由后端折算，只读展示）—— //
+    /** 外币单元格唯一口径：展示、有效期初合计与保存提交都必须经此解析，convertType 优先取币别档案，保证首次录入「÷」等场景三处一致。 */
+    const resolveForeignCell = useCallback((row: RowExt, currencyId: string) => {
+        const edit = row.accountId ? foreignEdits[row.accountId]?.[currencyId] : undefined
+        const saved = row.foreignBalances?.find((f) => f.currencyId === currencyId)
+        const currency = currencies.find((c) => c.id === currencyId)
+        const rate = edit?.rate ?? saved?.exchangeRate ?? currency?.rate ?? 0
+        const convertType = currency?.convertType ?? saved?.convertType ?? 1
+        const amount = edit && edit.amount !== undefined ? edit.amount : saved?.foreignAmount ?? undefined
+        const base = amount != null ? convertForeign(amount, rate, convertType) : undefined
+        return { amount, rate, convertType, base }
+    }, [foreignEdits, currencies])
 
     // —— 试算：以末级科目有效期初按方向汇总 —— //
     const effectiveBase = useCallback((row: RowExt): number => {
@@ -328,8 +381,7 @@ export default function OpeningBalancesPage() {
             const id = row.accountId!
             const list = draftOf(row)
             // 拆分进行中：总额锁定为原额（残差自动补位），避免继续分配使总额虚增。
-            if (isSplitting(id, list)) return legacyTotals[id]
-            return list.reduce((s, d) => s + (d.amount ?? 0), 0)
+            return legacyTotals[id] ?? list.reduce((s, d) => s + (d.amount ?? 0), 0)
         }
         // 普通外币：仅当有外币明细或本轮编辑过外币时才按折算合计；否则保留本币期初（显示=保存，修 P0-2）。
         const ids = row.currencyIds ?? []
@@ -339,31 +391,15 @@ export default function OpeningBalancesPage() {
         if (hasForeignData) {
             let base = 0
             for (const cid of ids) {
-                const e = foreignEdits[id]?.[cid]
-                const saved = row.foreignBalances?.find((f) => f.currencyId === cid)
-                const amount = e?.amount !== undefined ? e.amount : saved?.foreignAmount
-                const rate = e?.rate ?? saved?.exchangeRate ?? 0
-                const convertType = saved?.convertType ?? 1
-                if (amount) base += convertForeign(amount, rate, convertType)
+                const cell = resolveForeignCell(row, cid)
+                base += cell.base ?? 0
             }
             return Math.round(base * 100) / 100
         }
         return (row.accountId ? edits[row.accountId] : undefined) ?? row.openingBalance ?? 0
-    }, [draftOf, legacyTotals, foreignEdits, edits, isSplitting])
+    }, [draftOf, legacyTotals, foreignEdits, edits, resolveForeignCell])
 
-    // —— 普通外币科目：原币 + 汇率编辑，折合本币按口径推导（辅助子行本期按本币录入，见文件头说明）—— //
-    const resolveForeignCell = useCallback((row: RowExt, currencyId: string) => {
-        const edit = row.accountId ? foreignEdits[row.accountId]?.[currencyId] : undefined
-        const saved = row.foreignBalances?.find((f) => f.currencyId === currencyId)
-        const currency = currencies.find((c) => c.id === currencyId)
-        const rate = edit?.rate ?? saved?.exchangeRate ?? currency?.rate ?? 0
-        const convertType = currency?.convertType ?? saved?.convertType ?? 1
-        const amount = edit && edit.amount !== undefined ? edit.amount : saved?.foreignAmount ?? undefined
-        const base = edit?.base !== undefined ? edit.base : amount != null ? convertForeign(amount, rate, convertType) : undefined
-        return { amount, rate, convertType, base }
-    }, [foreignEdits, currencies])
-
-    const setForeign = useCallback((accountId: string, currencyId: string, patch: ForeignCell) => {
+    const setForeign = useCallback((accountId: string, currencyId: string, patch: ForeignEdit) => {
         setForeignEdits((prev) => ({ ...prev, [accountId]: { ...prev[accountId], [currencyId]: { ...prev[accountId]?.[currencyId], ...patch } } }))
         setSavedTip(false)
     }, [])
@@ -373,8 +409,7 @@ export default function OpeningBalancesPage() {
         const cell = resolveForeignCell(row, currencyId)
         const amount = edited === "foreign" ? value : cell.amount ?? null
         const rate = edited === "rate" ? value ?? 0 : cell.rate
-        const base = amount != null ? convertForeign(amount, rate, cell.convertType) : null
-        setForeign(row.accountId, currencyId, { amount, rate, base })
+        setForeign(row.accountId, currencyId, { amount, rate })
     }, [resolveForeignCell, setForeign])
 
     const totals = useMemo(() => {
@@ -382,7 +417,8 @@ export default function OpeningBalancesPage() {
         let credit = 0
         let accumDebit = 0
         let accumCredit = 0
-        let unassigned = 0
+        let overAssist = 0
+        let pendingAssist = 0
         for (const row of data?.rows ?? []) {
             if (!row.isLeaf || !row.accountId) continue
             const value = effectiveBase(row)
@@ -399,19 +435,21 @@ export default function OpeningBalancesPage() {
                 } else {
                     for (const d of list) { if (!d.debitUnknown) accumDebit += d.debitAccum ?? 0; if (!d.creditUnknown) accumCredit += d.creditAccum ?? 0 }
                 }
-                if (isSplitting(row.accountId, list) || row.hasUnassigned) unassigned += 1
+                const st = assistAllocStatus(row.accountId, list)
+                if (st.kind === "over") overAssist += 1
+                else if (st.kind === "pending") pendingAssist += 1
             } else {
                 const acc = accumEdits[row.accountId]
                 accumDebit += (acc && acc.debit !== undefined ? acc.debit : row.debitAccum) ?? 0
                 accumCredit += (acc && acc.credit !== undefined ? acc.credit : row.creditAccum) ?? 0
             }
         }
-        return { debit, credit, accumDebit, accumCredit, unassigned, balanced: Math.abs(debit - credit) < 0.005 }
-    }, [data, effectiveBase, draftOf, accumEdits, assistTouched, isSplitting])
+        return { debit, credit, accumDebit, accumCredit, overAssist, pendingAssist, balanced: Math.abs(debit - credit) < 0.005 }
+    }, [data, effectiveBase, draftOf, accumEdits, assistTouched, assistAllocStatus])
 
     // —— 树数据：辅助科目行挂子行 —— //
     interface UiAssist extends AssistDraft { kind: "assist"; /** 所属科目 accountId（父行） */ aid: string; parentCode: string; parentName: string; /** 非空组合的展示序号（未分配为 0） */ seq: number; direction: number; qtyAccounted: boolean; unit?: string; label: string }
-    interface UiAccount extends RowExt { kind: "account"; children?: UiAssist[] }
+    interface UiAccount extends RowExt { kind: "account"; children?: UiAssist[]; assistStatus?: AssistAllocStatus }
     type UiRow = UiAccount | UiAssist
 
     const treeData = useMemo(() => {
@@ -420,27 +458,30 @@ export default function OpeningBalancesPage() {
             if ((row.category ?? 1) !== activeCategory) continue
             if (row.isLeaf && row.isAssistAccounted) {
                 const drafts = draftOf(row)
+                const assistStatus = assistAllocStatus(row.accountId!, drafts)
                 let seq = 0
                 const children: UiAssist[] = drafts.map((d) => {
                     const isEmpty = comboFromAssists(d.assists) === EMPTY_COMBO_KEY
                     if (!isEmpty) seq += 1
+                    // 空组合标签按本币/外币区分：只有本币空组合承接残差（超额时显示为「分配差额」）；外币空组合保留自身金额。
+                    const emptyLabel = !isResidualCarrier(d) ? "未录入辅助核算（外币）"
+                        : assistStatus.kind === "over" ? "分配差额" : "未录入辅助核算"
                     return {
                         ...d, kind: "assist" as const, aid: row.accountId!, parentCode: row.code ?? "", parentName: row.name ?? "",
                         seq, direction: row.direction ?? 1, qtyAccounted: !!row.isQuantityAccounted, unit: row.unit ?? undefined,
-                        label: isEmpty ? "未录入辅助核算" : d.assists.map((a) => ASSIST_TYPE_LABEL[a.type]).join(" / "),
+                        label: isEmpty ? emptyLabel : d.assists.map((a) => dimLabel(a.type)).join(" / "),
                     }
                 })
-                // 拆分进行中（残差非零）→ 待分配；否则用后端回传值。
-                const liveUnassigned = isSplitting(row.accountId!, drafts) || !!row.hasUnassigned
-                out.push({ ...row, kind: "account", children, hasUnassigned: liveUnassigned })
+                // 分配状态一律由实时草稿推导，不采信后端旧快照 hasUnassigned。
+                out.push({ ...row, kind: "account", children, assistStatus })
             } else {
                 out.push({ ...row, kind: "account" })
             }
         }
         return out
-    }, [data, activeCategory, draftOf, legacyTotals, residualOf])
+    }, [data, activeCategory, draftOf, dimLabel, assistAllocStatus])
 
-    // 异步补齐子行档案名：加载所有维度档案后回填 label（避免逐行请求）。
+    // 异步补齐子行档案名，与新增弹窗共用档案请求。
     const [itemNames, setItemNames] = useState<Record<string, string>>({})
     useEffect(() => {
         if (!accountSetId) return
@@ -448,15 +489,16 @@ export default function OpeningBalancesPage() {
         for (const row of data?.rows ?? []) for (const d of row.assistDims ?? []) dims.add(d.type)
         if (dims.size === 0) return
         let cancelled = false
-        const api = new AssistItemsApi(apiConfig(token))
-        Promise.all([...dims].map(async (t) => api.accountsetsAccountSetIdAssistItemsGet({ accountSetId, type: t as any })))
-            .then((lists) => {
+        Promise.allSettled([...dims].map((t) => fetchAssistItems(accountSetId, t, token)))
+            .then((results) => {
                 if (cancelled) return
                 const names: Record<string, string> = {}
-                for (const list of lists) for (const it of list ?? []) if (it.id) names[it.id] = it.name || it.code || it.id
+                for (const result of results) {
+                    if (result.status !== "fulfilled") continue
+                    for (const it of result.value) if (it.id) names[it.id] = it.name || it.code || it.id
+                }
                 setItemNames(names)
             })
-            .catch(() => { /* 名称仅展示，失败时回退到维度名 */ })
         return () => { cancelled = true }
     }, [accountSetId, data, token])
 
@@ -466,12 +508,12 @@ export default function OpeningBalancesPage() {
             ? {
                 ...r,
                 children: r.children.map((c) => c.assists.length === 0
-                    ? { ...c, label: "未录入辅助核算" }
-                    : { ...c, label: c.assists.map((a) => itemNames[a.itemId] ?? ASSIST_TYPE_LABEL[a.type]).join(" / ") }),
+                    ? c // 空组合标签（分配差额 / 外币区分）已在 treeData 按实时状态生成，此处不再覆盖
+                    : { ...c, label: c.assists.map((a) => itemNames[a.itemId] ?? dimLabel(a.type)).join(" / ") }),
             }
             : r)
         return relabel(treeData)
-    }, [treeData, itemNames])
+    }, [treeData, itemNames, dimLabel])
 
     // 关键词过滤：命中科目名/编码则整行保留；仅命中子行档案名则带出该科目并只留命中子行。
     const displayRows = useMemo(() => {
@@ -505,22 +547,35 @@ export default function OpeningBalancesPage() {
         || Object.keys(accumEdits).length > 0 || Object.keys(assistTouched).length > 0
 
     async function save() {
-        if (!accountSetId || !dirty) return
+        if (!accountSetId || savingRef.current || loading || importing || !dirty) return
+        savingRef.current = true
         setSaving(true)
         setError(null)
         setSavedTip(false)
         try {
-            const items: any[] = []
+            const items: OpeningBalanceItem[] = []
+            const skippedOver: string[] = []
+            const preservedDrafts: Record<string, AssistDraft[]> = {}
+            const preservedLegacy: Record<string, number> = {}
             for (const row of data?.rows ?? []) {
                 const id = row.accountId
                 if (!id) continue
                 if (row.isLeaf && row.isAssistAccounted) {
                     if (!assistTouched[id]) continue // 未改动不提交，保留原额（P1）
-                    const list = assistDraft[id]
-                    const splitting = isSplitting(id, list)
-                    const residual = splitting ? residualOf(id, list) : null
-                    const lines = list.map((d) => {
-                        const isResidualRow = d.comboKey === EMPTY_COMBO_KEY && residual !== null
+                    const list = assistDraft[id] ?? []
+                    if (assistAllocStatus(id, list).kind === "over") {
+                        // 超额分配（残差与原额异号，与后端拆分阶段同符号校验同口径）：本科目不提交，
+                        // 保留草稿、改动标记与锁定原额，待用户调整后单独再存。
+                        skippedOver.push(`${row.code ?? ""} ${row.name ?? ""}`.trim() || id)
+                        preservedDrafts[id] = list
+                        if (legacyTotals[id] !== undefined) preservedLegacy[id] = legacyTotals[id]
+                        continue
+                    }
+                    const residual = residualOf(id, list)
+                    let residualAssigned = residual === null
+                    const lines: OpeningAssistLineInput[] = list.map((d) => {
+                        const isResidualRow = isResidualCarrier(d) && residual !== null
+                        if (isResidualRow) residualAssigned = true
                         return {
                             id: d.id ?? null,
                             currencyId: d.currencyId || ZERO_GUID,
@@ -535,6 +590,10 @@ export default function OpeningBalancesPage() {
                             expectedVersion: d.id ? d.version : null,
                         }
                     })
+                    if (residual !== null && !residualAssigned) {
+                        // 拆分锁定仍在但草稿已无本币空组合：补一条承接差额，保证拆分总额一致（其他行不重复套残差）。
+                        lines.push({ id: null, currencyId: ZERO_GUID, assists: [], amount: residual, quantity: 0, debitAccum: null, creditAccum: null, foreignAmount: null, exchangeRate: null, convertType: null, expectedVersion: null })
+                    }
                     items.push({ accountId: id, amount: 0, quantity: 0, assistLines: lines })
                     continue
                 }
@@ -544,19 +603,18 @@ export default function OpeningBalancesPage() {
                 const foreign = row.foreignBalances ?? []
                 const hasCur = (row.currencyIds?.length ?? 0) > 0
                 const acc = accumEdits[id]
-                const item: any = { accountId: id, quantity: row.isQuantityAccounted ? (qtyEdits[id] ?? row.openingQuantity ?? 0) : 0 }
+                const item: OpeningBalanceItem = { accountId: id, quantity: row.isQuantityAccounted ? (qtyEdits[id] ?? row.openingQuantity ?? 0) : 0 }
                 if (hasCur && (id in foreignEdits || foreign.length > 0)) {
-                    // 用户实际编辑过外币（或已有外币明细）才按各币折算；否则不动，避免把已有本币期初清成 0。
+                    // 用户实际编辑过外币（或已有外币明细）才按各币折算；口径与展示/有效期初合计一致（同一 resolveForeignCell，档案优先 convertType）。
                     let base = 0
                     const fb = (row.currencyIds ?? []).map((cid) => {
-                        const e = foreignEdits[id]?.[cid]
-                        const saved = foreign.find((f) => f.currencyId === cid)
-                        const amount = e?.amount !== undefined ? e.amount : saved?.foreignAmount
-                        const rate = e?.rate ?? saved?.exchangeRate ?? 0
-                        const convertType = saved?.convertType ?? 1
-                        if (amount) { base += convertForeign(amount, rate, convertType); return { currencyId: cid, foreignAmount: amount, exchangeRate: rate, convertType } }
+                        const cell = resolveForeignCell(row, cid)
+                        if (cell.amount) {
+                            base += cell.base ?? 0
+                            return { currencyId: cid, foreignAmount: cell.amount, exchangeRate: cell.rate, convertType: cell.convertType }
+                        }
                         return null
-                    }).filter(Boolean)
+                    }).filter((balance) => balance !== null)
                     item.amount = Math.round(base * 100) / 100
                     item.foreignBalances = fb
                 } else {
@@ -566,6 +624,11 @@ export default function OpeningBalancesPage() {
                 item.debitAccum = acc && acc.debit !== undefined ? acc.debit : row.debitAccum ?? null
                 item.creditAccum = acc && acc.credit !== undefined ? acc.credit : row.creditAccum ?? null
                 items.push(item)
+            }
+            if (items.length === 0) {
+                // 仅剩超额分配科目被改动：不发送请求，草稿与标记原样保留。
+                setError(`科目「${skippedOver.join("、")}」超额分配，未发送保存请求；草稿已保留，请调整金额后再保存。`)
+                return
             }
             const res = await fetch(`/api/accountsets/${accountSetId}/Accounts/opening-balances`, {
                 method: "PUT",
@@ -577,11 +640,20 @@ export default function OpeningBalancesPage() {
                 return
             }
             applyDto(await res.json())
-            setSavedTip(true)
+            if (skippedOver.length > 0) {
+                // 其余科目已保存：把被跳过超额科目的草稿 / 改动标记 / 锁定原额恢复回去，继续修改不丢。
+                setAssistDraft((prev) => ({ ...prev, ...preservedDrafts }))
+                setAssistTouched((prev) => { const next = { ...prev }; for (const key of Object.keys(preservedDrafts)) next[key] = true; return next })
+                setLegacyTotals((prev) => ({ ...prev, ...preservedLegacy }))
+                setError(`科目「${skippedOver.join("、")}」超额分配未提交，其余科目已保存；被跳过科目的草稿与原额已保留，请调整后再次保存。`)
+            } else {
+                setSavedTip(true)
+            }
         } catch (err) {
             setError(await apiErrorMessage(err, "保存期初余额失败，请重试。"))
         } finally {
             setSaving(false)
+            savingRef.current = false
         }
     }
 
@@ -596,7 +668,7 @@ export default function OpeningBalancesPage() {
     }, [token, accountSetId])
 
     const importFile = useCallback(async (file: File | null) => {
-        if (!file || !token || !accountSetId) return
+        if (!file || !token || !accountSetId || savingRef.current) return
         setImporting(true)
         try {
             const body = new FormData(); body.append("file", file)
@@ -613,12 +685,17 @@ export default function OpeningBalancesPage() {
     const columns: TableColumnsType<UiRow> = useMemo(() => {
         const renderOpening = (_: unknown, row: UiRow) => {
             if (row.kind === "assist") {
-                if (row.comboKey === EMPTY_COMBO_KEY && isSplitting(row.aid, draftOf({ accountId: row.aid } as RowExt))) {
-                    // 拆分进行中：未分配为只读残差（原额 − 已分配）。
-                    const residual = residualOf(row.aid, draftOf({ accountId: row.aid } as RowExt)) ?? 0
-                    return <span className="tabular-nums text-(--muted-foreground)" title="拆分期间自动承接，全部确认后转正常录入">{fmtAmount(residual)}</span>
+                const residual = isResidualCarrier(row) ? residualOf(row.aid, draftOf({ accountId: row.aid })) : null
+                if (residual !== null) {
+                    return <span className="tabular-nums text-(--muted-foreground)" title="原期初余额减去已分配金额">{fmtAmount(residual, true)}</span>
                 }
-                return <NumberField className="w-40" precision={2} value={row.amount ?? undefined} placeholder="0.00"
+                if (row.foreign?.amount) {
+                    // 带原币的辅助行：本币金额由后端按原币×/÷汇率折算，禁止直接编辑，悬停可见原币/汇率/折合口径。
+                    const symbol = (row.foreign.convertType ?? 1) === 2 ? "÷" : "×"
+                    return <span className="tabular-nums text-(--muted-foreground)"
+                        title={`原币 ${fmtAmount(row.foreign.amount)} ${symbol} 汇率 ${row.foreign.rate ?? 0}，折合本币由后端计算，不可直接编辑`}>{fmtAmount(row.amount ?? 0, true)}</span>
+                }
+                return <NumberField id={`assist-amount-${row.key}`} className="w-40" precision={2} value={row.amount ?? undefined} placeholder="0.00"
                     onChange={(v) => patchAssist(row.aid, row.key, { amount: v ?? null })} />
             }
             if (!row.isLeaf || !row.accountId) return <span className="text-(--muted-foreground)">{fmtAmount(row.openingBalance)}</span>
@@ -628,9 +705,14 @@ export default function OpeningBalancesPage() {
                 onChange={(v) => { setEdits((p) => ({ ...p, [row.accountId!]: v ?? 0 })); setSavedTip(false) }} />
         }
         const renderForeign = (_: unknown, row: UiRow) => {
-            if (row.kind === "assist") return <span className="text-(--muted-foreground)">—</span>
+            if (row.kind === "assist") {
+                if (!row.foreign?.amount) return <span className="text-(--muted-foreground)">—</span>
+                const currency = currencies.find((c) => c.id === row.currencyId)
+                const symbol = row.foreign.convertType === 2 ? "÷" : "×"
+                return <span className="tabular-nums">{currency?.name ?? currency?.code ?? "外币"} {fmtAmount(row.foreign.amount)} {symbol} {row.foreign.rate} = {fmtAmount(row.amount, true)}</span>
+            }
             const ids = row.currencyIds ?? []
-            if (!row.isLeaf || !row.accountId || ids.length === 0) return <span className="text-(--muted-foreground)">—</span>
+            if (!row.isLeaf || !row.accountId || row.isAssistAccounted || ids.length === 0) return <span className="text-(--muted-foreground)">—</span>
             return (
                 <div className="flex flex-col gap-1.5">
                     {ids.map((cid) => {
@@ -708,14 +790,14 @@ export default function OpeningBalancesPage() {
         }
         const renderYear = (_: unknown, row: UiRow) => {
             if (row.kind === "assist") {
-                const splitting = row.comboKey === EMPTY_COMBO_KEY && isSplitting(row.aid, draftOf({ accountId: row.aid } as RowExt))
-                const amt = splitting ? (residualOf(row.aid, draftOf({ accountId: row.aid } as RowExt)) ?? 0) : (row.amount ?? 0)
+                const residual = isResidualCarrier(row) ? residualOf(row.aid, draftOf({ accountId: row.aid })) : null
+                const amt = residual ?? row.amount ?? 0
                 const y = computeYear(row.direction, amt, row.debitUnknown ? null : row.debitAccum ?? 0, row.creditUnknown ? null : row.creditAccum ?? 0)
                 return y === null ? <span className="text-(--muted-foreground)">待补录</span> : <span className="tabular-nums">{fmtAmount(y)}</span>
             }
             if (row.isLeaf && row.isAssistAccounted) {
                 const list = draftOf(row)
-                const opening = isSplitting(row.accountId!, list) ? legacyTotals[row.accountId!] : list.reduce((s, d) => s + (d.amount ?? 0), 0)
+                const opening = effectiveBase(row)
                 const anyUnknown = list.length === 0 || list.some((d) => d.debitUnknown || d.creditUnknown)
                 const dsum = anyUnknown ? null : list.reduce((s, d) => s + (d.debitAccum ?? 0), 0)
                 const csum = anyUnknown ? null : list.reduce((s, d) => s + (d.creditAccum ?? 0), 0)
@@ -755,11 +837,11 @@ export default function OpeningBalancesPage() {
                         <div className={cn("flex items-center gap-2 truncate", !row.isLeaf && "font-medium")}>
                             <span className="truncate">{row.name}</span>
                             {row.isLeaf && row.isAssistAccounted ? (
-                                <button type="button" title="增加明细" className="text-(--primary) hover:opacity-80" onClick={() => openComboModal(row)}>
-                                    <AddIcon />
+                                <button type="button" className="flex shrink-0 items-center gap-1 text-[12.5px] text-(--primary) hover:opacity-80" onClick={() => openComboModal(row)}>
+                                    <AddIcon /> 添加辅助明细
                                 </button>
                             ) : null}
-                            {row.hasUnassigned ? <StatusPill tone="amber">待分配</StatusPill> : null}
+                            <AssistStatusPill status={row.assistStatus} />
                         </div>
                     ),
             },
@@ -774,18 +856,20 @@ export default function OpeningBalancesPage() {
             { title: "贷方累计", dataIndex: "creditAccum", align: "right", render: renderCreditAccum },
             { title: "年初余额", dataIndex: "yearOpeningBalance", align: "right", render: renderYear },
         ]
-    }, [edits, qtyEdits, accumEdits, effectiveBase, draftOf, patchAssist, removeAssist, openComboModal, resolveForeignCell, applyForeign, currencies, isSplitting, residualOf, legacyTotals])
+    }, [edits, qtyEdits, accumEdits, effectiveBase, draftOf, patchAssist, removeAssist, openComboModal, resolveForeignCell, applyForeign, currencies, residualOf])
 
-    const trialTip = useMemo(() => {
-        const parts: string[] = []
-        parts.push(totals.balanced
+    // 借贷平衡与辅助分配信息分开成段：顶部横幅分段渲染，试算按钮仍输出完整文案。
+    const trialInfo = useMemo(() => {
+        const balance = totals.balanced
             ? `期初试算平衡：借 ${fmtAmount(totals.debit, true)}＝贷 ${fmtAmount(totals.credit, true)}`
-            : `期初不平衡：借 ${fmtAmount(totals.debit, true)}，贷 ${fmtAmount(totals.credit, true)}，差 ${fmtAmount(Math.abs(totals.debit - totals.credit))}`)
-        if (Math.abs(totals.accumDebit - totals.accumCredit) >= 0.005) {
-            parts.push(`累计借贷差 ${fmtAmount(Math.abs(totals.accumDebit - totals.accumCredit))}`)
-        }
-        if (totals.unassigned > 0) parts.push(`${totals.unassigned} 个科目存在待分配辅助余额`)
-        return parts.join("；") + "。"
+            : `期初不平衡：借 ${fmtAmount(totals.debit, true)}，贷 ${fmtAmount(totals.credit, true)}，差 ${fmtAmount(Math.abs(totals.debit - totals.credit))}`
+        const accum = Math.abs(totals.accumDebit - totals.accumCredit) >= 0.005
+            ? `累计借贷差 ${fmtAmount(Math.abs(totals.accumDebit - totals.accumCredit))}`
+            : null
+        const over = totals.overAssist > 0 ? `${totals.overAssist} 个科目超额分配` : null
+        const pending = totals.pendingAssist > 0 ? `${totals.pendingAssist} 个科目有待分配辅助余额` : null
+        const text = [balance, accum, over, pending].filter(Boolean).join("；") + "。"
+        return { balance, accum, over, pending, text }
     }, [totals])
 
     return (
@@ -797,58 +881,69 @@ export default function OpeningBalancesPage() {
                     action={<Button type="text" title="关闭" icon={<CloseIcon />} onClick={() => setSavedTip(false)} />} />
             )}
 
-            <SectionCard
-                bodyClassName="flex flex-col gap-4"
-                action={
-                    <div className="flex flex-wrap items-center justify-end gap-2">
-                        <Input.Search allowClear placeholder="搜索科目 / 辅助档案" className="w-56" value={keyword}
-                            onChange={(e) => setKeyword(e.target.value)} onSearch={(v) => setKeyword(v)} />
-                        <Button onClick={expandAll}>展开所有层次</Button>
-                        <Button icon={<DownloadIcon />} onClick={() => void exportTemplate()} disabled={!accountSetId}>导出</Button>
-                        <Button icon={<UploadIcon />} onClick={() => importInputRef.current?.click()} disabled={!accountSetId || importing}>导入</Button>
-                        <Button icon={<CalculatorIcon />} onClick={() => setCheckMessage(trialTip)}>试算平衡</Button>
-                        <input ref={importInputRef} type="file" accept=".xlsx" className="hidden" onChange={(e) => void importFile(e.target.files?.[0] ?? null)} />
-                        <Button icon={<RefreshIcon className={loading ? "animate-spin" : ""} />} disabled={loading} onClick={() => void load()}>刷新</Button>
-                        <Button type="primary" icon={<SaveIcon className={saving ? "animate-spin" : ""} />} disabled={!dirty || saving} onClick={() => void save()}>保存</Button>
-                    </div>
-                }
-            >
-                <div className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-[12.5px]",
-                    totals.balanced ? "border-(--border) bg-muted text-(--muted-foreground)" : "border-(--danger-border) bg-(--table-neg-bg) text-(--danger)")}>
-                    {checkMessage && <span className="sr-only">{checkMessage}</span>}
-                    {totals.balanced ? <CheckCircleIcon className="text-[16px]" /> : <ErrorTriangleFilledIcon className="text-[16px]" />}
-                    <span>{trialTip}</span>
-                </div>
+            {/* 保存请求期间冻结全部期初编辑与刷新/导入/重复保存：ConfigProvider 禁用 antd 控件，fieldset 兜住原生按钮；失败时草稿原样保留 */}
+            <ConfigProvider componentDisabled={saving}>
+                <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0">
+                    <SectionCard
+                        bodyClassName="flex flex-col gap-4"
+                        title={
+                            <Input.Search allowClear placeholder="搜索科目 / 辅助档案" className="w-56" value={keyword}
+                                onChange={(e) => setKeyword(e.target.value)} onSearch={(v) => setKeyword(v)} />
+                        }
+                        action={
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                                <Button onClick={expandAll}>展开所有层次</Button>
+                                <Button icon={<DownloadIcon />} onClick={() => void exportTemplate()} disabled={!accountSetId || saving}>导出</Button>
+                                <Button icon={<UploadIcon />} onClick={() => importInputRef.current?.click()} disabled={!accountSetId || importing || saving}>导入</Button>
+                                <Button icon={<CalculatorIcon />} onClick={() => setCheckMessage(trialInfo.text)}>试算平衡</Button>
+                                <input ref={importInputRef} type="file" accept=".xlsx" className="hidden" onChange={(e) => void importFile(e.target.files?.[0] ?? null)} />
+                                <Button icon={<RefreshIcon className={loading ? "animate-spin" : ""} />} disabled={loading || saving} onClick={() => void load()}>刷新</Button>
+                                <Button type="primary" icon={<SaveIcon className={saving ? "animate-spin" : ""} />} disabled={!dirty || saving || loading || importing} onClick={() => void save()}>保存</Button>
+                            </div>
+                        }
+                    >
+                        <div className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-[12.5px]",
+                            totals.balanced ? "border-(--border) bg-muted text-(--muted-foreground)" : "border-(--danger-border) bg-(--table-neg-bg) text-(--danger)")}>
+                            {checkMessage && <span className="sr-only">{checkMessage}</span>}
+                            {totals.balanced ? <CheckCircleIcon className="text-[16px]" /> : <ErrorTriangleFilledIcon className="text-[16px]" />}
+                            <span>{trialInfo.balance}</span>
+                            {trialInfo.accum && <span className="text-(--muted-foreground)">{trialInfo.accum}</span>}
+                            {trialInfo.over && <StatusPill tone="red">{trialInfo.over}</StatusPill>}
+                            {trialInfo.pending && <StatusPill tone="amber">{trialInfo.pending}</StatusPill>}
+                        </div>
 
-                {loading && !data ? (
-                    <div className="flex justify-center py-10"><Spin /></div>
-                ) : (
-                    <>
-                        <Tabs activeKey={String(activeCategory)} onChange={(key) => setActiveCategory(Number(key))}
-                            items={CATEGORY_TABS.map((t) => ({ key: String(t.value), label: t.label }))} />
-                        <Table<UiRow>
-                            columns={columns}
-                            dataSource={displayRows}
-                            rowKey={(row) => row.kind === "assist" ? row.key : row.accountId ?? row.code ?? ""}
-                            expandable={{
-                                expandedRowKeys: expandedKeys,
-                                onExpandedRowsChange: (keys) => setExpandedKeys([...keys] as string[]),
-                                rowExpandable: (row) => row.kind === "account" && !!row.children && row.children.length > 0,
-                            }}
-                            pagination={false}
-                            locale={{ emptyText: <Empty description="该类别暂无科目" /> }}
-                        />
-                    </>
-                )}
-            </SectionCard>
+                        {loading && !data ? (
+                            <div className="flex justify-center py-10"><Spin /></div>
+                        ) : (
+                            <>
+                                <Tabs activeKey={String(activeCategory)} onChange={(key) => setActiveCategory(Number(key))}
+                                    items={CATEGORY_TABS.map((t) => ({ key: String(t.value), label: t.label }))} />
+                                <Table<UiRow>
+                                    columns={columns}
+                                    dataSource={displayRows}
+                                    rowKey={(row) => row.kind === "assist" ? row.key : row.accountId ?? row.code ?? ""}
+                                    expandable={{
+                                        expandedRowKeys: expandedKeys,
+                                        onExpandedRowsChange: (keys) => setExpandedKeys([...keys] as string[]),
+                                        rowExpandable: (row) => row.kind === "account" && !!row.children && row.children.length > 0,
+                                    }}
+                                    pagination={false}
+                                    locale={{ emptyText: <Empty description="该类别暂无科目" /> }}
+                                />
+                            </>
+                        )}
+                    </SectionCard>
+                </fieldset>
+            </ConfigProvider>
 
             {comboModalAccount && (
                 <AssistCombosModal
-                    open
                     account={comboModalAccount.name ?? ""}
                     accountCode={comboModalAccount.code ?? ""}
-                    dims={(comboModalAccount.assistDims ?? []).map<AssistDim>((d) => ({ type: d.type, isRequired: d.isRequired }))}
-                    current={draftOf(comboModalAccount).map((d) => ({ assists: d.assists, currencyId: d.currencyId }))}
+                    dims={modalDims}
+                    current={draftOf(comboModalAccount)
+                        .filter((d) => (d.currencyId || ZERO_GUID) === ZERO_GUID && d.assists.length > 0)
+                        .map((d) => d.assists)}
                     accountSetId={accountSetId ?? ""}
                     token={token ?? ""}
                     onCancel={() => setComboModalAccount(null)}
