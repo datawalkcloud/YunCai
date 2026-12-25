@@ -425,6 +425,7 @@ export function AccountSetSwitcher({
             refresh();
         } catch (err) {
             message.error(err instanceof Error ? err.message : "设为当前账套失败。");
+            return;
         } finally {
             setBusy(false);
         }

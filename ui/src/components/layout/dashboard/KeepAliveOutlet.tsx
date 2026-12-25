@@ -30,14 +30,14 @@ export function KeepAliveOutlet() {
 
     const current = panes.find((pane) => pane.path === path);
 
-    if (!current) {
+    if (!current && outlet) {
         // 首次进入该路径：直接入栈，本次渲染即可出内容（render 期调整 state，不闪空白）。
         setPanes((prev) =>
             prev.some((pane) => pane.path === path)
                 ? prev
                 : [...prev, { path, generation: 0, enteredAt: location.key, node: outlet }],
         );
-    } else if (!keepAlive && current.enteredAt !== location.key) {
+    } else if (current && outlet && !keepAlive && current.enteredAt !== location.key) {
         // 非页签跳转（菜单、页内按钮、深链参数变化）：用本次的新 outlet 重建，维持「进页面就取数」。
         setPanes((prev) =>
             prev.map((pane) =>

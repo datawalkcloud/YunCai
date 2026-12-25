@@ -153,6 +153,7 @@ export function InvoiceEntryDialog({
         editing?.invoiceType || (initialInvoiceType && typeOptions.includes(initialInvoiceType) ? initialInvoiceType : "增值税专用发票"),
     );
     const [issueDate, setIssueDate] = useState(dayOnly(editing?.issueDate));
+    const [issueDateRequired, setIssueDateRequired] = useState(false);
     const [inputDate, setInputDate] = useState(dayOnly(editing?.inputDate) || today());
     const [partnerName, setPartnerName] = useState(editing?.partnerName ?? "");
     const [partnerTaxNo, setPartnerTaxNo] = useState(editing?.partnerTaxNo ?? "");
@@ -266,7 +267,10 @@ export function InvoiceEntryDialog({
 
     const save = async () => {
         if (busy) return;
-        if (!issueDate) return setToast({ text: "请选择开票日期", type: "warning" });
+        if (!issueDate) {
+            setIssueDateRequired(true);
+            return;
+        }
         if (!partnerName.trim()) return setToast({ text: isSales ? "请填写客户名称" : "请填写供应商名称", type: "warning" });
         if (!isUninvoiced && !invoiceNo.trim()) return setToast({ text: "请填写发票号码", type: "warning" });
         const validLines = lines.filter((l) => l.goodsName.trim() && (Number(l.amount) || 0) !== 0);
@@ -376,7 +380,12 @@ export function InvoiceEntryDialog({
                     <div className="mb-2 text-[14px] font-medium">基本信息</div>
                     <div className="grid grid-cols-2 gap-x-6 gap-y-2">
                         <Field label="开票日期" required>
-                            <DateInput className="w-full" value={issueDate} onChange={setIssueDate} />
+                            <div className="min-w-0 flex-1">
+                                <DateInput className="w-full" value={issueDate} onChange={setIssueDate} />
+                                {issueDateRequired && !issueDate && (
+                                    <div role="alert" className="mt-1 text-(--danger)">请选择开票日期</div>
+                                )}
+                            </div>
                         </Field>
                         <Field label="录入日期">
                             <DateInput className="w-full" value={inputDate} onChange={setInputDate} />

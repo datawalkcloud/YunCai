@@ -1,7 +1,7 @@
 /**
  * 智能报税 · 税种申报。
  *
- * 页面结构与税局一致：申报期限提示条、申报结果表格、税局直达专区。
+ * 页面按选中的税款所属期展示已申报记录及电子税务局入口，不推算申报期限。
  * 表格数据由服务器上的税局会话读取「申报信息查询」里的已申报记录，按所选税款所属期过滤；
  * 取数必须先有税局登录态：点「更新申报结果」时若未登录或登录态过期，直接弹出登录框补一次短信验证码，
  * 成功后自动重新取数。真实申报仍需到电子税务局办理。
@@ -16,15 +16,10 @@ import { useNavigate } from "react-router";
 import { useTaxPeriod } from "./tax-period";
 import { useAuth } from "@/auth/AuthContext";
 import { fetchTaxDeclarations, type TaxDeclarationRow } from "@/lib/tax-portal";
-import { deadlineFor, filingDeadline, formatDate, formatAmount, pad } from "@/lib/tax-format";
+import { formatAmount, pad } from "@/lib/tax-format";
 
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
 import { setPath } from "@/accountSets/url-id";
-
-interface DeclareRow extends TaxDeclarationRow {
-    /** 申报期限：所属期止次月 15 日，遇周末顺延到下一个工作日 */
-    deadline: string;
-}
 
 const STATUS_COLORS: Record<string, string> = {
     已申报: "green",
@@ -63,12 +58,11 @@ const DIRECT_GROUPS: Array<{
     },
 ];
 
-const columns: TableColumnsType<DeclareRow> = [
+const columns: TableColumnsType<TaxDeclarationRow> = [
     { title: "序号", key: "index", width: 56, render: (_, __, index) => index + 1 },
     { title: "申报种类", dataIndex: "declareKind", key: "declareKind", width: 320 },
     { title: "所属期起", dataIndex: "periodStart", key: "periodStart", width: 110 },
     { title: "所属期止", dataIndex: "periodEnd", key: "periodEnd", width: 110 },
-    { title: "申报期限", dataIndex: "deadline", key: "deadline", width: 110 },
     {
         title: "申报状态",
         dataIndex: "status",
@@ -107,7 +101,7 @@ export function TaxDeclarePage() {
     const { message } = App.useApp();
     const { token } = useAuth();
 
-    const [rows, setRows] = useState<DeclareRow[]>([]);
+    const [rows, setRows] = useState<TaxDeclarationRow[]>([]);
     const [loading, setLoading] = useState(false);
     const [needLogin, setNeedLogin] = useState(false);
     const [emptyHint, setEmptyHint] = useState<string | null>(null);
@@ -130,9 +124,7 @@ export function TaxDeclarePage() {
                     return;
                 }
 
-                setRows(
-                    (result.rows ?? []).map((row) => ({ ...row, deadline: deadlineFor(row.periodEnd) })),
-                );
+                setRows(result.rows ?? []);
                 setNeedLogin(false);
                 setEmptyHint(result.message ?? null);
             } catch (err) {
@@ -158,16 +150,6 @@ export function TaxDeclarePage() {
 
     const toTaxLogin = () => navigate(setPath(accountSetId, "/tax/login"));
 
-    const deadline = filingDeadline(period.year, period.month);
-    const deadlineText = formatDate(deadline);
-    // 进页面时取一次当天日期给提示条用，避免在渲染里读系统时间。
-    const [today] = useState(() => {
-        const date = new Date();
-        date.setHours(0, 0, 0, 0);
-        return date;
-    });
-    const remaining = Math.round((deadline.getTime() - today.getTime()) / 86_400_000);
-
     const handleLoginSuccess = useCallback(() => {
         setLoginOpen(false);
         void refresh({ silent: true });
@@ -180,18 +162,8 @@ export function TaxDeclarePage() {
                     <ComponentGridIcon className="mt-1 shrink-0 text-[15px] text-(--warn-icon)" />
                     <div>
                         <div>
-                            温馨提示：1、当期税款所属期的申报时间在{" "}
-                            <span className="font-medium text-(--brand)">{deadlineText}</span> 截止，
-                            {remaining > 0 ? (
-                                <>
-                                    还有 <span className="font-medium text-(--warn-icon)">{remaining}</span> 天，
-                                    请及时进行申报
-                                </>
-                            ) : remaining === 0 ? (
-                                "今天是申报截止日，请及时进行申报"
-                            ) : (
-                                <span className="text-(--danger)">已超期 {-remaining} 天，请尽快办理</span>
-                            )}
+                            1、当前按顶部选择器的税款所属期（{period.year} 年 {period.month} 月）查询申报记录，
+                            与账套记账期间独立。此页不推算申报期限或逾期状态，请以电子税务局的核定信息为准。
                         </div>
                         <div>
                             2、如需增加或删除【税种申报】下的税种信息，可在{" "}
@@ -243,7 +215,7 @@ export function TaxDeclarePage() {
                 </div>
             </div>
 
-            <Table<DeclareRow>
+            <Table<TaxDeclarationRow>
                 columns={columns}
                 dataSource={rows}
                 rowKey="key"

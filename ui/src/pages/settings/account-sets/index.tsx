@@ -144,8 +144,8 @@ export default function AccountSetsPage() {
         setListError(null)
         try {
             await new AccountSetsApi(apiConfig(token)).accountSetsIdCurrentPost({ id })
-            await load()
             refreshAccountSets()
+            navigate(setPath(id, "/settings/account-sets"), { replace: true })
         } catch (err) {
             setListError(await apiErrorMessage(err, "设为当前账套失败，请重试。"))
         } finally {
@@ -298,7 +298,7 @@ export default function AccountSetsPage() {
                                 className={cn(
                                     // 账套瓦片：白色内容卡内用极浅底色成块，不描边、不投影；「当前」账套靠品牌色内环标识。
                                     "flex flex-col gap-3 rounded-xl bg-(--table-zebra-bg) p-4",
-                                    set.isCurrent && "ring-1 ring-(--brand-border)",
+                                    set.id === currentAccountSetId && "ring-1 ring-(--brand-border)",
                                 )}
                             >
                                 <div className="flex items-start justify-between gap-2">
@@ -311,7 +311,7 @@ export default function AccountSetsPage() {
                                             <span className="truncate text-[12px] text-(--muted-foreground)">{set.companyName}</span>
                                         </div>
                                     </div>
-                                    {set.isCurrent && (
+                                    {set.id === currentAccountSetId && (
                                         <StatusPill tone="green">
                                             <CheckCircleFilledIcon className="text-[12px]" />
                                             当前
@@ -345,10 +345,10 @@ export default function AccountSetsPage() {
                                                 <CheckIcon />
                                             )
                                         }
-                                        disabled={set.isCurrent || busyId === set.id}
+                                        disabled={set.id === currentAccountSetId || busyId !== null}
                                         onClick={() => void setCurrent(set.id)}
                                     >
-                                        {set.isCurrent ? "当前账套" : "设为当前"}
+                                        {set.id === currentAccountSetId ? "当前账套" : "切换到此账套"}
                                     </Button>
                                     <div className="flex items-center gap-0">
                                         <Button

@@ -122,7 +122,8 @@ namespace YunCai.Modules.Salary.Application
                 throw new SalaryException($"员工编号「{code}」已存在。");
             }
 
-            var employee = BuildEmployee(accountSetId, request);
+            var profile = await ValidatedProfileAsync(accountSetId, request, null, cancellationToken);
+            var employee = BuildEmployee(accountSetId, profile);
             await _salaryRepository.AddEmployeeAsync(employee, cancellationToken);
             await ReplaceEmployeeInsurancesAsync(accountSetId, employee.Id, request, cancellationToken);
             await _salaryRepository.SaveChangesAsync(cancellationToken);
@@ -145,9 +146,10 @@ namespace YunCai.Modules.Salary.Application
                 throw new SalaryException($"员工编号「{code}」已存在。");
             }
 
+            var profile = await ValidatedProfileAsync(accountSetId, request, employee, cancellationToken);
             try
             {
-                employee.Update(BuildProfile(request));
+                employee.Update(profile);
             }
             catch (ArgumentException ex)
             {
@@ -1464,7 +1466,7 @@ namespace YunCai.Modules.Salary.Application
             };
 
         /// <summary>证件号码比对口径：去空格、转大写，两边大小写与空格不一致也能对上。</summary>
-        private static string IdKeyOf(string? text) => text?.Trim().ToUpperInvariant() ?? string.Empty;
+        private static string IdKeyOf(string? text) => EmployeeDocumentNumber.KeyOf(text);
 
         /// <summary>脱敏值（含 *）与空白都不落档案，取不到就当作税局没给这一列。</summary>
         private static string? Writable(string? text)
@@ -1547,16 +1549,35 @@ namespace YunCai.Modules.Salary.Application
 
         private static string FormatPeriod(int period) => $"{period / 100:D4}-{period % 100:D2}";
 
-        private Employee BuildEmployee(Guid accountSetId, SaveEmployeeRequest request)
+        private static Employee BuildEmployee(Guid accountSetId, EmployeeProfile profile)
         {
             try
             {
-                return Employee.Create(accountSetId, BuildProfile(request));
+                return Employee.Create(accountSetId, profile);
             }
             catch (ArgumentException ex)
             {
                 throw new SalaryException(ex.Message);
             }
+        }
+
+        private async Task<EmployeeProfile> ValidatedProfileAsync(
+            Guid accountSetId, SaveEmployeeRequest request, Employee? existing, CancellationToken cancellationToken)
+        {
+            var profile = BuildProfile(request);
+            var number = EmployeeDocumentNumber.KeyOf(profile.IdNo);
+            // 已有档案可继续改非证件字段；新增或变更证件才应用新校验，不静默改写历史号码。
+            if (existing is not null && profile.IdType == existing.IdType
+                && number == EmployeeDocumentNumber.KeyOf(existing.IdNo))
+                return profile with { IdNo = existing.IdNo };
+
+            if (EmployeeDocumentNumber.ValidationError(profile.IdType, number) is { } error)
+                throw new SalaryException(error);
+            if (number.Length > 0 && await _salaryRepository.EmployeeDocumentExistsAsync(
+                    accountSetId, profile.IdType, number, existing?.Id, cancellationToken))
+                throw new SalaryException("本账套已有员工使用该证件号码。");
+
+            return profile with { IdNo = number.Length == 0 ? null : number };
         }
 
         /// <summary>保存请求 → 员工档案字段集合。</summary>

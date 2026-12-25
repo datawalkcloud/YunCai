@@ -64,10 +64,12 @@ export function VoucherDetailSheet({
         if (!voucherId) {
             setDetail(null)
             setError(null)
+            setLoading(false)
             return
         }
         let cancelled = false
         setLoading(true)
+        setDetail(null)
         setError(null)
         new VouchersApi(apiConfig(token))
             .accountsetsAccountSetIdVouchersIdGet({ accountSetId, id: voucherId })
@@ -75,9 +77,8 @@ export function VoucherDetailSheet({
                 if (!cancelled) setDetail(res)
             })
             .catch(async (err) => {
-                if (cancelled) return
-                setDetail(null)
-                setError(await apiErrorMessage(err, "加载凭证详情失败，请重试。"))
+                const message = await apiErrorMessage(err, "加载凭证详情失败，请重试。")
+                if (!cancelled) setError(message)
             })
             .finally(() => {
                 if (!cancelled) setLoading(false)
@@ -94,7 +95,7 @@ export function VoucherDetailSheet({
             open={Boolean(voucherId)}
             onClose={() => onOpenChange(false)}
             size={896}
-            title={`凭证 ${detail?.voucherNo ?? ""}`}
+            title={detail?.voucherNo ? `凭证详情：${detail.voucherNo}` : "凭证详情"}
             styles={{ body: { display: "flex", flexDirection: "column", gap: 16 } }}
         >
             {loading && (

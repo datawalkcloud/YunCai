@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { DownloadIcon, PrintIcon, RefreshIcon } from "tdesign-icons-react";
@@ -6,7 +6,7 @@ import { Button, Table, Tooltip } from "antd"
 import type { TableColumnsType } from "antd"
 
 import { useAccountSets, useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
-import { useAccountingPeriodBounds } from "@/accountSets/useCurrentAccountSet"
+import { useAccountingPeriodBounds, useDefaultAccountingPeriod } from "@/accountSets/useCurrentAccountSet"
 import { useAuth } from "@/auth/AuthContext"
 import { ReportsApi, type BalanceSheetLineDto } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
@@ -653,46 +653,51 @@ export default function BalanceSheetPage() {
     const currentSet = accountSets.find((s) => s.id === accountSetId)
     const periodBounds = useAccountingPeriodBounds()
 
-    const [period, setPeriod] = useState<Period | null>(null)
+    const defaultPeriod = useDefaultAccountingPeriod()
+    const [overridePeriod, setPeriod] = useState<Period | null>(null)
+    const period = overridePeriod ?? defaultPeriod
     const [lines, setLines] = useState<BalanceSheetLineDto[]>([])
     const [standard, setStandard] = useState(1)
     const [templateTitle, setTemplateTitle] = useState("会企01表")
     const [endingDate, setEndingDate] = useState("")
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [loaded, setLoaded] = useState(false)
     const [drill, setDrill] = useState<SheetLine | null>(null)
 
+    const requestId = useRef(0)
     const load = useCallback(async () => {
-        if (!accountSetId) return
+        if (!accountSetId || !currentSet) return
+        const id = ++requestId.current
         setLoading(true)
+        setLoaded(false)
+        setLines([])
+        setDrill(null)
         setError(null)
         try {
             const res = await new ReportsApi(apiConfig(token)).accountsetsAccountSetIdReportsBalanceSheetGet({
                 accountSetId,
-                year: period?.year,
-                month: period?.month,
+                year: period.year,
+                month: period.month,
             })
+            if (id !== requestId.current) return
             setLines(res.lines ?? [])
             setStandard(res.standard ?? 1)
             setTemplateTitle(res.templateTitle ?? "会企01表")
             setEndingDate(res.endingDate ?? "")
             setLoaded(true)
-            // 首次未指定期间时，采用后端解析出的期间（最近有凭证的月份）。
-            if (period === null && res.year && res.month) {
-                setPeriod({ year: res.year, month: res.month })
-            }
         } catch (err) {
-            setError(await apiErrorMessage(err, "加载资产负债表失败，请重试。"))
-            setLines([])
-            setLoaded(false)
+            if (id !== requestId.current) return
+            const message = await apiErrorMessage(err, "加载资产负债表失败，请重试。")
+            if (id === requestId.current) setError(message)
         } finally {
-            setLoading(false)
+            if (id === requestId.current) setLoading(false)
         }
-    }, [accountSetId, token, period])
+    }, [accountSetId, token, period, currentSet])
 
     useEffect(() => {
         void load()
+        return () => { requestId.current++ }
     }, [load])
 
     const { assetRows, liabilityRows, balanced } = useMemo(() => {

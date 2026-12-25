@@ -110,9 +110,6 @@ export function countByStatus(vouchers: VoucherListItemDto[]) {
 /*  首页趋势：现金类科目（1001/1002/1012）按月汇总收付发生额              */
 /* ------------------------------------------------------------------ */
 
-/** 现金及现金等价物一级科目编码，与后端资金收入/支付口径一致。 */
-const CASH_CODE_PREFIXES = ["1001", "1002", "1012"]
-
 export interface CashTrendPoint {
     year: number
     month: number
@@ -126,12 +123,13 @@ export interface CashTrendPoint {
 
 /**
  * 生成截至 end 的近 months 个月资金收付趋势。
- * 只统计已过账凭证；口径与后端「资金收入/资金支付」一致——先按现金科目净额结算，
- * 再按方向分别计入收入/支付。日期按后端 DateOnly 的 UTC 口径取年月，避免时区偏移。
+ * 在同一张已过账凭证内抵销现金分录，再按净额方向计入收付；内部调拨不计入。
+ * 日期按 DateOnly 的 UTC 口径取年月，金额用整数分累计。
  */
 export function buildCashTrend(
     vouchers: VoucherListItemDto[],
     end: AccountingPeriod,
+    standard?: number,
     months = 6,
 ): CashTrendPoint[] {
     const points: CashTrendPoint[] = []
@@ -143,32 +141,24 @@ export function buildCashTrend(
         byPeriod.set(p.period, point)
     }
 
-    // 期间 → 现金科目 → 当月净额（借 - 贷）
-    const nets = new Map<number, Map<string, number>>()
+    const prefixes = new Set(["1001", "1002", standard === 3 || standard === 6 ? "1009" : "1012"])
     for (const voucher of vouchers) {
         if (voucher.status !== V_STATUS.posted || !voucher.date) continue
         const date = new Date(voucher.date)
         const period = date.getUTCFullYear() * 100 + date.getUTCMonth() + 1
-        if (!byPeriod.has(period)) continue
-        let bucket = nets.get(period)
-        if (!bucket) {
-            bucket = new Map()
-            nets.set(period, bucket)
-        }
-        for (const entry of voucher.entries ?? []) {
-            if (!CASH_CODE_PREFIXES.some((prefix) => entry.accountCode?.startsWith(prefix))) continue
-            const account = entry.accountId ?? entry.accountCode ?? ""
-            bucket.set(account, (bucket.get(account) ?? 0) + (entry.debit ?? 0) - (entry.credit ?? 0))
-        }
-    }
-
-    for (const [period, bucket] of nets) {
         const point = byPeriod.get(period)
         if (!point) continue
-        for (const net of bucket.values()) {
-            if (net > 0) point.inflow += net
-            else point.outflow += -net
+        let net = 0
+        for (const entry of voucher.entries ?? []) {
+            if (!entry.accountCode || !prefixes.has(entry.accountCode.slice(0, 4))) continue
+            net += Math.round((entry.debit ?? 0) * 100) - Math.round((entry.credit ?? 0) * 100)
         }
+        if (net > 0) point.inflow += net
+        else point.outflow -= net
+    }
+    for (const point of points) {
+        point.inflow /= 100
+        point.outflow /= 100
     }
 
     return points

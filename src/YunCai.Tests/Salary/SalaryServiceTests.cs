@@ -28,6 +28,9 @@ namespace YunCai.Tests.Salary;
 /// </summary>
 public sealed class SalaryServiceTests : IDisposable
 {
+    // 000000 是虚构地址码，仅用于验证结构和校验位。
+    private const string TestResidentId = "00000019900101019X";
+
     private readonly SqliteTestContext _db = new();
     private readonly AccountSet _accountSet;
     private readonly SalaryRepository _salary;
@@ -57,6 +60,35 @@ public sealed class SalaryServiceTests : IDisposable
     }
 
     public void Dispose() => _db.Dispose();
+
+    [Theory]
+    [InlineData("TEST-ID-0001", "必须为 18 位")]
+    [InlineData("000000199001010191", "校验码不正确")]
+    [InlineData("00000019900231019X", "出生日期无效")]
+    public async Task CreateEmployee_身份证格式错误_不保存(string number, string expected)
+    {
+        var error = await Assert.ThrowsAsync<SalaryException>(() => _service.CreateEmployeeAsync(_accountSet.Id,
+            new SaveEmployeeRequest { Code = "01", Name = "测试员工甲", IdType = 1, IdNo = number }));
+        Assert.Contains(expected, error.Message);
+        Assert.Empty(await _service.GetEmployeesAsync(_accountSet.Id));
+    }
+
+    [Fact]
+    public async Task UpdateEmployee_同账套证件重复_拒绝且保留原档案()
+    {
+        var existing = await _service.CreateEmployeeAsync(_accountSet.Id,
+            new SaveEmployeeRequest { Code = "01", Name = "测试员工甲", IdType = 1, IdNo = " " + TestResidentId.ToLowerInvariant() + " " });
+        Assert.Equal(TestResidentId, existing.IdNo);
+        var other = await AddEmployee("02", "测试员工乙");
+        var anotherSet = _db.AddAccountSet("证件隔离测试账套");
+        var request = new SaveEmployeeRequest { Code = "02", Name = "测试员工乙", IdType = 1, IdNo = TestResidentId };
+        Assert.Equal(TestResidentId, (await _service.CreateEmployeeAsync(anotherSet.Id, request)).IdNo);
+        _db.DetachAll();
+
+        var error = await Assert.ThrowsAsync<SalaryException>(() => _service.UpdateEmployeeAsync(_accountSet.Id, other.Id, request));
+        Assert.Contains("本账套已有员工", error.Message);
+        Assert.Null((await _service.GetEmployeesAsync(_accountSet.Id)).Single(e => e.Id == other.Id).IdNo);
+    }
 
     // —— 种子助手 ——
 
@@ -269,7 +301,7 @@ public sealed class SalaryServiceTests : IDisposable
             Name = "张三",
             Gender = 2,
             IdType = 1,
-            IdNo = "341201199001010097",
+            IdNo = TestResidentId,
             Email = "z@example.com",
             Status = 1,
         });
@@ -278,7 +310,7 @@ public sealed class SalaryServiceTests : IDisposable
             new IitPersonnelSyncRow
             {
                 Name = "张三",
-                IdNo = "3412************97",
+                IdNo = "0000************9X",
                 Phone = "138****0000",
                 Dept = "销售部",
                 HireDate = "2026-01-05",
@@ -291,7 +323,7 @@ public sealed class SalaryServiceTests : IDisposable
         // 编号不动（工资表按编号匹配员工）；税局没给或给的是脱敏值的列保留档案原值。
         Assert.Equal("001", synced.Code);
         Assert.Equal("女", synced.GenderText);
-        Assert.Equal("341201199001010097", synced.IdNo);
+        Assert.Equal(TestResidentId, synced.IdNo);
         Assert.Null(synced.Phone);
         Assert.Equal("z@example.com", synced.Email);
         Assert.Equal("销售部", synced.Dept);

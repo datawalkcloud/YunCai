@@ -7,6 +7,8 @@ namespace YunCai.Modules.Salary.Domain
         Task<Employee?> GetEmployeeByIdAsync(Guid accountSetId, Guid id, CancellationToken cancellationToken = default);
         Task<IReadOnlyList<Employee>> GetEmployeesAsync(Guid accountSetId, CancellationToken cancellationToken = default);
         Task<bool> EmployeeCodeExistsAsync(Guid accountSetId, string code, Guid? excludeId = null, CancellationToken cancellationToken = default);
+        Task<bool> EmployeeDocumentExistsAsync(Guid accountSetId, EmployeeIdType type, string number, Guid? excludeId,
+            CancellationToken cancellationToken = default);
         Task AddEmployeeAsync(Employee employee, CancellationToken cancellationToken = default);
         void RemoveEmployee(Employee employee);
 

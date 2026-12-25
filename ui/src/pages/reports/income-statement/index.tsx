@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { DownloadIcon, PrintIcon, RefreshIcon } from "tdesign-icons-react";
 import { Button, Popover, Table, Tooltip } from "antd"
 import type { TableColumnsType } from "antd"
 
 import { useAccountSets, useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
-import { useAccountingPeriodBounds } from "@/accountSets/useCurrentAccountSet"
+import { useAccountingPeriodBounds, useDefaultAccountingPeriod } from "@/accountSets/useCurrentAccountSet"
 import { useAuth } from "@/auth/AuthContext"
 import { ReportsApi, type IncomeStatementLineDto } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
@@ -492,43 +492,48 @@ export default function IncomeStatementPage() {
     const currentSet = accountSets.find((s) => s.id === accountSetId)
     const periodBounds = useAccountingPeriodBounds()
 
-    const [period, setPeriod] = useState<Period | null>(null)
+    const defaultPeriod = useDefaultAccountingPeriod()
+    const [overridePeriod, setPeriod] = useState<Period | null>(null)
+    const period = overridePeriod ?? defaultPeriod
     const [lines, setLines] = useState<IncomeStatementLineDto[]>([])
     const [periodText, setPeriodText] = useState("")
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [loaded, setLoaded] = useState(false)
     const [printing, setPrinting] = useState(false)
     const [drill, setDrill] = useState<StatementLine | null>(null)
 
+    const requestId = useRef(0)
     const load = useCallback(async () => {
-        if (!accountSetId) return
+        if (!accountSetId || !currentSet) return
+        const id = ++requestId.current
         setLoading(true)
+        setLoaded(false)
+        setLines([])
+        setDrill(null)
         setError(null)
         try {
             const res = await new ReportsApi(apiConfig(token)).accountsetsAccountSetIdReportsIncomeStatementGet({
                 accountSetId,
-                year: period?.year,
-                month: period?.month,
+                year: period.year,
+                month: period.month,
             })
+            if (id !== requestId.current) return
             setLines(res.lines ?? [])
             setPeriodText(res.periodText ?? "")
             setLoaded(true)
-            // 首次未指定期间时，采用后端解析出的期间（最近有凭证的月份）。
-            if (period === null && res.year && res.month) {
-                setPeriod({ year: res.year, month: res.month })
-            }
         } catch (err) {
-            setError(await apiErrorMessage(err, "加载利润表失败，请重试。"))
-            setLines([])
-            setLoaded(false)
+            if (id !== requestId.current) return
+            const message = await apiErrorMessage(err, "加载利润表失败，请重试。")
+            if (id === requestId.current) setError(message)
         } finally {
-            setLoading(false)
+            if (id === requestId.current) setLoading(false)
         }
-    }, [accountSetId, token, period])
+    }, [accountSetId, token, period, currentSet])
 
     useEffect(() => {
         void load()
+        return () => { requestId.current++ }
     }, [load])
 
     const rows = useMemo(() => {

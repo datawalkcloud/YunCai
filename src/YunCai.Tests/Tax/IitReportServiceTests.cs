@@ -34,6 +34,9 @@ public sealed class IitReportServiceTests
         public Task<bool> EmployeeCodeExistsAsync(Guid accountSetId, string code, Guid? excludeId = null, CancellationToken cancellationToken = default)
             => Task.FromResult(false);
 
+        public Task<bool> EmployeeDocumentExistsAsync(Guid accountSetId, EmployeeIdType type, string number, Guid? excludeId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task AddEmployeeAsync(Employee employee, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public void RemoveEmployee(Employee employee) => throw new NotSupportedException();
         public Task<IReadOnlyList<InsuranceItem>> GetInsuranceAsync(Guid accountSetId, CancellationToken cancellationToken = default) => throw new NotSupportedException();

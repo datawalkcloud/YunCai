@@ -6,6 +6,9 @@
  * 视觉遵循全站云财蓝：主色 #273cf3、直角卡片、白卡 + slate 灰阶文字。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
+import { setPath } from "@/accountSets/url-id";
+import { usePermissions } from "@/accountSets/PermissionsContext";
 import { DatePicker, Dropdown, Form, Input, InputNumber, Table as AntTable, Select as AntSelect } from "antd";
 import { ChevronDownIcon } from "tdesign-icons-react";
 
@@ -660,6 +663,25 @@ export function AssetManage() {
     const { period, stepper } = usePeriodStepper();
     const data = useFixedAssetData(period.period);
     const { token, accountSetId } = useAccountContext();
+    const { has } = usePermissions();
+    const [originCheck, setOriginCheck] = useState<{ period: number; shortfall: number | null } | null>(null);
+    useEffect(() => {
+        if (tab !== 3 || !token || !accountSetId) return;
+        let active = true;
+        setOriginCheck(null);
+        new FixedAssetsApi(apiConfig(token)).accountsetsAccountSetIdFixedassetsCheckGet({
+            accountSetId, startPeriod: period.period, endPeriod: period.period,
+        }).then((rows) => {
+            if (!active) return;
+            // 使用核对总账的固定资产原值差异，不以累计折旧或其他资产类别的差异代替。
+            const start = rows.findIndex((row) => row.item === "▼ 固定资产");
+            const difference = start < 0 ? undefined : rows.slice(start + 1, start + 4).find((row) => row.isDiff);
+            setOriginCheck({ period: period.period, shortfall: difference ? Math.max(0, -(difference.balance ?? 0)) : null });
+        }).catch(() => {
+            if (active) setOriginCheck({ period: period.period, shortfall: null });
+        });
+        return () => { active = false; };
+    }, [tab, token, accountSetId, period.period]);
     const fileRef = useRef<HTMLInputElement>(null);
 
     const [initDialog, setInitDialog] = useState(false);
@@ -765,7 +787,7 @@ export function AssetManage() {
             setShowAdd(false);
             setAddInitial(false);
             addForm.resetFields();
-            setToast("资产已增加");
+            setToast(addInitial ? "期初资产卡片已增加，请核对科目期初。" : "资产卡片已增加，未生成取得凭证；请核对总账后按需入账。");
             await data.reload();
         } catch (e) {
             setToast(await apiErrorMessage(e, "增加资产失败"));
@@ -1162,8 +1184,15 @@ export function AssetManage() {
         return (
             <Page tabs={ASSET_TABS} active={3} onTabChange={setTab}>
                 <div className="mx-4 mt-2 rounded-lg bg-(--brand-soft) px-4 py-2.5 text-[13px] leading-5 text-(--brand)">
-                    亲，点击“计提折旧”即可生成当期折旧摊销明细；再点击“生成凭证”按资产属性汇总生成一张折旧 / 摊销凭证。
-                    科目可在“折旧凭证设置”中调整。
+                    计提折旧先生成当期明细，再由「生成凭证」汇总入账。资产卡片不会自动登记取得凭证；计提前请核对原值是否已入账。
+                    <Link to={setPath(accountSetId, "/assets/check")} className="ml-2 text-(--brand) underline">资产核对总账</Link>
+                    {originCheck?.period === period.period && (originCheck.shortfall === null ? (
+                        <div className="mt-2 text-(--warn-text)">暂未能核对固定资产原值，请确认已入账后再计提折旧或生成凭证。</div>
+                    ) : originCheck.shortfall > 0 ? (
+                        <div role="alert" className="mt-2 font-medium text-(--warn-text)">
+                            本期末总账固定资产原值比卡片少 {fmtAmount(originCheck.shortfall)} 元。请先核对取得凭证或科目期初，勿重复入账。
+                        </div>
+                    ) : null)}
                 </div>
                 <div className="flex-1 px-4 pt-3">
                     <Table
@@ -1295,6 +1324,12 @@ export function AssetManage() {
                 right={
                     <>
                         {addAssetBtn(false)}
+                        {has("vouchers.edit") && (
+                            <Link to={setPath(accountSetId, "/vouchers/new")} className="text-(--brand) underline"
+                                title="仅在尚未入账时，按实际取得方式录入凭证">
+                                录入取得凭证
+                            </Link>
+                        )}
                         {importExportBtns}
                         <PrintBtn title="打印固定资产清单（后端生成 PDF）" onClick={() => void printAssetSheet(token, accountSetId, `/assets/pdf?period=${period.period}`, setToast)}>打印</PrintBtn>
                         <Dropdown
@@ -1483,6 +1518,10 @@ export function AssetManage() {
                     </div>
                 }
             >
+                <HintBox className="mb-3">
+                    {addInitial ? "期初卡片只登记资产明细，请与科目期初核对。"
+                        : "保存只登记资产卡片，不会生成取得凭证；若尚未入账，请按实际取得方式制证，已入账请勿重复登记。"}
+                </HintBox>
                 <Form
                     form={addForm}
                     layout="horizontal"

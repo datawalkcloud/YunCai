@@ -1755,7 +1755,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                                 保存
                             </Typography.Link>
                             <Typography.Link type="secondary" onClick={cancelEdit}>
-                                取消
+                                {row.kind === "draft" ? "重置" : "取消"}
                             </Typography.Link>
                         </Space>
                     )

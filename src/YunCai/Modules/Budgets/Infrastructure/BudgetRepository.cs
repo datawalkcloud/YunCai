@@ -51,25 +51,23 @@ namespace YunCai.Modules.Budgets.Infrastructure
             var start = new DateOnly(year, 1, 1);
             var end = new DateOnly(year, 12, 31);
 
-            // 过滤条件全部写在查询表达式里：投影成匿名类型之后再按日期过滤 EF 无法翻译。
-            var facts = await (
+            // 结转凭证同时具备本年利润科目与结转摘要；仅凭科目排除会误删业务冲销。
+            var profitAccountIds = _context.Accounts.AsNoTracking()
+                .Where(a => a.AccountSetId == accountSetId && (a.Code.StartsWith("4103") || a.Code.StartsWith("3103")))
+                .Select(a => a.Id);
+
+            return await (
                     from e in _context.VoucherEntries.AsNoTracking()
                     join v in _context.Vouchers.AsNoTracking() on e.VoucherId equals v.Id
                     where v.AccountSetId == accountSetId
-                          && v.Status == VoucherStatus.Posted
-                          && v.Date >= start
-                          && v.Date <= end
-                    select new { e.AccountId, v.Date, e.Debit, e.Credit })
+                          && v.Status == VoucherStatus.Posted && v.DeletedAt == null
+                          && v.Date >= start && v.Date <= end
+                          && !(v.Entries.Any(line => profitAccountIds.Contains(line.AccountId))
+                               && v.Entries.All(line => line.Summary.Trim().EndsWith("结转损益")
+                                                     || line.Summary.Trim().EndsWith("结转未分配利润")))
+                    group e by new { e.AccountId, v.Date.Month } into g
+                    select new BudgetActualRow(g.Key.AccountId, g.Key.Month, g.Sum(x => x.Debit), g.Sum(x => x.Credit)))
                 .ToListAsync(cancellationToken);
-
-            return facts
-                .GroupBy(f => new { f.AccountId, f.Date.Month })
-                .Select(g => new BudgetActualRow(
-                    g.Key.AccountId,
-                    g.Key.Month,
-                    g.Sum(x => x.Debit),
-                    g.Sum(x => x.Credit)))
-                .ToList();
         }
 
         public async Task AddAsync(Budget budget, CancellationToken cancellationToken = default)

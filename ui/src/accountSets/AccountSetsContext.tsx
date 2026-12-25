@@ -30,6 +30,9 @@ export function AccountSetsProvider({ children }: { children: ReactNode }) {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
 
+    const [revision, setRevision] = useState(0)
+    const refresh = useCallback(() => setRevision((value) => value + 1), [])
+
     useEffect(() => {
         let cancelled = false
         setLoading(true)
@@ -47,16 +50,7 @@ export function AccountSetsProvider({ children }: { children: ReactNode }) {
         return () => {
             cancelled = true
         }
-    }, [token])
-
-    const refresh = useCallback(() => {
-        setLoading(true)
-        setError(null)
-        fetchAccountSets(token ?? undefined)
-            .then((sets) => setAccountSets(sets))
-            .catch((err) => setError(err instanceof Error ? err.message : "加载账套失败。"))
-            .finally(() => setLoading(false))
-    }, [token])
+    }, [token, revision])
 
     const value = useMemo<AccountSetsContextValue>(() => {
         const preferred = accountSets.find((s) => s.isCurrent) ?? accountSets[0]

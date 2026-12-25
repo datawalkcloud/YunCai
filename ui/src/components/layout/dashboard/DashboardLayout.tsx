@@ -37,9 +37,10 @@ import { setPath } from "@/accountSets/url-id";
 /* ------------------------------------------------------------------ */
 
 export default function DashboardLayout() {
+    const accountSetId = useCurrentAccountSetId();
     return (
         <StepUpProvider>
-            <PermissionsProvider>
+            <PermissionsProvider key={accountSetId}>
                 <TicketUnreadProvider>
                     <AnnouncementsProvider>
                         <RouteTabsProvider>

@@ -42,12 +42,14 @@ public sealed class BudgetServiceTests : IDisposable
         return months;
     }
 
-    private void AddPostedVoucher(Guid accountSetId, DateOnly date, Guid debitAccountId, Guid creditAccountId, decimal amount)
+    private void AddPostedVoucher(Guid accountSetId, DateOnly date, Guid debitAccountId, Guid creditAccountId,
+        decimal amount, string summary = "预算测试", bool deleted = false)
     {
         var voucher = Voucher.Create(accountSetId, "记", 1, date, "测试");
-        voucher.AddEntry("预算测试", debitAccountId, amount, 0m);
-        voucher.AddEntry("预算测试", creditAccountId, 0m, amount);
+        voucher.AddEntry(summary, debitAccountId, amount, 0m);
+        voucher.AddEntry(summary, creditAccountId, 0m, amount);
         voucher.Post();
+        if (deleted) voucher.SoftDelete(DateTimeOffset.UtcNow);
         _db.Context.Vouchers.Add(voucher);
         _db.Context.SaveChanges();
     }
@@ -92,6 +94,33 @@ public sealed class BudgetServiceTests : IDisposable
         var march = await service.GetExecutionAsync(set.Id, budget.Id, 3);
         Assert.Equal(1000m, march!.BudgetToDate);
         Assert.Equal(800m, march.ActualToDate);
+    }
+
+    [Theory]
+    [InlineData("4103", "期末结转损益")]
+    [InlineData("3103", "12 月  结转损益")]
+    public async Task Execution_期末已结转_实际不变并保留日常冲销(string profitCode, string summary)
+    {
+        var set = _db.AddAccountSet("预算结转测试");
+        var cash = _db.AddAccount(set, "1002", "银行存款");
+        var expense = _db.AddAccount(set, "5602", "管理费用");
+        var profit = _db.AddAccount(set, profitCode, "本年利润");
+        var date = new DateOnly(2026, 12, 24);
+        AddPostedVoucher(set.Id, date, expense.Id, cash.Id, 6_300m);
+        AddPostedVoucher(set.Id, date, profit.Id, expense.Id, 300m, "业务冲销");
+        AddPostedVoucher(set.Id, date, expense.Id, cash.Id, 900m, "已删除", deleted: true);
+        var service = CreateService();
+        var budget = await service.CreateAsync(set.Id, Request(2026, "工资预算", (expense.Id, Months((12, 7_500m)))), "测试");
+        _db.DetachAll();
+        var before = Assert.Single((await service.GetExecutionAsync(set.Id, budget.Id, 12))!.Rows);
+        Assert.Equal(6_000m, before.ActualToDate);
+
+        AddPostedVoucher(set.Id, date.AddDays(7), profit.Id, expense.Id, 6_000m, summary);
+        _db.DetachAll();
+        var after = Assert.Single((await service.GetExecutionAsync(set.Id, budget.Id, 12))!.Rows);
+        Assert.Equal(before.ActualToDate, after.ActualToDate);
+        Assert.Equal(80m, after.Rate);
+        Assert.Equal(-1_500m, after.Variance);
     }
 
     [Fact]

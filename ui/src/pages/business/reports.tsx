@@ -38,7 +38,7 @@ import type { Col, PeriodStepperProps, Row } from "./components/ui";
 import { usePeriodStepper } from "./components/usePeriodStepper";
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
-import { makePeriod, useCurrentAccountSet, useDefaultAccountingPeriod } from "@/accountSets/useCurrentAccountSet";
+import { useCurrentAccountSet, useDefaultAccountingPeriod } from "@/accountSets/useCurrentAccountSet";
 import type { AccountingPeriod } from "@/accountSets/useCurrentAccountSet";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
 import { downloadReportExport } from "@/lib/report-download";
@@ -71,52 +71,6 @@ const monthText = (p: AccountingPeriod) => `${p.year}年${p.month}月`;
 /** 期间所属季度（1-4）。 */
 const quarterOf = (p: AccountingPeriod) => Math.ceil(p.month / 3);
 
-/**
- * 报表页期间：初始跟随账套当前期间，挂载后向「Reports/period」解析最近有凭证的期间并自动切换，
- * 避免默认落在还没有凭证的期间；用户手动选过期间后不再覆盖，切换账套视为重新进入。
- */
-function useReportPeriod(stepMonths = 1, textOf?: (p: AccountingPeriod) => string) {
-    const state = usePeriodStepper(stepMonths, textOf);
-    const { token } = useAuth();
-    const accountSetId = useCurrentAccountSetId() ?? "";
-    const userTouched = useRef(false);
-    const periodRef = useRef(state.period);
-    periodRef.current = state.period;
-    const setPeriod = useCallback(
-        (p: AccountingPeriod) => {
-            userTouched.current = true;
-            state.setPeriod(p);
-        },
-        [state.setPeriod],
-    );
-
-    useEffect(() => {
-        userTouched.current = false;
-    }, [accountSetId]);
-    useEffect(() => {
-        if (!accountSetId || !token) return;
-        let alive = true;
-        new ReportsApi(apiConfig(token))
-            .accountsetsAccountSetIdReportsPeriodGet({ accountSetId })
-            .then((d) => {
-                if (!alive || !d.year || !d.month) return;
-                if (userTouched.current) return;
-                const target = makePeriod(d.year, d.month);
-                if (target.period === periodRef.current.period) return;
-                state.setPeriod(target);
-            })
-            .catch(() => {
-                // 解析失败时保持账套当前期间，页面自带错误提示兜底。
-            });
-        return () => {
-            alive = false;
-        };
-        // state.setPeriod 引用稳定；期间查询只在账套变化与首挂载时进行。
-    }, [accountSetId, token]);
-
-    return { ...state, setPeriod };
-}
-
 /** 报表取数：随期间 / 账套 / 手动刷新重新请求，暴露 data、loading、error、reload。 */
 function useReportData<T>(
     period: AccountingPeriod,
@@ -126,6 +80,7 @@ function useReportData<T>(
 ) {
     const { token } = useAuth();
     const accountSetId = useCurrentAccountSetId() ?? "";
+    const accountSetReady = Boolean(useCurrentAccountSet());
     const [data, setData] = useState<T | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -138,11 +93,12 @@ function useReportData<T>(
 
     const reload = useCallback(() => setTick((t) => t + 1), []);
     useEffect(() => {
-        if (!token || !accountSetId) {
+        if (!token || !accountSetId || !accountSetReady) {
             return;
         }
         let alive = true;
         setLoading(true);
+        setData(null);
         setError(null);
         loadRef.current.run(new ReportsApi(apiConfig(token)), accountSetId)
             .then((d) => {
@@ -151,9 +107,9 @@ function useReportData<T>(
                 }
             })
             .catch(async (e) => {
-                if (alive) {
-                    setError(await apiErrorMessage(e, loadRef.current.errorText));
-                }
+                if (!alive) return;
+                const text = await apiErrorMessage(e, loadRef.current.errorText);
+                if (alive) setError(text);
             })
             .finally(() => {
                 if (alive) {
@@ -163,7 +119,7 @@ function useReportData<T>(
         return () => {
             alive = false;
         };
-    }, [token, accountSetId, period.period, tick, viewKey]);
+    }, [token, accountSetId, accountSetReady, period.period, tick, viewKey]);
     return { data, loading, error, reload };
 }
 
@@ -589,7 +545,7 @@ function buildSmallBusinessIncomeRows(
 }
 
 export function IncomeQuarter() {
-    const { period, stepper } = useReportPeriod(3);
+    const { period, stepper } = usePeriodStepper(3);
     const currentSet = useCurrentAccountSet();
     const exp = useReportExport();
     const prn = useReportPrint();
@@ -664,7 +620,7 @@ function CashFlowPage({
 }: {
     variant: "month" | "quarter" | "standard";
 }) {
-    const { period, stepper } = useReportPeriod(variant === "quarter" ? 3 : 1);
+    const { period, stepper } = usePeriodStepper(variant === "quarter" ? 3 : 1);
     const exp = useReportExport();
     const prn = useReportPrint();
     const { token } = useAuth();
@@ -1618,7 +1574,7 @@ type EquityRow = {
 };
 
 export function DepartmentIncome() {
-    const { period, stepper } = useReportPeriod(1);
+    const { period, stepper } = usePeriodStepper(1);
     const currentSet = useCurrentAccountSet();
     const exp = useReportExport();
     const prn = useReportPrint();
@@ -1634,12 +1590,11 @@ export function DepartmentIncome() {
     );
 
     const departments = data?.departments ?? [];
-    const rows = data?.rows ?? [];
     // 按账套会计标准切换版式：小企业会计准则用会小企02表 13 行，其余沿用会企02表 32 行模板铺满，
     // 缺失行补空（整表列出，无数据行显示空/0.00）；账套标准未就绪时 buildDimensionRows 返回空表。
     const fullRows = useMemo<DeptIncomeRow[]>(
-        () => buildDimensionRows(rows, departments.length, currentSet?.standard),
-        [rows, departments.length, currentSet?.standard],
+        () => buildDimensionRows(data?.rows ?? [], departments.length, currentSet?.standard),
+        [data?.rows, departments.length, currentSet?.standard],
     );
     return (
         <Page>
@@ -1672,9 +1627,9 @@ export function DepartmentIncome() {
                 <AntTable<DeptIncomeRow>
                     pagination={false}
                     rowKey={(r) => r.key}
-                    dataSource={fullRows}
+                    dataSource={departments.length ? fullRows : []}
                     scroll={{ x: "max-content" }}
-                    locale={{ emptyText: "暂无数据" }}
+                    locale={{ emptyText: !loading && !error ? "本期及年内累计没有可展示的部门金额。请在辅助核算中维护部门，并在凭证分录中填写部门后过账。" : "暂无数据" }}
                     columns={[
                         { title: "项目", dataIndex: "item", align: "left" },
                         { title: "行次", dataIndex: "line", width: 60, align: "center", className: "text-(--muted-foreground)" },
@@ -1697,7 +1652,9 @@ export function DepartmentIncome() {
                     ]}
                 />
             </div>
-            <Pager total={rows.length} />
+            {!loading && !error && departments.length > 0 && (
+                <div className="px-4 py-3 text-[12.5px] text-(--muted-foreground)">报表行次：{fullRows.length} 行</div>
+            )}
             {exp.toast && <Toast text={exp.toast} onClose={exp.clearToast} />}
             {prn.toast && <Toast text={prn.toast} onClose={prn.clearToast} />}
         </Page>
@@ -1707,7 +1664,7 @@ export function DepartmentIncome() {
 /* ---------- 项目利润表 ---------- */
 
 export function ProjectIncome() {
-    const { period, stepper } = useReportPeriod(1);
+    const { period, stepper } = usePeriodStepper(1);
     const currentSet = useCurrentAccountSet();
     const { token } = useAuth();
     const accountSetId = useCurrentAccountSetId() ?? "";
@@ -1735,7 +1692,6 @@ export function ProjectIncome() {
     const [toast, setToast] = useState<string | null>(null);
 
     const projects = data?.projects ?? [];
-    const rows = data?.rows ?? [];
     const {
         items: projectArchive,
         loading: archiveLoading,
@@ -1747,13 +1703,13 @@ export function ProjectIncome() {
     // 缺失行补空（整表列出，无数据行显示空/0.00）；账套标准未就绪时 buildDimensionRows 返回空表。
     const fullRows = useMemo<ProjIncomeRow[]>(
         () =>
-            buildDimensionRows(rows, projects.length, currentSet?.standard).map((d) => ({
+            buildDimensionRows(data?.rows ?? [], projects.length, currentSet?.standard).map((d) => ({
                 key: d.key,
                 line: d.line,
                 item: d.item,
                 row: { line: d.line, amounts: d.amounts, total: d.total },
             })),
-        [rows, projects.length, currentSet?.standard],
+        [data?.rows, projects.length, currentSet?.standard],
     );
 
     // 引导只看「项目」档案：报表列来自已过账凭证引用的项目，拿它判定会让新建成功后仍反复弹窗。
@@ -1920,9 +1876,9 @@ export function ProjectIncome() {
                 <AntTable<ProjIncomeRow>
                     pagination={false}
                     rowKey={(r) => r.key}
-                    dataSource={fullRows}
+                    dataSource={projects.length ? fullRows : []}
                     scroll={{ x: "max-content" }}
-                    locale={{ emptyText: "暂无数据" }}
+                    locale={{ emptyText: !loading && !error ? "本期及年内累计没有可展示的项目金额。请在辅助核算中维护项目，并在凭证分录中填写项目后过账。" : "暂无数据" }}
                     columns={[
                         { title: "项目", dataIndex: "item", align: "left" },
                         { title: "行次", dataIndex: "line", width: 60, align: "center", className: "text-(--muted-foreground)" },
@@ -1961,7 +1917,9 @@ export function ProjectIncome() {
                     ]}
                 />
             </div>
-            <Pager total={rows.length} />
+            {!loading && !error && projects.length > 0 && (
+                <div className="px-4 py-3 text-[12.5px] text-(--muted-foreground)">报表行次：{fullRows.length} 行</div>
+            )}
             {exp.toast && <Toast text={exp.toast} onClose={exp.clearToast} />}
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
             {/* 引导弹窗：无项目档案时提示并引导新增（类别未启用先启用，已启用直接内嵌新增表单） */}
@@ -2427,7 +2385,7 @@ export function Pivot() {
 /* ---------- 费用明细表 ---------- */
 
 export function ExpenseDetail() {
-    const { period, stepper } = useReportPeriod(1);
+    const { period, stepper } = usePeriodStepper(1);
     const exp = useReportExport();
     const prn = useReportPrint();
     const { data, loading, error, reload } = useReportData(
@@ -2510,7 +2468,7 @@ const EQ_ITEMS = ["实收资本（或股本）", "资本公积", "盈余公积",
 
 export function EquityChange() {
     // 后端端点仅按年度取数（equity-change?year=），步进器按年切换。
-    const { period, stepper } = useReportPeriod(12);
+    const { period, stepper } = usePeriodStepper(12);
     const exp = useReportExport();
     const currentSet = useCurrentAccountSet();
     /** 小企业会计准则不要求编制所有者权益变动表，按管理参考口径简化版式（未来适用法，不设追溯调整行）。 */
@@ -2700,7 +2658,7 @@ export function EquityChange() {
 /* ---------- 纳税统计表 ---------- */
 
 export function TaxReport() {
-    const { period, stepper } = useReportPeriod(1);
+    const { period, stepper } = usePeriodStepper(1);
     const exp = useReportExport();
     const prn = useReportPrint();
     const { data, loading, error, reload } = useReportData(
@@ -2828,7 +2786,7 @@ export function TaxReport() {
 /* ---------- 财务概要信息 ---------- */
 
 export function FinancialSummary() {
-    const { period, stepper } = useReportPeriod(1);
+    const { period, stepper } = usePeriodStepper(1);
     const exp = useReportExport();
     const prn = useReportPrint();
     const { data, loading, error, reload } = useReportData(

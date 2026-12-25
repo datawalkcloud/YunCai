@@ -9,7 +9,7 @@ namespace YunCai.Modules.Reports.Application
     /// 财务概要信息应用服务：从科目余额与损益发生额归集核心指标——
     /// 资产总额、负债总额、所有者权益（存量，取时点余额）、营业收入、营业成本、
     /// 期间费用、利润总额、净利润（流量，取发生额）与资产负债率。
-    /// 应收款/应付款/应交税费取区间发生额；资金收入/支付按现金科目区间净额分方向计入，与首页趋势同口径。
+    /// 应收款/应付款/应交税费取区间发生额；资金收入/支付按单张凭证现金净收付分方向累计，使用与现金流量表相同的现金科目范围（主表另按对手方科目归类）。
     /// 流量指标剔除结转损益凭证，与利润表口径一致。
     /// </summary>
     public sealed class FinancialSummaryService
@@ -37,7 +37,7 @@ namespace YunCai.Modules.Reports.Application
             var currentStandard = standard == AccountingStandard.EnterpriseCurrent;
             var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
             var vouchers = (await _voucherRepository.GetAllAsync(accountSetId, cancellationToken))
-                .Where(v => v.Status == VoucherStatus.Posted)
+                .Where(v => v.Status == VoucherStatus.Posted && v.DeletedAt == null)
                 .ToList();
 
             var (resolvedYear, resolvedMonth) = ReportPeriodResolver.Resolve(accountSet, vouchers, year, month);
@@ -196,30 +196,18 @@ namespace YunCai.Modules.Reports.Application
             rows.Add(Row("应付款", Payable(ytd.start, ytd.end), Payable(ytdPrior.start, ytdPrior.end),
                 Payable(currentMonth.start, currentMonth.end), Payable(monthPriorYear.start, monthPriorYear.end), Payable(priorMonth.start, priorMonth.end)));
 
-            // —— 资金状况：按每个现金科目在区间内的借-贷净额分方向计入 ——
-            // 内部调拨（银行↔现金）会在两个科目上一借一贷相互抵销，不会被同时算作流入和流出，
-            // 与首页资金趋势图的口径一致。红字按原始借贷符号进入净额。
-            var cashAccountIds = accounts
-                .Where(a => a.Category == AccountCategory.Asset && IncomeLineMapper.Prefix(a.Code) is "1001" or "1002" or "1012")
-                .Select(a => a.Id)
-                .ToHashSet();
+            // 先把同一张凭证的现金分录相抵（内部调拨净额为零），再累计各张凭证的收付。
+            var cashAccountIds = CashFlowService.CashAccountIds(accounts, standard);
+            var cashMovements = vouchers.Select(v => (v.Date, Net: CashFlowService.VoucherCashNet(v, cashAccountIds))).ToList();
 
             (decimal In, decimal Out) CashFlow(DateOnly start, DateOnly end)
             {
-                var net = AccountNetCalculator.PeriodNetByAccount(vouchers, start, end);
-                decimal inflow = 0m;
-                decimal outflow = 0m;
-                foreach (var accountId in cashAccountIds)
+                decimal inflow = 0m, outflow = 0m;
+                foreach (var (date, net) in cashMovements)
                 {
-                    var delta = net.GetValueOrDefault(accountId);
-                    if (delta > 0m)
-                    {
-                        inflow += delta;
-                    }
-                    else if (delta < 0m)
-                    {
-                        outflow -= delta;
-                    }
+                    if (date < start || date > end) continue;
+                    if (net > 0m) inflow += net;
+                    else outflow -= net;
                 }
 
                 return (inflow, outflow);

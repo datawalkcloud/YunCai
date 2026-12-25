@@ -860,7 +860,8 @@ export default function DashboardHome() {
         () => countByStatus(data.vouchers.filter((voucher) => isInPeriod(voucher.date, period))),
         [data.vouchers, period],
     )
-    const trend = useMemo(() => buildCashTrend(data.vouchers, period), [data.vouchers, period])
+    const standard = useCurrentAccountSet()?.standard
+    const trend = useMemo(() => buildCashTrend(data.vouchers, period, standard), [data.vouchers, period, standard])
 
     const firstLoad = data.loading && data.summary == null && data.error == null
     if (firstLoad) return <LoadingView />

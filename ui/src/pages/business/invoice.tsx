@@ -929,8 +929,12 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                                 total: fmtAmount(inv.totalWithTax),
                                 voucher:
                                     inv.voucherId ? (
-                                        <LinkAction onClick={() => setDetailVoucherId(inv.voucherId ?? null)} title="点击查看凭证详情">
-                                            {inv.voucherText}
+                                        <LinkAction
+                                            aria-haspopup="dialog"
+                                            onClick={() => setDetailVoucherId(inv.voucherId ?? null)}
+                                            title="点击查看凭证详情"
+                                        >
+                                            {inv.voucherText || "查看凭证"}
                                         </LinkAction>
                                     ) : (
                                         inv.voucherText

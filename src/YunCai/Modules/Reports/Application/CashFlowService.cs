@@ -210,7 +210,7 @@ namespace YunCai.Modules.Reports.Application
                              ?? throw new ReportException("指定的账套不存在。");
             var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
             var vouchers = (await _voucherRepository.GetAllAsync(accountSetId, cancellationToken))
-                .Where(v => v.Status == VoucherStatus.Posted)
+                .Where(v => v.Status == VoucherStatus.Posted && v.DeletedAt == null)
                 .ToList();
             return (accountSet, accounts, vouchers);
         }
@@ -467,6 +467,9 @@ namespace YunCai.Modules.Reports.Application
             return CashAccounts(accounts, standard).Select(a => a.Id).ToHashSet();
         }
 
+        internal static decimal VoucherCashNet(Voucher voucher, IReadOnlySet<Guid> cashAccountIds)
+            => voucher.Entries.Where(e => cashAccountIds.Contains(e.AccountId)).Sum(e => e.Debit - e.Credit);
+
         /// <summary>对手方科目归类：民非归 61 行（会民非03表），小企业归 22 行（会小企03表），其余归 35 行（会企03表）。</summary>
         internal static int ClassifyLine(AccountingStandard standard, Account account, bool inflow)
         {
@@ -520,9 +523,7 @@ namespace YunCai.Modules.Reports.Application
             HashSet<Guid> cashAccountIds,
             Action<Voucher, VoucherEntry, decimal, bool> onAllocated)
         {
-            var cashNet = voucher.Entries
-                .Where(e => cashAccountIds.Contains(e.AccountId))
-                .Sum(e => e.Debit - e.Credit);
+            var cashNet = VoucherCashNet(voucher, cashAccountIds);
             if (cashNet == 0m)
             {
                 return;

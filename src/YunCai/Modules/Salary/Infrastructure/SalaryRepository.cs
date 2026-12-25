@@ -35,6 +35,12 @@ namespace YunCai.Modules.Salary.Infrastructure
                 .AnyAsync(e => e.AccountSetId == accountSetId && e.Code == code && (excludeId == null || e.Id != excludeId), cancellationToken);
         }
 
+        public Task<bool> EmployeeDocumentExistsAsync(Guid accountSetId, EmployeeIdType type, string number, Guid? excludeId,
+            CancellationToken cancellationToken = default)
+            => _context.Employees.AnyAsync(e => e.AccountSetId == accountSetId && e.IdType == type
+                && e.IdNo != null && e.IdNo.Trim().ToUpper() == number
+                && (excludeId == null || e.Id != excludeId), cancellationToken);
+
         public async Task AddEmployeeAsync(Employee employee, CancellationToken cancellationToken = default)
         {
             await _context.Employees.AddAsync(employee, cancellationToken);
