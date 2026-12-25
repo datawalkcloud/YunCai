@@ -90,6 +90,10 @@ img{max-width:100%}
 .logo-mark{width:41px;height:41px;display:block}
 .logo-txt strong{display:block;font-size:19px;letter-spacing:.14em;line-height:1.1}
 .logo-txt small{display:block;margin-top:3px;font:700 8px/1 var(--mono);letter-spacing:.3em;color:var(--brand)}
+/* 顶部版本号：源文件用 {{VERSION_BADGE}} 占位，由 vite.config.ts 构建期/开发中间件
+   注入实际值（版本取自 package.json，日期取自 changelog 对应条目），保持单一来源。 */
+.ver-badge{margin-left:6px;padding:3px 9px;border-radius:999px;background:var(--brand-soft);
+  font:600 11px/1 var(--mono);letter-spacing:.02em;color:var(--brand-ink);white-space:nowrap}
 .nav{display:flex;gap:28px;margin-left:12px}
 .nav a{font-size:14px;font-weight:600;padding:26px 0;border-bottom:2px solid transparent;color:#3c4558}
 .nav a:hover,.nav a.on{color:var(--brand);border-color:var(--brand)}
@@ -451,6 +455,7 @@ h1 u{text-decoration:none;color:var(--brand)}
         <circle cx="23.1" cy="16" r="2.25" fill="#273CF3"/>
       </svg>
       <span class="logo-txt"><strong>云财</strong><small>YUNCAI</small></span>
+      <span class="ver-badge">{{VERSION_BADGE}}</span>
     </a>
     <nav class="nav" aria-label="站内导航">
       <a href="#why">为什么是云财</a>
@@ -775,8 +780,7 @@ http://&lt;服务器地址&gt;</pre>
       <a class="gh-text" href="https://github.com/datawalkcloud/YunCai" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-github"/></svg>
         GitHub 开源仓库
-      </a><span class="sep"></span>
-      <span>v1.2.2 · 2026 年 11 月</span>
+      </a>
     </div>
   </div>
 </footer>

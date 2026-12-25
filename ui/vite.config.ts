@@ -5,8 +5,47 @@ import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 
+// 从 package.json 读取版本号，构建期注入到前端（见下方 define），
+// 作为「当前系统版本」的唯一来源，避免与更新日志里的版本号两处不一致。
+const pkgVersion: string = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')).version
+
+// 官网首页顶部版本徽标：把 "YYYY-MM" / "YYYY-MM-DD" 归一为中文「YYYY 年 MM 月」。
+function formatCnDate(raw: string): string {
+  const [y, m] = raw.split('-')
+  if (!y || !m) return raw
+  return `${y} 年 ${Number(m)} 月`
+}
+
+// 版本徽标文案：版本号取自 package.json；发布日期取 changelog.ts 中与该版本对应的一条，
+// 找不到就只显示版本号。这样 home.html 里不再硬编码版本，保持单一来源。
+function resolveVersionBadge(): string {
+  let dateCn = ''
+  try {
+    const src = fs.readFileSync(path.resolve(__dirname, 'src/lib/changelog.ts'), 'utf-8')
+    const escaped = pkgVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const m = src.match(new RegExp(`version:\\s*"${escaped}",\\s*\\n?\\s*date:\\s*"([^"]+)"`))
+    if (m) dateCn = formatCnDate(m[1])
+  } catch {
+    // changelog 读不到时降级为只显示版本号，不影响构建。
+  }
+  return dateCn ? `v${pkgVersion} · ${dateCn}` : `v${pkgVersion}`
+}
+
+// 读取源 home.html 并替换 {{VERSION_BADGE}} 占位，dev 中间件与 build 产物重写共用。
+function renderHomeHtml(): string {
+  return fs
+    .readFileSync(path.resolve(__dirname, 'public/home.html'), 'utf-8')
+    .replace(/\{\{VERSION_BADGE\}\}/g, resolveVersionBadge())
+}
+
+// 构建产物目录，由 inject-home-version 插件在 configResolved 时捕获。
+let outDir: string | undefined
+
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(pkgVersion),
+  },
   plugins: [
     react(),
     babel({ presets: [reactCompilerPreset()] }),
@@ -23,12 +62,27 @@ export default defineConfig({
             if (fs.existsSync(file)) {
               res.setHeader('Content-Type', 'text/html; charset=utf-8')
               res.setHeader('Cache-Control', 'no-cache')
-              res.end(fs.readFileSync(file, 'utf-8'))
+              res.end(renderHomeHtml())
               return
             }
           }
           next()
         })
+      },
+    },
+    {
+      // 构建期：public/home.html 原样拷到 dist 后，把 {{VERSION_BADGE}} 占位替换为实际版本，
+      // 让官网顶部版本号与 package.json 单一来源。nginx 的 / 正是取 dist/home.html。
+      name: 'inject-home-version',
+      apply: 'build',
+      configResolved(config) {
+        outDir = path.resolve(config.root, config.build.outDir)
+      },
+      closeBundle() {
+        const target = path.resolve(outDir ?? path.resolve(__dirname, 'dist'), 'home.html')
+        if (fs.existsSync(target)) {
+          fs.writeFileSync(target, renderHomeHtml(), 'utf-8')
+        }
       },
     },
     {

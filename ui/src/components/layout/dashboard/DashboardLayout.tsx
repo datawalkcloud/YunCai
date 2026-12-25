@@ -27,6 +27,7 @@ import { isKeepAliveLocation, tabKeyOf } from "./route-tabs-context";
 import { RouteTabsProvider } from "./RouteTabsProvider";
 import { RouteTabs } from "./RouteTabs";
 import { AccountSetSwitcher, WorkspaceTopBar } from "./WorkspaceHeader";
+import { VersionFooter } from "./VersionFooter";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { AnnouncementLoginModal } from "./AnnouncementLoginModal";
 import { setPath } from "@/accountSets/url-id";
@@ -237,6 +238,7 @@ function Sidebar({
                     </div>
                 ))}
             </div>
+            <VersionFooter collapsed={collapsed} />
             <SidebarCollapseRow collapsed={collapsed} onClick={onToggle} />
         </aside>
     );
