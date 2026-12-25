@@ -9,26 +9,9 @@ import tailwindcss from '@tailwindcss/vite'
 // 作为「当前系统版本」的唯一来源，避免与更新日志里的版本号两处不一致。
 const pkgVersion: string = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')).version
 
-// 官网首页顶部版本徽标：把 "YYYY-MM" / "YYYY-MM-DD" 归一为中文「YYYY 年 MM 月」。
-function formatCnDate(raw: string): string {
-  const [y, m] = raw.split('-')
-  if (!y || !m) return raw
-  return `${y} 年 ${Number(m)} 月`
-}
-
-// 版本徽标文案：版本号取自 package.json；发布日期取 changelog.ts 中与该版本对应的一条，
-// 找不到就只显示版本号。这样 home.html 里不再硬编码版本，保持单一来源。
+// 官网首页顶部版本徽标：只显示版本号，取自 package.json，保持单一来源。
 function resolveVersionBadge(): string {
-  let dateCn = ''
-  try {
-    const src = fs.readFileSync(path.resolve(__dirname, 'src/lib/changelog.ts'), 'utf-8')
-    const escaped = pkgVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const m = src.match(new RegExp(`version:\\s*"${escaped}",\\s*\\n?\\s*date:\\s*"([^"]+)"`))
-    if (m) dateCn = formatCnDate(m[1])
-  } catch {
-    // changelog 读不到时降级为只显示版本号，不影响构建。
-  }
-  return dateCn ? `v${pkgVersion} · ${dateCn}` : `v${pkgVersion}`
+  return `v${pkgVersion}`
 }
 
 // 读取源 home.html 并替换 {{VERSION_BADGE}} 占位，dev 中间件与 build 产物重写共用。

@@ -25,6 +25,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.8.10",
+        date: "2026-12",
+        highlights: [
+            "后台侧栏新增版本号入口：可查看当前版本并浏览历史版本发布的功能更新记录。",
+            "官网首页版本号改为构建期自动注入，与系统版本保持单一来源，不再手工维护。",
+        ],
+    },
+    {
+        version: "1.8.9",
+        date: "2026-12",
+        highlights: [
+            // TODO: 1.4.0 → 1.8.9 之间的发布功能点待补充，先占位保证版本号与日期正确。
+            "本版本功能点待补充。",
+        ],
+    },
+    {
         version: "1.4.0",
         date: "2026-12",
         highlights: [
