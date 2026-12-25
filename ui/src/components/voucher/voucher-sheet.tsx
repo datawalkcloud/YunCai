@@ -1971,12 +1971,11 @@ export default function VoucherSheet({
                 id: loadedId,
                 file,
             })
-            setAttachments((prev) => [...prev, created])
-            // 附单据张数随手同步，符合纸质凭证「附几张原始单据」的习惯。
-            setAttachmentCount((prev) => {
-                const n = Math.max(0, Number(prev) || 0)
-                return String(n + 1)
-            })
+            const nextAttachments = [...attachments, created]
+            setAttachments(nextAttachments)
+            // 附单据张数 = 附件影像实际张数（一个影像算一张），与后端同步口径一致，
+            // 直接设为总数而非在旧值上累加，避免「传 1 个附件、附单据变 2」。
+            setAttachmentCount(String(nextAttachments.length))
             message.success("附件已上传")
         } catch (e) {
             message.error(await apiErrorMessage(e, "附件上传失败"))
@@ -1993,9 +1992,11 @@ export default function VoucherSheet({
                 id: loadedId,
                 attachmentId,
             })
-            setAttachments((prev) => prev.filter((a) => a.id !== attachmentId))
-            // 与上传对称：服务端已同步附单据数，前端表单张数也要跟着减，避免用户随后保存又写回旧值。
-            setAttachmentCount((prev) => String(Math.max(0, (Number(prev) || 0) - 1)))
+            const nextAttachments = attachments.filter((a) => a.id !== attachmentId)
+            setAttachments(nextAttachments)
+            // 与上传对称：服务端已把附单据数同步为剩余附件数，前端表单也设为同一总数，
+            // 避免用户随后保存又写回旧值。
+            setAttachmentCount(String(nextAttachments.length))
             message.success("附件已删除")
         } catch (e) {
             message.error(await apiErrorMessage(e, "删除附件失败"))

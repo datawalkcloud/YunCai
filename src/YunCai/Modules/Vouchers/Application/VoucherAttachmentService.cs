@@ -64,9 +64,11 @@ namespace YunCai.Modules.Vouchers.Application
                 throw new VoucherException(ex.Message);
             }
 
+            // 附单据数 = 附件影像实际张数（一个影像算一张）。先取已落库张数，加上本次新增，
+            // 直接设为总数而非在旧值上累加，避免「传 1 个附件、附单据变 2」的双重计数。
+            var totalAfterAdd = await _attachmentRepository.CountByVoucherAsync(voucherId, cancellationToken) + 1;
             await _attachmentRepository.AddAsync(attachment, cancellationToken);
-            // 附单据数随手同步（与前端录入口径一致：一个影像算一张），不改变凭证的过账状态。
-            voucher.AdjustAttachmentCount(1);
+            voucher.SetAttachmentCount(totalAfterAdd);
             await _voucherRepository.SaveChangesAsync(cancellationToken);
 
             return VoucherAttachmentDto.FromDomain(
@@ -100,8 +102,10 @@ namespace YunCai.Modules.Vouchers.Application
                 return false;
             }
 
+            // 与上传对称：删除后附单据数 = 剩余附件张数，而非在旧值上递减。
+            var totalAfterDelete = await _attachmentRepository.CountByVoucherAsync(voucherId, cancellationToken) - 1;
             _attachmentRepository.Remove(attachment);
-            voucher.AdjustAttachmentCount(-1);
+            voucher.SetAttachmentCount(Math.Max(0, totalAfterDelete));
             await _voucherRepository.SaveChangesAsync(cancellationToken);
             return true;
         }

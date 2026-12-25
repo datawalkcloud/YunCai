@@ -26,6 +26,13 @@ namespace YunCai.Modules.Vouchers.Infrastructure
             return items.OrderBy(a => a.UploadedAt).ToList();
         }
 
+        public async Task<int> CountByVoucherAsync(Guid voucherId, CancellationToken cancellationToken = default)
+        {
+            return await _context.VoucherAttachments
+                .AsNoTracking()
+                .CountAsync(a => a.VoucherId == voucherId, cancellationToken);
+        }
+
         public Task<VoucherAttachment?> GetAsync(Guid voucherId, Guid attachmentId, CancellationToken cancellationToken = default)
         {
             return _context.VoucherAttachments

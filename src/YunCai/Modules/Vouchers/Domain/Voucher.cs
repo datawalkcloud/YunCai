@@ -252,10 +252,18 @@ namespace YunCai.Modules.Vouchers.Domain
         /// 调整附单据数（附件影像增删时同步）。影像不影响分录与过账状态，
         /// 因此正常凭证也可调用；只要求张数非负。
         /// </summary>
-        public void AdjustAttachmentCount(int delta)
+        /// <summary>
+        /// 将附单据数直接设为附件影像的实际张数（一个影像算一张）。
+        /// 附件增删后以此同步，避免在旧值上累加导致「传 1 个附件、附单据变 2」的双重计数。
+        /// </summary>
+        public void SetAttachmentCount(int count)
         {
-            // 历史数据可能存在「有附件影像但附单据数没同步」的情况，删除时按 0 兜底，避免卡住清理。
-            AttachmentCount = Math.Max(0, AttachmentCount + delta);
+            if (count < 0)
+            {
+                throw new ArgumentException("附单据数不能为负数。");
+            }
+
+            AttachmentCount = count;
         }
 
         /// <summary>

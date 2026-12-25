@@ -8,6 +8,9 @@ namespace YunCai.Modules.Vouchers.Domain
         /// <summary>列出某张凭证的全部附件元数据（不含文件内容）。</summary>
         Task<IReadOnlyList<VoucherAttachmentInfo>> ListByVoucherAsync(Guid voucherId, CancellationToken cancellationToken = default);
 
+        /// <summary>统计某张凭证已落库的附件张数（用于同步附单据数）。</summary>
+        Task<int> CountByVoucherAsync(Guid voucherId, CancellationToken cancellationToken = default);
+
         /// <summary>获取单个附件（含文件内容）。</summary>
         Task<VoucherAttachment?> GetAsync(Guid voucherId, Guid attachmentId, CancellationToken cancellationToken = default);
 
