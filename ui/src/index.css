@@ -319,6 +319,16 @@ html:not(.panel-framed) .pk-shell-sidebar {
 html:not(.panel-framed) .pk-shell-tabs {
   box-shadow: 0 3px 10px -4px rgba(15, 23, 42, 0.10);
 }
+/* 顶栏（WorkspaceTopBar）下沿：无框模式同样用向下柔影替代描边。抬高 stacking，让投影
+   压在侧栏/内容上沿之上（侧栏已是 z-index:1），否则会被其后绘制的色块盖住。 */
+html:not(.panel-framed) .pk-shell-header {
+  z-index: 2;
+  box-shadow: 0 2px 8px -4px rgba(15, 23, 42, 0.05);
+}
+/* 相邻页签之间：无框模式整条已改纯白，白页签贴白底无对比，故用一道极浅竖槽投影作分隔 */
+html:not(.panel-framed) .pk-tab:not(:last-child) {
+  box-shadow: inset -1px 0 2px -1px rgba(15, 23, 42, 0.14);
+}
 
 /* ==================================================================
  * 经典线框模式（「主题设置 → 风格」开关，落到 <html>.panel-framed）
@@ -332,7 +342,10 @@ html:not(.panel-framed) .pk-shell-tabs {
 .panel-framed .parking-shell {
   --pk-bg: #f3f5f9;
 }
-/* 壳层分隔线：侧栏右边 / 标题带下沿 / 页签条下沿 / 侧栏页脚上沿 */
+/* 壳层分隔线：顶栏下沿 / 侧栏右边 / 标题带下沿 / 页签条下沿 / 侧栏页脚上沿 */
+.panel-framed .pk-shell-header {
+  border-bottom: 1px solid var(--pk-border);
+}
 .panel-framed .pk-shell-sidebar {
   border-right: 1px solid var(--pk-border);
 }
@@ -342,6 +355,12 @@ html:not(.panel-framed) .pk-shell-tabs {
 }
 .panel-framed .pk-shell-tabs {
   border-bottom: 1px solid var(--pk-border);
+  /* 经典线框：条底覆回浅灰，让白色页签重新“浮起”，配合下面的竖线还原连排工具带 */
+  background: var(--pk-gray-bg);
+}
+/* 经典线框：相邻页签之间补回竖分隔线，还原连排工具带观感 */
+.panel-framed .pk-tab {
+  border-right: 1px solid var(--pk-border);
 }
 .panel-framed .pk-shell-foot {
   border-top: 1px solid var(--pk-border);

@@ -48,9 +48,9 @@ export function RouteTabs({ leading }: { leading?: ReactNode }) {
     }
 
     return (
-        // 页签条落在顶栏与内容区之间：白色页签 chip 贴在浅灰底上，本身已构成一条工具带；
-        // 切到「经典线框」风格时由 CSS 补回下边框，避免与顶栏/标题带叠出重复横线。
-        <div className="pk-shell-tabs flex h-8 shrink-0 items-center bg-(--pk-gray-bg)">
+        // 页签条落在顶栏与内容区之间。默认（极简无框）整条为纯白，页签间靠极浅竖槽分隔（见 index.css）；
+        // 切到「经典线框」风格时由 CSS 把条底覆回浅灰、页签改回「白底浮起 + 竖线」并补下边框，还原旧版观感。
+        <div className="pk-shell-tabs flex h-8 shrink-0 items-center bg-(--pk-surface)">
             {leading}
             {overflow && <ScrollArrow direction="left" onClick={() => scrollBy(-160)} />}
             <div
@@ -149,7 +149,9 @@ function TabChip({
         <div
             data-tab={tabKey ?? ""}
             className={cn(
-                "relative flex h-full shrink-0 items-center gap-1.5 border-r border-(--pk-border) bg-(--pk-surface) px-3.5 text-[12.5px] whitespace-nowrap",
+                // 相邻页签之间的分隔：经典线框用竖描边（见 index.css .panel-framed .pk-tab），
+                // 极简无框不画线，改由浅灰底透出的留白给边界（见 index.css html:not(.panel-framed) .pk-tab）。
+                "pk-tab relative flex h-full shrink-0 items-center gap-1.5 bg-(--pk-surface) px-3.5 text-[12.5px] whitespace-nowrap",
                 active ? "font-medium text-(--pk-brand-text)" : "text-(--pk-text) hover:text-(--pk-brand-text)",
             )}
         >

@@ -71,7 +71,9 @@ export function WorkspaceTopBar({ onOpenNav }: { onOpenNav: () => void }) {
     }, [category.label]);
 
     return (
-        <header className="relative shrink-0 border-b border-(--pk-border) bg-(--pk-surface)">
+        // 顶栏下沿的分界：经典线框（.panel-framed）用 1px 描边，极简无框用柔和投影（见 index.css .pk-shell-header），
+        // 这里不再写死 border-b，交由风格开关在 CSS 里切换，避免无框模式下「描边 + 阴影」叠加。
+        <header className="pk-shell-header relative shrink-0 bg-(--pk-surface)">
             <div className="flex h-[48px] items-center gap-2 px-2 md:gap-3 md:px-4">
                 <button
                     type="button"
