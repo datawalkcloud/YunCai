@@ -41,6 +41,7 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
             title="技术支持"
             open={open}
             onCancel={onClose}
+            width="min(600px, 92vw)"
             footer={
                 <div className="flex justify-end">
                     <Button type="primary" onClick={onClose}>
@@ -54,19 +55,19 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
                 {SUPPORT_CHANNELS.map((channel) => (
                     <div
                         key={channel.key}
-                        className="flex-1 rounded-lg border border-gray-200 p-4"
+                        className="min-w-0 flex-1 rounded-lg border border-gray-200 p-4"
                     >
                         <div className="flex items-center gap-2">
                             <span
-                                className="flex h-9 w-9 items-center justify-center rounded"
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded"
                                 style={{ background: channel.iconBg }}
                             >
                                 {channel.icon}
                             </span>
-                            <span className="text-sm text-gray-600">{channel.label}</span>
+                            <span className="min-w-0 text-sm text-gray-600">{channel.label}</span>
                         </div>
-                        <div className="mt-3 flex items-end justify-between gap-2">
-                            <span className="text-2xl font-semibold tracking-wide">
+                        <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
+                            <span className="min-w-0 text-2xl font-semibold tracking-wide">
                                 {channel.account}
                             </span>
                             <Button
