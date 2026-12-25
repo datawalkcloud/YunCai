@@ -1033,18 +1033,21 @@ export default function VoucherManagePage() {
             okText: "清空",
             okButtonProps: { danger: true },
             cancelText: "取消",
-            onOk: async () => {
-                try {
-                    await withStepUp((h) =>
-                        new VouchersApi(apiConfigWithHeaders(token, h)).accountsetsAccountSetIdVouchersRecycleBinDelete({
-                            accountSetId,
-                        }),
-                    )
-                    message.success("回收站已清空")
-                    void load()
-                } catch (err) {
-                    setError(await apiErrorMessage(err, "清空失败，请重试。"))
-                }
+            // 不返回 Promise：确认框立即关闭，避免与后续「高危操作身份确认」弹窗叠层遮挡。
+            onOk: () => {
+                void (async () => {
+                    try {
+                        await withStepUp((h) =>
+                            new VouchersApi(apiConfigWithHeaders(token, h)).accountsetsAccountSetIdVouchersRecycleBinDelete({
+                                accountSetId,
+                            }),
+                        )
+                        message.success("回收站已清空")
+                        void load()
+                    } catch (err) {
+                        setError(await apiErrorMessage(err, "清空失败，请重试。"))
+                    }
+                })()
             },
         })
     }
@@ -1281,7 +1284,9 @@ export default function VoucherManagePage() {
             okText: "删除",
             okButtonProps: { danger: true },
             cancelText: "取消",
-            onOk: async () => {
+            // 不返回 Promise：确认框立即关闭，避免与后续「高危操作身份确认」弹窗叠层遮挡。
+            onOk: () => {
+                void (async () => {
                 let done = 0
                 const failed: string[] = []
                 for (const id of ids) {
@@ -1308,6 +1313,7 @@ export default function VoucherManagePage() {
                     message.success(`已将 ${done} 张凭证移入回收站`)
                 }
                 void load()
+                })()
             },
         })
     }
@@ -1505,7 +1511,10 @@ export default function VoucherManagePage() {
             okText: "删除",
             okButtonProps: { danger: true },
             cancelText: "取消",
-            onOk: () => handleDelete(v),
+            // 不返回 Promise：确认框立即关闭，避免与后续「高危操作身份确认」弹窗叠层遮挡。
+            onOk: () => {
+                void handleDelete(v)
+            },
         })
     }
 
