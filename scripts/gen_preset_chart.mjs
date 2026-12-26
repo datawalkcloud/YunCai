@@ -3,8 +3,8 @@
 // 五套清单的数据快照都在 scripts/data/ 下，改清单就改 JSON 再重跑本脚本：
 //   preset_chart_enterprise.json   企业会计准则：原 DefaultChartOfAccounts 的 257 行快照（2001 版编码体系：权益 3xxx、成本 4xxx、损益 5xxx/6xxx）
 //   preset_chart_legacy.json      小企业会计准则：主流代账软件导出科目表（一级已与财会〔2011〕17 号附录逐条比对）
-//   preset_chart_2006.json         新会计准则（2006 年颁）：财会〔2006〕18 号附录 A 编码体系（权益 4xxx、成本 5xxx、损益 6xxx）
-//   preset_chart_current.json      企业会计准则（现行）：在 2006 科目表基础上补充新收入、新金融工具、新租赁准则科目及 2019 报表格式调整涉及科目
+//   preset_chart_2006.json         企业会计准则（2006 年颁）：财会〔2006〕18 号附录 A 编码体系（权益 4xxx、成本 5xxx、损益 6xxx）
+//   preset_chart_current.json      企业会计准则（2019 年）：在 2006 科目表基础上补充新收入、新金融工具、新租赁准则科目及 2019 报表格式调整涉及科目
 //   preset_chart_nonprofit.json    民间非营利组织会计制度：净资产 3xxx、收入 4xxx、费用 5xxx
 // 三份外部清单的原始形态是 xlsx（列：编码 / 名称 / 类别 / 余额方向 / 辅助核算类别 / 是否现金科目 / 状态 / 是否平行科目），
 // 快照只取前四列；辅助核算、现金科目标记、平行科目三列预置阶段不落库。
@@ -32,8 +32,8 @@ const CATEGORY_BY_TEXT = {
 const CHARTS = [
     { prop: 'Enterprise', standard: 'Enterprise', file: 'preset_chart_enterprise.json', cutpoints: [4, 7, 9], doc: '企业会计准则（预置沿用 2001 版《企业会计制度》编码体系），与新建账套生成的科目表一致。' },
     { prop: 'SmallBusiness', standard: 'SmallBusiness', file: 'preset_chart_legacy.json', cutpoints: [4, 6], doc: '小企业会计准则：一级科目照财政部财会〔2011〕17 号附录，明细科目取主流代账软件导出的既有账套。' },
-    { prop: 'NewEnterprise2006', standard: 'NewEnterprise2006', file: 'preset_chart_2006.json', cutpoints: [4, 6], doc: '新会计准则（2006 年颁）：财会〔2006〕18 号附录 A 的编码体系，权益 4xxx、成本 5xxx、损益 6xxx。' },
-    { prop: 'Current', standard: 'EnterpriseCurrent', file: 'preset_chart_current.json', cutpoints: [4, 6], doc: '企业会计准则（现行）：在 2006 年科目体系上补充新收入、新金融工具、新租赁准则科目及 2019 年一般企业财务报表格式涉及的科目。' },
+    { prop: 'NewEnterprise2006', standard: 'NewEnterprise2006', file: 'preset_chart_2006.json', cutpoints: [4, 6], doc: '企业会计准则（2006 年颁）：财会〔2006〕18 号附录 A 的编码体系，权益 4xxx、成本 5xxx、损益 6xxx。' },
+    { prop: 'Current', standard: 'EnterpriseCurrent', file: 'preset_chart_current.json', cutpoints: [4, 6], doc: '企业会计准则（2019 年）：在 2006 年科目体系上补充新收入、新金融工具、新租赁准则科目及 2019 年一般企业财务报表格式涉及的科目。' },
     { prop: 'NonProfit', standard: 'NonProfit', file: 'preset_chart_nonprofit.json', cutpoints: [4, 6], doc: '民间非营利组织会计制度（财会〔2004〕7 号）：净资产 3xxx、收入 4xxx、费用 5xxx。' },
     { prop: 'NonProfit2024', standard: 'NonProfit2024', file: 'preset_chart_nonprofit_2024.json', cutpoints: [4, 6], doc: '民间非营利组织会计制度（财会〔2024〕25 号）：管理费用 5301、筹资费用 5401，新增以前年度净资产调整、总部拨款收入、税金及附加、资产减值损失、所得税费用等科目。' },
 ];

@@ -154,7 +154,7 @@ public sealed class AccountSetsApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Update_EnterpriseToSmallBusiness_ReturnsBadRequestAndKeepsStandard()
+    public async Task Update_EnterpriseToSmallBusiness_Succeeds()
     {
         var id = await _h.CreateAccountSetAsync("企业准则账套");
 
@@ -167,8 +167,28 @@ public sealed class AccountSetsApiTests : IDisposable
             baseCurrency = "人民币",
         });
 
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var db = _h.NewContext();
+        Assert.Equal(AccountingStandard.SmallBusiness, db.AccountSets.Single(s => s.Id == id).Standard);
+    }
+
+    [Fact]
+    public async Task Update_UnsupportedStandard_ReturnsBadRequestAndKeepsStandard()
+    {
+        var id = await _h.CreateAccountSetAsync("非法准则账套");
+
+        var response = await _h.Client.PutAsJsonAsync($"/AccountSets/{id}", new
+        {
+            name = "非法准则账套",
+            companyName = "非法准则账套有限公司",
+            standard = 99,
+            taxpayerType = (int)TaxpayerType.General,
+            baseCurrency = "人民币",
+        });
+
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("不能切换", await response.Content.ReadAsStringAsync());
+        Assert.Contains("会计准则取值无效", await response.Content.ReadAsStringAsync());
 
         using var db = _h.NewContext();
         Assert.Equal(AccountingStandard.Enterprise, db.AccountSets.Single(s => s.Id == id).Standard);
@@ -192,6 +212,45 @@ public sealed class AccountSetsApiTests : IDisposable
 
         using var db = _h.NewContext();
         Assert.Equal(AccountingStandard.Enterprise, db.AccountSets.Single(s => s.Id == id).Standard);
+    }
+
+    [Fact]
+    public async Task Update_StandardChange_AddsMissingPresetAccounts()
+    {
+        var create = await _h.Client.PostAsJsonAsync("/AccountSets", new
+        {
+            name = "2006升2019准则账套",
+            companyName = "2006升2019准则账套有限公司",
+            standard = (int)AccountingStandard.NewEnterprise2006,
+            taxpayerType = (int)TaxpayerType.General,
+            baseCurrency = "人民币",
+            startYear = 2026,
+            startMonth = 1,
+            preset = true,
+        });
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var created = await create.Content.ReadFromJsonAsync<AccountSetModel>();
+
+        using (var before = _h.NewContext())
+        {
+            Assert.Equal(275, before.Accounts.Count(a => a.AccountSetId == created!.Id));
+        }
+
+        var update = await _h.Client.PutAsJsonAsync($"/AccountSets/{created!.Id}", new
+        {
+            name = "2006升2019准则账套",
+            companyName = "2006升2019准则账套有限公司",
+            standard = (int)AccountingStandard.EnterpriseCurrent,
+            taxpayerType = (int)TaxpayerType.General,
+            baseCurrency = "人民币",
+        });
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+
+        using var db = _h.NewContext();
+        Assert.Equal(311, db.Accounts.Count(a => a.AccountSetId == created.Id));
+        var contractAsset = db.Accounts.Single(a => a.AccountSetId == created.Id && a.Code == "1125");
+        Assert.Equal("合同资产", contractAsset.Name);
+        Assert.True(contractAsset.IsPreset);
     }
 
     private sealed record AccountSetModel(Guid Id, string Name, bool IsCurrent);

@@ -491,7 +491,7 @@ namespace YunCai.Modules.Accounting.Domain
         new Item("6000", "以前年度损益调整", 5, 1, ""),
         ];
 
-        /// <summary>新会计准则（2006 年颁）：财会〔2006〕18 号附录 A 的编码体系，权益 4xxx、成本 5xxx、损益 6xxx。</summary>
+        /// <summary>企业会计准则（2006 年颁）：财会〔2006〕18 号附录 A 的编码体系，权益 4xxx、成本 5xxx、损益 6xxx。</summary>
         public static IReadOnlyList<Item> NewEnterprise2006 { get; } =
         [
         new Item("1001", "库存现金", 1, 1, ""),
@@ -771,7 +771,7 @@ namespace YunCai.Modules.Accounting.Domain
         new Item("1623", "公益性生物资产", 1, 1, "", 1135),
         ];
 
-        /// <summary>企业会计准则（现行）：在 2006 年科目体系上补充新收入、新金融工具、新租赁准则科目及 2019 年一般企业财务报表格式涉及的科目。</summary>
+        /// <summary>企业会计准则（2019 年）：在 2006 年科目体系上补充新收入、新金融工具、新租赁准则科目及 2019 年一般企业财务报表格式涉及的科目。</summary>
         public static IReadOnlyList<Item> Current { get; } =
         [
         new Item("1001", "库存现金", 1, 1, ""),

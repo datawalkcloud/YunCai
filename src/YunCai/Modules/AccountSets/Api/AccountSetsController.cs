@@ -228,9 +228,10 @@ namespace YunCai.Modules.AccountSets.Api
                 }
             }
 
-            // 记录编码方案是否发生变更。
+            // 记录编码方案是否发生变更，以及会计准则是否发生变更（准则变更后需补齐新准则预置科目）。
             var schemeChanged = request.AccountCodingScheme is not null
                 && !string.Equals(request.AccountCodingScheme, accountSet.AccountCodingScheme, StringComparison.Ordinal);
+            var oldStandard = accountSet.Standard;
 
             try
             {
@@ -344,6 +345,14 @@ namespace YunCai.Modules.AccountSets.Api
                 }
 
                 await _context.SaveChangesAsync(cancellationToken);
+            }
+
+            // 切换会计准则：把新准则预置科目中账套缺少的科目补齐（已有科目与原编码保持不变）。
+            if (oldStandard != accountSet.Standard)
+            {
+                await Accounting.Application.AccountPresetSeeder.AddMissingAsync(
+                    accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme,
+                    _presetAccountRepository, _accountRepository, cancellationToken);
             }
 
             await _accountSetRepository.SaveChangesAsync(cancellationToken);

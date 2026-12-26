@@ -109,13 +109,11 @@ export interface AccountSetFieldsProps {
     errors: AccountSetErrors
     /** 编辑态：启用年月锁定，凭证字可改。 */
     editing: boolean
-    /** 准则只在账套还是小企业会计准则时可改：其余准则改准则等于重新建账。 */
-    standardLocked?: boolean
     onChange: <K extends keyof AccountSetForm>(key: K, value: AccountSetForm[K]) => void
 }
 
 /** 基本信息页。 */
-export function BasicInfoFields({ values, errors, editing, standardLocked, onChange }: AccountSetFieldsProps) {
+export function BasicInfoFields({ values, errors, editing, onChange }: AccountSetFieldsProps) {
     return (
         <div className="flex flex-col gap-5">
             {/* 新建态不填账套名称：提交时按「公司名称 + 启用年份」自动生成。 */}
@@ -164,11 +162,9 @@ export function BasicInfoFields({ values, errors, editing, standardLocked, onCha
                 htmlFor="account-set-standard"
                 required
                 tip={
-                    standardLocked
-                        ? "会计准则已锁定：企业会计准则不能退回小企业会计准则。"
-                        : editing
-                          ? "小企业会计准则可升级为企业会计准则，升级后不可退回；切换后需重新核对科目与报表。"
-                          : "决定建账预置的默认科目表与报表版式；企业会计准则沿用 2001 版九位编码，其余为八位。"
+                    editing
+                        ? "可切换为任一小企业、企业或民非准则；切换后报表版式与默认科目映射按新准则生效，并自动补齐新准则预置科目中缺少的科目，已有科目不替换。"
+                        : "决定建账预置的默认科目表与报表版式；企业会计准则（2001年）沿用九位编码，其余为八位。"
                 }
             >
                 <Select
@@ -176,7 +172,6 @@ export function BasicInfoFields({ values, errors, editing, standardLocked, onCha
                     className={FORM_CONTROL_W}
                     value={values.standard}
                     options={STANDARDS}
-                    disabled={standardLocked}
                     onChange={(v) => onChange("standard", v)}
                 />
             </Row>

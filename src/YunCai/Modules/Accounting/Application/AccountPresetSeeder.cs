@@ -75,6 +75,93 @@ namespace YunCai.Modules.Accounting.Application
             return created;
         }
 
+        /// <summary>
+        /// 切换会计准则后补齐新准则预置科目中缺少的科目：账套已有科目的编码（按当前编码方案对齐后）
+        /// 原样保留，仅把新准则清单里账套尚未存在的科目按清单层级挂到对应上级下。
+        /// 账套没有任何科目时不做补齐（由建账预置负责）。
+        /// </summary>
+        public static async Task<int> AddMissingAsync(
+            Guid accountSetId,
+            AccountingStandard standard,
+            string codingScheme,
+            IPresetAccountRepository presetRepository,
+            IAccountRepository accountRepository,
+            CancellationToken cancellationToken = default)
+        {
+            var existing = await accountRepository.GetAllAsync(accountSetId, cancellationToken);
+            if (existing.Count == 0)
+            {
+                return 0;
+            }
+
+            var preset = await presetRepository.GetByStandardAsync(standard, cancellationToken);
+            if (preset.Count == 0)
+            {
+                return 0;
+            }
+
+            var scheme = AccountSet.ParseCodingScheme(codingScheme);
+            var byCode = existing.ToDictionary(a => a.Code, StringComparer.Ordinal);
+            var usedCodes = new HashSet<string>(byCode.Keys, StringComparer.Ordinal);
+            var byOldCode = new Dictionary<string, Account>(StringComparer.Ordinal);
+            var newCodeByOldCode = new Dictionary<string, string>(StringComparer.Ordinal);
+            var created = 0;
+
+            foreach (var row in preset.OrderBy(r => r.Code.Length).ThenBy(r => r.OrderNo))
+            {
+                Account? parent = null;
+                string candidate;
+
+                if (row.ParentCode is { Length: > 0 } parentCode
+                    && byOldCode.TryGetValue(parentCode, out parent)
+                    && newCodeByOldCode.TryGetValue(parentCode, out var parentNewCode))
+                {
+                    var ownSegment = row.Code.StartsWith(parentCode, StringComparison.Ordinal)
+                        ? row.Code[parentCode.Length..]
+                        : row.Code;
+                    candidate = parentNewCode + AlignSegment(ownSegment, parent.Level + 1, scheme);
+                }
+                else
+                {
+                    candidate = AlignSegment(row.Code, 1, scheme);
+                }
+
+                // 对齐后的编码已存在（或账套里留有清单原码的旧科目）即视为已有该科目，原样保留。
+                if (byCode.TryGetValue(candidate, out var found)
+                    || byCode.TryGetValue(row.Code, out found))
+                {
+                    byOldCode[row.Code] = found;
+                    newCodeByOldCode[row.Code] = found.Code;
+                    continue;
+                }
+
+                var newCode = EnsureUnique(candidate, usedCodes);
+                Account account;
+                if (parent is not null)
+                {
+                    account = parent.AddChild(newCode, row.Name, row.Direction, isPreset: true);
+                }
+                else
+                {
+                    account = Account.CreateRoot(accountSetId, newCode, row.Name, row.Category, row.Direction, isPreset: true);
+                    account.SetCashAccount(Account.LooksLikeCashAccount(newCode));
+                }
+
+                byCode[newCode] = account;
+                byOldCode[row.Code] = account;
+                newCodeByOldCode[row.Code] = newCode;
+                await accountRepository.AddAsync(account, cancellationToken);
+                created++;
+            }
+
+            if (created > 0)
+            {
+                await accountRepository.SaveChangesAsync(cancellationToken);
+            }
+
+            return created;
+        }
+
         /// <summary>把本级片段对齐到新方案指定级次的位数：不足左侧补零，超出取末尾。</summary>
         private static string AlignSegment(string segment, int level, int[] scheme)
         {

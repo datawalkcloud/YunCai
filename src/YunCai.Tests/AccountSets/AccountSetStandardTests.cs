@@ -4,11 +4,21 @@ using Xunit;
 namespace YunCai.Tests.AccountSets;
 
 /// <summary>
-/// 可建账的会计准则：企业、小企业、民非、新会计准则（2006年颁）各有一套预置科目表；
-/// 已建账套只能从小企业准则单向升级为企业准则，其余切换要重新建账。
+/// 可建账的会计准则：企业、小企业、民非等六套准则各有预置科目表；
+/// 已建账套可在六套准则之间自由切换，切换只改准则本身，不自动替换既有科目与凭证。
 /// </summary>
 public static class AccountSetStandardTests
 {
+    private static readonly AccountingStandard[] AllStandards =
+    [
+        AccountingStandard.Enterprise,
+        AccountingStandard.SmallBusiness,
+        AccountingStandard.NonProfit,
+        AccountingStandard.NewEnterprise2006,
+        AccountingStandard.EnterpriseCurrent,
+        AccountingStandard.NonProfit2024,
+    ];
+
     private static AccountSet Create(AccountingStandard standard) =>
         AccountSet.Create(
             "测试账套",
@@ -41,69 +51,30 @@ public static class AccountSetStandardTests
     }
 
     [Fact]
-    public static void Small_business_can_upgrade_to_enterprise()
+    public static void Any_standard_can_switch_to_any_other()
     {
-        var set = Create(AccountingStandard.SmallBusiness);
+        foreach (var from in AllStandards)
+        {
+            foreach (var to in AllStandards)
+            {
+                var set = Create(from);
 
-        set.UpdateProfile("测试账套有限公司", AccountingStandard.Enterprise, TaxpayerType.General, "人民币");
+                set.UpdateProfile("测试账套有限公司", to, TaxpayerType.General, "人民币");
 
-        Assert.Equal(AccountingStandard.Enterprise, set.Standard);
+                Assert.Equal(to, set.Standard);
+            }
+        }
     }
 
     [Fact]
-    public static void Small_business_can_upgrade_to_current_enterprise()
-    {
-        // 小企业准则可升级为现行企业会计准则（2019 版报表格式），与升级到 2001/2006 企业准则同等处理。
-        var set = Create(AccountingStandard.SmallBusiness);
-
-        set.UpdateProfile("测试账套有限公司", AccountingStandard.EnterpriseCurrent, TaxpayerType.General, "人民币");
-
-        Assert.Equal(AccountingStandard.EnterpriseCurrent, set.Standard);
-    }
-
-    [Fact]
-    public static void Enterprise_current_cannot_switch_back_to_small_business()
-    {
-        // 现行准则账套不能退回小企业准则，只能重新建账。
-        var set = Create(AccountingStandard.EnterpriseCurrent);
-
-        var ex = Assert.Throws<ArgumentException>(() =>
-            set.UpdateProfile("测试账套有限公司", AccountingStandard.SmallBusiness, TaxpayerType.General, "人民币"));
-
-        Assert.Contains("重新建账", ex.Message);
-        Assert.Equal(AccountingStandard.EnterpriseCurrent, set.Standard);
-    }
-
-    [Fact]
-    public static void Enterprise_cannot_switch_back_to_small_business()
+    public static void UpdateProfile_rejects_unsupported_standard()
     {
         var set = Create(AccountingStandard.Enterprise);
 
         var ex = Assert.Throws<ArgumentException>(() =>
-            set.UpdateProfile("测试账套有限公司", AccountingStandard.SmallBusiness, TaxpayerType.General, "人民币"));
+            set.UpdateProfile("测试账套有限公司", (AccountingStandard)99, TaxpayerType.General, "人民币"));
 
-        Assert.Contains("不能切换", ex.Message);
+        Assert.Contains("会计准则取值无效", ex.Message);
         Assert.Equal(AccountingStandard.Enterprise, set.Standard);
-    }
-
-    [Theory]
-    [InlineData(AccountingStandard.NonProfit, AccountingStandard.Enterprise)]
-    [InlineData(AccountingStandard.NewEnterprise2006, AccountingStandard.Enterprise)]
-    [InlineData(AccountingStandard.Enterprise, AccountingStandard.NewEnterprise2006)]
-    [InlineData(AccountingStandard.EnterpriseCurrent, AccountingStandard.Enterprise)]
-    [InlineData(AccountingStandard.Enterprise, AccountingStandard.EnterpriseCurrent)]
-    [InlineData(AccountingStandard.NewEnterprise2006, AccountingStandard.EnterpriseCurrent)]
-    [InlineData(AccountingStandard.NonProfit, AccountingStandard.NonProfit2024)]
-    [InlineData(AccountingStandard.NonProfit2024, AccountingStandard.NonProfit)]
-    [InlineData(AccountingStandard.SmallBusiness, AccountingStandard.NonProfit2024)]
-    public static void Only_small_business_upgrade_is_allowed(AccountingStandard from, AccountingStandard to)
-    {
-        var set = Create(from);
-
-        var ex = Assert.Throws<ArgumentException>(() =>
-            set.UpdateProfile("测试账套有限公司", to, TaxpayerType.General, "人民币"));
-
-        Assert.Contains("重新建账", ex.Message);
-        Assert.Equal(from, set.Standard);
     }
 }

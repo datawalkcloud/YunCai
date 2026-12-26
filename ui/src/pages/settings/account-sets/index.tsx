@@ -255,8 +255,6 @@ export default function AccountSetsPage() {
         values: formValues,
         errors: formErrors,
         editing: !!editing,
-        // 只有小企业准则账套能切换（升级为企业准则）；企业准则与历史其他准则一律锁定。
-        standardLocked: !!editing && editing.standard !== 2,
         onChange: setFormValue,
     }
 

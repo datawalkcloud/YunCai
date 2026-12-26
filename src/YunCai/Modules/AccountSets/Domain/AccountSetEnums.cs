@@ -14,11 +14,11 @@ namespace YunCai.Modules.AccountSets.Domain
         /// <summary>民间非营利组织会计制度：净资产 3xxx、收入 4xxx、费用 5xxx。</summary>
         NonProfit = 3,
 
-        /// <summary>新会计准则（2006 年颁）：权益 4xxx、成本 5xxx、损益 6xxx，即财会〔2006〕18 号附录 A 的编码体系。</summary>
+        /// <summary>企业会计准则（2006 年颁）：权益 4xxx、成本 5xxx、损益 6xxx，即财会〔2006〕18 号附录 A 的编码体系。</summary>
         NewEnterprise2006 = 4,
 
         /// <summary>
-        /// 企业会计准则（现行）：在 2006 科目体系上纳入新收入、新金融工具、新租赁等修订科目，
+        /// 企业会计准则（2019 年）：在 2006 科目体系上纳入新收入、新金融工具、新租赁等修订科目，
         /// 报表按财会〔2019〕6 号一般企业财务报表格式列示。
         /// </summary>
         EnterpriseCurrent = 5,

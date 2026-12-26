@@ -389,6 +389,49 @@ public sealed class AccountPresetSeederTests : IDisposable
     }
 
     [Fact]
+    public async Task AddMissing_AfterStandardSwitch_AddsOnlyMissingPresetAccounts()
+    {
+        var accountSet = _db.AddAccountSet("切换准则账套", "4-3-2-2", standard: AccountingStandard.NewEnterprise2006);
+        await AccountPresetSeeder.SeedAsync(
+            accountSet.Id, accountSet.Standard, accountSet.AccountCodingScheme, _presets, _accounts);
+        _db.DetachAll();
+
+        var before = await _accounts.GetAllAsync(accountSet.Id);
+        Assert.Equal(275, before.Count);
+        var cashIdBefore = before.Single(a => a.Code == "1001").Id;
+
+        var created = await AccountPresetSeeder.AddMissingAsync(
+            accountSet.Id, AccountingStandard.EnterpriseCurrent, accountSet.AccountCodingScheme, _presets, _accounts);
+        _db.DetachAll();
+
+        Assert.True(created > 0);
+        var all = await _accounts.GetAllAsync(accountSet.Id);
+        Assert.Equal(311, all.Count);
+        Assert.Equal(cashIdBefore, all.Single(a => a.Code == "1001").Id);
+
+        // 2019 版新增的一级科目要补上。
+        var contractAsset = all.Single(a => a.Code == "1125");
+        Assert.Equal("合同资产", contractAsset.Name);
+        Assert.Equal(AccountCategory.Asset, contractAsset.Category);
+        Assert.Equal(BalanceDirection.Debit, contractAsset.Direction);
+        Assert.Equal(1, contractAsset.Level);
+        Assert.Null(contractAsset.ParentId);
+        Assert.True(contractAsset.IsPreset);
+
+        // 挂在已有上级下的新增明细科目，编码按账套编码方案对齐后挂到该上级下。
+        var creditParent = all.Single(a => a.Code == "1503");
+        var addedChild = all.Single(a => a.Name == "投资成本" && a.ParentId == creditParent.Id);
+        Assert.Equal("1503001", addedChild.Code);
+        Assert.Equal(2, addedChild.Level);
+        Assert.False(creditParent.IsLeaf);
+
+        // 再次切换/补齐是幂等的。
+        _db.DetachAll();
+        Assert.Equal(0, await AccountPresetSeeder.AddMissingAsync(
+            accountSet.Id, AccountingStandard.EnterpriseCurrent, accountSet.AccountCodingScheme, _presets, _accounts));
+    }
+
+    [Fact]
     public async Task Seed_PersistsAcrossDbContext_SoAccountsApiCanReadImmediately()
     {
         var accountSet = _db.AddAccountSet("企业账套", standard: AccountingStandard.Enterprise);
