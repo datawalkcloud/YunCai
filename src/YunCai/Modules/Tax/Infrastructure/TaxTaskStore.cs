@@ -26,7 +26,11 @@ namespace YunCai.Modules.Tax.Infrastructure
             _logger = logger;
         }
 
-        /// <summary>落一条任务记录；period 省略时取提交时所在的自然月。</summary>
+        /// <summary>
+        /// 落一条任务记录；period 省略时取提交时所在的自然月。
+        /// requestId 用于插件这类调用方自带标识的记录：直接作为台账主键，插入前按 ID 查重，
+        /// 重复请求不再落库；并发窗口靠数据库主键约束与下面的异常兜底挡住。
+        /// </summary>
         public async Task RecordAsync(
             TaxPortalSessionKey key,
             string userName,
@@ -35,24 +39,25 @@ namespace YunCai.Modules.Tax.Infrastructure
             string? suggestion,
             DateTimeOffset submittedAt,
             int? period = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            Guid? requestId = null)
         {
             var finishedAt = DateTimeOffset.UtcNow;
             var local = submittedAt.ToOffset(PortalOffset);
+            var periodValue = period ?? local.Year * 100 + local.Month;
+            var status = success ? TaxTaskStatus.Success : TaxTaskStatus.Failed;
             try
             {
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                if (requestId is { } id && await db.TaxTasks.AnyAsync(t => t.Id == id, cancellationToken))
+                {
+                    return;
+                }
+
                 db.TaxTasks.Add(new TaxTaskRecord(
-                    key.AccountSetId,
-                    key.UserId,
-                    userName,
-                    period ?? local.Year * 100 + local.Month,
-                    title,
-                    success ? TaxTaskStatus.Success : TaxTaskStatus.Failed,
-                    suggestion,
-                    submittedAt,
-                    finishedAt));
+                    key.AccountSetId, key.UserId, userName, periodValue, title, status,
+                    suggestion, submittedAt, finishedAt, requestId));
                 await db.SaveChangesAsync(cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -122,6 +127,85 @@ namespace YunCai.Modules.Tax.Infrastructure
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogWarning("[任务中心] 回填任务 {TaskId} 失败：{Message}", id, ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// 完税证明正式开具：以调用方派生的固定主键插入一行「进行中」台账并返回是否成功。
+        /// 主键由 (账套, 凭证号) 派生，同一凭证号换预览也撞同一主键，重复 / 并发插入直接返回 false，
+        /// 让上层失败关闭、绝不重复线上开具。凭证号与授权票据本身既不入库也不进日志。
+        /// </summary>
+        public async Task<bool> TryStartCertificateIssueAsync(
+            Guid id,
+            TaxPortalSessionKey key,
+            string userName,
+            string title,
+            DateTimeOffset submittedAt,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await using var scope = _scopeFactory.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                if (await db.TaxTasks.AnyAsync(t => t.Id == id, cancellationToken))
+                {
+                    return false;
+                }
+
+                var local = submittedAt.ToOffset(PortalOffset);
+                db.TaxTasks.Add(new TaxTaskRecord(
+                    key.AccountSetId,
+                    key.UserId,
+                    userName,
+                    local.Year * 100 + local.Month,
+                    title,
+                    TaxTaskStatus.Running,
+                    null,
+                    submittedAt,
+                    submittedAt,
+                    id));
+                await db.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning("[任务中心] 未能登记完税证明开具任务。");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 收口完税证明开具台账：按 (派生主键, 账套, 用户, 固定标题) 定位，仅「进行中」可回填终态；
+        /// 已是终态幂等返回 true，不回改其它状态，也不覆盖非本流程的行。写异常一律失败关闭返回 false。
+        /// </summary>
+        public async Task<bool> TryCompleteCertificateIssueAsync(
+            Guid id,
+            Guid accountSetId,
+            string userId,
+            string title,
+            bool success,
+            string? suggestion,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await using var scope = _scopeFactory.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var attempt = db.TaxTasks.Where(t => t.Id == id && t.AccountSetId == accountSetId &&
+                    t.UserId == userId && t.Title == title);
+                var status = success ? TaxTaskStatus.Success : TaxTaskStatus.Failed;
+                var finishedAt = DateTimeOffset.UtcNow;
+                var updated = await attempt.Where(t => t.Status == TaxTaskStatus.Running)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(t => t.Status, status)
+                        .SetProperty(t => t.Suggestion, suggestion)
+                        .SetProperty(t => t.FinishedAt, finishedAt), cancellationToken);
+                return updated != 0 || await attempt.AnyAsync(t => t.Status != TaxTaskStatus.Running, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning("[任务中心] 未能回填完税证明开具任务。");
+                return false;
             }
         }
 
@@ -223,7 +307,7 @@ namespace YunCai.Modules.Tax.Infrastructure
         {
             Key = task.Id.ToString("N"),
             Period = task.Period,
-            Title = task.Title,
+            Title = task.Title.StartsWith("浏览器开具完税证明 [", StringComparison.Ordinal) ? "浏览器开具完税证明" : task.Title,
             Status = task.Status switch
             {
                 TaxTaskStatus.Running => "running",

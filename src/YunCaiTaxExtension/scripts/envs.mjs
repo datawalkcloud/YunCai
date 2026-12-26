@@ -16,7 +16,7 @@ export const TAX_HOSTS = ['https://*.chinatax.gov.cn/*']
 export const ENVS = {
   dev: {
     name: 'dev',
-    version: '0.1.0',
+    version: '0.1.10',
     /** 后端 API 根地址。插件请求形如 `${apiBase}/TaxExtension/...`。 */
     apiBase: 'http://localhost:5271',
     /** 云财网页地址（弹窗「打开云财网页」用）。 */

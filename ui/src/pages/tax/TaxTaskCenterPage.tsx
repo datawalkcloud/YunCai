@@ -167,7 +167,7 @@ export function TaxTaskCenterPage() {
                     }}
                 />
                 <div className="mt-2 text-[12px] text-(--muted-foreground)">
-                    任务由服务器在税局侧执行，只登记实际办过的操作，不会预生成。
+                    此处记录浏览器插件的查询结果及服务器任务。申报和缴款结果请核对税局回执。
                 </div>
             </div>
         </Card>

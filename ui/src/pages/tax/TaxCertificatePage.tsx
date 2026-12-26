@@ -16,9 +16,12 @@ import { useNavigate } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
 import { StatusPill } from "@/components/page/status-pill";
-import { fetchTaxPayments, type TaxPaymentRow } from "@/lib/tax-portal";
+import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
+import type { TaxPaymentRow } from "@/lib/tax-portal";
+import { queryTaxPayments } from "@/lib/tax-browser-queries";
 
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
+import { ZhejiangCertificateIssue } from "./ZhejiangCertificateIssue";
 import { setPath } from "@/accountSets/url-id";
 
 type CertificateRow = TaxPaymentRow;
@@ -43,7 +46,18 @@ const columns: TableColumnsType<CertificateRow> = [
 ];
 
 export function TaxCertificatePage() {
+    const account = useCurrentAccountSet();
     const accountSetId = useCurrentAccountSetId() ?? "";
+    if (account?.taxRegion === "浙江省") {
+        const taxpayerNumber = account.taxpayerNumber?.trim().toUpperCase() ?? "";
+        return <ZhejiangCertificateIssue key={`${accountSetId}:${taxpayerNumber}`} accountSetId={accountSetId} taxpayerNumber={taxpayerNumber} />;
+    }
+    return <LegacyTaxCertificatePage />;
+}
+
+function LegacyTaxCertificatePage() {
+    const accountSetId = useCurrentAccountSetId() ?? "";
+    const queryAccount = useCurrentAccountSet();
     const navigate = useNavigate();
     const { message } = App.useApp();
     const { token } = useAuth();
@@ -67,11 +81,12 @@ export function TaxCertificatePage() {
             const id = ++requestId.current;
             setLoading(true);
             try {
-                const result = await fetchTaxPayments(
+                const result = await queryTaxPayments(
                     accountSetId,
                     token,
                     target[0].format("YYYY-MM-DD"),
                     target[1].format("YYYY-MM-DD"),
+                    queryAccount,
                 );
                 if (id !== requestId.current) return;
 
@@ -97,7 +112,7 @@ export function TaxCertificatePage() {
                 if (id === requestId.current) setLoading(false);
             }
         },
-        [accountSetId, token],
+        [accountSetId, queryAccount, token],
     );
 
     useEffect(() => {

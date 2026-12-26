@@ -46,6 +46,13 @@ export const TAX_REGIONS = [
     "深圳市",
 ]
 
+/** 只有已知的报税地区才用于选择省级通道。兼容早期账套保存的省市简称。 */
+export function matchTaxRegion(value?: string | null): string | undefined {
+    const text = value?.normalize("NFKC").replace(/\s/g, "");
+    if (!text) return undefined;
+    return TAX_REGIONS.find((region) => region === text || region.replace(/(?:省|市|自治区)$/, "") === text);
+}
+
 /** 登录方式：决定助手打开税局后停在哪个登录页签。只提供企业业务与代理业务两种。 */
 export const TAX_LOGIN_TYPES = ["企业业务登录", "代理业务登录"]
 

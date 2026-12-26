@@ -21,6 +21,82 @@ public sealed class TaxPortalGatewayApiTests : IDisposable
 
     public void Dispose() => _h.Dispose();
 
+    [Fact]
+    public async Task CertificateIssue_核对预览并授权_同一原凭证只允许开具一次()
+    {
+        const string taxpayerNumber = "000000000000000001";
+        const string voucherNo = "000000000000000123";
+        var accountSetId = await _h.CreateAccountSetAsync("完税证明授权测试");
+        using (var db = _h.NewContext())
+        {
+            var account = db.AccountSets.Single(item => item.Id == accountSetId);
+            account.UpdateTaxInfo(taxpayerNumber, 13m, 25m);
+            account.UpdateTaxLoginInfo("浙江省", null, null, null, null);
+            await db.SaveChangesAsync();
+        }
+
+        var path = $"/TaxPortal/{accountSetId}/certificates/issue-grant";
+        var previewId = Guid.NewGuid();
+        using var plain = _h.Factory.CreateAuthenticatedClient();
+        var unconfirmed = await plain.PostAsJsonAsync(path, new { previewId, voucherNo });
+        Assert.Equal((HttpStatusCode)428, unconfirmed.StatusCode);
+
+        async Task<string> IssueGrant(Guid id)
+        {
+            var response = await _h.Client.PostAsJsonAsync(path, new { previewId = id, voucherNo });
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<YunCai.Modules.Tax.Api.TaxCertificateIssueGrantDto>())!.Grant;
+        }
+
+        using var browser = _h.Factory.CreateClient();
+        const string consumePath = "/TaxPortal/certificates/consume-issue-grant";
+        const string completePath = "/TaxPortal/certificates/complete-issue-grant";
+        var request = new { previewId, voucherNo, taxpayerNumber, grant = await IssueGrant(previewId), succeeded = true };
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await browser.PostAsJsonAsync(consumePath, request with { voucherNo = "000000000000000124" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await browser.PostAsJsonAsync(consumePath, request)).StatusCode);
+        var retryPreviewId = Guid.NewGuid();
+        var retry = request with { previewId = retryPreviewId, grant = await IssueGrant(retryPreviewId) };
+        Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync(consumePath, retry)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync(completePath, retry)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await browser.PostAsJsonAsync(completePath, request)).StatusCode);
+
+        var tasks = await _h.Client.GetFromJsonAsync<TaxTasksResultDto>($"/TaxPortal/{accountSetId}/tasks");
+        var record = Assert.Single(tasks!.Rows);
+        Assert.Equal("浏览器开具完税证明", record.Title);
+        Assert.Equal("success", record.Status);
+    }
+
+    [Fact]
+    public async Task BrowserQuery_重复回报_仅保存本账套一条查询任务()
+    {
+        var accountSetId = await _h.CreateAccountSetAsync("浏览器税局查询");
+        var path = $"/TaxPortal/{accountSetId}/tasks/browser-query";
+        var requestId = Guid.NewGuid();
+        var request = new { requestId, operation = "declarations", succeeded = true, elapsedMs = 100 };
+        Assert.Equal(HttpStatusCode.NoContent, (await _h.Client.PostAsJsonAsync(path, request)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _h.Client.PostAsJsonAsync(path, request with { succeeded = false })).StatusCode);
+
+        using var db = _h.NewContext();
+        var record = Assert.Single(db.TaxTasks.Where(task => task.AccountSetId == accountSetId));
+        Assert.Equal(requestId, record.Id);
+        Assert.Equal("浏览器查询申报记录", record.Title);
+        Assert.Equal("Success", record.Status.ToString());
+        Assert.Equal(ApiHarness.TokenDisplayName, record.UserName);
+    }
+
+    [Fact]
+    public async Task BrowserQuery_账套不存在_不登记任务()
+    {
+        var accountSetId = Guid.NewGuid();
+        var request = new { requestId = Guid.NewGuid(), operation = "certificates", succeeded = true, elapsedMs = 100 };
+        var reply = await _h.Client.PostAsJsonAsync($"/TaxPortal/{accountSetId}/tasks/browser-query", request);
+        Assert.Equal(HttpStatusCode.NotFound, reply.StatusCode);
+
+        using var db = _h.NewContext();
+        Assert.DoesNotContain(db.TaxTasks, task => task.AccountSetId == accountSetId);
+    }
+
     // —— 内部回写接口的密钥闸门 ——
 
     [Fact]

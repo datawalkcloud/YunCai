@@ -5,7 +5,7 @@
  * 认定信息由服务器的税局会话读取（需先在「一键登录税局」完成登录），页面不再使用演示数据；
  * 新增 / 删除只改本页内存，刷新后以税局核定为准。
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Card, App, Button, DatePicker, Form, Input, Modal, Select, Table, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
 import { BookIcon, ErrorCircleFilledIcon, LoginIcon, AddIcon, HelpCircleIcon } from "tdesign-icons-react";
@@ -13,7 +13,9 @@ import dayjs, { type Dayjs } from "dayjs";
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { useAuth } from "@/auth/AuthContext";
-import { fetchTaxKinds, type TaxKindRow as ApiTaxKindRow } from "@/lib/tax-portal";
+import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
+import { queryTaxKinds } from "@/lib/tax-browser-queries";
+import type { TaxKindRow as ApiTaxKindRow } from "@/lib/tax-portal";
 
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
 
@@ -91,6 +93,7 @@ const itemColumns: TableColumnsType<TaxItem> = [
 export function TaxKindsPage() {
     const { message, modal } = App.useApp();
     const accountSetId = useCurrentAccountSetId();
+    const account = useCurrentAccountSet();
     const { token } = useAuth();
     const [rows, setRows] = useState<TaxKindRow[]>([]);
     const [levyType, setLevyType] = useState("");
@@ -101,12 +104,15 @@ export function TaxKindsPage() {
     const [detail, setDetail] = useState<TaxKindRow | null>(null);
     const [addOpen, setAddOpen] = useState(false);
     const [form] = Form.useForm<AddFormValues>();
+    const requestId = useRef(0);
 
     const refreshTaxKinds = useCallback(async (silent = false) => {
         if (!accountSetId) return;
+        const id = ++requestId.current;
         setRefreshing(true);
         try {
-            const result = await fetchTaxKinds(accountSetId, token);
+            const result = await queryTaxKinds(accountSetId, token, account);
+            if (id !== requestId.current) return;
             if (result.needLogin) {
                 // 税局登录态缺失或过期：只在用户主动点「更新」时弹登录框，进页面只标注未登录，登录要用户明确点击。
                 setRows([]);
@@ -123,11 +129,14 @@ export function TaxKindsPage() {
             setSelectedKeys([]);
             setNeedLogin(false);
             if (next.length > 0) {
-                message.success(`已更新税费种认定信息，共 ${next.length} 条。`);
+                message.success(result.sourceRowCount === undefined
+                    ? `已更新税费种认定信息，共 ${next.length} 条。`
+                    : `税局返回 ${result.sourceRowCount} 条认定明细，合并为 ${next.length} 条税费种。`);
             } else {
                 message.info(result.message || "税局没有返回税费种认定信息。");
             }
         } catch (err) {
+            if (id !== requestId.current) return;
             const text = err instanceof Error && err.message ? err.message : "获取税费种认定信息失败，请稍后重试。";
             if (text.includes("尚未登录")) {
                 setNeedLogin(true);
@@ -137,9 +146,9 @@ export function TaxKindsPage() {
                 message.warning(text);
             }
         } finally {
-            setRefreshing(false);
+            if (id === requestId.current) setRefreshing(false);
         }
-    }, [accountSetId, message, token]);
+    }, [account, accountSetId, message, token]);
 
     useEffect(() => {
         void refreshTaxKinds(true);
@@ -202,7 +211,7 @@ export function TaxKindsPage() {
                 </span>
             ),
         },
-        { title: "申报种类", dataIndex: "declareKind", key: "declareKind", width: 340 },
+        { title: "申报种类", dataIndex: "declareKind", key: "declareKind", width: 340, render: (value: string) => value || "—" },
         { title: "申报期限", dataIndex: "period", key: "period", width: 120 },
         {
             title: (

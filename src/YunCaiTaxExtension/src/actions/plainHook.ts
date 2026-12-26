@@ -58,12 +58,15 @@ const MAX_ROWS = 40
 const MAX_BODY_CHARS = 400000
 
 // 已装过就不再装：重复包装 JSON.parse 会让同一份报文重复入缓冲，也会拖慢页面。
-if (!window.__yuncaiPlain) {
+const zhejiangInvoiceQuery = location.origin === 'https://dppt.zhejiang.chinatax.gov.cn:8443' &&
+  location.pathname.replace(/\/$/, '') === '/invoice-query/invoice-query'
+if (!window.__yuncaiPlain && !zhejiangInvoiceQuery) {
   const P: PlainBuffer = { rows: [], parseCalls: 0, big: 0, dupes: 0, installedAt: Date.now() }
   window.__yuncaiPlain = P
 
   // 原始 JSON.parse 必须在改写之前取出来，否则 noteText() 里会无限递归。
   const raw = JSON.parse
+  const minLength = 120
 
   /** 正文指纹：地址 + 长度 + 首尾片段。用首尾片段而不是全文哈希，避免每条报文都扫一遍。 */
   const fingerprint = (url: string, len: number, body: string) =>
@@ -81,7 +84,7 @@ if (!window.__yuncaiPlain) {
    */
   const noteText = (url: string, text: unknown) => {
     P.parseCalls += 1
-    if (typeof text !== 'string' || text.length < 120) return
+    if (typeof text !== 'string' || text.length < minLength) return
     const c = text.charAt(0)
     if (c !== '{' && c !== '[') return
     P.big += 1
@@ -120,7 +123,7 @@ if (!window.__yuncaiPlain) {
     } catch {
       return
     }
-    if (!text || text.length < 120) return
+    if (!text || text.length < minLength) return
     P.parseCalls += 1
     P.big += 1
     if (text.length > 60000) return

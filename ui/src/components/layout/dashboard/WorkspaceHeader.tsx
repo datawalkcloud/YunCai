@@ -260,7 +260,7 @@ function TaxPeriodPicker() {
                     format="YYYY年M月"
                     suffixIcon={null}
                     onChange={(value) => {
-                        if (value) setTaxPeriod(makePeriod(value.year(), value.month() + 1));
+                        if (value) setTaxPeriod(accountSetId, makePeriod(value.year(), value.month() + 1));
                     }}
                 />
                 <Tooltip title="默认按税费种认定里主税种的申报期限推算：按月申报取上月，按季申报取上一季度末月。认定可在【税费种管理】更新，也可以在这里直接改月份。">

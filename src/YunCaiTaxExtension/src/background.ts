@@ -8,6 +8,15 @@
  * 真机取数（hook fetch/XHR/JSON.parse 拿明文报文）要在税局环境验证，本轮 P1 用 probe
  * 读 DOM 作为执行动作，验证的是「票据→token→任务→回传」这条通信链路是否打通。
  */
+import { DECLARATION_TODOS_MESSAGE, handleDeclarationTodos } from './declarationTodoBridge'
+import type { DeclarationTodoReply } from './actions/declarationTodos'
+import type { CorrectionListReply } from './actions/correctionList'
+import { DECLARATION_CORRECTION_MESSAGE, handleDeclarationCorrection } from './declarationCorrectionBridge'
+import { ENTERPRISE_QUERY_MESSAGE, handleEnterpriseQuery, type EnterpriseQueryReply } from './enterpriseQueryBridge'
+import { CERTIFICATE_ISSUE_MESSAGE, handleCertificateIssue, type CertificateIssueReply } from './certificateIssueBridge'
+import { INVOICE_FETCH_MESSAGE, LEGACY_INVOICE_FETCH_MESSAGE, handleInvoiceFetch, type InvoiceFetchReply } from './invoiceFetchBridge'
+import { restoreSiteBridge } from './restoreSiteBridge'
+import { isTemporaryTaxTab } from './zhejiangPortalTabs'
 import { MESSAGE } from './types'
 import type { PollTask, SessionToken } from './apiClient'
 import {
@@ -48,6 +57,8 @@ import { DEFAULT_API_BASE, IS_DEV, LOCAL_TEST_PAGE } from './config'
 
 let seq = 0
 const nextTaskId = () => `p0-${Date.now()}-${++seq}`
+const LEGACY_INVOICE_TASK_KIND = 6
+const LEGACY_INVOICE_HINT = '当前插件的一键取票使用接口查询，请刷新新版云财后重新发起。'
 
 /** 收 content script 转发回来的结果，投给对应的等待者。 */
 const waiters = new Map<string, (result: ProbeResult) => void>()
@@ -117,6 +128,7 @@ async function installPlainHook(tabId: number): Promise<void> {
 
 chrome.runtime.onInstalled.addListener(() => {
   void registerPlainHook()
+  void restoreSiteBridge().catch(() => console.warn('[云财] 未能恢复已打开页面的插件连接。'))
 })
 
 chrome.runtime.onStartup.addListener(() => {
@@ -130,11 +142,47 @@ void registerPlainHook()
 chrome.runtime.onMessageExternal.addListener(
   (
     message: unknown,
-    _sender: chrome.runtime.MessageSender,
-    sendResponse: (reply: ProbeReply | StartReply) => void,
+    sender: chrome.runtime.MessageSender,
+    sendResponse: (reply: ProbeReply | StartReply | DeclarationTodoReply | EnterpriseQueryReply | CertificateIssueReply | CorrectionListReply | InvoiceFetchReply) => void,
   ) => {
     if (!message || typeof message !== 'object') return false
     const request = message as { type?: string }
+    if (request.type === 'YUNCAI_INVOICE_FETCH_V1' || request.type === 'YUNCAI_INVOICE_FLOW') {
+      sendResponse({ ok: false, error: LEGACY_INVOICE_HINT })
+      return false
+    }
+    if (request.type === INVOICE_FETCH_MESSAGE || request.type === LEGACY_INVOICE_FETCH_MESSAGE) {
+      void handleInvoiceFetch(message, sender)
+        .then(sendResponse)
+        .catch(() => sendResponse({ ok: false, error: '浏览器取票中断，请确认税局已登录后重试。' }))
+      return true
+    }
+    if (request.type === DECLARATION_CORRECTION_MESSAGE) {
+      void handleDeclarationCorrection(message, sender)
+        .then(sendResponse)
+        .catch(() => sendResponse({ ok: false, error: '税局更正与作废页面连接中断，请重新同步。' }))
+      return true
+    }
+    if (request.type === CERTIFICATE_ISSUE_MESSAGE) {
+      void handleCertificateIssue(message, sender)
+        .then(sendResponse)
+        .catch(() => sendResponse({ ok: false, error: '完税证明流程中断，请先核对税局开具记录。' }))
+      return true
+    }
+    if (request.type === ENTERPRISE_QUERY_MESSAGE) {
+      const query = message as { kind?: unknown; taxpayerNumber?: unknown; from?: unknown; to?: unknown }
+      void handleEnterpriseQuery(query, sender)
+        .then(sendResponse)
+        .catch(() => sendResponse({ ok: false, error: '无法读取税局查询结果，请确认页面已登录并重试。' }))
+      return true
+    }
+    if (request.type === DECLARATION_TODOS_MESSAGE) {
+      const todoRequest = message as { taxpayerNumber?: unknown }
+      void handleDeclarationTodos(todoRequest, sender)
+        .then(sendResponse)
+        .catch(() => sendResponse({ ok: false, error: '无法读取浙江税局首页，请确认已登录并重新同步。' }))
+      return true
+    }
     if (request.type === MESSAGE.start) {
       void runSession(message as StartRequest)
         .then(sendResponse)
@@ -322,6 +370,14 @@ async function executeTasks(
   let processed = 0
   for (const task of tasks) {
     try {
+      if (task.kind === LEGACY_INVOICE_TASK_KIND) {
+        await submitResult(baseUrl, task.taskId, {
+          token: session.token, idempotencyKey: task.idempotencyKey,
+          success: false, suggestion: LEGACY_INVOICE_HINT,
+        })
+        processed += 1
+        continue
+      }
       await reportProgress(baseUrl, session.token, task.taskId, '插件已领取，准备读取税局页面')
 
       // ① 环境没准备好：没有税局页面就自动开一个，任务转入等待，不算失败。
@@ -449,8 +505,8 @@ async function heartbeat(baseUrl: string, session: SessionToken): Promise<void> 
  * 触发点是 chrome.tabs.onUpdated——它会唤醒 service worker，
  * 因此不必额外申请 alarms 权限（商店审核会逐条核对权限清单，能少一条是一条）。
  */
-chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
-  if (changeInfo.status !== 'complete') return
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.status !== 'complete' || isTemporaryTaxTab(tabId)) return
   if (!isTaxPage(tab.url)) return
   void resumeWaitingTasks()
 })

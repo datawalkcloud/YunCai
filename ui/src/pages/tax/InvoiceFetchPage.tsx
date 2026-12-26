@@ -5,9 +5,7 @@
  * 销项按开票日期归属期间，统计正常与红冲份数；进项按认证时登记的税款所属期
  * （未登记则按认证日期，税局取票的发票按开票日期）归属期间，展示认证份数 / 金额 / 有效抵扣税额，
  * 有效抵扣税额取发票合计税额。进项统计表与进项页签同源，按附表二抵扣类型归集份数 / 金额 / 税额。
- * 状态条跟随服务器上的税局登录态：登录有效显示「已登录」，失效时可就地补一次短信验证码。
- * 「一键取票」由服务器上的无头浏览器登录税局查询发票并落库，页面只展示取票结果；
- * 未登录时点击会先弹登录提示。
+ * 浙江账套使用浏览器税局会话，从全量发票查询读取所选期间的销项和进项。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
@@ -17,14 +15,16 @@ import { HelpCircleIcon, RefreshIcon } from "tdesign-icons-react";
 import { useNavigate } from "react-router";
 
 import type { InvoiceDto } from "@/apis-gen";
-import { InvoicesApi } from "@/apis-gen";
+import { InvoicesApi, TaxPortalApi } from "@/apis-gen";
+import { fetchMyPermissions } from "@/api/security";
 import type { AccountingPeriod } from "@/accountSets/useCurrentAccountSet";
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import { useAuth } from "@/auth/AuthContext";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
 import { resumeTaxPortalLogin, syncTaxInvoices } from "@/lib/tax-portal";
 import { describeChannel, probeExtension, resolveTaxChannel, type ExtensionPresence } from "@/lib/tax-extension";
-import { browserInvoicesViaPlugin, startInvoiceFlowViaExtension, waitInvoiceFlowDone } from "@/lib/plugin-bridge";
+import { matchTaxRegion } from "@/lib/tax-regions";
+import { browserInvoicesViaPlugin, fetchZhejiangInvoicesViaPlugin, startInvoiceFlowViaExtension, waitInvoiceFlowDone } from "@/lib/plugin-bridge";
 import { AMOUNT_COL } from "@/components/page/styles";
 import { cn } from "@/lib/utils";
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
@@ -267,7 +267,18 @@ const belongsToPeriod = (invoice: InvoiceDto, period: AccountingPeriod) => {
 export function InvoiceFetchPage() {
     const period = useTaxPeriod();
     const accountSetId = useCurrentAccountSetId() ?? "";
+    return <InvoiceFetchContent key={`${accountSetId}:${period.startDate}:${period.endDate}`} accountSetId={accountSetId} period={period} />;
+}
+
+function InvoiceFetchContent({ accountSetId, period }: { accountSetId: string; period: AccountingPeriod }) {
     const accountSet = useCurrentAccountSet();
+    const taxRegion = matchTaxRegion(accountSet?.taxRegion);
+    // 地区缺省时也使用浙江页面取票，由插件核对浙江税局当前纳税人与账套。
+    const browserOnly = taxRegion === undefined || taxRegion === "浙江省";
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(new Date());
+    const [invoiceStart, setInvoiceStart] = useState(period.startDate);
+    const [invoiceEnd, setInvoiceEnd] = useState(period.endDate > today ? today : period.endDate);
+    const [fetchProgress, setFetchProgress] = useState({ current: 0, total: 0 });
     const navigate = useNavigate();
     const { token } = useAuth();
     const { message } = App.useApp();
@@ -280,6 +291,8 @@ export function InvoiceFetchPage() {
     const viaPlugin = resolveTaxChannel(plugin, "invoices") === "extension";
 
     const [tab, setTab] = useState<TabKey>("sales");
+    const invoiceDirection = tab === "sales" ? 1 : 2;
+    const invoiceDirectionLabel = invoiceDirection === 1 ? "销项" : "进项";
     const [sales, setSales] = useState<InvoiceDto[]>([]);
     const [purchase, setPurchase] = useState<InvoiceDto[]>([]);
     const [loading, setLoading] = useState(true);
@@ -291,9 +304,12 @@ export function InvoiceFetchPage() {
     const [syncing, setSyncing] = useState(false);
     /** 同步锁：React state 更新是异步的，连续点击时只允许第一下真正发起取票。 */
     const fetchLockRef = useRef(false);
+    const invoiceRequest = useRef<AbortController | null>(null);
+
+    useEffect(() => () => invoiceRequest.current?.abort(), []);
 
     useEffect(() => {
-        if (!accountSetId || !token) return;
+        if (!accountSetId || !token || browserOnly) return;
         let cancelled = false;
         void resumeTaxPortalLogin(accountSetId, token)
             .then((result) => {
@@ -305,7 +321,7 @@ export function InvoiceFetchPage() {
         return () => {
             cancelled = true;
         };
-    }, [accountSetId, token]);
+    }, [accountSetId, browserOnly, token]);
 
     const reload = useCallback(async () => {
         if (!accountSetId) {
@@ -587,6 +603,64 @@ export function InvoiceFetchPage() {
     };
 
     const runFetchInvoices = async () => {
+        if (!accountSet) {
+            message.info("账套资料正在加载，请稍后重试。");
+            return;
+        }
+        if (browserOnly) {
+            if (!token) {
+                message.warning("请先登录云财。");
+                return;
+            }
+            const taxpayerNumber = accountSet.taxpayerNumber?.trim().toUpperCase() ?? "";
+            if (!/^[0-9A-Z]{18}$/.test(taxpayerNumber)) {
+                message.warning("请先在当前账套维护 18 位纳税人识别号。");
+                return;
+            }
+            if (!invoiceStart || !invoiceEnd || invoiceEnd < invoiceStart || invoiceEnd > today) {
+                message.info("请选择有效且不晚于今天的开票起止日期。");
+                return;
+            }
+            const request = new AbortController();
+            invoiceRequest.current = request;
+            setSyncing(true);
+            try {
+                const access = await fetchMyPermissions(accountSetId, token);
+                request.signal.throwIfAborted();
+                if (!access.isAdmin && !access.permissions.includes("tax.edit")) {
+                    message.error("当前用户没有此账套的一键取票权限。");
+                    return;
+                }
+                const start = invoiceStart;
+                const end = invoiceEnd;
+                const rows = await fetchZhejiangInvoicesViaPlugin({ taxpayerNumber, start, end, direction: invoiceDirection }, request.signal,
+                    (current, total) => setFetchProgress({ current, total }));
+                request.signal.throwIfAborted();
+                if (!rows.length) {
+                    message.info(`税局确认所选期间没有${invoiceDirectionLabel}发票。`);
+                    return;
+                }
+                const result = await new TaxPortalApi(apiConfig(token)).taxPortalAccountSetIdInvoicesImportFromExtensionPost(
+                    { accountSetId, taxInvoiceExtensionImportRequest: { start, end, rows } },
+                    { signal: request.signal },
+                );
+                if (!request.signal.aborted) {
+                    message.success(`已取回 ${result.fetched ?? rows.length} 张发票，新增 ${result.imported ?? 0} 张，跳过 ${result.skipped ?? 0} 张。`);
+                    if (result.warnings?.length) message.warning(result.warnings.slice(0, 3).join("；"));
+                    await reload();
+                }
+            } catch (err) {
+                if (!request.signal.aborted) message.error(await apiErrorMessage(err, "一键取票失败，请稍后重试。"));
+            } finally {
+                invoiceRequest.current = null;
+                if (!request.signal.aborted) {
+                    setFetchProgress({ current: 0, total: 0 });
+                    setSyncing(false);
+                }
+            }
+            return;
+        }
+
         // 主通道：浏览器插件——在用户已登录的数电发票平台里查全量发票、解析后交主 API 落库。
         if (viaPlugin) {
             // 方向由票头 Gjbq（查询类型 取得/开具）决定，纳税人识别号仅作可选兜底。
@@ -594,7 +668,11 @@ export function InvoiceFetchPage() {
             setSyncing(true);
             try {
                 // 新版插件：由插件在页面上浮动引导（未登录先登录 → 询问日期区间 → 自动分批取票/导入/加附件）。
-                const started = await startInvoiceFlowViaExtension(plugin!, accountSetId, token, { taxpayerNumber });
+                const started = await startInvoiceFlowViaExtension(plugin!, accountSetId, token, {
+                    taxpayerNumber,
+                    province: taxRegion,
+                    directions: [invoiceDirection],
+                });
                 if (started.resumed && started.flowId) {
                     // 插件侧已有流程在跑（重复点击 / 多标签触发）：不新开流程，提示查看已聚焦的引导浮层。
                     message.info("一键取票流程正在进行中，请查看页面右上角的引导浮层。");
@@ -739,7 +817,30 @@ export function InvoiceFetchPage() {
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2 py-3">
-                    <PortalState state={portalState} onVerify={() => setLoginOpen(true)} />
+                    {browserOnly ? (
+                        <span className="flex flex-wrap items-center gap-2 text-[13px] text-(--muted-foreground)">
+                            <label className="flex items-center gap-1">
+                                开票日期
+                                <input aria-label="开票起始日期" type="date" className="rounded border px-1"
+                                    value={invoiceStart} max={invoiceEnd || today} disabled={syncing}
+                                    onChange={(event) => setInvoiceStart(event.target.value)} />
+                            </label>
+                            <span>至</span>
+                            <input aria-label="开票截止日期" type="date" className="rounded border px-1"
+                                value={invoiceEnd} min={invoiceStart} max={today} disabled={syncing}
+                                onChange={(event) => setInvoiceEnd(event.target.value)} />
+                            {syncing && (
+                                <span role="status">{fetchProgress.total > 1
+                                    ? "正在查询第 " + fetchProgress.current + " / " + fetchProgress.total + " 段"
+                                    : "正在查询发票…"}</span>
+                            )}
+                            <Typography.Link href="https://etax.zhejiang.chinatax.gov.cn:8443/loginb/" target="_blank" rel="noopener noreferrer">
+                                登录电子税务局
+                            </Typography.Link>
+                        </span>
+                    ) : viaPlugin ? (
+                        <span className="text-[13px] text-(--muted-foreground)">取票使用当前浏览器的税局会话</span>
+                    ) : <PortalState state={portalState} onVerify={() => setLoginOpen(true)} />}
                     <div className="ml-auto flex flex-wrap items-center gap-2">
                         <Button
                             onClick={() => navigate(setPath(accountSetId, `/invoices/${tab === "sales" ? "sales" : "purchase"}`))}
@@ -748,7 +849,9 @@ export function InvoiceFetchPage() {
                         </Button>
                         <Tooltip
                             title={
-                                viaPlugin
+                                browserOnly
+                                    ? `从当前浏览器的浙江电子税务局获取所选期间的${invoiceDirectionLabel}发票`
+                                    : viaPlugin
                                     ? describeChannel("extension", plugin, "invoices")
                                     : portalState === "valid"
                                       ? "从电子税务局获取本期的销项与进项发票"

@@ -311,6 +311,14 @@ export function TaxLogin() {
 
     return (
         <Page>
+            {accountSet?.taxRegion === "浙江省" && (
+                <div className="mx-4 mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-(--border) px-4 py-3 text-[13px]">
+                    <a className="font-medium text-(--brand) hover:underline" href="https://etax.zhejiang.chinatax.gov.cn:8443/loginb/" target="_blank" rel="noreferrer">
+                        在当前浏览器打开浙江电子税务局
+                    </a>
+                    <span className="text-(--muted-foreground)">完成税局登录后，云财报税助手会核对账套并自动打开查询所需页面。</span>
+                </div>
+            )}
             <WipNotice text="一键登录已接通：服务器用账套里保存的税局资料打开电子税务局并自动填表，账号密码加密存库且不再回显；收到短信后把验证码填到本页即可完成登录。需要自己进税局办理时，点「一键登录电子税务局」，本机助手会带着服务器上的登录态直接打开税局页面。" />
             <div className="px-4 pb-2">
                 <div className="flex flex-col gap-2 rounded-xl bg-(--table-zebra-bg) p-4 text-[13px] leading-6 text-(--foreground)">

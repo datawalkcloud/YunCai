@@ -9,7 +9,8 @@
  * 现阶段本桥只跑通 probe（读 DOM / 明文报文）；其余 kind 的插件动作尚未实现，
  * 迁移一类就在下方补一条 createPluginTask 的 kind 分支，并从「兜底」里摘掉该类。
  */
-import type { ExtensionPresence } from "./tax-extension";
+import { probeExtension, type ExtensionPresence } from "./tax-extension";
+import type { TaxInvoiceExtensionRowDto } from "@/apis-gen";
 import type { TaxInvoiceSyncResult } from "./tax-portal";
 
 /** 后端 API 根：同源 /api 前缀，nginx 会剥掉前缀转发到 api 服务。 */
@@ -64,6 +65,160 @@ type WebExtGlobal = {
         };
     };
 };
+
+export interface DeclarationTodoRow {
+    name: string;
+    dueDate: string;
+    status: string;
+    canCorrect?: true;
+}
+
+export interface DeclarationCorrectionRow {
+    position: number;
+    form: string;
+    periodStart: string;
+    periodEnd: string;
+    declaredOn: string;
+    amount: string;
+    actions: ("更正" | "作废")[];
+}
+
+type CorrectionCommand = { action: "list" } | { action: "open"; row?: DeclarationCorrectionRow; todo?: DeclarationTodoRow };
+
+export async function requestDeclarationCorrection(taxpayerNumber: string, command: CorrectionCommand): Promise<DeclarationCorrectionRow[]> {
+    const presence = await probeExtension();
+    const extensionId = presence.extensionId;
+    const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
+    if (!extensionId || !runtime?.sendMessage) throw new Error("请安装并启用新版云财报税助手。");
+    const sendMessage = runtime.sendMessage.bind(runtime);
+    return new Promise((resolve, reject) => {
+        const timer = window.setTimeout(() => reject(new Error("税局更正与作废页面响应超时，请重试。")), 42_000);
+        try {
+            sendMessage(extensionId, { type: "YUNCAI_DECLARATION_CORRECTION_V1", taxpayerNumber, ...command }, (response) => {
+                window.clearTimeout(timer);
+                if (runtime.lastError || !response || typeof response !== "object") {
+                    reject(new Error("请重新加载新版云财报税助手，然后刷新云财页面。"));
+                    return;
+                }
+                const reply = response as { ok?: unknown; error?: unknown; opened?: unknown; rows?: unknown };
+                if (reply.ok === true && command.action === "open" && reply.opened === true) resolve([]);
+                else if (reply.ok === true && command.action === "list" && Array.isArray(reply.rows) &&
+                    reply.rows.every(isDeclarationCorrectionRow)) resolve(reply.rows);
+                else reject(new Error(typeof reply.error === "string" ? reply.error : "税局更正与作废结果无法识别。"));
+            });
+        } catch {
+            window.clearTimeout(timer);
+            reject(new Error("无法连接云财报税助手，请确认插件已启用。"));
+        }
+    });
+}
+
+function isDeclarationCorrectionRow(value: unknown): value is DeclarationCorrectionRow {
+    if (!value || typeof value !== "object") return false;
+    const row = value as Partial<Record<keyof DeclarationCorrectionRow, unknown>>;
+    return typeof row.position === "number" && Number.isSafeInteger(row.position) && row.position > 0 &&
+        [row.form, row.periodStart, row.periodEnd, row.declaredOn, row.amount].every((field) => typeof field === "string") &&
+        Array.isArray(row.actions) && row.actions.every((action) => action === "更正" || action === "作废");
+}
+
+/** 从当前浏览器读取浙江税局首页的本期待办，结果留在当前页面。 */
+export async function readDeclarationTodosViaPlugin(taxpayerNumber: string): Promise<DeclarationTodoRow[]> {
+    const presence = await probeExtension();
+    const extensionId = presence.extensionId;
+    const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
+    if (!presence.ready || !extensionId || !runtime?.sendMessage) {
+        throw new Error("请在当前 Chrome 中安装并启用云财报税助手，然后刷新云财页面。");
+    }
+    const sendMessage = runtime.sendMessage.bind(runtime);
+
+    return new Promise((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error("浏览器插件未及时响应，请重试。")), 15_000);
+        try {
+            sendMessage(extensionId, { type: "YUNCAI_DECLARATION_TODOS", taxpayerNumber }, (response) => {
+                window.clearTimeout(timeout);
+                if (runtime.lastError || !response || typeof response !== "object") {
+                    reject(new Error("当前插件无法读取申报待办，请更新插件后重试。"));
+                    return;
+                }
+                const reply = response as { ok?: unknown; error?: unknown; rows?: unknown };
+                if (reply.ok === false && typeof reply.error === "string") {
+                    reject(new Error(reply.error));
+                    return;
+                }
+                if (reply.ok !== true || !Array.isArray(reply.rows) || !reply.rows.every(isDeclarationTodoRow)) {
+                    reject(new Error("浏览器插件返回的申报待办格式无法识别，请重试。"));
+                    return;
+                }
+                resolve(reply.rows);
+            });
+        } catch {
+            window.clearTimeout(timeout);
+            reject(new Error("无法连接浏览器插件，请确认插件已启用。"));
+        }
+    });
+}
+
+function isDeclarationTodoRow(value: unknown): value is DeclarationTodoRow {
+    if (!value || typeof value !== "object") return false;
+    const row = value as Partial<Record<keyof DeclarationTodoRow, unknown>>;
+    return typeof row.name === "string" && typeof row.dueDate === "string" && typeof row.status === "string" &&
+        (row.canCorrect === undefined || row.canCorrect === true);
+}
+
+interface EnterprisePluginResult {
+    rows: unknown[];
+    levyType?: string;
+    sourceRowCount?: number;
+}
+
+function requestEnterpriseQuery(
+    extensionId: string,
+    request: { taxpayerNumber: string; kind: "declarations" | "payments" | "certificates" | "taxKinds"; from?: string; to?: string },
+): Promise<EnterprisePluginResult> {
+    const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
+    if (!runtime?.sendMessage) return Promise.reject(new Error("请确认云财报税助手已在当前浏览器启用。"));
+    const sendMessage = runtime.sendMessage.bind(runtime);
+    return new Promise((resolve, reject) => {
+        const timer = window.setTimeout(() => reject(new Error("税局查询超时，请缩短日期区间后重试。")), 65_000);
+        try {
+            sendMessage(extensionId, { type: "YUNCAI_ENTERPRISE_QUERY_V1", ...request }, (response) => {
+                window.clearTimeout(timer);
+                if (runtime.lastError || !response || typeof response !== "object") {
+                    reject(new Error("当前浏览器插件连接已断开，请刷新云财页面后重试。"));
+                    return;
+                }
+                const reply = response as { ok?: unknown; error?: unknown; rows?: unknown; levyType?: unknown; sourceRowCount?: unknown };
+                if (reply.ok === true && Array.isArray(reply.rows)) {
+                    resolve({
+                        rows: reply.rows,
+                        levyType: typeof reply.levyType === "string" ? reply.levyType : undefined,
+                        sourceRowCount: typeof reply.sourceRowCount === "number" ? reply.sourceRowCount : undefined,
+                    });
+                    return;
+                }
+                reject(new Error(typeof reply.error === "string" ? reply.error : "浏览器插件未返回可识别的税局记录。"));
+            });
+        } catch {
+            window.clearTimeout(timer);
+            reject(new Error("浏览器插件连接失败，请刷新云财页面后重试。"));
+        }
+    });
+}
+
+export async function queryEnterpriseViaPlugin(
+    extensionId: string,
+    taxpayerNumber: string,
+    kind: "declarations" | "payments" | "certificates",
+    from: string,
+    to: string,
+): Promise<unknown[]> {
+    const result = await requestEnterpriseQuery(extensionId, { taxpayerNumber, kind, from, to });
+    return result.rows;
+}
+
+export function queryTaxKindsViaPlugin(extensionId: string, taxpayerNumber: string): Promise<EnterprisePluginResult> {
+    return requestEnterpriseQuery(extensionId, { taxpayerNumber, kind: "taxKinds" });
+}
 
 async function postJson<T>(path: string, token: string | null, body?: unknown): Promise<T> {
     const response = await fetch(`${API}${path}`, {
@@ -311,6 +466,128 @@ export interface InvoicePluginRow {
     raw: string | null;
 }
 
+/** 超过一年的查询按自然日期拆分，起止日期均含在本段内。 */
+export function splitZhejiangInvoiceDates(start: string, end: string): { start: string; end: string }[] {
+    const iso = (date: Date) => date.toISOString().slice(0, 10);
+    const first = new Date(start);
+    const last = new Date(end);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) ||
+        !Number.isFinite(+first) || !Number.isFinite(+last) || iso(first) !== start || iso(last) !== end || start > end) {
+        throw new Error("请选择有效的开票起止日期。");
+    }
+    const addMonths = (date: Date, months: number) => {
+        const next = new Date(date);
+        next.setUTCDate(1);
+        next.setUTCMonth(next.getUTCMonth() + months + 1, 0);
+        next.setUTCDate(Math.min(date.getUTCDate(), next.getUTCDate()));
+        return next;
+    };
+    const anniversary = new Date(first);
+    anniversary.setUTCFullYear(first.getUTCFullYear() + 1);
+    if (last < anniversary) return [{ start, end }];
+
+    const batches: { start: string; end: string }[] = [];
+    for (let cursor = first; cursor <= last;) {
+        const next = addMonths(cursor, 6);
+        const inclusiveEnd = new Date(next);
+        inclusiveEnd.setUTCDate(inclusiveEnd.getUTCDate() - 1);
+        batches.push({ start: iso(cursor), end: inclusiveEnd < last ? iso(inclusiveEnd) : end });
+        cursor = next;
+    }
+    return batches;
+}
+
+/** 复用当前浏览器的浙江税局会话。所有分段成功后才交给调用方导入。 */
+export async function fetchZhejiangInvoicesViaPlugin(
+    request: ZhejiangInvoiceRequest,
+    signal: AbortSignal,
+    onProgress?: (current: number, total: number) => void,
+): Promise<TaxInvoiceExtensionRowDto[]> {
+    const batches = splitZhejiangInvoiceDates(request.start, request.end);
+    const rows: TaxInvoiceExtensionRowDto[] = [];
+    for (const [index, batch] of batches.entries()) {
+        signal.throwIfAborted();
+        onProgress?.(index + 1, batches.length);
+        try {
+            rows.push(...await fetchZhejiangInvoiceBatch({ ...request, ...batch }, signal));
+        } catch (error) {
+            signal.throwIfAborted();
+            if (batches.length === 1) throw error;
+            const reason = error instanceof Error ? error.message : "税局取票失败。";
+            throw new Error("第 " + (index + 1) + " 段取票失败（" + batch.start + " 至 " + batch.end + "）。" + reason);
+        }
+    }
+    return rows;
+}
+
+interface ZhejiangInvoiceRequest {
+    taxpayerNumber: string;
+    start: string;
+    end: string;
+    direction: 1 | 2;
+}
+
+async function fetchZhejiangInvoiceBatch(
+    request: ZhejiangInvoiceRequest,
+    signal: AbortSignal,
+): Promise<TaxInvoiceExtensionRowDto[]> {
+    const presence = await probeExtension(undefined, "invoicePageFetch");
+    signal.throwIfAborted();
+    const extensionId = presence.extensionId;
+    const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
+    if (!extensionId) throw new Error("云财页面尚未连接到报税助手，请检查扩展是否已启用且允许访问当前站点。");
+    if (!presence.invoicePageFetch) {
+        const version = presence.version ? `（${presence.version}）` : "";
+        throw new Error(`已检测到云财报税助手${version}，但此连接不支持浙江页面取票。`);
+    }
+    if (!runtime?.sendMessage) throw new Error("Chrome 尚未向当前云财页面开放与扩展的通信，请重新打开这个云财标签页。");
+    const sendMessage = runtime.sendMessage.bind(runtime);
+    return new Promise((resolve, reject) => {
+        const cancel = () => {
+            cleanup();
+            reject(signal.reason);
+        };
+        const timer = window.setTimeout(() => {
+            cleanup();
+            reject(new Error("税局取票超时，请缩短开票日期区间后重试。"));
+        }, 180_000);
+        const cleanup = () => {
+            window.clearTimeout(timer);
+            signal.removeEventListener("abort", cancel);
+        };
+        signal.addEventListener("abort", cancel, { once: true });
+        try {
+            sendMessage(extensionId, { type: "YUNCAI_INVOICE_DIRECT_FETCH_V3", ...request }, (response) => {
+                cleanup();
+                if (runtime.lastError || !response || typeof response !== "object") {
+                    reject(new Error("浏览器取票连接未响应。请确认已加载最新版云财报税助手，再刷新页面重试。"));
+                    return;
+                }
+                const reply = response as { ok?: unknown; error?: unknown; rows?: unknown };
+                if (reply.ok === true && Array.isArray(reply.rows) &&
+                    reply.rows.every(row => isInvoiceFetchRow(row) && row.direction === request.direction)) {
+                    resolve(reply.rows);
+                } else {
+                    reject(new Error(typeof reply.error === "string" ? reply.error : "浏览器插件没有返回完整发票数据。"));
+                }
+            });
+        } catch {
+            cleanup();
+            reject(new Error("无法连接云财报税助手，请确认插件已启用。"));
+        }
+    });
+}
+
+function isInvoiceFetchRow(value: unknown): value is TaxInvoiceExtensionRowDto {
+    if (!value || typeof value !== "object") return false;
+    const row = value as Partial<Record<keyof TaxInvoiceExtensionRowDto, unknown>>;
+    return (row.direction === 1 || row.direction === 2) &&
+        [row.issueDate, row.invoiceNo, row.invoiceType, row.partnerName].every((field) => typeof field === "string" && field.length > 0) &&
+        typeof row.amount === "number" && Number.isFinite(row.amount) &&
+        typeof row.tax === "number" && Number.isFinite(row.tax) &&
+        (row.goodsName === undefined || typeof row.goodsName === "string") && row.raw === undefined;
+}
+
 /** 插件取票一轮的结果：终态状态 + 解析出的票头行数 + 落库汇总（succeeded 时 result 有值）+ 提示。 */
 export interface InvoicePluginResult {
     status: string;
@@ -430,7 +707,7 @@ export function startInvoiceFlowViaExtension(
     presence: ExtensionPresence,
     accountSetId: string,
     token: string | null,
-    options?: { taxpayerNumber?: string; province?: string },
+    options?: { taxpayerNumber?: string; province?: string; directions?: (1 | 2)[] },
 ): Promise<InvoiceFlowStartReply> {
     return new Promise((resolve) => {
         if (!presence.ready || !presence.extensionId) {
@@ -468,6 +745,7 @@ export function startInvoiceFlowViaExtension(
                     accountSetId,
                     ownTaxpayerNumber: options?.taxpayerNumber?.trim() || undefined,
                     province: options?.province?.trim() || undefined,
+                    directions: options?.directions,
                 },
                 (response: unknown) => {
                     const lastError = runtime.lastError ? String(runtime.lastError) : "";

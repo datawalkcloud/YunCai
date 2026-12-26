@@ -25,7 +25,9 @@ import { useNavigate } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
 import { StatusPill } from "@/components/page/status-pill";
-import { fetchTaxReports, type TaxDeclarationRow } from "@/lib/tax-portal";
+import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
+import type { TaxDeclarationRow } from "@/lib/tax-portal";
+import { queryTaxReports } from "@/lib/tax-browser-queries";
 import { cn } from "@/lib/utils";
 
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
@@ -36,6 +38,7 @@ const fmtMoney = (value: number) =>
 
 export function TaxReportQueryPage() {
     const accountSetId = useCurrentAccountSetId() ?? "";
+    const queryAccount = useCurrentAccountSet();
     const navigate = useNavigate();
     const { message } = App.useApp();
     const { token } = useAuth();
@@ -62,11 +65,12 @@ export function TaxReportQueryPage() {
             const id = ++requestId.current;
             setLoading(true);
             try {
-                const result = await fetchTaxReports(
+                const result = await queryTaxReports(
                     accountSetId,
                     token,
                     target[0].format("YYYY-MM-DD"),
                     target[1].format("YYYY-MM-DD"),
+                    queryAccount,
                 );
                 if (id !== requestId.current) return;
 
@@ -95,7 +99,7 @@ export function TaxReportQueryPage() {
                 if (id === requestId.current) setLoading(false);
             }
         },
-        [accountSetId, token],
+        [accountSetId, queryAccount, token],
     );
 
     useEffect(() => {

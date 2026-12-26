@@ -1,0 +1,141 @@
+import { resolveZhejiangTaxHome } from './declarationTodoBridge'
+import { queryEnterprisePage } from './actions/enterpriseQueryPage'
+import { parseEnterpriseRow, type EnterpriseQueryRow } from './actions/enterpriseQueryRows'
+import { groupTaxKindRows, type TaxKindRow } from './actions/taxKindRows'
+import { prepareDigitalAccount, prepareTaxKindsFrame, removeTaxKindsFrame, type DigitalBusiness } from './zhejiangDigitalAccount'
+import { pausePortal, ZhejiangTemporaryTabs } from './zhejiangPortalTabs'
+
+export const ENTERPRISE_QUERY_MESSAGE = 'YUNCAI_ENTERPRISE_QUERY_V1'
+
+export type EnterpriseQueryReply =
+  | { ok: true; rows: EnterpriseQueryRow[] | TaxKindRow[]; levyType?: string; sourceRowCount?: number }
+  | { ok: false; error: string }
+
+function isIsoDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+export async function handleEnterpriseQuery(
+  request: { kind?: unknown; taxpayerNumber?: unknown; from?: unknown; to?: unknown },
+  sender: chrome.runtime.MessageSender,
+): Promise<EnterpriseQueryReply> {
+  const { kind } = request
+  if (kind !== 'declarations' && kind !== 'payments' && kind !== 'certificates' && kind !== 'taxKinds') {
+    return { ok: false, error: '当前插件不支持此税局查询。' }
+  }
+  const from = kind === 'taxKinds' ? '' : request.from
+  const to = kind === 'taxKinds' ? '' : request.to
+  if (typeof from !== 'string' || typeof to !== 'string' || (kind !== 'taxKinds' &&
+      (!isIsoDate(from) || !isIsoDate(to) || from > to || Date.parse(to) - Date.parse(from) > 366 * 86_400_000))) {
+    return { ok: false, error: '单次税局查询只支持不超过一年的有效日期区间。' }
+  }
+  if (!sender.tab) return { ok: false, error: '请在云财账套页面发起查询。' }
+  const temporary = new ZhejiangTemporaryTabs(sender.tab, kind === 'taxKinds')
+  try {
+    const home = await resolveZhejiangTaxHome(request.taxpayerNumber, sender, temporary)
+    if (!home.ok) return home
+    if (kind !== 'taxKinds') return await queryInPortal(home, kind, from, to, temporary)
+
+    const frameId = 'yuncai-tax-kinds-' + crypto.randomUUID()
+    try {
+      const frameReady = await prepareTaxKindsFrame(home.tabId, frameId)
+      return await queryInPortal(home, kind, from, to, temporary, frameReady ? frameId : undefined)
+    } finally {
+      await removeTaxKindsFrame(home.tabId, frameId)
+    }
+  } finally {
+    await temporary.close()
+  }
+}
+
+async function queryInPortal(
+  home: { tabId: number; taxpayerNumber: string },
+  kind: DigitalBusiness,
+  from: string,
+  to: string,
+  temporary: ZhejiangTemporaryTabs,
+  taxKindsFrameId?: string,
+): Promise<EnterpriseQueryReply> {
+  const rows: EnterpriseQueryRow[] = []
+  const kindRows: unknown[] = []
+  let levyType: string | undefined
+  const pages = new Set<string>()
+  const deadline = Date.now() + 40_000
+  let retriedSession = false
+  let businessPrepared = taxKindsFrameId !== undefined
+  if (kind === 'taxKinds' && !businessPrepared) {
+    businessPrepared = await prepareDigitalAccount(kind, temporary, deadline) !== undefined
+    if (!businessPrepared) return { ok: false, error: '插件未能打开「税费种认定信息」页签，请确认税局已登录后重试。' }
+  }
+  let expectedTotal: number | undefined
+  const maxPages = kind === 'declarations' ? 1 : 20
+  for (let page = 1; page <= maxPages && Date.now() < deadline; page++) {
+    const fetchPage = async () => {
+      const [execution] = await chrome.scripting.executeScript({
+        target: { tabId: home.tabId },
+        world: 'MAIN',
+        func: queryEnterprisePage,
+        args: [home.taxpayerNumber, kind, from, to, page],
+      })
+      return execution?.result
+    }
+    const waitForBusinessSession = async (result: Awaited<ReturnType<typeof fetchPage>>) => {
+      // 首屏可见时，税务数字账户可能仍在发起会话初始化请求。
+      for (const delay of [500, 1_000, 1_500, 2_000, 2_500]) {
+        if (Date.now() + delay >= deadline) break
+        await pausePortal(delay)
+        result = await fetchPage()
+        if (result?.ok !== false || !result.needsBusinessSession) break
+      }
+      return result
+    }
+    let result = await fetchPage()
+    if (result?.ok === false && result.needsBusinessSession && !retriedSession && Date.now() < deadline) {
+      retriedSession = true
+      if (!businessPrepared) businessPrepared = await prepareDigitalAccount(kind, temporary, deadline) !== undefined
+      if (!businessPrepared) {
+        return { ok: false, error: kind === 'declarations'
+          ? '已核对当前税局纳税人，但插件未能打开税局的「申报信息查询」页。'
+          : '已核对当前税局纳税人，但插件未能打开对应查询页。' }
+      }
+      result = await waitForBusinessSession(result)
+      if (taxKindsFrameId && result?.ok === false && result.needsBusinessSession && Date.now() < deadline) {
+        await removeTaxKindsFrame(home.tabId, taxKindsFrameId)
+        if (await prepareDigitalAccount(kind, temporary, deadline) !== undefined) {
+          result = await waitForBusinessSession(result)
+        }
+      }
+    }
+    if (!result) return { ok: false, error: '未收到税局页面的查询结果。' }
+    if (!result.ok) return result.needsBusinessSession
+      ? { ok: false, error: kind === 'declarations'
+        ? '插件已打开税局的「申报信息查询」页，税局仍未接受查询。请核对该企业在税局的申报查询权限。'
+        : '插件已打开对应查询页，税局仍未接受查询。请核对该企业的税局查询权限。' }
+      : result
+    expectedTotal ??= result.total
+    const received = kind === 'taxKinds' ? kindRows.length : rows.length
+    if (result.total !== expectedTotal || received + result.rows.length > expectedTotal) break
+    if (result.rows.length === 0 && expectedTotal > 0) break
+    if (kind === 'taxKinds') {
+      const signature = JSON.stringify(result.rows)
+      if (pages.has(signature)) break
+      pages.add(signature)
+      kindRows.push(...result.rows)
+      levyType ??= result.levyType
+      if (kindRows.length === expectedTotal) {
+        return { ok: true, rows: groupTaxKindRows(kindRows), levyType, sourceRowCount: kindRows.length }
+      }
+      continue
+    }
+    const currentRows = result.rows.map((row) => parseEnterpriseRow(kind, row))
+    const signature = JSON.stringify(currentRows.map((row) => row.key))
+    if (pages.has(signature)) break
+    pages.add(signature)
+    rows.push(...currentRows)
+    if (rows.length === expectedTotal) return { ok: true, rows }
+  }
+  if (kind === 'taxKinds') return { ok: false, error: '未能完整读取税费种认定，请在税局核对认定明细后重试。' }
+  return { ok: false, error: '未能完整读取所选区间的税局记录，请缩短区间后重试。' }
+}

@@ -22,7 +22,9 @@ import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
-import { fetchTaxPayments, type TaxPaymentRow } from "@/lib/tax-portal";
+import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
+import type { TaxPaymentRow } from "@/lib/tax-portal";
+import { queryTaxPayments } from "@/lib/tax-browser-queries";
 
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
 import { setPath } from "@/accountSets/url-id";
@@ -36,6 +38,7 @@ const PAGE_SIZES = [20, 50, 100];
 
 export function TaxPaymentPage() {
     const accountSetId = useCurrentAccountSetId() ?? "";
+    const queryAccount = useCurrentAccountSet();
     const navigate = useNavigate();
     const { message } = App.useApp();
     const { token } = useAuth();
@@ -58,11 +61,12 @@ export function TaxPaymentPage() {
             const id = ++requestId.current;
             setLoading(true);
             try {
-                const result = await fetchTaxPayments(
+                const result = await queryTaxPayments(
                     accountSetId,
                     token,
                     target[0].format("YYYY-MM-DD"),
                     target[1].format("YYYY-MM-DD"),
+                    queryAccount,
                 );
                 if (id !== requestId.current) return;
 
@@ -87,7 +91,7 @@ export function TaxPaymentPage() {
                 if (id === requestId.current) setLoading(false);
             }
         },
-        [accountSetId, token],
+        [accountSetId, queryAccount, token],
     );
 
     useEffect(() => {

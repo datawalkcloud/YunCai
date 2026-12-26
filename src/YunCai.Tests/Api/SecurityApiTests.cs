@@ -34,6 +34,25 @@ public sealed class SecurityApiTests : IDisposable
     }
 
     [Fact]
+    public async Task BrowserTaxQuery_非账套成员_不能登记查询任务()
+    {
+        var accountSetId = await _h.CreateAccountSetAsync("隔离浏览器税务任务");
+        var (userId, _) = await CreateUserAsync("13900000021", "外部查询人员");
+        using var outsider = _h.Factory.CreateAuthenticatedClient(userId);
+        var response = await outsider.PostAsJsonAsync($"/TaxPortal/{accountSetId}/tasks/browser-query", new
+        {
+            requestId = Guid.NewGuid(),
+            operation = "declarations",
+            succeeded = true,
+            elapsedMs = 100,
+        });
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        using var db = _h.NewContext();
+        Assert.DoesNotContain(db.TaxTasks, task => task.AccountSetId == accountSetId);
+    }
+
+    [Fact]
     public async Task ViewerMember_CanReadButCannotWrite()
     {
         var accountSetId = await _h.CreateAccountSetAsync("只读成员");

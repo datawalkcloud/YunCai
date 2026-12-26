@@ -6,7 +6,7 @@
  * 登录态过期时弹窗补一次短信验证码，成功后自动重取。
  * 在线扣款仍需三方协议，批量缴款只做校验提示，不产生真实扣款。
  */
-import { useCallback, useEffect, useMemo, useState, type Key } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Key } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, App, Button, DatePicker, Select, Table } from "antd";
 import type { TableColumnsType } from "antd";
@@ -22,7 +22,9 @@ import { useNavigate } from "react-router";
 
 import { useTaxPeriod } from "./tax-period";
 import { useAuth } from "@/auth/AuthContext";
-import { fetchTaxPayables, type TaxPayableRow } from "@/lib/tax-portal";
+import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
+import type { TaxPayableRow } from "@/lib/tax-portal";
+import { queryTaxPayables } from "@/lib/tax-browser-queries";
 
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
 import { setPath } from "@/accountSets/url-id";
@@ -41,6 +43,7 @@ const fmtMoney = (value: number) =>
 export function TaxPaymentPayPage() {
     const period = useTaxPeriod();
     const accountSetId = useCurrentAccountSetId() ?? "";
+    const queryAccount = useCurrentAccountSet();
     const navigate = useNavigate();
     const { message } = App.useApp();
     const { token } = useAuth();
@@ -52,6 +55,7 @@ export function TaxPaymentPayPage() {
     const [loading, setLoading] = useState(false);
     const [needLogin, setNeedLogin] = useState(false);
     const [loginOpen, setLoginOpen] = useState(false);
+    const requestId = useRef(0);
     const [hint, setHint] = useState<string | null>(null);
 
     const monthKey = month.format("YYYYMM");
@@ -59,9 +63,11 @@ export function TaxPaymentPayPage() {
     const load = useCallback(
         async (targetMonth: string, opts: { promptLogin?: boolean } = {}) => {
             if (!accountSetId) return;
+            const id = ++requestId.current;
             setLoading(true);
             try {
-                const result = await fetchTaxPayables(accountSetId, token, targetMonth);
+                const result = await queryTaxPayables(accountSetId, token, targetMonth, queryAccount);
+                if (id !== requestId.current) return;
                 if (result.needLogin) {
                     setRows([]);
                     setNeedLogin(true);
@@ -77,13 +83,14 @@ export function TaxPaymentPayPage() {
                 setHint(result.message ?? null);
                 setSelectedKeys([]);
             } catch (err) {
+                if (id !== requestId.current) return;
                 setRows([]);
                 setHint(err instanceof Error && err.message ? err.message : "读取税局应缴税款失败，请稍后重试。");
             } finally {
-                setLoading(false);
+                if (id === requestId.current) setLoading(false);
             }
         },
-        [accountSetId, token],
+        [accountSetId, queryAccount, token],
     );
 
     useEffect(() => {
@@ -134,7 +141,7 @@ export function TaxPaymentPayPage() {
             key: "refund",
             width: 130,
             align: "right",
-            render: (value: number) => fmtMoney(value),
+            render: (value: number | null) => value === null ? "—" : fmtMoney(value),
         },
         {
             title: "应缴税额",
@@ -142,7 +149,7 @@ export function TaxPaymentPayPage() {
             key: "payable",
             width: 130,
             align: "right",
-            render: (value: number) => fmtMoney(value),
+            render: (value: number | null) => value === null ? "—" : fmtMoney(value),
         },
         {
             title: "滞纳金、利息、违约金",
@@ -150,7 +157,7 @@ export function TaxPaymentPayPage() {
             key: "surcharge",
             width: 170,
             align: "right",
-            render: (value: number) => fmtMoney(value),
+            render: (value: number | null) => value === null ? "—" : fmtMoney(value),
         },
         {
             title: "缴税状态",

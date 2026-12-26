@@ -66,6 +66,7 @@ export interface TaxKindRow {
 
 export interface TaxKindsResult {
     rows: TaxKindRow[];
+    sourceRowCount?: number;
     /** 页头的征收类型（税局按户认定，如「服务型」）；报文里没有时为空，页面不显示。 */
     levyType?: string | null;
     message?: string | null;
@@ -209,11 +210,23 @@ export function submitTaxPortalCaptcha(
  * 最近一次从税局取回的税费种认定。申报期限（月 / 季 / 年）只存在于认定里，
  * 报税工作台据此推默认税款所属期；放在内存里是为了不再为取一个默认值去打税局。
  */
-let cachedTaxKinds: TaxKindRow[] = [];
+const cachedTaxKinds = new Map<string, TaxKindRow[]>();
+const emptyTaxKinds: TaxKindRow[] = [];
+const taxKindListeners = new Set<() => void>();
 
 /** 取回过的税费种认定；还没取过时为空数组，调用方按兜底口径处理。 */
-export function getCachedTaxKinds(): TaxKindRow[] {
-    return cachedTaxKinds;
+export function getCachedTaxKinds(accountSetId: string): TaxKindRow[] {
+    return cachedTaxKinds.get(accountSetId) ?? emptyTaxKinds;
+}
+
+export function cacheTaxKinds(accountSetId: string, rows: TaxKindRow[]): void {
+    cachedTaxKinds.set(accountSetId, rows);
+    for (const notify of taxKindListeners) notify();
+}
+
+export function subscribeTaxKinds(listener: () => void): () => void {
+    taxKindListeners.add(listener);
+    return () => { taxKindListeners.delete(listener); };
 }
 
 /** 读取税局核定的税费种认定信息。 */
@@ -224,7 +237,7 @@ export async function fetchTaxKinds(accountSetId: string, token: string | null):
         FETCH_TIMEOUT_MS,
         { method: "GET" },
     );
-    if (!result.needLogin && result.rows.length > 0) cachedTaxKinds = result.rows;
+    if (!result.needLogin && result.rows.length > 0) cacheTaxKinds(accountSetId, result.rows);
     return result;
 }
 
@@ -295,8 +308,8 @@ export interface TaxPayableRow {
     periodEnd: string;
     deadline: string;
     refund: number;
-    payable: number;
-    surcharge: number;
+    payable: number | null;
+    surcharge: number | null;
     status: string;
 }
 

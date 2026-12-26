@@ -6,8 +6,9 @@
  * 取数必须先有税局登录态：点「更新申报结果」时若未登录或登录态过期，直接弹出登录框补一次短信验证码，
  * 成功后自动重新取数。真实申报仍需到电子税务局办理。
  */
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
+import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import { Card, App, Button, Select, Table, Tag } from "antd";
 import type { TableColumnsType } from "antd";
 import { AppIcon, BookIcon, ComponentGridIcon, FileIcon, LoginIcon, CardIcon } from "tdesign-icons-react";
@@ -15,10 +16,14 @@ import { useNavigate } from "react-router";
 
 import { useTaxPeriod } from "./tax-period";
 import { useAuth } from "@/auth/AuthContext";
-import { fetchTaxDeclarations, type TaxDeclarationRow } from "@/lib/tax-portal";
+import type { TaxDeclarationRow } from "@/lib/tax-portal";
+import { authorizeBrowserTaxDeclaration, authorizeBrowserTaxQuery, queryTaxDeclarations } from "@/lib/tax-browser-queries";
+import { readDeclarationTodosViaPlugin } from "@/lib/plugin-bridge";
+import { trackBrowserTaxQuery } from "@/lib/browser-tax-task";
 import { formatAmount, pad } from "@/lib/tax-format";
 
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
+import { TaxDeclarationTodos } from "./TaxDeclarationTodos";
 import { setPath } from "@/accountSets/url-id";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -97,6 +102,8 @@ const columns: TableColumnsType<TaxDeclarationRow> = [
 export function TaxDeclarePage() {
     const period = useTaxPeriod();
     const accountSetId = useCurrentAccountSetId() ?? "";
+    const queryAccount = useCurrentAccountSet();
+    const taxpayerNumber = queryAccount?.taxpayerNumber?.trim().toUpperCase() ?? "";
     const navigate = useNavigate();
     const { message } = App.useApp();
     const { token } = useAuth();
@@ -106,15 +113,18 @@ export function TaxDeclarePage() {
     const [needLogin, setNeedLogin] = useState(false);
     const [emptyHint, setEmptyHint] = useState<string | null>(null);
     const [loginOpen, setLoginOpen] = useState(false);
+    const requestId = useRef(0);
 
     const periodKey = `${period.year}${pad(period.month)}`;
 
     const refresh = useCallback(
         async (opts: { silent?: boolean; promptLogin?: boolean } = {}) => {
             if (!accountSetId) return;
+            const id = ++requestId.current;
             setLoading(true);
             try {
-                const result = await fetchTaxDeclarations(accountSetId, token, periodKey);
+                const result = await queryTaxDeclarations(accountSetId, token, periodKey, queryAccount);
+                if (id !== requestId.current) return;
                 if (result.needLogin) {
                     setRows([]);
                     setNeedLogin(true);
@@ -128,6 +138,7 @@ export function TaxDeclarePage() {
                 setNeedLogin(false);
                 setEmptyHint(result.message ?? null);
             } catch (err) {
+                if (id !== requestId.current) return;
                 const text = err instanceof Error && err.message ? err.message : "读取税局申报记录失败，请稍后重试。";
                 if (text.includes("尚未登录")) {
                     setNeedLogin(true);
@@ -138,10 +149,10 @@ export function TaxDeclarePage() {
                     message.error(text);
                 }
             } finally {
-                setLoading(false);
+                if (id === requestId.current) setLoading(false);
             }
         },
-        [accountSetId, message, periodKey, token],
+        [accountSetId, message, periodKey, queryAccount, token],
     );
 
     useEffect(() => {
@@ -157,6 +168,15 @@ export function TaxDeclarePage() {
 
     return (
         <Card>
+            <TaxDeclarationTodos
+                key={`${accountSetId}:${taxpayerNumber}`}
+                taxpayerNumber={taxpayerNumber}
+                authorizeCorrection={() => authorizeBrowserTaxDeclaration(accountSetId, token)}
+                read={async () => {
+                    await authorizeBrowserTaxQuery(accountSetId, token);
+                    return trackBrowserTaxQuery(accountSetId, token, "todos", () => readDeclarationTodosViaPlugin(taxpayerNumber));
+                }}
+            />
             <div className="flex flex-wrap items-start justify-between gap-4" style={{ marginBottom: 16 }}>
                 <div className="flex max-w-[860px] items-start gap-2 rounded-md border border-(--warn-border) bg-(--warn-bg) px-4 py-3 text-[13px] leading-6 text-(--warn-text)">
                     <ComponentGridIcon className="mt-1 shrink-0 text-[15px] text-(--warn-icon)" />
@@ -174,10 +194,6 @@ export function TaxDeclarePage() {
                                 【税费种管理】
                             </Button>{" "}
                             中进行调整
-                        </div>
-                        <div>
-                            3、系统报税或更新数据过程中{" "}
-                            <span className="text-(--danger)">请勿登录电子税务局</span>
                         </div>
                     </div>
                 </div>

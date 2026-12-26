@@ -11,29 +11,56 @@
  */
 import { MESSAGE, POST_SOURCE } from './types'
 
+declare global {
+  interface Window {
+    __yuncaiWebBridgeInstalled?: boolean
+  }
+}
+
 /** 往页面广播「插件在」，带上扩展 ID 与版本，网页好显示。 */
 function announce(): void {
+  let extensionId: string | undefined
+  let version: string
+  try {
+    const runtime = chrome.runtime
+    extensionId = runtime?.id
+    if (!extensionId) return
+    version = runtime.getManifest().version
+  } catch (error) {
+    // 浏览器抛出的异常可能来自不同执行环境，按消息识别失效上下文。
+    if (
+      typeof error === 'object' && error !== null && 'message' in error &&
+      typeof error.message === 'string' && /^Extension context invalidated\.?$/.test(error.message)
+    ) return
+    throw error
+  }
+
   window.postMessage(
     {
       source: POST_SOURCE,
       payload: {
         type: MESSAGE.extensionReady,
-        extensionId: chrome.runtime.id,
-        version: chrome.runtime.getManifest().version,
+        extensionId,
+        version,
+        enterpriseQuery: true,
+        taxKindsQuery: true,
+        certificateIssue: true,
+        invoicePageFetch: true,
       },
     },
     '*',
   )
 }
 
-// 页面加载时先主动招呼一次。
-announce()
-
-// 网页也可以主动问：插件装在页面打开之后时，这一句能把它钓出来。
-window.addEventListener('message', (event) => {
-  if (event.source !== window) return
-  const data = event.data as { source?: string; payload?: { type?: string } } | null
-  if (data?.source !== POST_SOURCE) return
-  if (data.payload?.type !== MESSAGE.extensionPing) return
+// 清单注入和重载恢复可能覆盖同一文档，网页探测只需一个监听器。
+if (!window.__yuncaiWebBridgeInstalled) {
+  window.__yuncaiWebBridgeInstalled = true
+  window.addEventListener('message', (event) => {
+    if (event.source !== window) return
+    const data = event.data as { source?: string; payload?: { type?: string } } | null
+    if (data?.source !== POST_SOURCE) return
+    if (data.payload?.type !== MESSAGE.extensionPing) return
+    announce()
+  })
   announce()
-})
+}

@@ -5,39 +5,44 @@
  * 页面之间跳转、刷新前都在同一份内存值上取数，避免每页各自推算出不同月份。
  */
 import { useSyncExternalStore } from "react";
+import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 
 import { makePeriod, type AccountingPeriod } from "@/accountSets/useCurrentAccountSet";
 import { defaultFilingPeriod } from "@/lib/tax-format";
-import { getCachedTaxKinds, type TaxKindRow } from "@/lib/tax-portal";
+import { getCachedTaxKinds, subscribeTaxKinds, type TaxKindRow } from "@/lib/tax-portal";
 
-let chosen: AccountingPeriod | null = null;
-let cachedKinds: readonly TaxKindRow[] | null = null;
-let cachedDefault: AccountingPeriod | null = null;
+const chosen = new Map<string, AccountingPeriod>();
+const defaults = new Map<string, { kinds: readonly TaxKindRow[]; period: AccountingPeriod }>();
 const listeners = new Set<() => void>();
 
-function currentPeriod(): AccountingPeriod {
-    if (chosen) return chosen;
-    const kinds = getCachedTaxKinds();
-    // 认定是异步从税局取回的，引用变了才重算默认所属期；引用相同则复用，保证快照稳定。
-    if (kinds !== cachedKinds || !cachedDefault) {
-        const { year, month } = defaultFilingPeriod(kinds);
-        cachedDefault = makePeriod(year, month);
-        cachedKinds = kinds;
-    }
-    return cachedDefault;
+function currentPeriod(accountSetId: string): AccountingPeriod {
+    const selection = chosen.get(accountSetId);
+    if (selection) return selection;
+    const kinds = getCachedTaxKinds(accountSetId);
+    const cached = defaults.get(accountSetId);
+    if (cached?.kinds === kinds) return cached.period;
+    const { year, month } = defaultFilingPeriod(kinds);
+    const period = makePeriod(year, month);
+    defaults.set(accountSetId, { kinds, period });
+    return period;
 }
 
 /** 顶栏选择器改所属期，报税各页同时收到新值。 */
-export function setTaxPeriod(period: AccountingPeriod): void {
-    chosen = period;
+export function setTaxPeriod(accountSetId: string, period: AccountingPeriod): void {
+    chosen.set(accountSetId, period);
     for (const notify of listeners) notify();
 }
 
 export function useTaxPeriod(): AccountingPeriod {
-    return useSyncExternalStore(subscribe, currentPeriod);
+    const accountSetId = useCurrentAccountSetId() ?? "";
+    return useSyncExternalStore(subscribe, () => currentPeriod(accountSetId));
 }
 
 function subscribe(listener: () => void): () => void {
     listeners.add(listener);
-    return () => listeners.delete(listener);
+    const unsubscribeTaxKinds = subscribeTaxKinds(listener);
+    return () => {
+        listeners.delete(listener);
+        unsubscribeTaxKinds();
+    };
 }

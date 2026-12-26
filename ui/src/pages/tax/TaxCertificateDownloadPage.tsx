@@ -23,7 +23,9 @@ import { useNavigate } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
 import { StatusPill } from "@/components/page/status-pill";
-import { fetchTaxCertificates, type TaxCertificateRow } from "@/lib/tax-portal";
+import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
+import type { TaxCertificateRow } from "@/lib/tax-portal";
+import { queryTaxCertificates } from "@/lib/tax-browser-queries";
 
 import { TaxLoginPrompt } from "./TaxLoginPrompt";
 import { setPath } from "@/accountSets/url-id";
@@ -51,6 +53,7 @@ const columns: TableColumnsType<CertificateRow> = [
 
 export function TaxCertificateDownloadPage() {
     const accountSetId = useCurrentAccountSetId() ?? "";
+    const queryAccount = useCurrentAccountSet();
     const navigate = useNavigate();
     const { message } = App.useApp();
     const { token } = useAuth();
@@ -73,11 +76,12 @@ export function TaxCertificateDownloadPage() {
             const id = ++requestId.current;
             setQuerying(true);
             try {
-                const result = await fetchTaxCertificates(
+                const result = await queryTaxCertificates(
                     accountSetId,
                     token,
                     target[0].format("YYYY-MM-DD"),
                     target[1].format("YYYY-MM-DD"),
+                    queryAccount,
                 );
                 if (id !== requestId.current) return;
 
@@ -103,7 +107,7 @@ export function TaxCertificateDownloadPage() {
                 if (id === requestId.current) setQuerying(false);
             }
         },
-        [accountSetId, token],
+        [accountSetId, queryAccount, token],
     );
 
     // 起止日期是两个独立选择器，改日期不立刻取数，等用户点「查询」再跑一次。

@@ -1,12 +1,17 @@
 using YunCai.TaxGateway.Contracts;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using YunCai.Modules.AccountSets.Api;
 using YunCai.Modules.AccountSets.Application;
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Tax.Application;
 using YunCai.Modules.Tax.Domain;
 using YunCai.Modules.Tax.Infrastructure;
+using YunCai.SharedKernel.Infrastructure.Security;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 
@@ -29,6 +34,36 @@ namespace YunCai.Modules.Tax.Api
         private readonly TaxIitFetchJobRunner _iitJobs;
         private readonly TaxInvoiceSyncJobRunner _invoiceJobs;
         private readonly IWebHostEnvironment _environment;
+
+        /// <summary>插件回传的浏览器查询耗时上限（5 分钟），超出即视为伪造或误报。</summary>
+        private const int BrowserQueryMaxElapsedMs = 300_000;
+
+        /// <summary>浏览器插件企业只读查询的操作标识 → 任务中心固定标题；键必须逐字匹配。</summary>
+        private static readonly Dictionary<string, string> BrowserQueryTitles = new(StringComparer.Ordinal)
+        {
+            ["todos"] = "浏览器同步申报待办",
+            ["declarations"] = "浏览器查询申报记录",
+            ["payments"] = "浏览器查询缴款记录",
+            ["certificates"] = "浏览器查询完税证明",
+            ["taxKinds"] = "浏览器同步税费种认定",
+            ["invoices"] = "浏览器获取发票",
+        };
+
+        /// <summary>完税证明「正式开具」授权票据的专用 Data Protection purpose，与其它用途隔离，避免票据跨场景复用。</summary>
+        private const string CertificateIssueGrantPurpose = "YunCai.TaxGateway.CertificateIssueGrant.v1";
+
+        /// <summary>授权票据有效期：2 分钟；到期后 ITimeLimitedDataProtector 解不开，等同于失效。</summary>
+        private static readonly TimeSpan CertificateIssueGrantLifetime = TimeSpan.FromMinutes(2);
+
+        /// <summary>正式开具落任务中心的固定标题；与「浏览器查询完税证明」区分，绝不带票证号。</summary>
+        private const string CertificateIssueTitle = "浏览器开具完税证明";
+
+        /// <summary>开具回执为失败时，任务中心固定给出的解决建议。</summary>
+        private const string CertificateIssueFailureSuggestion = "请先核对税局开具记录，确认后再办理";
+
+        /// <summary>税局开具凭证号：只接受纯数字，长度 6~35。</summary>
+        private const int VoucherNoMinLength = 6;
+        private const int VoucherNoMaxLength = 35;
 
         public TaxPortalController(
             IAccountSetRepository accountSets,
@@ -686,6 +721,311 @@ namespace YunCai.Modules.Tax.Api
             return Ok(await _tasks.QueryAsync(accountSetId, from, to, cancellationToken));
         }
 
+        /// <summary>
+        /// 登记浏览器插件的企业只读查询结果：插件在用户自己已登录的税局页面里取数，服务端只落一条任务中心台账。
+        /// 台账里的「成功」仅代表浏览器查询本身拿到了结果，不代表正式申报 / 缴款已在服务器侧留下凭证。
+        /// RequestId 由插件生成并作为台账主键去重；提交时间按服务器 UTC 减去耗时回推。
+        /// </summary>
+        [HttpPost("{accountSetId:guid}/tasks/browser-query")]
+        [RequirePermission("tax.view")]
+        public async Task<IActionResult> RecordBrowserQuery(
+            Guid accountSetId,
+            [FromBody] TaxBrowserQueryRecordRequest? request,
+            CancellationToken cancellationToken)
+        {
+            if (request is null || request.RequestId == Guid.Empty)
+            {
+                return BadRequest(new { message = "缺少有效的请求标识，无法登记浏览器查询结果。" });
+            }
+
+            if (request.ElapsedMs < 0 || request.ElapsedMs > BrowserQueryMaxElapsedMs)
+            {
+                return BadRequest(new { message = "浏览器查询耗时超出允许范围，无法登记。" });
+            }
+
+            if (!BrowserQueryTitles.TryGetValue(request.Operation ?? string.Empty, out var title))
+            {
+                return BadRequest(new { message = "无法识别的浏览器查询操作。" });
+            }
+
+            if (!await _accountSets.ExistsAsync(accountSetId, cancellationToken))
+            {
+                return NotFound();
+            }
+
+            var submittedAt = DateTimeOffset.UtcNow.AddMilliseconds(-request.ElapsedMs);
+            await _tasks.RecordAsync(
+                CurrentKey(accountSetId),
+                CurrentUserName(),
+                title,
+                request.Succeeded,
+                request.Succeeded ? null : "请检查当前浏览器的税局登录状态，在云财对应页面重试查询。",
+                submittedAt,
+                requestId: request.RequestId,
+                cancellationToken: cancellationToken);
+            return NoContent();
+        }
+
+        /// <summary>
+        /// 完税证明正式开具的服务器授权：先在校验过账套（浙江、纳税人识别号）与凭证号后，
+        /// 把 {账套、用户、税号、预览、凭证号} 打成 2 分钟时限的加密票据发给前端，
+        /// 供插件通道兑换落库时校验。票据本身不含口令，也不落库。
+        /// </summary>
+        [HttpPost("{accountSetId:guid}/certificates/issue-grant")]
+        [RequirePermission("tax.declare")]
+        [RequireStepUp]
+        public async Task<ActionResult<TaxCertificateIssueGrantDto>> CreateCertificateIssueGrant(
+            Guid accountSetId,
+            [FromBody] TaxCertificateIssueGrantRequest? request,
+            [FromServices] IDataProtectionProvider dataProtection,
+            CancellationToken cancellationToken)
+        {
+            var voucherNo = NormalizeVoucherNo(request?.VoucherNo);
+            if (request is null || request.PreviewId == Guid.Empty || voucherNo is null)
+            {
+                return BadRequest(new { message = "请先生成税局预览，并核对原凭证号。" });
+            }
+
+            var accountSet = await _accountSets.GetByIdAsync(accountSetId, cancellationToken);
+            if (accountSet is null)
+            {
+                return NotFound();
+            }
+
+            if (!IsZhejiangRegion(accountSet.TaxRegion))
+            {
+                return BadRequest(new { message = "完税证明正式开具目前仅支持浙江省电子税务局，请核对账套的报税地区。" });
+            }
+
+            var taxpayerNumber = NormalizeTaxpayerNumber(accountSet.TaxpayerNumber);
+            if (taxpayerNumber is null)
+            {
+                return BadRequest(new { message = "请先在账套的税务信息里补全统一社会信用代码，再开具完税证明。" });
+            }
+
+            var payload = new CertificateGrantPayload(
+                accountSetId,
+                CurrentKey(accountSetId).UserId,
+                CurrentUserName(),
+                taxpayerNumber,
+                request!.PreviewId,
+                voucherNo);
+
+            if (!TryCreateGrant(dataProtection, payload, out var grant))
+            {
+                // 加密器不可用（未注册专用 purpose 支持时限保护）时失败关闭，绝不下发未受保护的票据。
+                return StatusCode(500, new { message = "开具授权暂不可用，请稍后重试。" });
+            }
+
+            return Ok(new TaxCertificateIssueGrantDto(grant));
+        }
+
+        /// <summary>
+        /// 兑换开具授权并落一行「进行中」台账：票据由本服务器签发，故本端点匿名可达，
+        /// 但必须逐字校验票据的时限、预览号、税号、凭证号与账套现值一致才放行。
+        /// 台账主键由 (账套, 凭证号) 用 SHA256 派生，保证同一原凭证即使换了预览也无法并发或重复线上开具；
+        /// 只有插入成功才返回 204，冲突或写入异常一律失败关闭。凭证号与票据本身绝不落库。
+        /// </summary>
+        [HttpPost("certificates/consume-issue-grant")]
+        [AllowAnonymous]
+        public async Task<IActionResult> ConsumeCertificateIssueGrant(
+            [FromBody] TaxCertificateIssueConsumeRequest? request,
+            [FromServices] IDataProtectionProvider dataProtection,
+            CancellationToken cancellationToken)
+        {
+            var outcome = await ResolveGrantAsync(dataProtection, request?.Grant, request?.PreviewId,
+                request?.TaxpayerNumber, request?.VoucherNo, cancellationToken);
+            switch (outcome.Status)
+            {
+                case GrantOutcome.Invalid:
+                    return Unauthorized();
+                case GrantOutcome.NotFound:
+                    return NotFound();
+            }
+
+            var payload = outcome.Payload!;
+            var taskId = DeriveCertificateIssueTaskId(payload.AccountSetId, payload.VoucherNo);
+            var started = await _tasks.TryStartCertificateIssueAsync(
+                taskId,
+                new TaxPortalSessionKey(payload.AccountSetId, payload.UserId, TaxPortalKind.Enterprise),
+                payload.UserName,
+                CertificateAttemptTitle(payload.PreviewId),
+                DateTimeOffset.UtcNow,
+                cancellationToken);
+            if (!started)
+            {
+                // 主键冲突说明该凭证号已有开具记录（并发或重复），失败关闭，不重复开具。
+                return Conflict(new { message = "该完税凭证的开具已在进行中或已完成，请勿重复提交。" });
+            }
+
+            return NoContent();
+        }
+
+        /// <summary>
+        /// 回填开具结果：以与兑换时同一套派生主键定位「进行中」记录，按账套、用户、固定标题与 Running 状态限定收口。
+        /// 已是终态的记录幂等返回，不回改其它状态，也不覆盖非本流程的行。同样匿名 + 票据校验，凭证号与票据不落库。
+        /// </summary>
+        [HttpPost("certificates/complete-issue-grant")]
+        [AllowAnonymous]
+        public async Task<IActionResult> CompleteCertificateIssueGrant(
+            [FromBody] TaxCertificateIssueCompleteRequest? request,
+            [FromServices] IDataProtectionProvider dataProtection,
+            CancellationToken cancellationToken)
+        {
+            var outcome = await ResolveGrantAsync(dataProtection, request?.Grant, request?.PreviewId,
+                request?.TaxpayerNumber, request?.VoucherNo, cancellationToken);
+            switch (outcome.Status)
+            {
+                case GrantOutcome.Invalid:
+                    return Unauthorized();
+                case GrantOutcome.NotFound:
+                    return NotFound();
+            }
+
+            var payload = outcome.Payload!;
+            var taskId = DeriveCertificateIssueTaskId(payload.AccountSetId, payload.VoucherNo);
+            var done = await _tasks.TryCompleteCertificateIssueAsync(
+                taskId,
+                payload.AccountSetId,
+                payload.UserId,
+                CertificateAttemptTitle(payload.PreviewId),
+                request!.Succeeded,
+                request.Succeeded ? null : CertificateIssueFailureSuggestion,
+                cancellationToken);
+            if (!done)
+            {
+                return Conflict(new { message = "未找到对应的开具记录，无法更新状态。" });
+            }
+
+            return NoContent();
+        }
+
+        /// <summary>票据载荷：服务器签名的开具授权，兑换与回填时据此核对，绝不落库、不进日志。</summary>
+        private sealed record CertificateGrantPayload(
+            Guid AccountSetId,
+            string UserId,
+            string UserName,
+            string TaxpayerNumber,
+            Guid PreviewId,
+            string VoucherNo);
+
+        private enum GrantOutcome
+        {
+            Valid,
+            Invalid,
+            NotFound,
+        }
+
+        private sealed record GrantResult(GrantOutcome Status, CertificateGrantPayload? Payload);
+
+        /// <summary>用专用 purpose 的时限保护器签发票据：载荷先转 JSON 再按字节加密，输出 Base64 供前端回传。</summary>
+        private static bool TryCreateGrant(IDataProtectionProvider dataProtection, CertificateGrantPayload payload, out string grant)
+        {
+            grant = string.Empty;
+            try
+            {
+                var protector = dataProtection.CreateProtector(CertificateIssueGrantPurpose).ToTimeLimitedDataProtector();
+                var plaintext = JsonSerializer.SerializeToUtf8Bytes(payload);
+                grant = Convert.ToBase64String(protector.Protect(plaintext, CertificateIssueGrantLifetime));
+                return true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 解开并核对票据：任何解不开 / 过期 / 载荷缺失都归为无效授权（→401）；
+        /// 载荷里的预览号、税号、凭证号须与请求逐项一致，且与账套现值一致（账套消失 →404，其余不一致 →401）。
+        /// 全程只读取，不把凭证号或票据写日志。
+        /// </summary>
+        private async Task<GrantResult> ResolveGrantAsync(
+            IDataProtectionProvider dataProtection,
+            string? grant,
+            Guid? previewId,
+            string? taxpayerNumber,
+            string? voucherNoRaw,
+            CancellationToken cancellationToken)
+        {
+            var voucherNo = NormalizeVoucherNo(voucherNoRaw);
+            if (grant is not { Length: > 0 and <= 4096 } || voucherNo is null ||
+                previewId is null || previewId == Guid.Empty || NormalizeTaxpayerNumber(taxpayerNumber) is null)
+            {
+                return new GrantResult(GrantOutcome.Invalid, null);
+            }
+
+            CertificateGrantPayload? payload;
+            try
+            {
+                var protector = dataProtection.CreateProtector(CertificateIssueGrantPurpose).ToTimeLimitedDataProtector();
+                var plaintext = protector.Unprotect(Convert.FromBase64String(grant));
+                payload = JsonSerializer.Deserialize<CertificateGrantPayload>(plaintext);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // 解不开、被篡改、已过期、非法 Base64 一律视为无效授权。
+                return new GrantResult(GrantOutcome.Invalid, null);
+            }
+
+            if (payload is null
+                || payload.PreviewId != previewId.Value
+                || !string.Equals(payload.VoucherNo, voucherNo, StringComparison.Ordinal)
+                || !string.Equals(payload.TaxpayerNumber, NormalizeTaxpayerNumber(taxpayerNumber), StringComparison.Ordinal))
+            {
+                return new GrantResult(GrantOutcome.Invalid, null);
+            }
+
+            var accountSet = await _accountSets.GetByIdAsync(payload.AccountSetId, cancellationToken);
+            if (accountSet is null)
+            {
+                return new GrantResult(GrantOutcome.NotFound, null);
+            }
+
+            if (!IsZhejiangRegion(accountSet.TaxRegion)
+                || !string.Equals(NormalizeTaxpayerNumber(accountSet.TaxpayerNumber), payload.TaxpayerNumber, StringComparison.Ordinal))
+            {
+                return new GrantResult(GrantOutcome.Invalid, null);
+            }
+
+            return new GrantResult(GrantOutcome.Valid, payload);
+        }
+
+        /// <summary>凭证号归一：去空白后必须为 6~35 位纯数字，否则返回 null。</summary>
+        private static string? NormalizeVoucherNo(string? value)
+        {
+            var text = value?.Trim();
+            if (text is not { Length: >= VoucherNoMinLength and <= VoucherNoMaxLength }
+                || !text.All(char.IsAsciiDigit))
+            {
+                return null;
+            }
+
+            return text;
+        }
+
+        /// <summary>账套报税地区是否为浙江省（浙江电子税务局）。</summary>
+        private static bool IsZhejiangRegion(string? taxRegion)
+            => string.Equals(taxRegion?.Trim(), "浙江省", StringComparison.Ordinal);
+
+        private static string? NormalizeTaxpayerNumber(string? value)
+        {
+            var text = value?.Trim().ToUpperInvariant();
+            return text is { Length: 18 } && text.All(char.IsAsciiLetterOrDigit) ? text : null;
+        }
+
+        private static string CertificateAttemptTitle(Guid previewId) => $"{CertificateIssueTitle} [{previewId:N}]";
+
+        /// <summary>
+        /// 由 (账套, 归一凭证号) 用标准 SHA256 派生出稳定的台账主键。
+        /// 不含预览号，所以同一原凭证即便重开新预览也会撞同一主键，天然阻止并发与重复线上开具。
+        /// </summary>
+        private static Guid DeriveCertificateIssueTaskId(Guid accountSetId, string normalizedVoucherNo)
+        {
+            var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{accountSetId:N}|{normalizedVoucherNo}"));
+            return new Guid(hash.AsSpan(0, 16));
+        }
+
         private TaxPortalSessionKey CurrentKey(Guid accountSetId, TaxPortalKind kind = TaxPortalKind.Enterprise)
         {
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
@@ -745,4 +1085,19 @@ namespace YunCai.Modules.Tax.Api
             return $"{year:D4}-{month:D2}";
         }
     }
+
+    /// <summary>插件回传一次企业只读浏览器查询的结果；除操作标识与成败外不接受任何税局数据。</summary>
+    public sealed record TaxBrowserQueryRecordRequest(Guid RequestId, string Operation, bool Succeeded, int ElapsedMs);
+
+    /// <summary>申请完税证明正式开具授权：预览标识 + 税局开具凭证号（6~35 位纯数字）。</summary>
+    public sealed record TaxCertificateIssueGrantRequest(Guid PreviewId, string VoucherNo);
+
+    /// <summary>服务器签发的开具授权票据（2 分钟时限，仅前端持有，不落库）。</summary>
+    public sealed record TaxCertificateIssueGrantDto(string Grant);
+
+    /// <summary>兑换开具授权：须带回申请时的预览号、税号、凭证号与票据本身。</summary>
+    public sealed record TaxCertificateIssueConsumeRequest(Guid PreviewId, string TaxpayerNumber, string VoucherNo, string Grant);
+
+    /// <summary>回填开具结果：在兑换字段之外附带本次线上开具是否成功。</summary>
+    public sealed record TaxCertificateIssueCompleteRequest(Guid PreviewId, string TaxpayerNumber, string VoucherNo, string Grant, bool Succeeded);
 }

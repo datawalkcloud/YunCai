@@ -38,6 +38,10 @@ export interface ExtensionPresence {
     extensionId?: string;
     /** 插件版本。 */
     version?: string;
+    enterpriseQuery?: boolean;
+    taxKindsQuery?: boolean;
+    certificateIssue?: boolean;
+    invoicePageFetch?: boolean;
 }
 
 /** 取数通道：extension = 浏览器插件，playwright = 服务器上的无头浏览器。 */
@@ -93,11 +97,15 @@ export const ALL_TAX_EXTENSION_KINDS: readonly TaxExtensionKind[] = [
 ];
 
 /** 探测浏览器插件是否在当前浏览器里可用。 */
-export async function probeExtension(timeoutMs = PROBE_TIMEOUT_MS): Promise<ExtensionPresence> {
+export async function probeExtension(
+    timeoutMs = PROBE_TIMEOUT_MS,
+    requiredCapability?: "invoicePageFetch",
+): Promise<ExtensionPresence> {
     if (typeof window === "undefined") return { ready: false };
 
     return new Promise<ExtensionPresence>((resolve) => {
         let settled = false;
+        let fallback: ExtensionPresence = { ready: false };
 
         const finish = (result: ExtensionPresence) => {
             if (settled) return;
@@ -109,15 +117,25 @@ export async function probeExtension(timeoutMs = PROBE_TIMEOUT_MS): Promise<Exte
 
         const onMessage = (event: MessageEvent) => {
             if (event.source !== window) return;
-            const data = event.data as { source?: string; payload?: { type?: string; extensionId?: string; version?: string } } | null;
+            const data = event.data as { source?: string; payload?: { type?: string } & ExtensionPresence } | null;
             if (data?.source !== BRIDGE_SOURCE) return;
             const payload = data.payload;
-            if (payload?.type !== READY_TYPE) return;
-            finish({ ready: true, extensionId: payload.extensionId, version: payload.version });
+            if (payload?.type !== READY_TYPE || typeof payload.extensionId !== "string" || !payload.extensionId) return;
+            const presence = {
+                ready: true, extensionId: payload.extensionId, version: payload.version,
+                enterpriseQuery: payload.enterpriseQuery === true, taxKindsQuery: payload.taxKindsQuery === true,
+                certificateIssue: payload.certificateIssue === true,
+                invoicePageFetch: payload.invoicePageFetch === true,
+            };
+            if (requiredCapability && !presence[requiredCapability]) {
+                fallback = presence;
+                return;
+            }
+            finish(presence);
         };
 
         window.addEventListener("message", onMessage);
-        const timer = window.setTimeout(() => finish({ ready: false }), timeoutMs);
+        const timer = window.setTimeout(() => finish(fallback), timeoutMs);
         // 插件可能是在页面打开之后才装的，主动问一声能立刻拿到回应。
         window.postMessage({ source: BRIDGE_SOURCE, payload: { type: PING_TYPE } }, "*");
     });

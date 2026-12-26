@@ -21,15 +21,16 @@ export const LOCALE = 'zh_CN'
  * 权限最小化说明（对应商店「权限理由」逐条填写）：
  *  - scripting：在用户已打开的税局页注入 MAIN world 脚本，读取页面已渲染的申报数据
  *  - tabs：定位用户已打开的税局标签页并向其派发读取任务
+ *  - webNavigation：只在发票单点登录期间识别税局从本次临时页新开的标签
  *  - storage：存放扩展配置与短期会话令牌
  *  - host_permissions（chinatax.gov.cn）：只访问电子税务局
  *  - host_permissions（自家站点）：与自家后端通信、接收网页唤醒
  */
 
 export function buildManifest(env, store) {
-  const hostPermissions = [...TAX_HOSTS]
+  const webMatches = [...new Set([env.webOrigin, env.siteUrl].map((url) => `${new URL(url).origin}/*`))]
   // 网页侧唤醒插件的来源站点必须能访问插件，因此站点本身也要在 host_permissions 里。
-  hostPermissions.push(`${env.webOrigin}/*`)
+  const hostPermissions = [...TAX_HOSTS, ...webMatches]
 
   // 后端主机也要在 host_permissions 里：service worker 是以扩展自己的源发请求，
   // 目标不在主机权限内时会被 CORS 拦掉（表现为 fetch 报 "Failed to fetch"）。
@@ -63,11 +64,11 @@ export function buildManifest(env, store) {
       48: 'icons/icon48.png',
       128: 'icons/icon128.png',
     },
-    permissions: ['scripting', 'tabs', 'storage'],
+    permissions: ['scripting', 'tabs', 'storage', 'webNavigation'],
     host_permissions: hostPermissions,
     // 网页侧用 chrome.runtime.sendMessage(扩展ID, ...) 主动唤醒插件。
     externally_connectable: {
-      matches: [`${env.webOrigin}/*`],
+      matches: [...webMatches],
     },
     background: {
       service_worker: 'background.js',
@@ -84,7 +85,7 @@ export function buildManifest(env, store) {
       {
         // 云财站点上的桥：让网页知道插件装没装（通道降级的前提）。
         // 只广播「插件在」这一件事，不碰页面业务数据。
-        matches: [`${env.webOrigin}/*`],
+        matches: [...webMatches],
         js: ['webBridge.js'],
         run_at: 'document_start',
       },
