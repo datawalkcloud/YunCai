@@ -79,8 +79,8 @@ export interface AccountsetsAccountSetIdLedgersAssistBalanceGetRequest {
 
 export interface AccountsetsAccountSetIdLedgersAssistCombineGetRequest {
     accountSetId: string;
-    assistType?: number;
-    secondaryAssistType?: number;
+    assistType?: string;
+    secondaryAssistType?: string;
     startDate?: Date;
     endDate?: Date;
     accountFrom?: string;
@@ -156,7 +156,7 @@ export interface AccountsetsAccountSetIdLedgersKindExportGetRequest {
     showYearToDate?: boolean;
     showPrimaryTotal?: boolean;
     assistType?: string;
-    secondaryAssistType?: number;
+    secondaryAssistType?: string;
     assistItemId?: string;
     accountId?: string;
     currencyId?: string;
@@ -187,7 +187,7 @@ export interface AccountsetsAccountSetIdLedgersKindPdfGetRequest {
     showYearToDate?: boolean;
     showPrimaryTotal?: boolean;
     assistType?: string;
-    secondaryAssistType?: number;
+    secondaryAssistType?: string;
     assistItemId?: string;
     accountId?: string;
     currencyId?: string;
@@ -332,8 +332,8 @@ export interface LedgersApiInterface {
     /**
      * Creates request options for accountsetsAccountSetIdLedgersAssistCombineGet without sending the request
      * @param {string} accountSetId 
-     * @param {number} [assistType] 
-     * @param {number} [secondaryAssistType] 
+     * @param {string} [assistType] 
+     * @param {string} [secondaryAssistType] 
      * @param {Date} [startDate] 
      * @param {Date} [endDate] 
      * @param {string} [accountFrom] 
@@ -349,8 +349,8 @@ export interface LedgersApiInterface {
     /**
      * 
      * @param {string} accountSetId 
-     * @param {number} [assistType] 
-     * @param {number} [secondaryAssistType] 
+     * @param {string} [assistType] 
+     * @param {string} [secondaryAssistType] 
      * @param {Date} [startDate] 
      * @param {Date} [endDate] 
      * @param {string} [accountFrom] 
@@ -516,7 +516,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [showYearToDate] 
      * @param {boolean} [showPrimaryTotal] 
      * @param {string} [assistType] 
-     * @param {number} [secondaryAssistType] 
+     * @param {string} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
      * @param {string} [currencyId] 
@@ -551,7 +551,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [showYearToDate] 
      * @param {boolean} [showPrimaryTotal] 
      * @param {string} [assistType] 
-     * @param {number} [secondaryAssistType] 
+     * @param {string} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
      * @param {string} [currencyId] 
@@ -591,7 +591,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [showYearToDate] 
      * @param {boolean} [showPrimaryTotal] 
      * @param {string} [assistType] 
-     * @param {number} [secondaryAssistType] 
+     * @param {string} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
      * @param {string} [currencyId] 
@@ -626,7 +626,7 @@ export interface LedgersApiInterface {
      * @param {boolean} [showYearToDate] 
      * @param {boolean} [showPrimaryTotal] 
      * @param {string} [assistType] 
-     * @param {number} [secondaryAssistType] 
+     * @param {string} [secondaryAssistType] 
      * @param {string} [assistItemId] 
      * @param {string} [accountId] 
      * @param {string} [currencyId] 

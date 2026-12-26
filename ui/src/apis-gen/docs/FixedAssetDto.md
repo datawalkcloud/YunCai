@@ -10,10 +10,13 @@ Name | Type
 `code` | string
 `categoryId` | string
 `categoryName` | string
+`categoryCode` | string
 `attrText` | string
 `name` | string
 `model` | string
 `dept` | string
+`location` | string
+`manager` | string
 `startDate` | Date
 `originValue` | number
 `accumulatedDepreciation` | number
@@ -22,6 +25,14 @@ Name | Type
 `statusText` | string
 `clearedDate` | Date
 `isInitial` | boolean
+`method` | number
+`methodText` | string
+`months` | number
+`residualRate` | number
+`totalWorkload` | number
+`workload` | number
+`deptAssistItemId` | string
+`projectAssistItemId` | string
 
 ## Example
 
@@ -34,10 +45,13 @@ const example = {
   "code": null,
   "categoryId": null,
   "categoryName": null,
+  "categoryCode": null,
   "attrText": null,
   "name": null,
   "model": null,
   "dept": null,
+  "location": null,
+  "manager": null,
   "startDate": null,
   "originValue": null,
   "accumulatedDepreciation": null,
@@ -46,6 +60,14 @@ const example = {
   "statusText": null,
   "clearedDate": null,
   "isInitial": null,
+  "method": null,
+  "methodText": null,
+  "months": null,
+  "residualRate": null,
+  "totalWorkload": null,
+  "workload": null,
+  "deptAssistItemId": null,
+  "projectAssistItemId": null,
 } satisfies FixedAssetDto
 
 console.log(example)

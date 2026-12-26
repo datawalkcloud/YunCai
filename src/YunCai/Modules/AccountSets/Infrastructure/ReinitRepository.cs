@@ -28,9 +28,12 @@ namespace YunCai.Modules.AccountSets.Infrastructure
             wiped["工资单"] = await _context.SalaryBills.Where(b => b.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["员工"] = await _context.Employees.Where(e => e.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["五险一金"] = await _context.InsuranceItems.Where(i => i.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
+            wiped["盘点明细"] = await _context.AssetInventoryLines.Where(l => l.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
+            wiped["资产盘点"] = await _context.AssetInventories.Where(i => i.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
+            wiped["资产变动单"] = await _context.FixedAssetChangeOrders.Where(o => o.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
+            wiped["资产变动"] = await _context.FixedAssetChanges.Where(c => c.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["资产"] = await _context.FixedAssets.Where(a => a.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["资产类别"] = await _context.FixedAssetCategories.Where(c => c.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
-            wiped["资产变动"] = await _context.FixedAssetChanges.Where(c => c.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["电子档案"] = await _context.ArchiveItems.Where(a => a.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["凭证模板"] = await _context.VoucherTemplates.Where(t => t.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["期末结转模板"] = await _context.ClosingTemplates.Where(t => t.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
@@ -93,6 +96,9 @@ namespace YunCai.Modules.AccountSets.Infrastructure
             await _context.Employees.Where(e => e.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.InsuranceItems.Where(i => i.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.SalaryVoucherSettings.Where(s => s.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
+            await _context.AssetInventoryLines.Where(l => l.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
+            await _context.AssetInventories.Where(i => i.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
+            await _context.FixedAssetChangeOrders.Where(o => o.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.FixedAssetChanges.Where(c => c.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.FixedAssets.Where(a => a.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.FixedAssetCategories.Where(c => c.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);

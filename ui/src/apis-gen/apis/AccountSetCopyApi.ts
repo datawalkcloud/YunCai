@@ -32,13 +32,13 @@ import {
 } from '../models/index';
 
 export interface AccountsetsAccountSetIdCopyJobsJobIdGetRequest {
-    jobId: string;
     accountSetId: string;
+    jobId: string;
 }
 
 export interface AccountsetsAccountSetIdCopyJobsJobIdRetryPostRequest {
-    jobId: string;
     accountSetId: string;
+    jobId: string;
 }
 
 export interface AccountsetsAccountSetIdCopyJobsPostRequest {
@@ -65,8 +65,8 @@ export interface AccountsetsAccountSetIdCopyPreviewPostRequest {
 export interface AccountSetCopyApiInterface {
     /**
      * Creates request options for accountsetsAccountSetIdCopyJobsJobIdGet without sending the request
-     * @param {string} jobId 
      * @param {string} accountSetId 
+     * @param {string} jobId 
      * @throws {RequiredError}
      * @memberof AccountSetCopyApiInterface
      */
@@ -74,8 +74,8 @@ export interface AccountSetCopyApiInterface {
 
     /**
      * 
-     * @param {string} jobId 
      * @param {string} accountSetId 
+     * @param {string} jobId 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof AccountSetCopyApiInterface
@@ -88,8 +88,8 @@ export interface AccountSetCopyApiInterface {
 
     /**
      * Creates request options for accountsetsAccountSetIdCopyJobsJobIdRetryPost without sending the request
-     * @param {string} jobId 
      * @param {string} accountSetId 
+     * @param {string} jobId 
      * @throws {RequiredError}
      * @memberof AccountSetCopyApiInterface
      */
@@ -97,8 +97,8 @@ export interface AccountSetCopyApiInterface {
 
     /**
      * 
-     * @param {string} jobId 
      * @param {string} accountSetId 
+     * @param {string} jobId 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof AccountSetCopyApiInterface
@@ -189,17 +189,17 @@ export class AccountSetCopyApi extends runtime.BaseAPI implements AccountSetCopy
      * Creates request options for accountsetsAccountSetIdCopyJobsJobIdGet without sending the request
      */
     async accountsetsAccountSetIdCopyJobsJobIdGetRequestOpts(requestParameters: AccountsetsAccountSetIdCopyJobsJobIdGetRequest): Promise<runtime.RequestOpts> {
-        if (requestParameters['jobId'] == null) {
-            throw new runtime.RequiredError(
-                'jobId',
-                'Required parameter "jobId" was null or undefined when calling accountsetsAccountSetIdCopyJobsJobIdGet().'
-            );
-        }
-
         if (requestParameters['accountSetId'] == null) {
             throw new runtime.RequiredError(
                 'accountSetId',
                 'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdCopyJobsJobIdGet().'
+            );
+        }
+
+        if (requestParameters['jobId'] == null) {
+            throw new runtime.RequiredError(
+                'jobId',
+                'Required parameter "jobId" was null or undefined when calling accountsetsAccountSetIdCopyJobsJobIdGet().'
             );
         }
 
@@ -209,8 +209,8 @@ export class AccountSetCopyApi extends runtime.BaseAPI implements AccountSetCopy
 
 
         let urlPath = `/accountsets/{accountSetId}/copy/jobs/{jobId}`;
-        urlPath = urlPath.replace(`{${"jobId"}}`, encodeURIComponent(String(requestParameters['jobId'])));
         urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"jobId"}}`, encodeURIComponent(String(requestParameters['jobId'])));
 
         return {
             path: urlPath,
@@ -240,17 +240,17 @@ export class AccountSetCopyApi extends runtime.BaseAPI implements AccountSetCopy
      * Creates request options for accountsetsAccountSetIdCopyJobsJobIdRetryPost without sending the request
      */
     async accountsetsAccountSetIdCopyJobsJobIdRetryPostRequestOpts(requestParameters: AccountsetsAccountSetIdCopyJobsJobIdRetryPostRequest): Promise<runtime.RequestOpts> {
-        if (requestParameters['jobId'] == null) {
-            throw new runtime.RequiredError(
-                'jobId',
-                'Required parameter "jobId" was null or undefined when calling accountsetsAccountSetIdCopyJobsJobIdRetryPost().'
-            );
-        }
-
         if (requestParameters['accountSetId'] == null) {
             throw new runtime.RequiredError(
                 'accountSetId',
                 'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdCopyJobsJobIdRetryPost().'
+            );
+        }
+
+        if (requestParameters['jobId'] == null) {
+            throw new runtime.RequiredError(
+                'jobId',
+                'Required parameter "jobId" was null or undefined when calling accountsetsAccountSetIdCopyJobsJobIdRetryPost().'
             );
         }
 
@@ -260,8 +260,8 @@ export class AccountSetCopyApi extends runtime.BaseAPI implements AccountSetCopy
 
 
         let urlPath = `/accountsets/{accountSetId}/copy/jobs/{jobId}/retry`;
-        urlPath = urlPath.replace(`{${"jobId"}}`, encodeURIComponent(String(requestParameters['jobId'])));
         urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"jobId"}}`, encodeURIComponent(String(requestParameters['jobId'])));
 
         return {
             path: urlPath,

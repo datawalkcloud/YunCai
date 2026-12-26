@@ -196,10 +196,73 @@ namespace YunCai.Modules.FixedAssets.Api
             [FromQuery] int? endPeriod,
             CancellationToken cancellationToken)
         {
-            return Ok(await _assetService.GetChangesAsync(accountSetId, assetId, startPeriod, endPeriod, cancellationToken));
+            try
+            {
+                return Ok(await _assetService.GetChangesAsync(accountSetId, assetId, startPeriod, endPeriod, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
-        /// <summary>按期间批量计提折旧。</summary>
+        /// <summary>发起资产变动单（部门调拨 / 原值 / 年限 / 方法 / 停用 / 启用 / 累计折旧调整），发起即生效并留痕。</summary>
+        [HttpPost("changes")]
+        public async Task<ActionResult<FixedAssetDto>> CreateChange(
+            Guid accountSetId,
+            [FromBody] CreateAssetChangeRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var initiator = User.FindFirst("displayName")?.Value
+                                ?? User.Identity?.Name
+                                ?? "系统";
+                request.Initiator = string.IsNullOrWhiteSpace(request.Initiator) ? initiator : request.Initiator.Trim();
+                return Ok(await _assetService.CreateChangeAsync(accountSetId, request, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>变动单列表（可按资产过滤）。</summary>
+        [HttpGet("change-orders")]
+        public async Task<ActionResult<IReadOnlyList<FixedAssetChangeOrderDto>>> GetChangeOrders(
+            Guid accountSetId,
+            [FromQuery] Guid? assetId,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _assetService.GetChangeOrdersAsync(accountSetId, assetId, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>录入本期工作量（工作量法资产计提折旧的前置）。</summary>
+        [HttpPost("assets/{id:guid}/workload")]
+        public async Task<ActionResult<FixedAssetDto>> RecordWorkload(
+            Guid accountSetId,
+            Guid id,
+            [FromBody] RecordAssetWorkloadRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _assetService.RecordWorkloadAsync(accountSetId, id, request, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>按期间批量计提折旧（已结账期间拒绝；工作量法须先录入本期工作量）。</summary>
         [HttpPost("depreciate")]
         public async Task<ActionResult<DepreciatePeriodResultDto>> Depreciate(Guid accountSetId, [FromBody] DepreciatePeriodRequest request, CancellationToken cancellationToken)
         {
@@ -220,7 +283,14 @@ namespace YunCai.Modules.FixedAssets.Api
             [FromQuery] int period,
             CancellationToken cancellationToken)
         {
-            return Ok(await _assetService.GetDepreciationLedgerAsync(accountSetId, period, cancellationToken));
+            try
+            {
+                return Ok(await _assetService.GetDepreciationLedgerAsync(accountSetId, period, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         /// <summary>资产汇总表（按部门或类别分组）。</summary>
@@ -232,7 +302,50 @@ namespace YunCai.Modules.FixedAssets.Api
             [FromQuery] bool byCategory = false,
             CancellationToken cancellationToken = default)
         {
-            return Ok(await _assetService.GetSummaryAsync(accountSetId, startPeriod, endPeriod, byCategory, cancellationToken));
+            try
+            {
+                return Ok(await _assetService.GetSummaryAsync(accountSetId, startPeriod, endPeriod, byCategory, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>折旧汇总表（按部门或类别分组，合计口径与折旧摊销明细表一致）。</summary>
+        [HttpGet("depreciation-summary")]
+        public async Task<ActionResult<IReadOnlyList<DepreciationSummaryRowDto>>> GetDepreciationSummary(
+            Guid accountSetId,
+            [FromQuery] int period,
+            [FromQuery] bool byCategory = false,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return Ok(await _assetService.GetDepreciationSummaryAsync(accountSetId, period, byCategory, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>资产变动表（区间内全部变动类型台账）。</summary>
+        [HttpGet("change-ledger")]
+        public async Task<ActionResult<IReadOnlyList<AssetChangeLedgerRowDto>>> GetChangeLedger(
+            Guid accountSetId,
+            [FromQuery] int startPeriod,
+            [FromQuery] int endPeriod,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _assetService.GetChangeLedgerAsync(accountSetId, startPeriod, endPeriod, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         /// <summary>资产核对总账（按资产属性五组：会计科目 vs 资产卡片 + 差异，期间口径）。</summary>
@@ -243,7 +356,14 @@ namespace YunCai.Modules.FixedAssets.Api
             [FromQuery] int? endPeriod,
             CancellationToken cancellationToken)
         {
-            return Ok(await _assetService.GetCheckAsync(accountSetId, startPeriod, endPeriod, cancellationToken));
+            try
+            {
+                return Ok(await _assetService.GetCheckAsync(accountSetId, startPeriod, endPeriod, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         // —— 凭证科目设置 ——
@@ -436,12 +556,13 @@ namespace YunCai.Modules.FixedAssets.Api
         public IActionResult DownloadAssetTemplate()
             => File(_assetService.BuildAssetTemplate(), FixedAssetExportBuilder.ContentType, "资产导入模板.xlsx");
 
-        /// <summary>导入资产（按资产编号匹配，存在则更新）。</summary>
+        /// <summary>导入资产（按资产编号匹配，存在则更新；变更留痕落在 period 指定的会计期间，缺省系统当前月）。</summary>
         [HttpPost("assets/import")]
         [RequestSizeLimit(20 * 1024 * 1024)]
         public async Task<ActionResult<FixedAssetImportResultDto>> ImportAssets(
             Guid accountSetId,
             IFormFile? file,
+            [FromQuery] int? period,
             CancellationToken cancellationToken)
         {
             if (file is null || file.Length == 0)
@@ -453,7 +574,7 @@ namespace YunCai.Modules.FixedAssets.Api
             {
                 await using var stream = file.OpenReadStream();
                 var rows = ReadAssetRows(stream);
-                return Ok(await _assetService.ImportAssetsAsync(accountSetId, rows, cancellationToken));
+                return Ok(await _assetService.ImportAssetsAsync(accountSetId, rows, period, cancellationToken));
             }
             catch (FixedAssetException ex)
             {
@@ -615,6 +736,259 @@ namespace YunCai.Modules.FixedAssets.Api
             }
         }
 
+        // —— 导出 / 打印：折旧汇总表与资产变动表 ——
+
+        /// <summary>导出折旧汇总表。</summary>
+        [HttpGet("depreciation-summary/export")]
+        public async Task<IActionResult> ExportDepreciationSummary(
+            Guid accountSetId,
+            [FromQuery] int period,
+            [FromQuery] bool byCategory = false,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var bytes = await _assetService.ExportDepreciationSummaryAsync(accountSetId, period, byCategory, cancellationToken);
+                return File(bytes, FixedAssetExportBuilder.ContentType, $"折旧汇总表_{period}.xlsx");
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>打印折旧汇总表。</summary>
+        [HttpGet("depreciation-summary/pdf")]
+        public async Task<IActionResult> PrintDepreciationSummary(
+            Guid accountSetId,
+            [FromQuery] int period,
+            [FromQuery] bool byCategory = false,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var context = await PrintContextAsync(accountSetId, cancellationToken);
+                var rows = await _assetService.GetDepreciationSummaryAsync(accountSetId, period, byCategory, cancellationToken);
+                return Pdf(FixedAssetsPdfProjector.DepreciationSummary(rows, period, context, byCategory), context, period);
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>导出资产变动表。</summary>
+        [HttpGet("change-ledger/export")]
+        public async Task<IActionResult> ExportChangeLedger(
+            Guid accountSetId,
+            [FromQuery] int startPeriod,
+            [FromQuery] int endPeriod,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var bytes = await _assetService.ExportChangeLedgerAsync(accountSetId, startPeriod, endPeriod, cancellationToken);
+                return File(bytes, FixedAssetExportBuilder.ContentType, $"资产变动表_{startPeriod}-{endPeriod}.xlsx");
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>打印资产变动表。</summary>
+        [HttpGet("change-ledger/pdf")]
+        public async Task<IActionResult> PrintChangeLedger(
+            Guid accountSetId,
+            [FromQuery] int startPeriod,
+            [FromQuery] int endPeriod,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var context = await PrintContextAsync(accountSetId, cancellationToken);
+                var rows = await _assetService.GetChangeLedgerAsync(accountSetId, startPeriod, endPeriod, cancellationToken);
+                return Pdf(FixedAssetsPdfProjector.ChangeLedger(rows, startPeriod, endPeriod, context), context, endPeriod);
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        // —— 资产盘点 ——
+
+        /// <summary>新建盘点单（按部门 / 存放地点筛选在册卡片生成盘点表）。</summary>
+        [HttpPost("inventories")]
+        public async Task<ActionResult<AssetInventoryDto>> CreateInventory(
+            Guid accountSetId,
+            [FromBody] CreateAssetInventoryRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var initiator = User.FindFirst("displayName")?.Value ?? User.Identity?.Name ?? "系统";
+                request.Initiator ??= initiator;
+                return Ok(await _assetService.CreateInventoryAsync(accountSetId, request, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>盘点单列表。</summary>
+        [HttpGet("inventories")]
+        public async Task<ActionResult<IReadOnlyList<AssetInventoryDto>>> GetInventories(Guid accountSetId, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _assetService.GetInventoriesAsync(accountSetId, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>盘点单详情（含明细）。</summary>
+        [HttpGet("inventories/{id:guid}")]
+        public async Task<ActionResult<AssetInventoryDto>> GetInventory(Guid accountSetId, Guid id, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var inventory = await _assetService.GetInventoryAsync(accountSetId, id, cancellationToken);
+                return inventory is null ? NotFound() : Ok(inventory);
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>录入实盘结果。</summary>
+        [HttpPut("inventories/{id:guid}/lines/{lineId:guid}")]
+        public async Task<ActionResult<AssetInventoryDto>> UpdateInventoryLine(
+            Guid accountSetId,
+            Guid id,
+            Guid lineId,
+            [FromBody] UpdateInventoryLineRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _assetService.UpdateInventoryLineAsync(accountSetId, id, lineId, request, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>登记盘盈候选行。</summary>
+        [HttpPost("inventories/{id:guid}/gains")]
+        public async Task<ActionResult<AssetInventoryDto>> AddInventoryGain(
+            Guid accountSetId,
+            Guid id,
+            [FromBody] AddInventoryGainCandidateRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _assetService.AddInventoryGainAsync(accountSetId, id, request, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>删除盘点单（仅盘点中允许）。</summary>
+        [HttpDelete("inventories/{id:guid}")]
+        public async Task<IActionResult> DeleteInventory(Guid accountSetId, Guid id, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var deleted = await _assetService.DeleteInventoryAsync(accountSetId, id, cancellationToken);
+                return deleted ? NoContent() : NotFound();
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>完成盘点（全部差异须已处理）。</summary>
+        [HttpPost("inventories/{id:guid}/finish")]
+        public async Task<ActionResult<AssetInventoryDto>> FinishInventory(Guid accountSetId, Guid id, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _assetService.FinishInventoryAsync(accountSetId, id, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>处理盘点差异（盘盈建卡 / 盘亏清理）。</summary>
+        [HttpPost("inventories/{id:guid}/process")]
+        public async Task<ActionResult<InventoryProcessResultDto>> ProcessInventory(
+            Guid accountSetId,
+            Guid id,
+            [FromBody] ProcessInventoryDiffRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Ok(await _assetService.ProcessInventoryDiffsAsync(accountSetId, id, request, cancellationToken));
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>导出盘点单明细。</summary>
+        [HttpGet("inventories/{id:guid}/export")]
+        public async Task<IActionResult> ExportInventory(Guid accountSetId, Guid id, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var bytes = await _assetService.ExportInventoryAsync(accountSetId, id, cancellationToken);
+                return File(bytes, FixedAssetExportBuilder.ContentType, "资产盘点单.xlsx");
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        // —— 资产标签与二维码打印 ——
+
+        /// <summary>打印资产标签（含二维码，扫码可定位资产卡片）。</summary>
+        [HttpPost("assets/labels/pdf")]
+        public async Task<IActionResult> PrintAssetLabels(
+            Guid accountSetId,
+            [FromBody] AssetLabelPrintRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var context = await PrintContextAsync(accountSetId, cancellationToken);
+                var assets = await _assetService.GetAssetsAsync(accountSetId, cancellationToken);
+                var ids = (request.Ids ?? []).ToHashSet();
+                var targets = assets.Where(a => ids.Contains(a.Id)).ToList();
+                var bytes = AssetLabelPdfBuilder.Build(targets, context.AccountSetName, request.ScanBaseUrl);
+                return File(bytes, PrintSheetPdfBuilder.ContentType, "资产标签.pdf");
+            }
+            catch (FixedAssetException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
         /// <summary>打印页头与文件名要用的账套名称 / 编制单位；账套不存在时按各模块口径回 400。</summary>
         private async Task<FixedAssetsPdfProjector.PrintContext> PrintContextAsync(
             Guid accountSetId, CancellationToken cancellationToken)
@@ -718,16 +1092,18 @@ namespace YunCai.Modules.FixedAssets.Api
             return sheet.Select(row => new FixedAssetImportRow
             {
                 Row = int.TryParse(Get(row, "__row"), out var n) ? n : 0,
-                Code = Get(row, "资产编号"),
-                CategoryCode = Get(row, "资产类别编码"),
-                CategoryName = Get(row, "资产类别"),
-                Name = Get(row, "资产名称"),
-                Model = Get(row, "规格型号"),
-                Dept = Get(row, "使用部门"),
-                StartDate = Get(row, "开始使用日期"),
-                OriginValue = Get(row, "资产原值"),
-                AccumulatedDepreciation = Get(row, "累计折旧"),
-            }).ToList();
+                 Code = Get(row, "资产编号"),
+                 CategoryCode = Get(row, "资产类别编码"),
+                 CategoryName = Get(row, "资产类别"),
+                 Name = Get(row, "资产名称"),
+                 Model = Get(row, "规格型号"),
+                 Dept = Get(row, "使用部门"),
+                 Location = Get(row, "存放地点"),
+                 Manager = Get(row, "责任人"),
+                 StartDate = Get(row, "开始使用日期"),
+                 OriginValue = Get(row, "资产原值"),
+                 AccumulatedDepreciation = Get(row, "累计折旧"),
+             }).ToList();
         }
 
         private static bool IsFileError(Exception ex)

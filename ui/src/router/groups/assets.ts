@@ -8,4 +8,7 @@ export {
     AssetSummary,
     AssetCategory,
     AssetCheck,
+    AssetDepSummary,
+    AssetChangeLedgerPage,
+    AssetInventoryPage,
 } from "@/pages/business/assets";

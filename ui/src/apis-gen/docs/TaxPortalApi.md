@@ -6,6 +6,7 @@ All URIs are relative to *http://localhost:5271*
 |------------- | ------------- | -------------|
 | [**taxPortalAccountSetIdBrowserSessionTicketPost**](TaxPortalApi.md#taxportalaccountsetidbrowsersessionticketpost) | **POST** /TaxPortal/{accountSetId}/browser-session-ticket |  |
 | [**taxPortalAccountSetIdCertificatesGet**](TaxPortalApi.md#taxportalaccountsetidcertificatesget) | **GET** /TaxPortal/{accountSetId}/certificates |  |
+| [**taxPortalAccountSetIdCertificatesIssueGrantPost**](TaxPortalApi.md#taxportalaccountsetidcertificatesissuegrantpost) | **POST** /TaxPortal/{accountSetId}/certificates/issue-grant |  |
 | [**taxPortalAccountSetIdDebugExplorePost**](TaxPortalApi.md#taxportalaccountsetiddebugexplorepost) | **POST** /TaxPortal/{accountSetId}/debug/explore |  |
 | [**taxPortalAccountSetIdDebugIitPlainPost**](TaxPortalApi.md#taxportalaccountsetiddebugiitplainpost) | **POST** /TaxPortal/{accountSetId}/debug/iit-plain |  |
 | [**taxPortalAccountSetIdDebugInvoiceQueryPost**](TaxPortalApi.md#taxportalaccountsetiddebuginvoicequerypost) | **POST** /TaxPortal/{accountSetId}/debug/invoice-query |  |
@@ -33,8 +34,11 @@ All URIs are relative to *http://localhost:5271*
 | [**taxPortalAccountSetIdPayablesGet**](TaxPortalApi.md#taxportalaccountsetidpayablesget) | **GET** /TaxPortal/{accountSetId}/payables |  |
 | [**taxPortalAccountSetIdPaymentsGet**](TaxPortalApi.md#taxportalaccountsetidpaymentsget) | **GET** /TaxPortal/{accountSetId}/payments |  |
 | [**taxPortalAccountSetIdProbeUndeclaredGet**](TaxPortalApi.md#taxportalaccountsetidprobeundeclaredget) | **GET** /TaxPortal/{accountSetId}/probe-undeclared |  |
+| [**taxPortalAccountSetIdTasksBrowserQueryPost**](TaxPortalApi.md#taxportalaccountsetidtasksbrowserquerypost) | **POST** /TaxPortal/{accountSetId}/tasks/browser-query |  |
 | [**taxPortalAccountSetIdTasksGet**](TaxPortalApi.md#taxportalaccountsetidtasksget) | **GET** /TaxPortal/{accountSetId}/tasks |  |
 | [**taxPortalAccountSetIdTaxKindsGet**](TaxPortalApi.md#taxportalaccountsetidtaxkindsget) | **GET** /TaxPortal/{accountSetId}/tax-kinds |  |
+| [**taxPortalCertificatesCompleteIssueGrantPost**](TaxPortalApi.md#taxportalcertificatescompleteissuegrantpost) | **POST** /TaxPortal/certificates/complete-issue-grant |  |
+| [**taxPortalCertificatesConsumeIssueGrantPost**](TaxPortalApi.md#taxportalcertificatesconsumeissuegrantpost) | **POST** /TaxPortal/certificates/consume-issue-grant |  |
 
 
 
@@ -163,6 +167,74 @@ No authorization required
 ### HTTP request headers
 
 - **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## taxPortalAccountSetIdCertificatesIssueGrantPost
+
+> TaxCertificateIssueGrantDto taxPortalAccountSetIdCertificatesIssueGrantPost(accountSetId, taxCertificateIssueGrantRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  TaxPortalApi,
+} from '';
+import type { TaxPortalAccountSetIdCertificatesIssueGrantPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new TaxPortalApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // TaxCertificateIssueGrantRequest (optional)
+    taxCertificateIssueGrantRequest: ...,
+  } satisfies TaxPortalAccountSetIdCertificatesIssueGrantPostRequest;
+
+  try {
+    const data = await api.taxPortalAccountSetIdCertificatesIssueGrantPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **taxCertificateIssueGrantRequest** | [TaxCertificateIssueGrantRequest](TaxCertificateIssueGrantRequest.md) |  | [Optional] |
+
+### Return type
+
+[**TaxCertificateIssueGrantDto**](TaxCertificateIssueGrantDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
 - **Accept**: `text/plain`, `application/json`, `text/json`
 
 
@@ -2001,6 +2073,74 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 
 
+## taxPortalAccountSetIdTasksBrowserQueryPost
+
+> taxPortalAccountSetIdTasksBrowserQueryPost(accountSetId, taxBrowserQueryRecordRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  TaxPortalApi,
+} from '';
+import type { TaxPortalAccountSetIdTasksBrowserQueryPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new TaxPortalApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // TaxBrowserQueryRecordRequest (optional)
+    taxBrowserQueryRecordRequest: ...,
+  } satisfies TaxPortalAccountSetIdTasksBrowserQueryPostRequest;
+
+  try {
+    const data = await api.taxPortalAccountSetIdTasksBrowserQueryPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **taxBrowserQueryRecordRequest** | [TaxBrowserQueryRecordRequest](TaxBrowserQueryRecordRequest.md) |  | [Optional] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
 ## taxPortalAccountSetIdTasksGet
 
 > TaxTasksResultDto taxPortalAccountSetIdTasksGet(accountSetId, from, to)
@@ -2127,6 +2267,136 @@ No authorization required
 
 - **Content-Type**: Not defined
 - **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## taxPortalCertificatesCompleteIssueGrantPost
+
+> taxPortalCertificatesCompleteIssueGrantPost(taxCertificateIssueCompleteRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  TaxPortalApi,
+} from '';
+import type { TaxPortalCertificatesCompleteIssueGrantPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new TaxPortalApi();
+
+  const body = {
+    // TaxCertificateIssueCompleteRequest (optional)
+    taxCertificateIssueCompleteRequest: ...,
+  } satisfies TaxPortalCertificatesCompleteIssueGrantPostRequest;
+
+  try {
+    const data = await api.taxPortalCertificatesCompleteIssueGrantPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **taxCertificateIssueCompleteRequest** | [TaxCertificateIssueCompleteRequest](TaxCertificateIssueCompleteRequest.md) |  | [Optional] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## taxPortalCertificatesConsumeIssueGrantPost
+
+> taxPortalCertificatesConsumeIssueGrantPost(taxCertificateIssueConsumeRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  TaxPortalApi,
+} from '';
+import type { TaxPortalCertificatesConsumeIssueGrantPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new TaxPortalApi();
+
+  const body = {
+    // TaxCertificateIssueConsumeRequest (optional)
+    taxCertificateIssueConsumeRequest: ...,
+  } satisfies TaxPortalCertificatesConsumeIssueGrantPostRequest;
+
+  try {
+    const data = await api.taxPortalCertificatesConsumeIssueGrantPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **taxCertificateIssueConsumeRequest** | [TaxCertificateIssueConsumeRequest](TaxCertificateIssueConsumeRequest.md) |  | [Optional] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: Not defined
 
 
 ### HTTP response details

@@ -18,6 +18,11 @@ import type {
   ExploreRequest,
   IitPlainProbeRequest,
   InvoiceQueryProbeRequest,
+  TaxBrowserQueryRecordRequest,
+  TaxCertificateIssueCompleteRequest,
+  TaxCertificateIssueConsumeRequest,
+  TaxCertificateIssueGrantDto,
+  TaxCertificateIssueGrantRequest,
   TaxCertificatesResultDto,
   TaxDeclarationsResultDto,
   TaxIitJobDto,
@@ -42,6 +47,16 @@ import {
     IitPlainProbeRequestToJSON,
     InvoiceQueryProbeRequestFromJSON,
     InvoiceQueryProbeRequestToJSON,
+    TaxBrowserQueryRecordRequestFromJSON,
+    TaxBrowserQueryRecordRequestToJSON,
+    TaxCertificateIssueCompleteRequestFromJSON,
+    TaxCertificateIssueCompleteRequestToJSON,
+    TaxCertificateIssueConsumeRequestFromJSON,
+    TaxCertificateIssueConsumeRequestToJSON,
+    TaxCertificateIssueGrantDtoFromJSON,
+    TaxCertificateIssueGrantDtoToJSON,
+    TaxCertificateIssueGrantRequestFromJSON,
+    TaxCertificateIssueGrantRequestToJSON,
     TaxCertificatesResultDtoFromJSON,
     TaxCertificatesResultDtoToJSON,
     TaxDeclarationsResultDtoFromJSON,
@@ -84,6 +99,11 @@ export interface TaxPortalAccountSetIdCertificatesGetRequest {
     accountSetId: string;
     from?: Date;
     to?: Date;
+}
+
+export interface TaxPortalAccountSetIdCertificatesIssueGrantPostRequest {
+    accountSetId: string;
+    taxCertificateIssueGrantRequest?: TaxCertificateIssueGrantRequest | null;
 }
 
 export interface TaxPortalAccountSetIdDebugExplorePostRequest {
@@ -218,6 +238,11 @@ export interface TaxPortalAccountSetIdProbeUndeclaredGetRequest {
     accountSetId: string;
 }
 
+export interface TaxPortalAccountSetIdTasksBrowserQueryPostRequest {
+    accountSetId: string;
+    taxBrowserQueryRecordRequest?: TaxBrowserQueryRecordRequest | null;
+}
+
 export interface TaxPortalAccountSetIdTasksGetRequest {
     accountSetId: string;
     from?: Date;
@@ -226,6 +251,14 @@ export interface TaxPortalAccountSetIdTasksGetRequest {
 
 export interface TaxPortalAccountSetIdTaxKindsGetRequest {
     accountSetId: string;
+}
+
+export interface TaxPortalCertificatesCompleteIssueGrantPostRequest {
+    taxCertificateIssueCompleteRequest?: TaxCertificateIssueCompleteRequest | null;
+}
+
+export interface TaxPortalCertificatesConsumeIssueGrantPostRequest {
+    taxCertificateIssueConsumeRequest?: TaxCertificateIssueConsumeRequest | null;
 }
 
 /**
@@ -280,6 +313,29 @@ export interface TaxPortalApiInterface {
     /**
      */
     taxPortalAccountSetIdCertificatesGet(requestParameters: TaxPortalAccountSetIdCertificatesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxCertificatesResultDto>;
+
+    /**
+     * Creates request options for taxPortalAccountSetIdCertificatesIssueGrantPost without sending the request
+     * @param {string} accountSetId 
+     * @param {TaxCertificateIssueGrantRequest} [taxCertificateIssueGrantRequest] 
+     * @throws {RequiredError}
+     * @memberof TaxPortalApiInterface
+     */
+    taxPortalAccountSetIdCertificatesIssueGrantPostRequestOpts(requestParameters: TaxPortalAccountSetIdCertificatesIssueGrantPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {TaxCertificateIssueGrantRequest} [taxCertificateIssueGrantRequest] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TaxPortalApiInterface
+     */
+    taxPortalAccountSetIdCertificatesIssueGrantPostRaw(requestParameters: TaxPortalAccountSetIdCertificatesIssueGrantPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TaxCertificateIssueGrantDto>>;
+
+    /**
+     */
+    taxPortalAccountSetIdCertificatesIssueGrantPost(requestParameters: TaxPortalAccountSetIdCertificatesIssueGrantPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxCertificateIssueGrantDto>;
 
     /**
      * Creates request options for taxPortalAccountSetIdDebugExplorePost without sending the request
@@ -897,6 +953,29 @@ export interface TaxPortalApiInterface {
     taxPortalAccountSetIdProbeUndeclaredGet(requestParameters: TaxPortalAccountSetIdProbeUndeclaredGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxDeclarationsResultDto>;
 
     /**
+     * Creates request options for taxPortalAccountSetIdTasksBrowserQueryPost without sending the request
+     * @param {string} accountSetId 
+     * @param {TaxBrowserQueryRecordRequest} [taxBrowserQueryRecordRequest] 
+     * @throws {RequiredError}
+     * @memberof TaxPortalApiInterface
+     */
+    taxPortalAccountSetIdTasksBrowserQueryPostRequestOpts(requestParameters: TaxPortalAccountSetIdTasksBrowserQueryPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {TaxBrowserQueryRecordRequest} [taxBrowserQueryRecordRequest] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TaxPortalApiInterface
+     */
+    taxPortalAccountSetIdTasksBrowserQueryPostRaw(requestParameters: TaxPortalAccountSetIdTasksBrowserQueryPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    taxPortalAccountSetIdTasksBrowserQueryPost(requestParameters: TaxPortalAccountSetIdTasksBrowserQueryPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
      * Creates request options for taxPortalAccountSetIdTasksGet without sending the request
      * @param {string} accountSetId 
      * @param {Date} [from] 
@@ -941,6 +1020,48 @@ export interface TaxPortalApiInterface {
     /**
      */
     taxPortalAccountSetIdTaxKindsGet(requestParameters: TaxPortalAccountSetIdTaxKindsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxKindsResultDto>;
+
+    /**
+     * Creates request options for taxPortalCertificatesCompleteIssueGrantPost without sending the request
+     * @param {TaxCertificateIssueCompleteRequest} [taxCertificateIssueCompleteRequest] 
+     * @throws {RequiredError}
+     * @memberof TaxPortalApiInterface
+     */
+    taxPortalCertificatesCompleteIssueGrantPostRequestOpts(requestParameters: TaxPortalCertificatesCompleteIssueGrantPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {TaxCertificateIssueCompleteRequest} [taxCertificateIssueCompleteRequest] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TaxPortalApiInterface
+     */
+    taxPortalCertificatesCompleteIssueGrantPostRaw(requestParameters: TaxPortalCertificatesCompleteIssueGrantPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    taxPortalCertificatesCompleteIssueGrantPost(requestParameters: TaxPortalCertificatesCompleteIssueGrantPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for taxPortalCertificatesConsumeIssueGrantPost without sending the request
+     * @param {TaxCertificateIssueConsumeRequest} [taxCertificateIssueConsumeRequest] 
+     * @throws {RequiredError}
+     * @memberof TaxPortalApiInterface
+     */
+    taxPortalCertificatesConsumeIssueGrantPostRequestOpts(requestParameters: TaxPortalCertificatesConsumeIssueGrantPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {TaxCertificateIssueConsumeRequest} [taxCertificateIssueConsumeRequest] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TaxPortalApiInterface
+     */
+    taxPortalCertificatesConsumeIssueGrantPostRaw(requestParameters: TaxPortalCertificatesConsumeIssueGrantPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    taxPortalCertificatesConsumeIssueGrantPost(requestParameters: TaxPortalCertificatesConsumeIssueGrantPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
 }
 
@@ -1040,6 +1161,52 @@ export class TaxPortalApi extends runtime.BaseAPI implements TaxPortalApiInterfa
      */
     async taxPortalAccountSetIdCertificatesGet(requestParameters: TaxPortalAccountSetIdCertificatesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxCertificatesResultDto> {
         const response = await this.taxPortalAccountSetIdCertificatesGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for taxPortalAccountSetIdCertificatesIssueGrantPost without sending the request
+     */
+    async taxPortalAccountSetIdCertificatesIssueGrantPostRequestOpts(requestParameters: TaxPortalAccountSetIdCertificatesIssueGrantPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling taxPortalAccountSetIdCertificatesIssueGrantPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/TaxPortal/{accountSetId}/certificates/issue-grant`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: TaxCertificateIssueGrantRequestToJSON(requestParameters['taxCertificateIssueGrantRequest']),
+        };
+    }
+
+    /**
+     */
+    async taxPortalAccountSetIdCertificatesIssueGrantPostRaw(requestParameters: TaxPortalAccountSetIdCertificatesIssueGrantPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TaxCertificateIssueGrantDto>> {
+        const requestOptions = await this.taxPortalAccountSetIdCertificatesIssueGrantPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => TaxCertificateIssueGrantDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async taxPortalAccountSetIdCertificatesIssueGrantPost(requestParameters: TaxPortalAccountSetIdCertificatesIssueGrantPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxCertificateIssueGrantDto> {
+        const response = await this.taxPortalAccountSetIdCertificatesIssueGrantPostRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
@@ -2338,6 +2505,51 @@ export class TaxPortalApi extends runtime.BaseAPI implements TaxPortalApiInterfa
     }
 
     /**
+     * Creates request options for taxPortalAccountSetIdTasksBrowserQueryPost without sending the request
+     */
+    async taxPortalAccountSetIdTasksBrowserQueryPostRequestOpts(requestParameters: TaxPortalAccountSetIdTasksBrowserQueryPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling taxPortalAccountSetIdTasksBrowserQueryPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/TaxPortal/{accountSetId}/tasks/browser-query`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: TaxBrowserQueryRecordRequestToJSON(requestParameters['taxBrowserQueryRecordRequest']),
+        };
+    }
+
+    /**
+     */
+    async taxPortalAccountSetIdTasksBrowserQueryPostRaw(requestParameters: TaxPortalAccountSetIdTasksBrowserQueryPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.taxPortalAccountSetIdTasksBrowserQueryPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async taxPortalAccountSetIdTasksBrowserQueryPost(requestParameters: TaxPortalAccountSetIdTasksBrowserQueryPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.taxPortalAccountSetIdTasksBrowserQueryPostRaw(requestParameters, initOverrides);
+    }
+
+    /**
      * Creates request options for taxPortalAccountSetIdTasksGet without sending the request
      */
     async taxPortalAccountSetIdTasksGetRequestOpts(requestParameters: TaxPortalAccountSetIdTasksGetRequest): Promise<runtime.RequestOpts> {
@@ -2429,6 +2641,80 @@ export class TaxPortalApi extends runtime.BaseAPI implements TaxPortalApiInterfa
     async taxPortalAccountSetIdTaxKindsGet(requestParameters: TaxPortalAccountSetIdTaxKindsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TaxKindsResultDto> {
         const response = await this.taxPortalAccountSetIdTaxKindsGetRaw(requestParameters, initOverrides);
         return await response.value();
+    }
+
+    /**
+     * Creates request options for taxPortalCertificatesCompleteIssueGrantPost without sending the request
+     */
+    async taxPortalCertificatesCompleteIssueGrantPostRequestOpts(requestParameters: TaxPortalCertificatesCompleteIssueGrantPostRequest): Promise<runtime.RequestOpts> {
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/TaxPortal/certificates/complete-issue-grant`;
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: TaxCertificateIssueCompleteRequestToJSON(requestParameters['taxCertificateIssueCompleteRequest']),
+        };
+    }
+
+    /**
+     */
+    async taxPortalCertificatesCompleteIssueGrantPostRaw(requestParameters: TaxPortalCertificatesCompleteIssueGrantPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.taxPortalCertificatesCompleteIssueGrantPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async taxPortalCertificatesCompleteIssueGrantPost(requestParameters: TaxPortalCertificatesCompleteIssueGrantPostRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.taxPortalCertificatesCompleteIssueGrantPostRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for taxPortalCertificatesConsumeIssueGrantPost without sending the request
+     */
+    async taxPortalCertificatesConsumeIssueGrantPostRequestOpts(requestParameters: TaxPortalCertificatesConsumeIssueGrantPostRequest): Promise<runtime.RequestOpts> {
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/TaxPortal/certificates/consume-issue-grant`;
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: TaxCertificateIssueConsumeRequestToJSON(requestParameters['taxCertificateIssueConsumeRequest']),
+        };
+    }
+
+    /**
+     */
+    async taxPortalCertificatesConsumeIssueGrantPostRaw(requestParameters: TaxPortalCertificatesConsumeIssueGrantPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.taxPortalCertificatesConsumeIssueGrantPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async taxPortalCertificatesConsumeIssueGrantPost(requestParameters: TaxPortalCertificatesConsumeIssueGrantPostRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.taxPortalCertificatesConsumeIssueGrantPostRaw(requestParameters, initOverrides);
     }
 
 }

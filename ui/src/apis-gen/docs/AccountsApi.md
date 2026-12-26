@@ -13,6 +13,8 @@ All URIs are relative to *http://localhost:5271*
 | [**accountsetsAccountSetIdAccountsIdPut**](AccountsApi.md#accountsetsaccountsetidaccountsidput) | **PUT** /accountsets/{accountSetId}/Accounts/{id} |  |
 | [**accountsetsAccountSetIdAccountsImportPost**](AccountsApi.md#accountsetsaccountsetidaccountsimportpost) | **POST** /accountsets/{accountSetId}/Accounts/import |  |
 | [**accountsetsAccountSetIdAccountsImportTemplateGet**](AccountsApi.md#accountsetsaccountsetidaccountsimporttemplateget) | **GET** /accountsets/{accountSetId}/Accounts/import/template |  |
+| [**accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPost**](AccountsApi.md#accountsetsaccountsetidaccountsopeningbalancesassistimportpost) | **POST** /accountsets/{accountSetId}/Accounts/opening-balances/assist-import |  |
+| [**accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGet**](AccountsApi.md#accountsetsaccountsetidaccountsopeningbalancesassisttemplateget) | **GET** /accountsets/{accountSetId}/Accounts/opening-balances/assist-template |  |
 | [**accountsetsAccountSetIdAccountsOpeningBalancesGet**](AccountsApi.md#accountsetsaccountsetidaccountsopeningbalancesget) | **GET** /accountsets/{accountSetId}/Accounts/opening-balances |  |
 | [**accountsetsAccountSetIdAccountsOpeningBalancesImportPost**](AccountsApi.md#accountsetsaccountsetidaccountsopeningbalancesimportpost) | **POST** /accountsets/{accountSetId}/Accounts/opening-balances/import |  |
 | [**accountsetsAccountSetIdAccountsOpeningBalancesPut**](AccountsApi.md#accountsetsaccountsetidaccountsopeningbalancesput) | **PUT** /accountsets/{accountSetId}/Accounts/opening-balances |  |
@@ -610,6 +612,145 @@ example().catch(console.error);
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
 | **accountSetId** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPost
+
+> AssistImportResultDto accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPost(accountSetId, accountId, file)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  AccountsApi,
+} from '';
+import type { AccountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new AccountsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string (optional)
+    accountId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // Blob (optional)
+    file: BINARY_DATA_HERE,
+  } satisfies AccountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
+| **file** | `Blob` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**AssistImportResultDto**](AssistImportResultDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `multipart/form-data`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGet
+
+> accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGet(accountSetId, accountId)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  AccountsApi,
+} from '';
+import type { AccountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new AccountsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string (optional)
+    accountId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 

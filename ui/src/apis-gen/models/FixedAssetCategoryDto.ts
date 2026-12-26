@@ -39,6 +39,12 @@ export interface FixedAssetCategoryDto {
     name?: string;
     /**
      * 
+     * @type {number}
+     * @memberof FixedAssetCategoryDto
+     */
+    method?: number;
+    /**
+     * 
      * @type {string}
      * @memberof FixedAssetCategoryDto
      */
@@ -107,6 +113,7 @@ export function FixedAssetCategoryDtoFromJSONTyped(json: any, ignoreDiscriminato
         'id': json['id'] == null ? undefined : json['id'],
         'code': json['code'] == null ? undefined : json['code'],
         'name': json['name'] == null ? undefined : json['name'],
+        'method': json['method'] == null ? undefined : json['method'],
         'methodText': json['methodText'] == null ? undefined : json['methodText'],
         'attrText': json['attrText'] == null ? undefined : json['attrText'],
         'subjectAccountId': json['subjectAccountId'] == null ? undefined : json['subjectAccountId'],
@@ -132,6 +139,7 @@ export function FixedAssetCategoryDtoToJSONTyped(value?: FixedAssetCategoryDto |
         'id': value['id'],
         'code': value['code'],
         'name': value['name'],
+        'method': value['method'],
         'methodText': value['methodText'],
         'attrText': value['attrText'],
         'subjectAccountId': value['subjectAccountId'],

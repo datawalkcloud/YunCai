@@ -61,6 +61,7 @@ docs/AccountSetRoleDto.md
 docs/AccountSetsApi.md
 docs/AccountsApi.md
 docs/AccrueViewDto.md
+docs/AddInventoryGainCandidateRequest.md
 docs/AdminAnnouncementsApi.md
 docs/AdminInsightsApi.md
 docs/AdminResetPasswordRequest.md
@@ -78,6 +79,10 @@ docs/ArchiveIdsRequest.md
 docs/ArchiveItemDto.md
 docs/ArchiveUsageDto.md
 docs/ArchivesApi.md
+docs/AssetChangeLedgerRowDto.md
+docs/AssetInventoryDto.md
+docs/AssetInventoryLineDto.md
+docs/AssetLabelPrintRequest.md
 docs/AssistAttributeItem.md
 docs/AssistBalanceAccountDto.md
 docs/AssistBalanceCellDto.md
@@ -93,6 +98,9 @@ docs/AssistColumnSaveItem.md
 docs/AssistCombineDto.md
 docs/AssistCombineRowDto.md
 docs/AssistDimDto.md
+docs/AssistImportFailureDto.md
+docs/AssistImportResultDto.md
+docs/AssistImportRowDto.md
 docs/AssistItemDto.md
 docs/AssistItemsApi.md
 docs/AssistRefDto.md
@@ -181,6 +189,8 @@ docs/CopyPreviewDto.md
 docs/CounterpartyDto.md
 docs/CreateAccountRequest.md
 docs/CreateAccountSetRequest.md
+docs/CreateAssetChangeRequest.md
+docs/CreateAssetInventoryRequest.md
 docs/CreateAssistCategoryRequest.md
 docs/CreateAssistItemRequest.md
 docs/CreateEntryCategoryRequest.md
@@ -201,6 +211,7 @@ docs/DepartmentIncomeDto.md
 docs/DepreciatePeriodRequest.md
 docs/DepreciatePeriodResultDto.md
 docs/DepreciationLedgerRowDto.md
+docs/DepreciationSummaryRowDto.md
 docs/DepreciationVoucherInfoDto.md
 docs/EmployeeDto.md
 docs/EmployeeImportResultDto.md
@@ -231,6 +242,7 @@ docs/FixedAssetBulkIdsRequest.md
 docs/FixedAssetBulkResultDto.md
 docs/FixedAssetCategoryDto.md
 docs/FixedAssetChangeDto.md
+docs/FixedAssetChangeOrderDto.md
 docs/FixedAssetCheckRowDto.md
 docs/FixedAssetDto.md
 docs/FixedAssetImportFailureDto.md
@@ -291,6 +303,7 @@ docs/InsightsTaxUsageDto.md
 docs/InsightsTenantRankDto.md
 docs/InsightsVoucherPointDto.md
 docs/InsuranceItemDto.md
+docs/InventoryProcessResultDto.md
 docs/InvitationsApi.md
 docs/InvoiceAttachmentDto.md
 docs/InvoiceDto.md
@@ -355,6 +368,7 @@ docs/PhoneLoginCommand.md
 docs/PreCloseItemDto.md
 docs/PreCloseListDto.md
 docs/PreviewJournalVouchersRequest.md
+docs/ProcessInventoryDiffRequest.md
 docs/ProjectIncomeDto.md
 docs/RecognitionCheckRequest.md
 docs/RecognitionCheckResponse.md
@@ -364,6 +378,7 @@ docs/RecognitionInvoiceItem.md
 docs/RecognitionIssue.md
 docs/RecognitionLineItem.md
 docs/RecognitionResult.md
+docs/RecordAssetWorkloadRequest.md
 docs/RegisterRequest.md
 docs/ReinitApi.md
 docs/ReinitResultDto.md
@@ -435,6 +450,11 @@ docs/StepUpResult.md
 docs/SubsidiaryLedgerAccountDto.md
 docs/SubsidiaryLedgerDto.md
 docs/SubsidiaryLedgerRowDto.md
+docs/TaxBrowserQueryRecordRequest.md
+docs/TaxCertificateIssueCompleteRequest.md
+docs/TaxCertificateIssueConsumeRequest.md
+docs/TaxCertificateIssueGrantDto.md
+docs/TaxCertificateIssueGrantRequest.md
 docs/TaxCertificateRowDto.md
 docs/TaxCertificatesResultDto.md
 docs/TaxDeclarationRowDto.md
@@ -509,6 +529,7 @@ docs/UpdateAccountSetRequest.md
 docs/UpdateAssistCategoryRequest.md
 docs/UpdateAssistItemRequest.md
 docs/UpdateEntryCategoryRequest.md
+docs/UpdateInventoryLineRequest.md
 docs/UpdateJournalRequest.md
 docs/UpdateUserRequest.md
 docs/UpdateVoucherRequest.md
@@ -549,6 +570,7 @@ models/AccountSetInvitationDto.ts
 models/AccountSetMemberDto.ts
 models/AccountSetRoleDto.ts
 models/AccrueViewDto.ts
+models/AddInventoryGainCandidateRequest.ts
 models/AdminResetPasswordRequest.ts
 models/AgeingAccountDto.ts
 models/AgeingAnalysisDto.ts
@@ -561,6 +583,10 @@ models/ArchiveCategoryDto.ts
 models/ArchiveIdsRequest.ts
 models/ArchiveItemDto.ts
 models/ArchiveUsageDto.ts
+models/AssetChangeLedgerRowDto.ts
+models/AssetInventoryDto.ts
+models/AssetInventoryLineDto.ts
+models/AssetLabelPrintRequest.ts
 models/AssistAttributeItem.ts
 models/AssistBalanceAccountDto.ts
 models/AssistBalanceCellDto.ts
@@ -575,6 +601,9 @@ models/AssistColumnSaveItem.ts
 models/AssistCombineDto.ts
 models/AssistCombineRowDto.ts
 models/AssistDimDto.ts
+models/AssistImportFailureDto.ts
+models/AssistImportResultDto.ts
+models/AssistImportRowDto.ts
 models/AssistItemDto.ts
 models/AssistRefDto.ts
 models/AssistSubsidiaryAccountDto.ts
@@ -655,6 +684,8 @@ models/CopyPreviewDto.ts
 models/CounterpartyDto.ts
 models/CreateAccountRequest.ts
 models/CreateAccountSetRequest.ts
+models/CreateAssetChangeRequest.ts
+models/CreateAssetInventoryRequest.ts
 models/CreateAssistCategoryRequest.ts
 models/CreateAssistItemRequest.ts
 models/CreateEntryCategoryRequest.ts
@@ -672,6 +703,7 @@ models/DepartmentIncomeDto.ts
 models/DepreciatePeriodRequest.ts
 models/DepreciatePeriodResultDto.ts
 models/DepreciationLedgerRowDto.ts
+models/DepreciationSummaryRowDto.ts
 models/DepreciationVoucherInfoDto.ts
 models/EmployeeDto.ts
 models/EmployeeImportResultDto.ts
@@ -700,6 +732,7 @@ models/FixedAssetBulkIdsRequest.ts
 models/FixedAssetBulkResultDto.ts
 models/FixedAssetCategoryDto.ts
 models/FixedAssetChangeDto.ts
+models/FixedAssetChangeOrderDto.ts
 models/FixedAssetCheckRowDto.ts
 models/FixedAssetDto.ts
 models/FixedAssetImportFailureDto.ts
@@ -758,6 +791,7 @@ models/InsightsTaxUsageDto.ts
 models/InsightsTenantRankDto.ts
 models/InsightsVoucherPointDto.ts
 models/InsuranceItemDto.ts
+models/InventoryProcessResultDto.ts
 models/InvoiceAttachmentDto.ts
 models/InvoiceDto.ts
 models/InvoiceFundOverviewRowDto.ts
@@ -815,6 +849,7 @@ models/PhoneLoginCommand.ts
 models/PreCloseItemDto.ts
 models/PreCloseListDto.ts
 models/PreviewJournalVouchersRequest.ts
+models/ProcessInventoryDiffRequest.ts
 models/ProjectIncomeDto.ts
 models/RecognitionCheckRequest.ts
 models/RecognitionCheckResponse.ts
@@ -824,6 +859,7 @@ models/RecognitionInvoiceItem.ts
 models/RecognitionIssue.ts
 models/RecognitionLineItem.ts
 models/RecognitionResult.ts
+models/RecordAssetWorkloadRequest.ts
 models/RegisterRequest.ts
 models/ReinitResultDto.ts
 models/RenumberGapsResultDto.ts
@@ -890,6 +926,11 @@ models/StepUpResult.ts
 models/SubsidiaryLedgerAccountDto.ts
 models/SubsidiaryLedgerDto.ts
 models/SubsidiaryLedgerRowDto.ts
+models/TaxBrowserQueryRecordRequest.ts
+models/TaxCertificateIssueCompleteRequest.ts
+models/TaxCertificateIssueConsumeRequest.ts
+models/TaxCertificateIssueGrantDto.ts
+models/TaxCertificateIssueGrantRequest.ts
 models/TaxCertificateRowDto.ts
 models/TaxCertificatesResultDto.ts
 models/TaxDeclarationRowDto.ts
@@ -958,6 +999,7 @@ models/UpdateAccountSetRequest.ts
 models/UpdateAssistCategoryRequest.ts
 models/UpdateAssistItemRequest.ts
 models/UpdateEntryCategoryRequest.ts
+models/UpdateInventoryLineRequest.ts
 models/UpdateJournalRequest.ts
 models/UpdateUserRequest.ts
 models/UpdateVoucherRequest.ts

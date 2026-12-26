@@ -11,6 +11,7 @@ Name | Type
 `amortizationExpenseAccountId` | string
 `amortizationAccountId` | string
 `disposalAccountId` | string
+`depreciationAssistDimension` | number
 
 ## Example
 
@@ -24,6 +25,7 @@ const example = {
   "amortizationExpenseAccountId": null,
   "amortizationAccountId": null,
   "disposalAccountId": null,
+  "depreciationAssistDimension": null,
 } satisfies SaveFixedAssetVoucherSettingRequest
 
 console.log(example)

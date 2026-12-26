@@ -11,9 +11,18 @@ Name | Type
 `name` | string
 `model` | string
 `dept` | string
+`location` | string
+`manager` | string
+`deptAssistItemId` | string
+`projectAssistItemId` | string
 `startDate` | Date
 `originValue` | number
 `initialAccumulatedDepreciation` | number
+`methodOverride` | number
+`monthsOverride` | number
+`residualRateOverride` | number
+`totalWorkload` | number
+`period` | number
 
 ## Example
 
@@ -27,9 +36,18 @@ const example = {
   "name": null,
   "model": null,
   "dept": null,
+  "location": null,
+  "manager": null,
+  "deptAssistItemId": null,
+  "projectAssistItemId": null,
   "startDate": null,
   "originValue": null,
   "initialAccumulatedDepreciation": null,
+  "methodOverride": null,
+  "monthsOverride": null,
+  "residualRateOverride": null,
+  "totalWorkload": null,
+  "period": null,
 } satisfies SaveFixedAssetRequest
 
 console.log(example)

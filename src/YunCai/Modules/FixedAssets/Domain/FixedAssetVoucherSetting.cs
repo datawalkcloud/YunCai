@@ -38,6 +38,13 @@ namespace YunCai.Modules.FixedAssets.Domain
         /// <summary>固定资产清理科目（资产清理凭证借方）。</summary>
         public Guid? DisposalAccountId { get; private set; }
 
+        /// <summary>
+        /// 折旧费用归集维度（辅助核算）：0 不按维度归集（整批一张），
+        /// 4 按使用部门、5 按核算项目（与辅助核算类别枚举取值一致）。
+        /// 费用科目未配置对应辅助核算维度时，仅按维度拆行并在摘要标注，不强行挂辅助档案。
+        /// </summary>
+        public int DepreciationAssistDimension { get; private set; }
+
         /// <summary>为账套创建默认设置（全部留空，走自动推断）。</summary>
         public static FixedAssetVoucherSetting Create(Guid accountSetId)
             => new(Guid.NewGuid(), accountSetId);
@@ -48,13 +55,20 @@ namespace YunCai.Modules.FixedAssets.Domain
             Guid? depreciationAccountId,
             Guid? amortizationExpenseAccountId,
             Guid? amortizationAccountId,
-            Guid? disposalAccountId)
+            Guid? disposalAccountId,
+            int? depreciationAssistDimension = null)
         {
             DepreciationExpenseAccountId = EmptyToNull(depreciationExpenseAccountId);
             DepreciationAccountId = EmptyToNull(depreciationAccountId);
             AmortizationExpenseAccountId = EmptyToNull(amortizationExpenseAccountId);
             AmortizationAccountId = EmptyToNull(amortizationAccountId);
             DisposalAccountId = EmptyToNull(disposalAccountId);
+            if (depreciationAssistDimension is { } dimension && dimension is not (0 or 4 or 5))
+            {
+                throw new ArgumentException("折旧费用归集维度只能是不归集（0）、部门（4）或项目（5）。");
+            }
+
+            DepreciationAssistDimension = depreciationAssistDimension ?? DepreciationAssistDimension;
         }
 
         private static Guid? EmptyToNull(Guid? value) => value is null || value == Guid.Empty ? null : value;

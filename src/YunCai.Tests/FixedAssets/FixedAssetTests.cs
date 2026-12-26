@@ -262,17 +262,23 @@ public sealed class FixedAssetTests
     }
 
     [Fact]
-    public void Depreciate_StartOnFirstOfMonth_CurrentlyAllowsStartMonth_DocConflictAsIs()
+    public void Depreciate_StartOnFirstOfMonth_RejectsStartMonth()
     {
-        // 现状记录（疑似生产问题，待裁决）：FixedAsset.cs:187 的次月计提校验带 `&& StartDate.Day > 1` 条件，
-        // 起用日为当月 1 号时跳过校验，起用当月即可计提——与类注释「当月新增次月计提」口径冲突。
-        // 断言按当前实际行为写，改动生产码后此处应变红。
+        // 已裁决口径（P0-A3）：无论起用日是几号，起用当月都不计提，次月起提。
+        // 旧实现带 `&& StartDate.Day > 1` 特例会让 1 号起用的资产当月计提，已移除。
         var asset = NewAsset(startDate: new DateOnly(2026, 1, 1));
 
-        var amount = asset.Depreciate(202601, 1000m, 12000m, EndOf(202601));
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => asset.Depreciate(202601, 1000m, 12000m, EndOf(202601)));
 
+        Assert.Contains("当月不计提折旧", ex.Message);
+        Assert.Equal(0m, asset.AccumulatedDepreciation);
+        Assert.Equal(0, asset.LastDepreciatedPeriod);
+
+        // 次月正常起提。
+        var amount = asset.Depreciate(202602, 1000m, 12000m, EndOf(202602));
         Assert.Equal(1000m, amount);
-        Assert.Equal(202601, asset.LastDepreciatedPeriod);
+        Assert.Equal(202602, asset.LastDepreciatedPeriod);
     }
 
     [Fact]

@@ -124,8 +124,8 @@ export default function AssistCombinePage() {
         fetch: ({ accountSetId: id, conditions }) =>
             new LedgersApi(apiConfig(token)).accountsetsAccountSetIdLedgersAssistCombineGet({
                 accountSetId: id,
-                assistType: conditions.assistType,
-                secondaryAssistType: conditions.secondaryAssistType,
+                assistType: conditions.assistType?.toString(),
+                secondaryAssistType: conditions.secondaryAssistType?.toString(),
                 startDate: asDate(conditions.startDate),
                 endDate: asDate(conditions.endDate),
                 accountFrom: conditions.accountFrom,

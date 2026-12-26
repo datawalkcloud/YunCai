@@ -12,8 +12,10 @@ All URIs are relative to *http://localhost:5271*
 | [**accountsetsAccountSetIdFixedassetsAssetsIdCopyPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsassetsidcopypost) | **POST** /accountsets/{accountSetId}/fixedassets/assets/{id}/copy |  |
 | [**accountsetsAccountSetIdFixedassetsAssetsIdDelete**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsassetsiddelete) | **DELETE** /accountsets/{accountSetId}/fixedassets/assets/{id} |  |
 | [**accountsetsAccountSetIdFixedassetsAssetsIdPut**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsassetsidput) | **PUT** /accountsets/{accountSetId}/fixedassets/assets/{id} |  |
+| [**accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsassetsidworkloadpost) | **POST** /accountsets/{accountSetId}/fixedassets/assets/{id}/workload |  |
 | [**accountsetsAccountSetIdFixedassetsAssetsImportPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsassetsimportpost) | **POST** /accountsets/{accountSetId}/fixedassets/assets/import |  |
 | [**accountsetsAccountSetIdFixedassetsAssetsImportTemplateGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsassetsimporttemplateget) | **GET** /accountsets/{accountSetId}/fixedassets/assets/import-template |  |
+| [**accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsassetslabelspdfpost) | **POST** /accountsets/{accountSetId}/fixedassets/assets/labels/pdf |  |
 | [**accountsetsAccountSetIdFixedassetsAssetsPdfGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsassetspdfget) | **GET** /accountsets/{accountSetId}/fixedassets/assets/pdf |  |
 | [**accountsetsAccountSetIdFixedassetsAssetsPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsassetspost) | **POST** /accountsets/{accountSetId}/fixedassets/assets |  |
 | [**accountsetsAccountSetIdFixedassetsCategoriesExportGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetscategoriesexportget) | **GET** /accountsets/{accountSetId}/fixedassets/categories/export |  |
@@ -21,9 +23,14 @@ All URIs are relative to *http://localhost:5271*
 | [**accountsetsAccountSetIdFixedassetsCategoriesIdDelete**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetscategoriesiddelete) | **DELETE** /accountsets/{accountSetId}/fixedassets/categories/{id} |  |
 | [**accountsetsAccountSetIdFixedassetsCategoriesIdPut**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetscategoriesidput) | **PUT** /accountsets/{accountSetId}/fixedassets/categories/{id} |  |
 | [**accountsetsAccountSetIdFixedassetsCategoriesPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetscategoriespost) | **POST** /accountsets/{accountSetId}/fixedassets/categories |  |
+| [**accountsetsAccountSetIdFixedassetsChangeLedgerExportGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetschangeledgerexportget) | **GET** /accountsets/{accountSetId}/fixedassets/change-ledger/export |  |
+| [**accountsetsAccountSetIdFixedassetsChangeLedgerGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetschangeledgerget) | **GET** /accountsets/{accountSetId}/fixedassets/change-ledger |  |
+| [**accountsetsAccountSetIdFixedassetsChangeLedgerPdfGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetschangeledgerpdfget) | **GET** /accountsets/{accountSetId}/fixedassets/change-ledger/pdf |  |
+| [**accountsetsAccountSetIdFixedassetsChangeOrdersGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetschangeordersget) | **GET** /accountsets/{accountSetId}/fixedassets/change-orders |  |
 | [**accountsetsAccountSetIdFixedassetsChangesGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetschangesget) | **GET** /accountsets/{accountSetId}/fixedassets/changes |  |
 | [**accountsetsAccountSetIdFixedassetsChangesIdVoucherPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetschangesidvoucherpost) | **POST** /accountsets/{accountSetId}/fixedassets/changes/{id}/voucher |  |
 | [**accountsetsAccountSetIdFixedassetsChangesIdVoucherPreviewGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetschangesidvoucherpreviewget) | **GET** /accountsets/{accountSetId}/fixedassets/changes/{id}/voucher-preview |  |
+| [**accountsetsAccountSetIdFixedassetsChangesPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetschangespost) | **POST** /accountsets/{accountSetId}/fixedassets/changes |  |
 | [**accountsetsAccountSetIdFixedassetsCheckExportGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetscheckexportget) | **GET** /accountsets/{accountSetId}/fixedassets/check/export |  |
 | [**accountsetsAccountSetIdFixedassetsCheckGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetscheckget) | **GET** /accountsets/{accountSetId}/fixedassets/check |  |
 | [**accountsetsAccountSetIdFixedassetsCheckPdfGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetscheckpdfget) | **GET** /accountsets/{accountSetId}/fixedassets/check/pdf |  |
@@ -31,11 +38,23 @@ All URIs are relative to *http://localhost:5271*
 | [**accountsetsAccountSetIdFixedassetsDepreciationLedgerExportGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsdepreciationledgerexportget) | **GET** /accountsets/{accountSetId}/fixedassets/depreciation-ledger/export |  |
 | [**accountsetsAccountSetIdFixedassetsDepreciationLedgerGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsdepreciationledgerget) | **GET** /accountsets/{accountSetId}/fixedassets/depreciation-ledger |  |
 | [**accountsetsAccountSetIdFixedassetsDepreciationLedgerPdfGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsdepreciationledgerpdfget) | **GET** /accountsets/{accountSetId}/fixedassets/depreciation-ledger/pdf |  |
+| [**accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsdepreciationsummaryexportget) | **GET** /accountsets/{accountSetId}/fixedassets/depreciation-summary/export |  |
+| [**accountsetsAccountSetIdFixedassetsDepreciationSummaryGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsdepreciationsummaryget) | **GET** /accountsets/{accountSetId}/fixedassets/depreciation-summary |  |
+| [**accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsdepreciationsummarypdfget) | **GET** /accountsets/{accountSetId}/fixedassets/depreciation-summary/pdf |  |
 | [**accountsetsAccountSetIdFixedassetsDepreciationVoucherGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsdepreciationvoucherget) | **GET** /accountsets/{accountSetId}/fixedassets/depreciation-voucher |  |
 | [**accountsetsAccountSetIdFixedassetsDepreciationVoucherPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsdepreciationvoucherpost) | **POST** /accountsets/{accountSetId}/fixedassets/depreciation-voucher |  |
 | [**accountsetsAccountSetIdFixedassetsInitialAssetsGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsinitialassetsget) | **GET** /accountsets/{accountSetId}/fixedassets/initial-assets |  |
 | [**accountsetsAccountSetIdFixedassetsInitialAssetsPdfGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsinitialassetspdfget) | **GET** /accountsets/{accountSetId}/fixedassets/initial-assets/pdf |  |
 | [**accountsetsAccountSetIdFixedassetsInitialAssetsPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsinitialassetspost) | **POST** /accountsets/{accountSetId}/fixedassets/initial-assets |  |
+| [**accountsetsAccountSetIdFixedassetsInventoriesGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsinventoriesget) | **GET** /accountsets/{accountSetId}/fixedassets/inventories |  |
+| [**accountsetsAccountSetIdFixedassetsInventoriesIdDelete**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsinventoriesiddelete) | **DELETE** /accountsets/{accountSetId}/fixedassets/inventories/{id} |  |
+| [**accountsetsAccountSetIdFixedassetsInventoriesIdExportGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsinventoriesidexportget) | **GET** /accountsets/{accountSetId}/fixedassets/inventories/{id}/export |  |
+| [**accountsetsAccountSetIdFixedassetsInventoriesIdFinishPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsinventoriesidfinishpost) | **POST** /accountsets/{accountSetId}/fixedassets/inventories/{id}/finish |  |
+| [**accountsetsAccountSetIdFixedassetsInventoriesIdGainsPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsinventoriesidgainspost) | **POST** /accountsets/{accountSetId}/fixedassets/inventories/{id}/gains |  |
+| [**accountsetsAccountSetIdFixedassetsInventoriesIdGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsinventoriesidget) | **GET** /accountsets/{accountSetId}/fixedassets/inventories/{id} |  |
+| [**accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsinventoriesidlineslineidput) | **PUT** /accountsets/{accountSetId}/fixedassets/inventories/{id}/lines/{lineId} |  |
+| [**accountsetsAccountSetIdFixedassetsInventoriesIdProcessPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsinventoriesidprocesspost) | **POST** /accountsets/{accountSetId}/fixedassets/inventories/{id}/process |  |
+| [**accountsetsAccountSetIdFixedassetsInventoriesPost**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsinventoriespost) | **POST** /accountsets/{accountSetId}/fixedassets/inventories |  |
 | [**accountsetsAccountSetIdFixedassetsSummaryExportGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetssummaryexportget) | **GET** /accountsets/{accountSetId}/fixedassets/summary/export |  |
 | [**accountsetsAccountSetIdFixedassetsSummaryGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetssummaryget) | **GET** /accountsets/{accountSetId}/fixedassets/summary |  |
 | [**accountsetsAccountSetIdFixedassetsVoucherSettingGet**](FixedAssetsApi.md#accountsetsaccountsetidfixedassetsvouchersettingget) | **GET** /accountsets/{accountSetId}/fixedassets/voucher-setting |  |
@@ -593,9 +612,80 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 
 
+## accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPost
+
+> FixedAssetDto accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPost(accountSetId, id, recordAssetWorkloadRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // RecordAssetWorkloadRequest
+    recordAssetWorkloadRequest: ...,
+  } satisfies AccountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+| **recordAssetWorkloadRequest** | [RecordAssetWorkloadRequest](RecordAssetWorkloadRequest.md) |  | |
+
+### Return type
+
+[**FixedAssetDto**](FixedAssetDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
 ## accountsetsAccountSetIdFixedassetsAssetsImportPost
 
-> FixedAssetImportResultDto accountsetsAccountSetIdFixedassetsAssetsImportPost(accountSetId, file)
+> FixedAssetImportResultDto accountsetsAccountSetIdFixedassetsAssetsImportPost(accountSetId, period, file)
 
 
 
@@ -615,6 +705,8 @@ async function example() {
   const body = {
     // string
     accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    period: 56,
     // Blob (optional)
     file: BINARY_DATA_HERE,
   } satisfies AccountsetsAccountSetIdFixedassetsAssetsImportPostRequest;
@@ -637,6 +729,7 @@ example().catch(console.error);
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
 | **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **period** | `number` |  | [Optional] [Defaults to `undefined`] |
 | **file** | `Blob` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
@@ -715,6 +808,74 @@ No authorization required
 ### HTTP request headers
 
 - **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPost
+
+> accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPost(accountSetId, assetLabelPrintRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // AssetLabelPrintRequest
+    assetLabelPrintRequest: ...,
+  } satisfies AccountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **assetLabelPrintRequest** | [AssetLabelPrintRequest](AssetLabelPrintRequest.md) |  | |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
 - **Accept**: Not defined
 
 
@@ -1199,6 +1360,287 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 
 
+## accountsetsAccountSetIdFixedassetsChangeLedgerExportGet
+
+> accountsetsAccountSetIdFixedassetsChangeLedgerExportGet(accountSetId, startPeriod, endPeriod)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsChangeLedgerExportGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    startPeriod: 56,
+    // number (optional)
+    endPeriod: 56,
+  } satisfies AccountsetsAccountSetIdFixedassetsChangeLedgerExportGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsChangeLedgerExportGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **startPeriod** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **endPeriod** | `number` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsChangeLedgerGet
+
+> Array&lt;AssetChangeLedgerRowDto&gt; accountsetsAccountSetIdFixedassetsChangeLedgerGet(accountSetId, startPeriod, endPeriod)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsChangeLedgerGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    startPeriod: 56,
+    // number (optional)
+    endPeriod: 56,
+  } satisfies AccountsetsAccountSetIdFixedassetsChangeLedgerGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsChangeLedgerGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **startPeriod** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **endPeriod** | `number` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**Array&lt;AssetChangeLedgerRowDto&gt;**](AssetChangeLedgerRowDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsChangeLedgerPdfGet
+
+> accountsetsAccountSetIdFixedassetsChangeLedgerPdfGet(accountSetId, startPeriod, endPeriod)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    startPeriod: 56,
+    // number (optional)
+    endPeriod: 56,
+  } satisfies AccountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsChangeLedgerPdfGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **startPeriod** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **endPeriod** | `number` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsChangeOrdersGet
+
+> Array&lt;FixedAssetChangeOrderDto&gt; accountsetsAccountSetIdFixedassetsChangeOrdersGet(accountSetId, assetId)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsChangeOrdersGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string (optional)
+    assetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdFixedassetsChangeOrdersGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsChangeOrdersGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **assetId** | `string` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**Array&lt;FixedAssetChangeOrderDto&gt;**](FixedAssetChangeOrderDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
 ## accountsetsAccountSetIdFixedassetsChangesGet
 
 > Array&lt;FixedAssetChangeDto&gt; accountsetsAccountSetIdFixedassetsChangesGet(accountSetId, assetId, startPeriod, endPeriod)
@@ -1401,6 +1843,74 @@ No authorization required
 ### HTTP request headers
 
 - **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsChangesPost
+
+> FixedAssetDto accountsetsAccountSetIdFixedassetsChangesPost(accountSetId, createAssetChangeRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsChangesPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // CreateAssetChangeRequest
+    createAssetChangeRequest: ...,
+  } satisfies AccountsetsAccountSetIdFixedassetsChangesPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsChangesPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **createAssetChangeRequest** | [CreateAssetChangeRequest](CreateAssetChangeRequest.md) |  | |
+
+### Return type
+
+[**FixedAssetDto**](FixedAssetDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
 - **Accept**: `text/plain`, `application/json`, `text/json`
 
 
@@ -1894,6 +2404,219 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 
 
+## accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGet
+
+> accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGet(accountSetId, period, byCategory)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    period: 56,
+    // boolean (optional)
+    byCategory: true,
+  } satisfies AccountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **period** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **byCategory** | `boolean` |  | [Optional] [Defaults to `false`] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsDepreciationSummaryGet
+
+> Array&lt;DepreciationSummaryRowDto&gt; accountsetsAccountSetIdFixedassetsDepreciationSummaryGet(accountSetId, period, byCategory)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsDepreciationSummaryGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    period: 56,
+    // boolean (optional)
+    byCategory: true,
+  } satisfies AccountsetsAccountSetIdFixedassetsDepreciationSummaryGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsDepreciationSummaryGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **period** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **byCategory** | `boolean` |  | [Optional] [Defaults to `false`] |
+
+### Return type
+
+[**Array&lt;DepreciationSummaryRowDto&gt;**](DepreciationSummaryRowDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGet
+
+> accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGet(accountSetId, period, byCategory)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    period: 56,
+    // boolean (optional)
+    byCategory: true,
+  } satisfies AccountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **period** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **byCategory** | `boolean` |  | [Optional] [Defaults to `false`] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
 ## accountsetsAccountSetIdFixedassetsDepreciationVoucherGet
 
 > DepreciationVoucherInfoDto accountsetsAccountSetIdFixedassetsDepreciationVoucherGet(accountSetId, period)
@@ -2215,6 +2938,627 @@ example().catch(console.error);
 ### Return type
 
 [**FixedAssetDto**](FixedAssetDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsInventoriesGet
+
+> Array&lt;AssetInventoryDto&gt; accountsetsAccountSetIdFixedassetsInventoriesGet(accountSetId)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsInventoriesGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdFixedassetsInventoriesGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsInventoriesGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+[**Array&lt;AssetInventoryDto&gt;**](AssetInventoryDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsInventoriesIdDelete
+
+> accountsetsAccountSetIdFixedassetsInventoriesIdDelete(accountSetId, id)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsInventoriesIdDeleteRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdFixedassetsInventoriesIdDeleteRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsInventoriesIdDelete(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsInventoriesIdExportGet
+
+> accountsetsAccountSetIdFixedassetsInventoriesIdExportGet(accountSetId, id)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsInventoriesIdExportGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdFixedassetsInventoriesIdExportGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsInventoriesIdExportGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsInventoriesIdFinishPost
+
+> AssetInventoryDto accountsetsAccountSetIdFixedassetsInventoriesIdFinishPost(accountSetId, id)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsInventoriesIdFinishPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+[**AssetInventoryDto**](AssetInventoryDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsInventoriesIdGainsPost
+
+> AssetInventoryDto accountsetsAccountSetIdFixedassetsInventoriesIdGainsPost(accountSetId, id, addInventoryGainCandidateRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // AddInventoryGainCandidateRequest
+    addInventoryGainCandidateRequest: ...,
+  } satisfies AccountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsInventoriesIdGainsPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+| **addInventoryGainCandidateRequest** | [AddInventoryGainCandidateRequest](AddInventoryGainCandidateRequest.md) |  | |
+
+### Return type
+
+[**AssetInventoryDto**](AssetInventoryDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsInventoriesIdGet
+
+> AssetInventoryDto accountsetsAccountSetIdFixedassetsInventoriesIdGet(accountSetId, id)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsInventoriesIdGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdFixedassetsInventoriesIdGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsInventoriesIdGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+
+### Return type
+
+[**AssetInventoryDto**](AssetInventoryDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut
+
+> AssetInventoryDto accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut(accountSetId, id, lineId, updateInventoryLineRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    lineId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // UpdateInventoryLineRequest
+    updateInventoryLineRequest: ...,
+  } satisfies AccountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+| **lineId** | `string` |  | [Defaults to `undefined`] |
+| **updateInventoryLineRequest** | [UpdateInventoryLineRequest](UpdateInventoryLineRequest.md) |  | |
+
+### Return type
+
+[**AssetInventoryDto**](AssetInventoryDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsInventoriesIdProcessPost
+
+> InventoryProcessResultDto accountsetsAccountSetIdFixedassetsInventoriesIdProcessPost(accountSetId, id, processInventoryDiffRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    id: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // ProcessInventoryDiffRequest
+    processInventoryDiffRequest: ...,
+  } satisfies AccountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsInventoriesIdProcessPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **id** | `string` |  | [Defaults to `undefined`] |
+| **processInventoryDiffRequest** | [ProcessInventoryDiffRequest](ProcessInventoryDiffRequest.md) |  | |
+
+### Return type
+
+[**InventoryProcessResultDto**](InventoryProcessResultDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsInventoriesPost
+
+> AssetInventoryDto accountsetsAccountSetIdFixedassetsInventoriesPost(accountSetId, createAssetInventoryRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsApi,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsInventoriesPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // CreateAssetInventoryRequest
+    createAssetInventoryRequest: ...,
+  } satisfies AccountsetsAccountSetIdFixedassetsInventoriesPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsInventoriesPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **createAssetInventoryRequest** | [CreateAssetInventoryRequest](CreateAssetInventoryRequest.md) |  | |
+
+### Return type
+
+[**AssetInventoryDto**](AssetInventoryDto.md)
 
 ### Authorization
 

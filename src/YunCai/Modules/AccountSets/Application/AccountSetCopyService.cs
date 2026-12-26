@@ -47,7 +47,8 @@ namespace YunCai.Modules.AccountSets.Application
             "closing_template_lines", "cash_flow_formulas", "custom_reports", "archive_categories", "journals",
             "vouchers", "voucher_entries", "voucher_entry_assists", "voucher_attachments", "journal_entries",
             "transfers", "bills", "bill_attachments", "invoices", "invoice_lines", "uninvoiced_docs",
-            "uninvoiced_doc_lines", "salary_bills", "fixed_assets", "fixed_asset_changes", "budgets", "budget_lines",
+            "uninvoiced_doc_lines", "salary_bills", "fixed_assets", "fixed_asset_changes", "fixed_asset_change_orders",
+            "asset_inventories", "asset_inventory_lines", "budgets", "budget_lines",
             "archive_items", "expense_bills",
         };
 
@@ -95,6 +96,9 @@ namespace YunCai.Modules.AccountSets.Application
             ["salary_bills"] = [("employee_id", "employees"), ("accrued_voucher_id", "vouchers"), ("paid_voucher_id", "vouchers")],
             ["fixed_assets"] = [("category_id", "fixed_asset_categories")],
             ["fixed_asset_changes"] = [("asset_id", "fixed_assets"), ("voucher_id", "vouchers")],
+            ["fixed_asset_change_orders"] = [("asset_id", "fixed_assets"), ("change_id", "fixed_asset_changes")],
+            ["asset_inventories"] = [],
+            ["asset_inventory_lines"] = [("inventory_id", "asset_inventories"), ("asset_id", "fixed_assets"), ("change_id", "fixed_asset_changes")],
             ["budget_lines"] = [("budget_id", "budgets"), ("account_id", "accounts")],
             ["expense_bills"] = [("voucher_id", "vouchers")],
         };
@@ -104,7 +108,8 @@ namespace YunCai.Modules.AccountSets.Application
         {
             "vouchers", "voucher_entries", "voucher_entry_assists", "voucher_attachments", "journal_entries",
             "transfers", "bills", "bill_attachments", "invoices", "invoice_lines", "uninvoiced_docs",
-            "uninvoiced_doc_lines", "salary_bills", "fixed_assets", "fixed_asset_changes", "archive_items",
+            "uninvoiced_doc_lines", "salary_bills", "fixed_assets", "fixed_asset_changes", "fixed_asset_change_orders",
+            "asset_inventories", "asset_inventory_lines", "archive_items",
             "expense_bills", "budgets", "budget_lines",
         };
 

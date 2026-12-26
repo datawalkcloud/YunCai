@@ -1,6 +1,6 @@
 # LedgersApi
 
-All URIs are relative to *http://localhost*
+All URIs are relative to *http://localhost:5271*
 
 | Method | HTTP request | Description |
 |------------- | ------------- | -------------|
@@ -231,10 +231,10 @@ async function example() {
   const body = {
     // string
     accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
-    // number (optional)
-    assistType: 56,
-    // number (optional)
-    secondaryAssistType: 56,
+    // string (optional)
+    assistType: assistType_example,
+    // string (optional)
+    secondaryAssistType: secondaryAssistType_example,
     // Date (optional)
     startDate: 2013-10-20,
     // Date (optional)
@@ -269,8 +269,8 @@ example().catch(console.error);
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
 | **accountSetId** | `string` |  | [Defaults to `undefined`] |
-| **assistType** | `number` |  | [Optional] [Defaults to `undefined`] |
-| **secondaryAssistType** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **assistType** | `string` |  | [Optional] [Defaults to `undefined`] |
+| **secondaryAssistType** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **startDate** | `Date` |  | [Optional] [Defaults to `undefined`] |
 | **endDate** | `Date` |  | [Optional] [Defaults to `undefined`] |
 | **accountFrom** | `string` |  | [Optional] [Defaults to `undefined`] |
@@ -652,8 +652,8 @@ async function example() {
     showPrimaryTotal: true,
     // string (optional)
     assistType: assistType_example,
-    // number (optional)
-    secondaryAssistType: 56,
+    // string (optional)
+    secondaryAssistType: secondaryAssistType_example,
     // string (optional)
     assistItemId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
     // string (optional)
@@ -704,7 +704,7 @@ example().catch(console.error);
 | **showYearToDate** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showPrimaryTotal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **assistType** | `string` |  | [Optional] [Defaults to `undefined`] |
-| **secondaryAssistType** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **secondaryAssistType** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **assistItemId** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **currencyId** | `string` |  | [Optional] [Defaults to `undefined`] |
@@ -798,8 +798,8 @@ async function example() {
     showPrimaryTotal: true,
     // string (optional)
     assistType: assistType_example,
-    // number (optional)
-    secondaryAssistType: 56,
+    // string (optional)
+    secondaryAssistType: secondaryAssistType_example,
     // string (optional)
     assistItemId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
     // string (optional)
@@ -850,7 +850,7 @@ example().catch(console.error);
 | **showYearToDate** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **showPrimaryTotal** | `boolean` |  | [Optional] [Defaults to `undefined`] |
 | **assistType** | `string` |  | [Optional] [Defaults to `undefined`] |
-| **secondaryAssistType** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **secondaryAssistType** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **assistItemId** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **currencyId** | `string` |  | [Optional] [Defaults to `undefined`] |

@@ -11,6 +11,7 @@ Name | Type
 `amortizationExpenseAccountId` | string
 `amortizationAccountId` | string
 `disposalAccountId` | string
+`depreciationAssistDimension` | number
 `depreciationExpenseAccountText` | string
 `depreciationAccountText` | string
 `amortizationExpenseAccountText` | string
@@ -32,6 +33,7 @@ const example = {
   "amortizationExpenseAccountId": null,
   "amortizationAccountId": null,
   "disposalAccountId": null,
+  "depreciationAssistDimension": null,
   "depreciationExpenseAccountText": null,
   "depreciationAccountText": null,
   "amortizationExpenseAccountText": null,

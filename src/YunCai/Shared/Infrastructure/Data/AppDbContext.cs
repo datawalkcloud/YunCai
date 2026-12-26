@@ -106,6 +106,12 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
         public DbSet<FixedAssetChange> FixedAssetChanges { get; set; } = null!;
 
+        public DbSet<FixedAssetChangeOrder> FixedAssetChangeOrders { get; set; } = null!;
+
+        public DbSet<AssetInventory> AssetInventories { get; set; } = null!;
+
+        public DbSet<AssetInventoryLine> AssetInventoryLines { get; set; } = null!;
+
         public DbSet<FixedAssetVoucherSetting> FixedAssetVoucherSettings { get; set; } = null!;
 
         public DbSet<ExpenseBill> ExpenseBills { get; set; } = null!;
@@ -1151,6 +1157,10 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.Name).HasColumnName("name").IsRequired().HasMaxLength(FixedAsset.MaxNameLength);
                 entity.Property(e => e.Model).HasColumnName("model").HasMaxLength(FixedAsset.MaxTextLength);
                 entity.Property(e => e.Dept).HasColumnName("dept").HasMaxLength(FixedAsset.MaxTextLength);
+                entity.Property(e => e.Location).HasColumnName("location").HasMaxLength(FixedAsset.MaxTextLength);
+                entity.Property(e => e.Manager).HasColumnName("manager").HasMaxLength(FixedAsset.MaxTextLength);
+                entity.Property(e => e.DeptAssistItemId).HasColumnName("dept_assist_item_id");
+                entity.Property(e => e.ProjectAssistItemId).HasColumnName("project_assist_item_id");
                 entity.Property(e => e.StartDate).HasColumnName("start_date").IsRequired();
                 entity.Property(e => e.OriginValue).HasColumnName("origin_value").HasColumnType("numeric(18,2)").IsRequired();
                 entity.Property(e => e.AccumulatedDepreciation).HasColumnName("accumulated_depreciation").HasColumnType("numeric(18,2)").IsRequired();
@@ -1158,6 +1168,11 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.IsInitial).HasColumnName("is_initial").HasDefaultValue(false).IsRequired();
                 entity.Property(e => e.LastDepreciatedPeriod).HasColumnName("last_depreciated_period").IsRequired();
                 entity.Property(e => e.ClearedDate).HasColumnName("cleared_date");
+                entity.Property(e => e.MethodOverride).HasColumnName("method_override").HasConversion<int?>();
+                entity.Property(e => e.MonthsOverride).HasColumnName("months_override");
+                entity.Property(e => e.ResidualRateOverride).HasColumnName("residual_rate_override").HasColumnType("numeric(5,2)");
+                entity.Property(e => e.TotalWorkload).HasColumnName("total_workload").HasColumnType("numeric(18,4)");
+                entity.Property(e => e.Workload).HasColumnName("workload").HasDefaultValue(0m).HasColumnType("numeric(18,4)").IsRequired();
 
                 entity.HasIndex(e => new { e.AccountSetId, e.Code }).IsUnique();
                 entity.HasIndex(e => e.CategoryId);
@@ -1182,10 +1197,87 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.Period).HasColumnName("period").IsRequired();
                 entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("numeric(18,2)").IsRequired();
                 entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
-                entity.Property(e => e.VoucherId).HasColumnName("voucher_id");
+
+                // 并发标记：折旧 / 变更凭证「生成」先建凭证再回填关联，两名用户并发时
+                // 后提交者按 WHERE voucher_id IS NULL（或原值）更新会 0 行命中并抛并发异常，
+                // 整个事务回滚，保证一条变更只挂一张凭证。
+                entity.Property(e => e.VoucherId).HasColumnName("voucher_id").IsConcurrencyToken();
 
                 entity.HasIndex(e => new { e.AccountSetId, e.AssetId });
                 entity.HasIndex(e => new { e.AccountSetId, e.Period });
+            });
+
+            modelBuilder.Entity<FixedAssetChangeOrder>(entity =>
+            {
+                entity.ToTable("fixed_asset_change_orders");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.AssetId).HasColumnName("asset_id").IsRequired();
+                entity.Property(e => e.Kind).HasColumnName("kind").HasConversion<int>().IsRequired();
+                entity.Property(e => e.EffectivePeriod).HasColumnName("effective_period").IsRequired();
+                entity.Property(e => e.Snapshot).HasColumnName("snapshot").IsRequired().HasMaxLength(FixedAssetChangeOrder.MaxSnapshotLength);
+                entity.Property(e => e.Initiator).HasColumnName("initiator").IsRequired().HasMaxLength(FixedAssetChangeOrder.MaxInitiatorLength);
+                entity.Property(e => e.ChangeId).HasColumnName("change_id").IsRequired();
+                entity.Property(e => e.Status).HasColumnName("status").HasConversion<int>().IsRequired();
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+
+                entity.HasIndex(e => new { e.AccountSetId, e.AssetId });
+                entity.HasIndex(e => new { e.AccountSetId, e.EffectivePeriod });
+            });
+
+            modelBuilder.Entity<AssetInventory>(entity =>
+            {
+                entity.ToTable("asset_inventories");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.Title).HasColumnName("title").IsRequired().HasMaxLength(AssetInventory.MaxTitleLength);
+                entity.Property(e => e.Period).HasColumnName("period").IsRequired();
+                entity.Property(e => e.DeptFilter).HasColumnName("dept_filter").HasMaxLength(AssetInventory.MaxTextLength);
+                entity.Property(e => e.LocationFilter).HasColumnName("location_filter").HasMaxLength(AssetInventory.MaxTextLength);
+                entity.Property(e => e.Initiator).HasColumnName("initiator").IsRequired().HasMaxLength(FixedAssetChangeOrder.MaxInitiatorLength);
+                entity.Property(e => e.Remark).HasColumnName("remark").HasMaxLength(AssetInventory.MaxTextLength);
+                entity.Property(e => e.Status).HasColumnName("status").HasConversion<int>().IsRequired();
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+                entity.Property(e => e.FinishedAt).HasColumnName("finished_at");
+
+                entity.HasIndex(e => new { e.AccountSetId, e.CreatedAt });
+
+                entity.HasMany(e => e.Lines)
+                      .WithOne()
+                      .HasForeignKey(e => e.InventoryId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne<AccountSet>()
+                      .WithMany()
+                      .HasForeignKey(e => e.AccountSetId)
+                      .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<AssetInventoryLine>(entity =>
+            {
+                entity.ToTable("asset_inventory_lines");
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.InventoryId).HasColumnName("inventory_id").IsRequired();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.AssetId).HasColumnName("asset_id");
+                entity.Property(e => e.Code).HasColumnName("code").HasMaxLength(FixedAsset.MaxCodeLength);
+                entity.Property(e => e.Name).HasColumnName("name").IsRequired().HasMaxLength(FixedAsset.MaxNameLength);
+                entity.Property(e => e.Model).HasColumnName("model").HasMaxLength(FixedAsset.MaxTextLength);
+                entity.Property(e => e.Dept).HasColumnName("dept").HasMaxLength(FixedAsset.MaxTextLength);
+                entity.Property(e => e.Location).HasColumnName("location").HasMaxLength(FixedAsset.MaxTextLength);
+                entity.Property(e => e.BookStatusText).HasColumnName("book_status_text").IsRequired().HasMaxLength(20);
+                entity.Property(e => e.Result).HasColumnName("result").HasConversion<int>().IsRequired();
+                entity.Property(e => e.Note).HasColumnName("note").HasMaxLength(AssetInventory.MaxTextLength);
+                entity.Property(e => e.Processed).HasColumnName("processed").HasDefaultValue(false).IsRequired();
+                entity.Property(e => e.ChangeId).HasColumnName("change_id");
+
+                entity.HasIndex(e => new { e.AccountSetId, e.InventoryId });
             });
 
             modelBuilder.Entity<FixedAssetVoucherSetting>(entity =>
@@ -1200,6 +1292,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.AmortizationExpenseAccountId).HasColumnName("amortization_expense_account_id");
                 entity.Property(e => e.AmortizationAccountId).HasColumnName("amortization_account_id");
                 entity.Property(e => e.DisposalAccountId).HasColumnName("disposal_account_id");
+                entity.Property(e => e.DepreciationAssistDimension).HasColumnName("depreciation_assist_dimension").HasDefaultValue(0).IsRequired();
 
                 entity.HasIndex(e => e.AccountSetId).IsUnique();
 

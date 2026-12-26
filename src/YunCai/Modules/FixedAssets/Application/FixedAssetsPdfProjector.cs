@@ -143,6 +143,87 @@ namespace YunCai.Modules.FixedAssets.Application
                 emptyText: $"{periodText}暂无资产卡片，无法计提折旧。");
         }
 
+        /// <summary>折旧汇总表：按部门 / 类别分组，末行合计；合计与折旧摊销明细表一致。</summary>
+        public static PrintSheet DepreciationSummary(
+            IReadOnlyList<DepreciationSummaryRowDto> rows, int period, PrintContext context, bool byCategory)
+        {
+            var columns = new List<PrintColumn>
+            {
+                new(byCategory ? "资产类别" : "使用部门", Width: "22%"),
+                new("资产数量", Width: "10%", Align: PdfAlign.Right),
+                new("资产原值", Width: "16%", Align: PdfAlign.Right),
+                new("本期折旧", Width: "14%", Align: PdfAlign.Right),
+                new("本年累计折旧", Width: "14%", Align: PdfAlign.Right),
+                new("累计折旧", Width: "12%", Align: PdfAlign.Right),
+                new("资产净值", Width: "12%", Align: PdfAlign.Right),
+            };
+
+            var periodText = PeriodTextOf(period);
+            var body = rows
+                .Select(r => new PrintRow(CellList(
+                    r.GroupName, r.AssetCount, r.OriginValue, r.PeriodDepreciation, r.YearAccumulated, r.TotalAccumulated, r.NetValue)))
+                .ToList();
+
+            if (body.Count > 0)
+            {
+                body.Add(new PrintRow(
+                [
+                    new PrintCell("合计", Css: PdfCss.Strong),
+                    new(rows.Sum(r => r.AssetCount), Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    new(PdfText.AmountAlways(rows.Sum(r => r.OriginValue)), Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    new(PdfText.AmountAlways(rows.Sum(r => r.PeriodDepreciation)), Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    new(PdfText.AmountAlways(rows.Sum(r => r.YearAccumulated)), Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    new(PdfText.AmountAlways(rows.Sum(r => r.TotalAccumulated)), Align: PdfAlign.Right, Css: PdfCss.Strong),
+                    new(PdfText.AmountAlways(rows.Sum(r => r.NetValue)), Align: PdfAlign.Right, Css: PdfCss.Strong),
+                ]));
+            }
+
+            return Sheet(
+                "折旧汇总表",
+                context,
+                columns,
+                body,
+                periodText,
+                notes: [$"共 {rows.Count} 组。合计与折旧摊销明细表一致。"],
+                landscape: true,
+                emptyText: $"{periodText}暂无折旧记录，请先在「计提折旧」页按期计提。");
+        }
+
+        /// <summary>资产变动表：期间区间内全部变动类型台账（含每月计提），附关联凭证字号。</summary>
+        public static PrintSheet ChangeLedger(
+            IReadOnlyList<AssetChangeLedgerRowDto> rows, int startPeriod, int endPeriod, PrintContext context)
+        {
+            var columns = new List<PrintColumn>
+            {
+                new("变动期间", Width: "9%", Align: PdfAlign.Center),
+                new("资产编号", Width: "11%", Align: PdfAlign.Center),
+                new("资产类别", Width: "11%"),
+                new("资产名称", Width: "14%"),
+                new("变动类型", Width: "10%", Align: PdfAlign.Center),
+                new("变动前内容", Width: "15%"),
+                new("变动后内容", Width: "15%"),
+                new("变动金额", Width: "10%", Align: PdfAlign.Right),
+                new("关联凭证", Width: "8%", Align: PdfAlign.Center),
+            };
+
+            var body = rows
+                .Select(r => new PrintRow(CellList(
+                    r.Period, r.AssetCode, r.CategoryName, r.AssetName, r.KindText, r.Before, r.After,
+                    r.Amount == 0m ? null : r.Amount, r.VoucherText)))
+                .ToList();
+
+            var rangeText = $"{PeriodTextOf(startPeriod)} 至 {PeriodTextOf(endPeriod)}";
+            return Sheet(
+                "资产变动表",
+                context,
+                columns,
+                body,
+                rangeText,
+                notes: [$"共 {rows.Count} 条变动，覆盖全部变动类型（含每月计提）。"],
+                landscape: true,
+                emptyText: $"{rangeText}没有资产变动记录。");
+        }
+
         /// <summary>
         /// 资产核对总账：类别行是页面上一整行的分组头（这里跨满所有列），
         /// 其下依次是会计科目、资产卡片与差异三行；差异行加粗，与页面的蓝色强调同权重。

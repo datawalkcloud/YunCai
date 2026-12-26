@@ -11,7 +11,10 @@ namespace YunCai.Modules.FixedAssets.Application
 
         public string Name { get; init; } = null!;
 
-        public string MethodText => "平均年限法";
+        /// <summary>折旧方法枚举值（1 平均年限法 / 2 工作量法 / 3 双倍余额递减 / 4 年数总和）。</summary>
+        public DepreciationMethod Method { get; init; }
+
+        public string MethodText => MethodTextOf(Method);
 
         public string AttrText { get; init; } = null!;
 
@@ -33,6 +36,14 @@ namespace YunCai.Modules.FixedAssets.Application
             FixedAssetAttr.Intangible => "无形资产",
             _ => "长期待摊费用",
         };
+
+        public static string MethodTextOf(DepreciationMethod method) => method switch
+        {
+            DepreciationMethod.Workload => "工作量法",
+            DepreciationMethod.DoubleDecliningBalance => "双倍余额递减法",
+            DepreciationMethod.SumOfYearsDigits => "年数总和法",
+            _ => "平均年限法",
+        };
     }
 
     /// <summary>新建 / 修改资产类别请求。</summary>
@@ -42,7 +53,7 @@ namespace YunCai.Modules.FixedAssets.Application
 
         public string Name { get; init; } = null!;
 
-        /// <summary>折旧方法（当前仅 1 = 平均年限法）。</summary>
+        /// <summary>折旧方法：1 平均年限法 / 2 工作量法 / 3 双倍余额递减法 / 4 年数总和法。</summary>
         public int Method { get; init; } = 1;
 
         /// <summary>资产属性（1 固定资产 / 2 无形资产 / 3 长期待摊费用）。</summary>
@@ -66,6 +77,9 @@ namespace YunCai.Modules.FixedAssets.Application
 
         public string CategoryName { get; init; } = null!;
 
+        /// <summary>类别编码（导出列与回导匹配用，避免同名类别歧义）。</summary>
+        public string CategoryCode { get; init; } = null!;
+
         public string AttrText { get; init; } = null!;
 
         public string Name { get; init; } = null!;
@@ -73,6 +87,12 @@ namespace YunCai.Modules.FixedAssets.Application
         public string? Model { get; init; }
 
         public string? Dept { get; init; }
+
+        /// <summary>存放地点。</summary>
+        public string? Location { get; init; }
+
+        /// <summary>资产责任人。</summary>
+        public string? Manager { get; init; }
 
         public DateOnly StartDate { get; init; }
 
@@ -93,6 +113,29 @@ namespace YunCai.Modules.FixedAssets.Application
 
         /// <summary>是否为期初（资产初始化）卡片。</summary>
         public bool IsInitial { get; init; }
+
+        /// <summary>卡片生效折旧方法（覆盖值优先，否则取类别默认）。</summary>
+        public DepreciationMethod Method { get; init; }
+
+        public string MethodText => FixedAssetCategoryDto.MethodTextOf(Method);
+
+        /// <summary>卡片生效折旧月数。</summary>
+        public int Months { get; init; }
+
+        /// <summary>卡片生效净残值率（%）。</summary>
+        public decimal ResidualRate { get; init; }
+
+        /// <summary>预计总工作量（工作量法）。</summary>
+        public decimal? TotalWorkload { get; init; }
+
+        /// <summary>累计已录入工作量。</summary>
+        public decimal Workload { get; init; }
+
+        /// <summary>使用部门辅助核算档案标识。</summary>
+        public Guid? DeptAssistItemId { get; init; }
+
+        /// <summary>核算项目辅助核算档案标识。</summary>
+        public Guid? ProjectAssistItemId { get; init; }
     }
 
     /// <summary>新建 / 修改资产卡片请求。</summary>
@@ -108,12 +151,39 @@ namespace YunCai.Modules.FixedAssets.Application
 
         public string? Dept { get; init; }
 
+        /// <summary>存放地点（实物字段）。</summary>
+        public string? Location { get; init; }
+
+        /// <summary>资产责任人（实物字段）。</summary>
+        public string? Manager { get; init; }
+
+        /// <summary>使用部门辅助核算档案（部门归集）。</summary>
+        public Guid? DeptAssistItemId { get; init; }
+
+        /// <summary>核算项目辅助核算档案（项目归集）。</summary>
+        public Guid? ProjectAssistItemId { get; init; }
+
         public DateOnly StartDate { get; init; }
 
         public decimal OriginValue { get; init; }
 
         /// <summary>初始化累计折旧（仅新建时生效）。</summary>
         public decimal? InitialAccumulatedDepreciation { get; init; }
+
+        /// <summary>卡片级折旧方法覆盖（null = 取类别默认）。</summary>
+        public DepreciationMethod? MethodOverride { get; init; }
+
+        /// <summary>卡片级折旧月数覆盖。</summary>
+        public int? MonthsOverride { get; init; }
+
+        /// <summary>卡片级净残值率覆盖（%）。</summary>
+        public decimal? ResidualRateOverride { get; init; }
+
+        /// <summary>预计总工作量（工作量法必填）。</summary>
+        public decimal? TotalWorkload { get; init; }
+
+        /// <summary>变更落账的会计期间（yyyyMM）；缺省按当前系统月。已结账期间拒绝写入。</summary>
+        public int? Period { get; init; }
     }
 
     /// <summary>计提折旧行 DTO（折旧摊销明细表）。</summary>
@@ -183,6 +253,13 @@ namespace YunCai.Modules.FixedAssets.Application
             FixedAssetChangeKind.OriginValueAdjust => "原值调整",
             FixedAssetChangeKind.AccumulatedDepreciationAdjust => "累计折旧调整",
             FixedAssetChangeKind.Clearing => "资产清理",
+            FixedAssetChangeKind.DeptTransfer => "部门调拨",
+            FixedAssetChangeKind.ServiceLifeChange => "使用年限变更",
+            FixedAssetChangeKind.MethodChange => "折旧方法变更",
+            FixedAssetChangeKind.Disable => "停用",
+            FixedAssetChangeKind.Enable => "启用",
+            FixedAssetChangeKind.WorkloadAdjust => "工作量调整",
+            FixedAssetChangeKind.CardEdit => "卡片要素调整",
             _ => "每月计提",
         };
     }
@@ -275,6 +352,9 @@ namespace YunCai.Modules.FixedAssets.Application
 
         public Guid? DisposalAccountId { get; init; }
 
+        /// <summary>折旧费用归集维度：0 不归集 / 4 按部门 / 5 按项目。</summary>
+        public int DepreciationAssistDimension { get; init; }
+
         /// <summary>折旧费用科目（配置值或自动推断值）。</summary>
         public string? DepreciationExpenseAccountText { get; init; }
 
@@ -306,6 +386,9 @@ namespace YunCai.Modules.FixedAssets.Application
         public Guid? AmortizationAccountId { get; init; }
 
         public Guid? DisposalAccountId { get; init; }
+
+        /// <summary>折旧费用归集维度：0 不归集 / 4 按部门 / 5 按项目；null 保持不变。</summary>
+        public int? DepreciationAssistDimension { get; init; }
     }
 
     /// <summary>折旧凭证生成请求。</summary>
@@ -441,6 +524,12 @@ namespace YunCai.Modules.FixedAssets.Application
 
         public string? Dept { get; init; }
 
+        /// <summary>存放地点（导入列，与导出一致）。</summary>
+        public string? Location { get; init; }
+
+        /// <summary>责任人（导入列，与导出一致）。</summary>
+        public string? Manager { get; init; }
+
         public string? StartDate { get; init; }
 
         public string? OriginValue { get; init; }
@@ -462,5 +551,278 @@ namespace YunCai.Modules.FixedAssets.Application
 
         /// <summary>新资产名称；留空时沿用原名称。</summary>
         public string? Name { get; init; }
+    }
+
+    // —— 资产变动单 ——
+
+    /// <summary>发起资产变动单请求：一条请求 = 一张变动单，发起即生效并写变更记录留痕。</summary>
+    public sealed class CreateAssetChangeRequest
+    {
+        /// <summary>目标资产卡片标识。</summary>
+        public Guid AssetId { get; init; }
+
+        /// <summary>
+        /// 变动类型（支持：1 原值变更 / 2 累计折旧调整 / 6 部门调拨 / 7 使用年限变更 /
+        /// 8 折旧方法变更 / 9 停用 / 10 启用；每月计提与清理走各自专用入口）。
+        /// </summary>
+        public FixedAssetChangeKind Kind { get; init; }
+
+        /// <summary>生效会计期间（yyyyMM），缺省取请求参数或系统当前月；已结账期间拒绝。</summary>
+        public int? Period { get; init; }
+
+        /// <summary>发起人（控制器按登录态回填当前用户名）。</summary>
+        public string? Initiator { get; set; }
+
+        /// <summary>原值变更：新原值。</summary>
+        public decimal? NewOriginValue { get; init; }
+
+        /// <summary>累计折旧调整：新累计折旧。</summary>
+        public decimal? NewAccumulatedDepreciation { get; init; }
+
+        /// <summary>部门调拨：新使用部门名称。</summary>
+        public string? NewDept { get; init; }
+
+        /// <summary>部门调拨：新「部门」辅助核算档案（可选）。</summary>
+        public Guid? NewDeptAssistItemId { get; init; }
+
+        /// <summary>使用年限变更：新折旧月数。</summary>
+        public int? NewMonths { get; init; }
+
+        /// <summary>折旧方法变更：新方法。</summary>
+        public DepreciationMethod? NewMethod { get; init; }
+
+        /// <summary>折旧方法变更：工作量法的预计总工作量（切到工作量法时必填）。</summary>
+        public decimal? NewTotalWorkload { get; init; }
+    }
+
+    /// <summary>资产变动单 DTO（含派生的凭证状态）。</summary>
+    public sealed class FixedAssetChangeOrderDto
+    {
+        public Guid Id { get; init; }
+
+        public Guid AssetId { get; init; }
+
+        public string AssetCode { get; init; } = null!;
+
+        public string AssetName { get; init; } = null!;
+
+        public FixedAssetChangeKind Kind { get; init; }
+
+        public string KindText { get; init; } = null!;
+
+        /// <summary>生效期间（yyyy-MM 文本）。</summary>
+        public string Period { get; init; } = null!;
+
+        /// <summary>变更前后快照（JSON：字段 → { before, after }）。</summary>
+        public string Snapshot { get; init; } = null!;
+
+        public string Initiator { get; init; } = null!;
+
+        /// <summary>关联变更记录标识。</summary>
+        public Guid ChangeId { get; init; }
+
+        /// <summary>关联凭证字号（未生成为 null）。</summary>
+        public string? VoucherText { get; init; }
+
+        /// <summary>发起时间。</summary>
+        public DateTime CreatedAt { get; init; }
+    }
+
+    /// <summary>录入本期工作量请求（工作量法计提前置）。</summary>
+    public sealed class RecordAssetWorkloadRequest
+    {
+        /// <summary>会计期间（yyyyMM），不得早于上次计提期间。</summary>
+        public int Period { get; init; }
+
+        /// <summary>本期工作量（大于零）。</summary>
+        public decimal Workload { get; init; }
+    }
+
+    // —— 折旧汇总表 / 资产变动表 ——
+
+    /// <summary>折旧汇总表行（按使用部门或资产类别分组）。</summary>
+    public sealed class DepreciationSummaryRowDto
+    {
+        public string GroupName { get; init; } = null!;
+
+        public int AssetCount { get; init; }
+
+        public decimal OriginValue { get; init; }
+
+        /// <summary>本期折旧。</summary>
+        public decimal PeriodDepreciation { get; init; }
+
+        /// <summary>本年累计折旧。</summary>
+        public decimal YearAccumulated { get; init; }
+
+        /// <summary>累计折旧。</summary>
+        public decimal TotalAccumulated { get; init; }
+
+        public decimal NetValue => OriginValue - TotalAccumulated;
+    }
+
+    /// <summary>资产变动表行（覆盖全部变动类型，含每月计提）。</summary>
+    public sealed class AssetChangeLedgerRowDto
+    {
+        /// <summary>变动期间（yyyy-MM）。</summary>
+        public string Period { get; init; } = null!;
+
+        public string AssetCode { get; init; } = null!;
+
+        public string CategoryName { get; init; } = null!;
+
+        public string AssetName { get; init; } = null!;
+
+        public string KindText { get; init; } = null!;
+
+        public string Before { get; init; } = null!;
+
+        public string After { get; init; } = null!;
+
+        public decimal Amount { get; init; }
+
+        public string? VoucherText { get; init; }
+    }
+
+    // —— 资产盘点 ——
+
+    /// <summary>新建盘点单请求：按部门 / 存放地点筛选在册卡片生成盘点表。</summary>
+    public sealed class CreateAssetInventoryRequest
+    {
+        public string Title { get; init; } = null!;
+
+        /// <summary>盘点期间（yyyyMM），缺省取系统当前月。</summary>
+        public int? Period { get; init; }
+
+        public string? DeptFilter { get; init; }
+
+        public string? LocationFilter { get; init; }
+
+        public string? Remark { get; init; }
+
+        /// <summary>盘点人（控制器按登录态回填）。</summary>
+        public string? Initiator { get; set; }
+    }
+
+    /// <summary>盘点单 DTO（列表视图不带明细，详情带明细）。</summary>
+    public sealed class AssetInventoryDto
+    {
+        public Guid Id { get; init; }
+
+        public string Title { get; init; } = null!;
+
+        public int Period { get; init; }
+
+        /// <summary>盘点状态（1 盘点中 / 2 已完成）。</summary>
+        public int Status { get; init; }
+
+        public string StatusText { get; init; } = null!;
+
+        public string Initiator { get; init; } = null!;
+
+        public string? Remark { get; init; }
+
+        public string? DeptFilter { get; init; }
+
+        public string? LocationFilter { get; init; }
+
+        public DateTime CreatedAt { get; init; }
+
+        public DateTime? FinishedAt { get; init; }
+
+        /// <summary>明细行数。</summary>
+        public int LineCount { get; init; }
+
+        /// <summary>差异行数（盘盈 / 盘亏）。</summary>
+        public int DiffCount { get; init; }
+
+        public IReadOnlyList<AssetInventoryLineDto> Lines { get; init; } = [];
+    }
+
+    /// <summary>盘点明细行 DTO。</summary>
+    public sealed class AssetInventoryLineDto
+    {
+        public Guid Id { get; init; }
+
+        /// <summary>账面卡片标识；盘盈候选未建卡时为空。</summary>
+        public Guid? AssetId { get; init; }
+
+        public string? Code { get; init; }
+
+        public string Name { get; init; } = null!;
+
+        public string? Model { get; init; }
+
+        public string? Dept { get; init; }
+
+        public string? Location { get; init; }
+
+        /// <summary>账面状态快照（使用中 / 已停用）。</summary>
+        public string BookStatusText { get; init; } = null!;
+
+        /// <summary>实盘结果（1 未盘 / 2 正常 / 3 盘亏 / 4 盘盈）。</summary>
+        public int Result { get; init; }
+
+        public string ResultText { get; init; } = null!;
+
+        public string? Note { get; init; }
+
+        /// <summary>差异是否已处理（盘盈已建卡 / 盘亏已清理）。</summary>
+        public bool Processed { get; init; }
+    }
+
+    /// <summary>录入盘点实盘结果请求。</summary>
+    public sealed class UpdateInventoryLineRequest
+    {
+        /// <summary>实盘结果（1 未盘 / 2 正常 / 3 盘亏 / 4 盘盈候选行默认）。</summary>
+        public int Result { get; init; }
+
+        public string? Note { get; init; }
+    }
+
+    /// <summary>盘点时新增盘盈候选行请求（实物有、账上无）。</summary>
+    public sealed class AddInventoryGainCandidateRequest
+    {
+        public string Name { get; init; } = null!;
+
+        public string? Model { get; init; }
+
+        public string? Dept { get; init; }
+
+        public string? Location { get; init; }
+    }
+
+    /// <summary>处理盘点差异请求：盘亏按指定日期清理；盘盈按指定类别与原值建卡（起用日取盘点期间月初）。</summary>
+    public sealed class ProcessInventoryDiffRequest
+    {
+        /// <summary>要处理的明细行标识（一次提交一批同类型差异）。</summary>
+        public IReadOnlyList<Guid> LineIds { get; init; } = [];
+
+        /// <summary>盘亏：清理日期，缺省取盘点期间月末。</summary>
+        public DateOnly? ClearedDate { get; init; }
+
+        /// <summary>盘盈：入账资产类别。</summary>
+        public Guid? CategoryId { get; init; }
+
+        /// <summary>盘盈：入账原值。</summary>
+        public decimal? OriginValue { get; init; }
+    }
+
+    /// <summary>盘点差异处理结果。</summary>
+    public sealed class InventoryProcessResultDto
+    {
+        public int Handled { get; init; }
+
+        public IReadOnlyList<string> Messages { get; init; } = [];
+    }
+
+    /// <summary>资产标签打印请求。</summary>
+    public sealed class AssetLabelPrintRequest
+    {
+        /// <summary>要打印标签的资产卡片标识。</summary>
+        public IReadOnlyList<Guid> Ids { get; init; } = [];
+
+        /// <summary>二维码扫码后的定位地址（可空，缺省仅编码资产编号）。</summary>
+        public string? ScanBaseUrl { get; init; }
     }
 }

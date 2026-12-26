@@ -9,6 +9,7 @@ Name | Type
 `id` | string
 `code` | string
 `name` | string
+`method` | number
 `methodText` | string
 `attrText` | string
 `subjectAccountId` | string
@@ -28,6 +29,7 @@ const example = {
   "id": null,
   "code": null,
   "name": null,
+  "method": null,
   "methodText": null,
   "attrText": null,
   "subjectAccountId": null,

@@ -5,14 +5,16 @@
  * 以及折旧凭证 / 变更凭证生成、资产导入导出与批量操作。
  * 视觉遵循全站云财蓝：主色 #273cf3、直角卡片、白卡 + slate 灰阶文字。
  */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { setPath } from "@/accountSets/url-id";
 import { usePermissions } from "@/accountSets/PermissionsContext";
 import { DatePicker, Dropdown, Form, Input, InputNumber, Table as AntTable, Select as AntSelect } from "antd";
 import { ChevronDownIcon } from "tdesign-icons-react";
+import dayjs from "dayjs";
 
 import { HelpTip } from "@/components/page/help-tip";
+import { ImportDialog } from "@/components/import-dialog";
 import { ICON_STYLE, FORM_CONTROL_W, FORM_LABEL_W } from "@/components/page/styles";
 
 import {
@@ -46,7 +48,11 @@ import {
     AccountsApi,
     FixedAssetsApi,
     type AccountDto,
+    type AssetChangeLedgerRowDto,
+    type AssetInventoryDto,
+    type AssetInventoryLineDto,
     type ChangeVoucherPreviewDto,
+    type DepreciationSummaryRowDto,
     type DepreciationVoucherInfoDto,
     type FixedAssetCategoryDto,
     type FixedAssetChangeDto,
@@ -57,6 +63,11 @@ import {
     type DepreciationLedgerRowDto,
     type FixedAssetSummaryRowDto,
 } from "@/apis-gen";
+
+/** 折旧方法枚举值 → 名称（与后端 DepreciationMethod 对齐）。 */
+const METHOD_LABELS: Record<number, string> = { 1: "平均年限法", 2: "工作量法", 3: "双倍余额递减法", 4: "年数总和法" };
+/** 盘点实盘结果枚举值 → 名称（与后端 InventoryResult 对齐）。 */
+const INV_RESULT_LABELS: Record<number, string> = { 1: "未盘", 2: "正常", 3: "盘亏", 4: "盘盈" };
 
 /** 期间对象 → 「2026年10月」。 */
 function periodLabel(p: AccountingPeriod): string {
@@ -225,6 +236,8 @@ function useFixedAssetData(period?: number) {
     const [initialAssets, setInitialAssets] = useState<FixedAssetDto[]>([]);
     const [check, setCheck] = useState<FixedAssetCheckRowDto[]>([]);
     const [loading, setLoading] = useState(false);
+    /** 首次成功加载完成；用于「是否已有资产卡片」判断，避免数据未回来时误判为空。 */
+    const [loaded, setLoaded] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const reload = useCallback(async () => {
@@ -245,6 +258,7 @@ function useFixedAssetData(period?: number) {
             setInitialAssets(initials ?? []);
             setCheck(chk ?? []);
             setError(null);
+            setLoaded(true);
         } catch (err) {
             setError(await apiErrorMessage(err, "加载资产数据失败。"));
         } finally {
@@ -256,7 +270,7 @@ function useFixedAssetData(period?: number) {
         void reload();
     }, [reload]);
 
-    return { categories, assets, initialAssets, check, loading, error, reload };
+    return { categories, assets, initialAssets, check, loading, loaded, error, reload };
 }
 
 /** 末级会计科目（凭证科目下拉共用）。 */
@@ -287,6 +301,7 @@ function AssetVoucherSettingDialog({ onClose }: { onClose: () => void }) {
         amortizationExpenseAccountId: "",
         amortizationAccountId: "",
         disposalAccountId: "",
+        depreciationAssistDimension: 0,
     });
     const [toast, setToast] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -305,6 +320,7 @@ function AssetVoucherSettingDialog({ onClose }: { onClose: () => void }) {
                     amortizationExpenseAccountId: dto.amortizationExpenseAccountId ?? "",
                     amortizationAccountId: dto.amortizationAccountId ?? "",
                     disposalAccountId: dto.disposalAccountId ?? "",
+                    depreciationAssistDimension: dto.depreciationAssistDimension ?? 0,
                 });
             })
             .catch(async (e) => setToast(await apiErrorMessage(e, "加载凭证设置失败")));
@@ -324,6 +340,7 @@ function AssetVoucherSettingDialog({ onClose }: { onClose: () => void }) {
                     amortizationExpenseAccountId: form.amortizationExpenseAccountId || null,
                     amortizationAccountId: form.amortizationAccountId || null,
                     disposalAccountId: form.disposalAccountId || null,
+                    depreciationAssistDimension: form.depreciationAssistDimension,
                 },
             });
             onClose();
@@ -338,7 +355,15 @@ function AssetVoucherSettingDialog({ onClose }: { onClose: () => void }) {
         { value: "", label: "（留空自动识别）" },
         ...accounts.map((a) => ({ value: a.id ?? "", label: `${a.code ?? ""} ${a.name ?? ""}` })),
     ];
-    const rows: Array<[string, keyof typeof form, string?]> = [
+    const accountKeys = {
+        depreciationExpenseAccountId: "",
+        depreciationAccountId: "",
+        amortizationExpenseAccountId: "",
+        amortizationAccountId: "",
+        disposalAccountId: "",
+    } as const;
+    type AccountKey = keyof typeof accountKeys;
+    const rows: Array<[string, AccountKey, string?]> = [
         ["折旧费用科目：", "depreciationExpenseAccountId", setting?.depreciationExpenseAccountText ?? undefined],
         ["累计折旧科目：", "depreciationAccountId", setting?.depreciationAccountText ?? undefined],
         ["摊销费用科目：", "amortizationExpenseAccountId", setting?.amortizationExpenseAccountText ?? undefined],
@@ -369,7 +394,7 @@ function AssetVoucherSettingDialog({ onClose }: { onClose: () => void }) {
                             <span className="w-[130px] shrink-0 text-right">{label}</span>
                             <Select
                                 className={FORM_CONTROL_W}
-                                value={form[key]}
+                                value={form[key] as string}
                                 onChange={(v) => setForm({ ...form, [key]: v })}
                                 options={accountOptions}
                             />
@@ -379,6 +404,24 @@ function AssetVoucherSettingDialog({ onClose }: { onClose: () => void }) {
                         )}
                     </label>
                 ))}
+                <label className="flex flex-col gap-1">
+                    <span className="flex items-center gap-3">
+                        <span className="w-[130px] shrink-0 text-right">折旧归集维度：</span>
+                        <Select
+                            className={FORM_CONTROL_W}
+                            value={String(form.depreciationAssistDimension)}
+                            onChange={(v) => setForm({ ...form, depreciationAssistDimension: Number(v) })}
+                            options={[
+                                { value: "0", label: "不按部门 / 项目" },
+                                { value: "4", label: "按部门辅助核算" },
+                                { value: "5", label: "按项目辅助核算" },
+                            ]}
+                        />
+                    </span>
+                    <span className="pl-[142px] text-[12.5px] text-(--muted-foreground)">
+                        选择后，折旧凭证借方按卡片所属部门 / 项目的辅助核算档案拆分明细行（费用科目需已挂对应辅助核算）。
+                    </span>
+                </label>
             </div>
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
         </Dialog>
@@ -660,6 +703,7 @@ const CHANGE_COLS: Col[] = [
 
 export function AssetManage() {
     const [tab, setTab] = useState(1);
+    const navigate = useNavigate();
     const { period, stepper } = usePeriodStepper();
     const data = useFixedAssetData(period.period);
     const { token, accountSetId } = useAccountContext();
@@ -682,9 +726,10 @@ export function AssetManage() {
         });
         return () => { active = false; };
     }, [tab, token, accountSetId, period.period]);
-    const fileRef = useRef<HTMLInputElement>(null);
 
     const [initDialog, setInitDialog] = useState(false);
+    /** 进入「资产列表」且尚无任何资产卡片时自动弹出的期初确认（同账套同期间每会话只弹一次）。 */
+    const [autoInitPrompt, setAutoInitPrompt] = useState(false);
     const [showAdd, setShowAdd] = useState(false);
     const [addInitial, setAddInitial] = useState(false);
     const [addForm] = Form.useForm();
@@ -693,8 +738,30 @@ export function AssetManage() {
     /** 显示所有信息：把部门、累计折旧、状态、清理日期等完整字段一并展开。 */
     const [showAll, setShowAll] = useState(false);
 
+    // 首次进入「资产列表」且期初、日常卡片都为空时，自动提示确认是否存在期初资产。
+    // 同一账套同一期间只提示一次（sessionStorage 记住），关闭或去录入后不再重复弹。
+    useEffect(() => {
+        if (tab !== 1 || !accountSetId || !data.loaded) {
+            return;
+        }
+        if (data.assets.length > 0 || data.initialAssets.length > 0) {
+            return;
+        }
+        const key = `kuaiji.assetInitPrompted.${accountSetId}.${period.period}`;
+        try {
+            if (sessionStorage.getItem(key)) {
+                return;
+            }
+            sessionStorage.setItem(key, "1");
+        } catch {
+            /* 存储不可用时退化为组件内仅弹一次 */
+        }
+        setAutoInitPrompt(true);
+    }, [tab, accountSetId, data.loaded, data.assets.length, data.initialAssets.length, period.period]);
+
     // 勾选 / 批量 / 导入导出 / 复制 / 凭证设置
     const [selected, setSelected] = useState<Set<string>>(new Set());
+    const [importOpen, setImportOpen] = useState(false);
     const [importResult, setImportResult] = useState<FixedAssetImportResultDto | null>(null);
     const [copyOpen, setCopyOpen] = useState<{ preset: FixedAssetDto | null } | null>(null);
     const [voucherSettingOpen, setVoucherSettingOpen] = useState(false);
@@ -756,6 +823,12 @@ export function AssetManage() {
     const [clearing, setClearing] = useState<FixedAssetDto | null>(null);
     const [deleting, setDeleting] = useState<FixedAssetDto | null>(null);
 
+    // 卡片编辑 / 变动单 / 录入工作量 / 停用启用。
+    const [editingCard, setEditingCard] = useState<FixedAssetDto | null>(null);
+    const [changeOrder, setChangeOrder] = useState<FixedAssetDto | null>(null);
+    const [workloadRow, setWorkloadRow] = useState<FixedAssetDto | null>(null);
+    const [labelBusy, setLabelBusy] = useState(false);
+
     const createAsset = async () => {
         if (!token || !accountSetId || busy) {
             return;
@@ -767,32 +840,83 @@ export function AssetManage() {
         setBusy(true);
         try {
             const api = new FixedAssetsApi(apiConfig(token));
+            const num = (x: unknown): number | null => (x === "" || x === null || x === undefined ? null : Number(x));
             const body = {
                 saveFixedAssetRequest: {
                     name: String(v.name).trim(),
                     categoryId: v.categoryId,
                     model: String(v.model ?? "").trim() || null,
                     dept: String(v.dept ?? "").trim() || null,
+                    location: String(v.location ?? "").trim() || null,
+                    manager: String(v.manager ?? "").trim() || null,
                     startDate: new Date(v.startDate.format("YYYY-MM-DD")),
                     originValue: Number(v.originValue) || 0,
                     initialAccumulatedDepreciation: Number(v.initialAccumulatedDepreciation) || 0,
+                    methodOverride: num(v.methodOverride),
+                    monthsOverride: num(v.monthsOverride),
+                    residualRateOverride: num(v.residualRateOverride),
+                    totalWorkload: num(v.totalWorkload),
                     code: "",
                 },
             };
-            if (addInitial) {
+            if (editingCard?.id) {
+                await api.accountsetsAccountSetIdFixedassetsAssetsIdPut({ accountSetId, id: editingCard.id, ...body });
+                setToast("资产卡片已更新。");
+            } else if (addInitial) {
                 await api.accountsetsAccountSetIdFixedassetsInitialAssetsPost({ accountSetId, ...body });
+                setToast("期初资产卡片已增加，请核对科目期初。");
             } else {
                 await api.accountsetsAccountSetIdFixedassetsAssetsPost({ accountSetId, ...body });
+                setToast("资产卡片已增加，未生成取得凭证；请核对总账后按需入账。");
             }
             setShowAdd(false);
             setAddInitial(false);
+            setEditingCard(null);
             addForm.resetFields();
-            setToast(addInitial ? "期初资产卡片已增加，请核对科目期初。" : "资产卡片已增加，未生成取得凭证；请核对总账后按需入账。");
             await data.reload();
         } catch (e) {
-            setToast(await apiErrorMessage(e, "增加资产失败"));
+            setToast(await apiErrorMessage(e, editingCard ? "更新资产失败" : "增加资产失败"));
         } finally {
             setBusy(false);
+        }
+    };
+
+    /** 打开编辑卡片弹窗：回填现有卡片全部可编辑字段。 */
+    const openEdit = (a: FixedAssetDto) => {
+        setEditingCard(a);
+        setAddInitial(false);
+        addForm.setFieldsValue({
+            categoryId: a.categoryId ?? "",
+            name: a.name ?? "",
+            model: a.model ?? "",
+            dept: a.dept ?? "",
+            location: a.location ?? "",
+            manager: a.manager ?? "",
+            startDate: a.startDate ? dayjs(toDateInput(a.startDate)) : null,
+            originValue: a.originValue ?? 0,
+            methodOverride: a.method ?? null,
+            monthsOverride: a.months ?? null,
+            residualRateOverride: a.residualRate ?? null,
+            totalWorkload: a.totalWorkload ?? null,
+        });
+        setShowAdd(true);
+    };
+
+    const printLabels = async () => {
+        if (!token || !accountSetId || selected.size === 0 || labelBusy) {
+            return;
+        }
+        setLabelBusy(true);
+        try {
+            await printPdf(`${assetBase(accountSetId)}/assets/labels/pdf`, token, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ids: [...selected] }),
+            });
+        } catch (e) {
+            setToast(e instanceof Error ? e.message : "打印标签失败，请重试。");
+        } finally {
+            setLabelBusy(false);
         }
     };
 
@@ -920,9 +1044,6 @@ export function AssetManage() {
             await data.reload();
         } finally {
             setBusy(false);
-            if (fileRef.current) {
-                fileRef.current.value = "";
-            }
         }
     };
 
@@ -979,6 +1100,7 @@ export function AssetManage() {
 
     const openAdd = (initial: boolean) => {
         setAddInitial(initial);
+        setEditingCard(null);
         addForm.resetFields();
         setShowAdd(true);
     };
@@ -992,41 +1114,13 @@ export function AssetManage() {
             <Btn onClick={() => setCopyOpen({ preset: null })} title="以现有卡片为模板新建一张资产">
                 复制资产
             </Btn>
-            <Btn onClick={() => fileRef.current?.click()} title="从 .xlsx 导入资产（按资产编号匹配）">
+            <Btn onClick={() => setImportOpen(true)} title="先下载导入模板，填好后上传（按资产编号匹配）">
                 导入
             </Btn>
-            <Dropdown
-                trigger={["click"]}
-                menu={{
-                    items: [
-                        { key: "export", label: "导出资产" },
-                        { key: "template", label: "下载导入模板" },
-                    ],
-                    onClick: ({ key }) => void (key === "export" ? exportAssets() : downloadTemplate()),
-                }}
-            >
-                <span>
-                    <ExportBtn dropdown title="导出资产 / 下载导入模板">
-                        导出
-                    </ExportBtn>
-                </span>
-            </Dropdown>
+            <ExportBtn onClick={() => void exportAssets()} title="导出资产清单（列与导入模板一致，可改完原样导回）">
+                导出
+            </ExportBtn>
         </>
-    );
-
-    const hiddenInput = (
-        <input
-            ref={fileRef}
-            type="file"
-            accept=".xlsx"
-            className="hidden"
-            onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                    void importAssets(file);
-                }
-            }}
-        />
     );
 
     /* tab === 0 资产初始化 */
@@ -1088,9 +1182,6 @@ export function AssetManage() {
                         empty={<EmptyTip text="还没有期初资产，点击上方「增加资产」录入期初卡片。" />}
                     />
                 </div>
-                <div className="px-4 pb-3">
-                    <HintBox>亲，资产初始化数据要与期初的资产数据一致哦！</HintBox>
-                </div>
                 <Pager total={data.initialAssets.length} />
                 {initDialog && (
                     <InitDialog
@@ -1112,7 +1203,19 @@ export function AssetManage() {
                 )}
                 {voucherSettingOpen && <AssetVoucherSettingDialog onClose={() => setVoucherSettingOpen(false)} />}
                 {importResult && <ImportResultDialog result={importResult} onClose={() => setImportResult(null)} />}
-                {hiddenInput}
+                {importOpen && (
+                    <ImportDialog
+                        title="导入资产"
+                        description="按「资产编号」匹配：编号已存在则更新该卡片，不存在则新增。模板列与「导出」一致，可导出后修改再导回。"
+                        busy={busy}
+                        onDownloadTemplate={() => void downloadTemplate()}
+                        onImport={(file) => {
+                            setImportOpen(false);
+                            void importAssets(file);
+                        }}
+                        onClose={() => setImportOpen(false)}
+                    />
+                )}
                 {toast && <Toast text={toast} onClose={() => setToast(null)} />}
             </Page>
         );
@@ -1270,10 +1373,218 @@ export function AssetManage() {
                     />
                 </div>
                 {voucherSettingOpen && <AssetVoucherSettingDialog onClose={() => setVoucherSettingOpen(false)} />}
-                {toast && <Toast text={toast} onClose={() => setToast(null)} />}
-            </Page>
-        );
-    }
+            {toast && <Toast text={toast} onClose={() => setToast(null)} />}
+        </Page>
+    );
+}
+
+/** 工作量法资产：录入本期工作量（计提折旧前填写）。 */
+function WorkloadDialog(props: {
+    asset: FixedAssetDto;
+    defaultPeriod: number;
+    onClose: () => void;
+    onSaved: () => void;
+}) {
+    const { asset, defaultPeriod, onClose, onSaved } = props;
+    const { token, accountSetId } = useAccountContext();
+    const [busy, setBusy] = useState(false);
+    const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+    const [period, setPeriod] = useState(String(defaultPeriod));
+    const [workload, setWorkload] = useState("");
+
+    const save = async () => {
+        if (!token || !accountSetId || busy) {
+            return;
+        }
+        const p = Number(period);
+        if (!Number.isInteger(p) || p < 200001 || p % 100 < 1 || p % 100 > 12) {
+            setToast({ kind: "err", text: "会计期间格式应为 yyyyMM（如 202601）。" });
+            return;
+        }
+        const w = Number(workload);
+        if (!workload || !Number.isFinite(w) || w < 0) {
+            setToast({ kind: "err", text: "请填写本期工作量（非负数字）。" });
+            return;
+        }
+        setBusy(true);
+        try {
+            const api = new FixedAssetsApi(apiConfig(token));
+            await api.accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPost({
+                accountSetId,
+                id: asset.id ?? "",
+                recordAssetWorkloadRequest: { period: p, workload: w },
+            });
+            onSaved();
+            onClose();
+        } catch (e) {
+            setToast({ kind: "err", text: await apiErrorMessage(e, "录入工作量失败") });
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Dialog
+            title={`录入本期工作量 · ${asset.name ?? ""}`}
+            onClose={onClose}
+            footer={
+                <div className="flex justify-center gap-3">
+                    <Btn variant={busy ? "disabled" : "primary"} onClick={() => void save()}>
+                        保存
+                    </Btn>
+                    <Btn onClick={onClose}>取消</Btn>
+                </div>
+            }
+        >
+            <div className="flex flex-col gap-4 py-2">
+                <p className="text-[12.5px] text-(--muted-foreground)">
+                    工作量法资产每月按「本期工作量 ÷ 预计工作量总额 × 应折旧总额」计提；累计已提 {asset.workload ?? 0}，预计总额{" "}
+                    {asset.totalWorkload ?? "未设置"}。
+                </p>
+                <label className="flex items-center gap-3 text-[13px]">
+                    <span className="w-[110px] shrink-0 text-right text-(--muted-foreground)">会计期间：</span>
+                    <TextInput value={period} onChange={setPeriod} placeholder="202601" />
+                </label>
+                <label className="flex items-center gap-3 text-[13px]">
+                    <span className="w-[110px] shrink-0 text-right text-(--muted-foreground)">本期工作量：</span>
+                    <TextInput value={workload} onChange={setWorkload} placeholder="0" />
+                </label>
+            </div>
+            {toast && <Toast text={toast.text} onClose={() => setToast(null)} />}
+        </Dialog>
+    );
+}
+
+/** 资产变动单：原值 / 累计折旧 / 部门调拨 / 使用年限 / 折旧方法 / 停用 / 启用。 */
+function AssetChangeDialog(props: {
+    asset: FixedAssetDto;
+    defaultPeriod: number;
+    onClose: () => void;
+    onSaved: () => void;
+}) {
+    const { asset, defaultPeriod, onClose, onSaved } = props;
+    const { token, accountSetId } = useAccountContext();
+    const [busy, setBusy] = useState(false);
+    const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+    const [form] = Form.useForm();
+
+    const disabled = asset.statusText === "已停用";
+    const options = [
+        { value: "1", label: "原值调整" },
+        { value: "2", label: "累计折旧调整" },
+        { value: "6", label: "部门调拨" },
+        { value: "7", label: "使用年限调整" },
+        { value: "8", label: "折旧方法调整" },
+        ...(disabled ? [{ value: "10", label: "停用后启用" }] : [{ value: "9", label: "停止计提（停用）" }]),
+    ];
+
+    const submit = async () => {
+        if (!token || !accountSetId || busy) {
+            return;
+        }
+        const v = await form.validateFields().catch(() => null);
+        if (!v) {
+            return;
+        }
+        const num = (x: unknown): number | null => (x === undefined || x === null || x === "" ? null : Number(x));
+        setBusy(true);
+        try {
+            const api = new FixedAssetsApi(apiConfig(token));
+            await api.accountsetsAccountSetIdFixedassetsChangesPost({
+                accountSetId,
+                createAssetChangeRequest: {
+                    assetId: asset.id ?? "",
+                    kind: Number(v.kind),
+                    period: Number(v.period),
+                    initiator: String(v.initiator ?? "").trim() || null,
+                    newOriginValue: Number(v.kind) === 1 ? num(v.value) : null,
+                    newAccumulatedDepreciation: Number(v.kind) === 2 ? num(v.value) : null,
+                    newMonths: Number(v.kind) === 7 ? num(v.value) : null,
+                    newMethod: Number(v.kind) === 8 ? num(v.value) : null,
+                    newDept: Number(v.kind) === 6 ? String(v.text ?? "").trim() || null : null,
+                    newTotalWorkload: Number(v.kind) === 8 ? num(v.totalWorkload) : null,
+                },
+            });
+            onSaved();
+            onClose();
+        } catch (e) {
+            setToast({ kind: "err", text: await apiErrorMessage(e, "登记变动失败") });
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const kind = Form.useWatch("kind", form);
+    const needsValue = kind === "1" || kind === "2" || kind === "7" || kind === "8";
+
+    return (
+        <Dialog
+            title={`资产变动 · ${asset.name ?? ""}（${asset.code ?? ""}）`}
+            onClose={onClose}
+            footer={
+                <div className="flex justify-center gap-3">
+                    <Btn variant={busy ? "disabled" : "primary"} onClick={() => void submit()}>
+                        登记变动
+                    </Btn>
+                    <Btn onClick={onClose}>取消</Btn>
+                </div>
+            }
+        >
+            <Form
+                form={form}
+                layout="horizontal"
+                labelCol={{ flex: '110px' }}
+                className="py-2 text-[13px]"
+                initialValues={{ kind: "1", period: String(defaultPeriod) }}
+            >
+                <Form.Item label="变动类别" name="kind" rules={[{ required: true }]}>
+                    <AntSelect className={FORM_CONTROL_W} options={options} />
+                </Form.Item>
+                <Form.Item label="变动期间" name="period" rules={[{ required: true, pattern: /^\d{6}$/, message: "格式 yyyyMM" }]}>
+                    <Input className={FORM_CONTROL_W} placeholder="202601" />
+                </Form.Item>
+                {needsValue && (
+                    <Form.Item
+                        label={kind === "1" ? "新资产原值" : kind === "2" ? "新累计折旧" : kind === "7" ? "新使用年限(月)" : "新折旧方法"}
+                        name="value"
+                        rules={[{ required: true, message: "必填" }]}
+                    >
+                        {kind === "8" ? (
+                            <AntSelect
+                                className={FORM_CONTROL_W}
+                                options={[
+                                    { value: 1, label: "平均年限法" },
+                                    { value: 2, label: "工作量法" },
+                                    { value: 3, label: "双倍余额递减法" },
+                                    { value: 4, label: "年数总和法" },
+                                ]}
+                            />
+                        ) : (
+                            <Input className={FORM_CONTROL_W} placeholder={kind === "7" ? "如 36" : "0.00"} />
+                        )}
+                    </Form.Item>
+                )}
+                {kind === "8" && (
+                    <Form.Item label="预计总工作量" name="totalWorkload" extra="切到工作量法时填写">
+                        <Input className={FORM_CONTROL_W} placeholder="选填，如 4800" />
+                    </Form.Item>
+                )}
+                {kind === "6" && (
+                    <Form.Item label="新使用部门" name="text" rules={[{ required: true, message: "必填" }]}>
+                        <Input className={FORM_CONTROL_W} placeholder="如 研发部" />
+                    </Form.Item>
+                )}
+                <Form.Item label="变动经办人" name="initiator">
+                    <Input className={FORM_CONTROL_W} placeholder="选填" />
+                </Form.Item>
+                <p className="pl-[110px] text-[12.5px] text-(--muted-foreground)">
+                    变动即时生效并写入变更记录；已结账期间不允许变动。清理与月度计提请用各自的专用入口。
+                </p>
+            </Form>
+            {toast && <Toast text={toast.text} onClose={() => setToast(null)} />}
+        </Dialog>
+    );
+}
 
     /* tab === 1 资产列表 */
     const allChecked = data.assets.length > 0 && data.assets.every((a) => selected.has(a.id ?? ""));
@@ -1301,7 +1612,12 @@ export function AssetManage() {
         ...(showAll
             ? ([
                   { key: "dept", title: "使用部门", width: "110px" },
+                  { key: "method", title: "折旧方法", width: "120px" },
+                  { key: "months", title: "使用期间", align: "right", width: "90px" },
+                  { key: "residual", title: "净残值率", align: "right", width: "90px" },
                   { key: "accum", title: "累计折旧", align: "right" },
+                  { key: "location", title: "存放地点", width: "120px" },
+                  { key: "manager", title: "管理员", width: "90px" },
                   { key: "status", title: "状态", width: "90px" },
                   { key: "cleared", title: "清理日期", width: "110px" },
               ] as Col[])
@@ -1310,7 +1626,7 @@ export function AssetManage() {
         // 原值 / 本期折旧 / 资产净值（累计折旧与状态不单列）
         { key: "dep", title: "本期折旧", align: "right" },
         { key: "net", title: "资产净值", align: "right" },
-        { key: "ops", title: "操作", fixed: "right", width: "150px" },
+        { key: "ops", title: "操作", fixed: "right", width: "220px" },
     ];
     return (
         <Page tabs={ASSET_TABS} active={1} onTabChange={setTab}>
@@ -1338,6 +1654,7 @@ export function AssetManage() {
                                 items: [
                                     { key: "clear", label: `批量清理（已选 ${selected.size} 项）`, disabled: selected.size === 0 },
                                     { key: "delete", label: `批量删除（已选 ${selected.size} 项）`, disabled: selected.size === 0 },
+                                    { key: "label", label: `打印资产标签（已选 ${selected.size} 项）`, disabled: selected.size === 0 || labelBusy },
                                     { key: "setting", label: "折旧凭证设置" },
                                 ],
                                 onClick: ({ key }) => {
@@ -1345,6 +1662,8 @@ export function AssetManage() {
                                         setBulkClearOpen(true);
                                     } else if (key === "delete") {
                                         setBulkDeleteOpen(true);
+                                    } else if (key === "label") {
+                                        void printLabels();
                                     } else {
                                         setVoucherSettingOpen(true);
                                     }
@@ -1412,7 +1731,12 @@ export function AssetManage() {
                         model: a.model,
                         date: toDateInput(a.startDate),
                         dept: a.dept ?? "",
+                        method: a.methodText ?? METHOD_LABELS[a.method ?? 1] ?? "",
+                        months: a.months != null ? `${a.months}` : "",
+                        residual: a.residualRate != null ? `${a.residualRate}%` : "",
                         accum: fmtAmount(a.accumulatedDepreciation),
+                        location: a.location ?? "",
+                        manager: a.manager ?? "",
                         status: a.statusText,
                         cleared: toDateInput(a.clearedDate),
                         origin: fmtAmount(a.originValue),
@@ -1420,7 +1744,29 @@ export function AssetManage() {
                         dep: fmtAmount(a.currentPeriodDepreciation),
                         net: fmtAmount(a.netValue ?? (a.originValue ?? 0) - (a.accumulatedDepreciation ?? 0)),
                         ops: (
-                            <span className="flex gap-2">
+                            <span className="flex flex-wrap gap-x-2 gap-y-0.5">
+                                <span
+                                    className="cursor-pointer text-[13px] text-(--brand) hover:underline"
+                                    onClick={() => openEdit(a)}
+                                >
+                                    编辑
+                                </span>
+                                <span
+                                    className="cursor-pointer text-[13px] text-(--brand) hover:underline"
+                                    onClick={() => setChangeOrder(a)}
+                                    title="登记原值 / 累计折旧 / 部门 / 使用年限 / 方法变更或停用启用"
+                                >
+                                    变动
+                                </span>
+                                {a.method === 2 && (
+                                    <span
+                                        className="cursor-pointer text-[13px] text-(--brand) hover:underline"
+                                        onClick={() => setWorkloadRow(a)}
+                                        title="工作量法资产录入本期工作量"
+                                    >
+                                        工作量
+                                    </span>
+                                )}
                                 <span
                                     className="cursor-pointer text-[13px] text-(--brand) hover:underline"
                                     onClick={() => setCopyOpen({ preset: a })}
@@ -1446,6 +1792,23 @@ export function AssetManage() {
                 />
             </div>
             <Pager total={data.assets.length} />
+            {autoInitPrompt && (
+                <InitDialog
+                    target="opening"
+                    onClose={() => setAutoInitPrompt(false)}
+                    onConfirm={() => {
+                        setAutoInitPrompt(false);
+                        if (accountSetId && has("accounts.view")) {
+                            // 对齐主流记账软件：前往「期初」页录入科目期初（资产类别）。
+                            navigate(setPath(accountSetId, "/settings/opening-balances"));
+                        } else {
+                            // 无科目期初权限时退回到资产初始化页签录入期初卡片。
+                            setTab(0);
+                            openAdd(true);
+                        }
+                    }}
+                />
+            )}
             {showAdd && renderAddDialog()}
             {copyOpen && (
                 <CopyAssetDialog
@@ -1494,8 +1857,36 @@ export function AssetManage() {
                 />
             )}
             {voucherSettingOpen && <AssetVoucherSettingDialog onClose={() => setVoucherSettingOpen(false)} />}
+            {workloadRow && (
+                <WorkloadDialog
+                    asset={workloadRow}
+                    defaultPeriod={period.period}
+                    onClose={() => setWorkloadRow(null)}
+                    onSaved={() => void data.reload()}
+                />
+            )}
+            {changeOrder && (
+                <AssetChangeDialog
+                    asset={changeOrder}
+                    defaultPeriod={period.period}
+                    onClose={() => setChangeOrder(null)}
+                    onSaved={() => void data.reload()}
+                />
+            )}
             {importResult && <ImportResultDialog result={importResult} onClose={() => setImportResult(null)} />}
-            {hiddenInput}
+            {importOpen && (
+                <ImportDialog
+                    title="导入资产"
+                    description="按「资产编号」匹配：编号已存在则更新该卡片，不存在则新增。模板列与「导出」一致，可导出后修改再导回。"
+                    busy={busy}
+                    onDownloadTemplate={() => void downloadTemplate()}
+                    onImport={(file) => {
+                        setImportOpen(false);
+                        void importAssets(file);
+                    }}
+                    onClose={() => setImportOpen(false)}
+                />
+            )}
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
         </Page>
     );
@@ -1504,10 +1895,11 @@ export function AssetManage() {
         const close = () => {
             setShowAdd(false);
             setAddInitial(false);
+            setEditingCard(null);
         };
         return (
             <Dialog
-                title={addInitial ? "增加期初资产" : "增加资产"}
+                title={editingCard ? "编辑资产卡片" : addInitial ? "增加期初资产" : "增加资产"}
                 onClose={close}
                 footer={
                     <div className="flex justify-center gap-3">
@@ -1529,7 +1921,7 @@ export function AssetManage() {
                     labelCol={{ style: { width: 110 } }}
                     wrapperCol={{ style: { width: 240 } }}
                     className="px-1 text-[13px] text-(--foreground)"
-                    initialValues={{ categoryId: "", name: "", model: "", dept: "", startDate: null, originValue: "", initialAccumulatedDepreciation: "" }}
+                    initialValues={{ categoryId: "", name: "", model: "", dept: "", location: "", manager: "", startDate: null, originValue: "", initialAccumulatedDepreciation: "", methodOverride: null, monthsOverride: null, residualRateOverride: null, totalWorkload: null }}
                 >
                     <Form.Item label="资产类别" name="categoryId" rules={[{ required: true, message: "请选择资产类别" }]}>
                         <AntSelect
@@ -1548,17 +1940,57 @@ export function AssetManage() {
                     <Form.Item label="使用部门" name="dept">
                         <Input />
                     </Form.Item>
+                    <Form.Item label="存放地点" name="location">
+                        <Input placeholder="如：3楼财务室" />
+                    </Form.Item>
+                    <Form.Item label="管理员" name="manager">
+                        <Input />
+                    </Form.Item>
                     <Form.Item label="开始使用日期" name="startDate" rules={[{ required: true, message: "请选择开始使用日期" }]}>
                         <DatePicker className="w-full" placeholder="请选择" />
                     </Form.Item>
                     <Form.Item label="资产原值" name="originValue">
                         <InputNumber className="w-full" min={0} controls={false} />
                     </Form.Item>
-                    <Form.Item label="期初累计折旧" name="initialAccumulatedDepreciation">
-                        <InputNumber className="w-full" min={0} controls={false} />
+                    {!editingCard && (
+                        <Form.Item label="期初累计折旧" name="initialAccumulatedDepreciation">
+                            <InputNumber className="w-full" min={0} controls={false} />
+                        </Form.Item>
+                    )}
+                    <Form.Item label="折旧方法" name="methodOverride" tooltip="留空则沿用资产类别的折旧方法">
+                        <AntSelect
+                            allowClear
+                            placeholder="（沿用类别）"
+                            options={Object.entries(METHOD_LABELS).map(([v, label]) => ({ value: Number(v), label }))}
+                        />
+                    </Form.Item>
+                    <Form.Item label="使用期间(月)" name="monthsOverride" tooltip="留空则沿用资产类别预计使用期间数">
+                        <InputNumber className="w-full" min={1} precision={0} controls={false} />
+                    </Form.Item>
+                    <Form.Item label="净残值率(%)" name="residualRateOverride" tooltip="留空则沿用资产类别净残值率">
+                        <InputNumber className="w-full" min={0} max={100} controls={false} />
+                    </Form.Item>
+                    <Form.Item
+                        noStyle
+                        shouldUpdate={(prev, cur) =>
+                            prev.methodOverride !== cur.methodOverride ||
+                            (cur.methodOverride === 2 ? prev.totalWorkload !== cur.totalWorkload : false)
+                        }
+                    >
+                        {({ getFieldValue }) =>
+                            getFieldValue("methodOverride") === 2 ? (
+                                <Form.Item label="预计工作量" name="totalWorkload" rules={[{ required: true, message: "工作量法须填写预计工作量总额" }]}>
+                                    <InputNumber className="w-full" min={0} controls={false} placeholder="如：行驶里程 / 机器工时" />
+                                </Form.Item>
+                            ) : null
+                        }
                     </Form.Item>
                     <Form.Item label=" " colon={false}>
-                        <span className="text-[12.5px] text-(--muted-foreground)">资产编号由系统按类别自动生成，可导入后统一调整。</span>
+                        <span className="text-[12.5px] text-(--muted-foreground)">
+                            {editingCard
+                                ? "改原值 / 累计折旧请用「变动」登记，留痕更清晰；此处主要维护名称、地点、管理员等卡片要素。"
+                                : "资产编号由系统按类别自动生成，可导入后统一调整。"}
+                        </span>
                     </Form.Item>
                 </Form>
             </Dialog>
@@ -1566,8 +1998,16 @@ export function AssetManage() {
     }
 }
 
-/** 资产模块公共「期初确认」弹窗。 */
-function InitDialog({ onClose, onConfirm }: { onClose: () => void; onConfirm: () => void }) {
+/** 资产模块公共「期初确认」弹窗；target=opening 时引导前往「期初」页，否则打开期初资产卡片。 */
+function InitDialog({
+    onClose,
+    onConfirm,
+    target = "card",
+}: {
+    onClose: () => void;
+    onConfirm: () => void;
+    target?: "card" | "opening";
+}) {
     return (
         <Dialog
             title="提示"
@@ -1586,7 +2026,7 @@ function InitDialog({ onClose, onConfirm }: { onClose: () => void; onConfirm: ()
             <div className="text-center text-[13px] leading-6 text-(--foreground)">
                 请确定是否存在资产的期初数据？如有期初，请点击「去录入」
                 <br />
-                前往录入期初资产卡片，否则请关闭~
+                {target === "opening" ? "前往录入期初余额，否则请关闭~" : "前往录入期初资产卡片，否则请关闭~"}
             </div>
         </Dialog>
     );
@@ -1893,7 +2333,7 @@ function CategoryEditDialog({
                 initialValues={{
                     code: category?.code ?? "",
                     name: category?.name ?? "",
-                    method: "1",
+                    method: String(category?.method ?? 1),
                     attr: String(attrOf(category?.attrText)),
                     subjectAccountId: category?.subjectAccountId ?? "",
                     months: category?.months ?? "",
@@ -2210,5 +2650,715 @@ export function AssetCheck() {
             </div>
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
         </Page>
+    );
+}
+
+/* ---------- 折旧汇总表（主流软件：按部门 / 类别分组 + 合计） ---------- */
+
+export function AssetDepSummary() {
+    const { token, accountSetId } = useAccountContext();
+    const { period, stepper } = usePeriodStepper();
+    const [tab, setTab] = useState(0);
+    const [rows, setRows] = useState<DepreciationSummaryRowDto[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [toast, setToast] = useState<string | null>(null);
+    const byCategory = tab === 1;
+
+    const reload = useCallback(async () => {
+        if (!accountSetId) {
+            return;
+        }
+        setLoading(true);
+        try {
+            setRows(
+                await new FixedAssetsApi(apiConfig(token)).accountsetsAccountSetIdFixedassetsDepreciationSummaryGet({
+                    accountSetId,
+                    period: period.period,
+                    byCategory,
+                }),
+            );
+            setError(null);
+        } catch (e) {
+            setRows([]);
+            setError(await apiErrorMessage(e, "加载折旧汇总失败。"));
+        } finally {
+            setLoading(false);
+        }
+    }, [accountSetId, token, period.period, byCategory]);
+
+    useEffect(() => {
+        void reload();
+    }, [reload]);
+
+    const sum = (pick: (r: DepreciationSummaryRowDto) => number | undefined) => rows.reduce((acc, r) => acc + (pick(r) ?? 0), 0);
+    const exportXlsx = async () => {
+        if (!token || !accountSetId) {
+            return;
+        }
+        const err = await downloadBlob(
+            `${assetBase(accountSetId)}/depreciation-summary/export?period=${period.period}&byCategory=${byCategory}`,
+            token,
+            `折旧汇总表_${period.period}.xlsx`,
+        );
+        if (err) {
+            setToast(err);
+        }
+    };
+
+    const cols: Col[] = [
+        { key: "group", title: byCategory ? "资产类别" : "使用部门" },
+        { key: "count", title: "资产数", align: "right", width: "90px" },
+        { key: "origin", title: "资产原值", align: "right" },
+        { key: "dep", title: "本期折旧", align: "right" },
+        { key: "year", title: "本年累计折旧", align: "right" },
+        { key: "total", title: "累计折旧", align: "right" },
+        { key: "net", title: "资产净值", align: "right" },
+    ];
+    const dataRows = rows.map((r) => ({
+        group: r.groupName ?? "",
+        count: `${r.assetCount ?? 0}`,
+        origin: fmtAmount(r.originValue),
+        dep: fmtAmount(r.periodDepreciation),
+        year: fmtAmount(r.yearAccumulated),
+        total: fmtAmount(r.totalAccumulated),
+        net: fmtAmount(r.netValue),
+    }));
+    if (rows.length > 0) {
+        dataRows.push({
+            group: "合计",
+            count: `${sum((r) => r.assetCount)}`,
+            origin: fmtAmount(sum((r) => r.originValue)),
+            dep: fmtAmount(sum((r) => r.periodDepreciation)),
+            year: fmtAmount(sum((r) => r.yearAccumulated)),
+            total: fmtAmount(sum((r) => r.totalAccumulated)),
+            net: fmtAmount(sum((r) => r.netValue)),
+        });
+    }
+    return (
+        <Page tabs={["按使用部门汇总", "按资产类别汇总"]} active={tab} onTabChange={setTab}>
+            <ToolRow
+                left={<PeriodStepper {...stepper} />}
+                right={
+                    <>
+                        <ExportBtn onClick={() => void exportXlsx()} title="导出折旧汇总表为 .xlsx">
+                            导出
+                        </ExportBtn>
+                        <PrintBtn
+                            onClick={() => void printAssetSheet(token, accountSetId, `/depreciation-summary/pdf?period=${period.period}&byCategory=${byCategory}`, setToast)}
+                            title="打印折旧汇总表（后端生成 PDF）"
+                        >
+                            打印
+                        </PrintBtn>
+                        <span className="cursor-pointer" onClick={() => void reload()} title="刷新">
+                            <RefreshIcon />
+                        </span>
+                    </>
+                }
+            />
+            <StateBar loading={loading} error={error} />
+            <div className="flex-1 px-4">
+                <Table
+                    cols={cols}
+                    rows={dataRows}
+                    empty={<EmptyTip />}
+                />
+            </div>
+            <Pager total={rows.length} />
+            {toast && <Toast text={toast} onClose={() => setToast(null)} />}
+        </Page>
+    );
+}
+
+/* ---------- 资产变动表（跨资产全类型变动，主流记账软件「资产变动表」） ---------- */
+
+export function AssetChangeLedgerPage() {
+    const { token, accountSetId } = useAccountContext();
+    const { period } = usePeriodStepper();
+    const [range, setRange] = useState({ start: "", end: "" });
+    const [rows, setRows] = useState<AssetChangeLedgerRowDto[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [toast, setToast] = useState<string | null>(null);
+
+    // 默认查本年前 12 个月（主流软件口径：变动表按起止期间查询）。
+    const startPeriod = Number(range.start) || period.year * 100 + 1;
+    const endPeriod = Number(range.end) || period.period;
+
+    const reload = useCallback(async () => {
+        if (!accountSetId) {
+            return;
+        }
+        setLoading(true);
+        try {
+            setRows(
+                await new FixedAssetsApi(apiConfig(token)).accountsetsAccountSetIdFixedassetsChangeLedgerGet({
+                    accountSetId,
+                    startPeriod,
+                    endPeriod,
+                }),
+            );
+            setError(null);
+        } catch (e) {
+            setRows([]);
+            setError(await apiErrorMessage(e, "加载资产变动表失败。"));
+        } finally {
+            setLoading(false);
+        }
+    }, [accountSetId, token, startPeriod, endPeriod]);
+
+    useEffect(() => {
+        void reload();
+    }, [reload]);
+
+    const cols: Col[] = [
+        { key: "period", title: "会计期间", width: "100px" },
+        { key: "code", title: "资产编号", width: "110px" },
+        { key: "name", title: "资产名称", width: "160px" },
+        { key: "category", title: "资产类别", width: "130px" },
+        { key: "kind", title: "变动类型", width: "110px" },
+        { key: "before", title: "变更前", width: "140px" },
+        { key: "after", title: "变更后", width: "140px" },
+        { key: "amount", title: "变动金额", align: "right", width: "120px" },
+        { key: "voucher", title: "关联凭证", width: "110px" },
+    ];
+    return (
+        <Page>
+            <ToolRow
+                left={
+                    <span className="flex items-center gap-2 text-[13px]">
+                        <TextInput value={range.start} onChange={(v) => setRange({ ...range, start: v })} placeholder="202601" className="w-[90px]" />
+                        <span className="text-(--muted-foreground)">至</span>
+                        <TextInput value={range.end} onChange={(v) => setRange({ ...range, end: v })} placeholder={String(period.period)} className="w-[90px]" />
+                    </span>
+                }
+                right={
+                    <>
+                        <ExportBtn
+                            onClick={() =>
+                                void (async () => {
+                                    if (!token || !accountSetId) {
+                                        return;
+                                    }
+                                    const err = await downloadBlob(
+                                        `${assetBase(accountSetId)}/change-ledger/export?startPeriod=${startPeriod}&endPeriod=${endPeriod}`,
+                                        token,
+                                        `资产变动表_${startPeriod}-${endPeriod}.xlsx`,
+                                    );
+                                    if (err) {
+                                        setToast(err);
+                                    }
+                                })()
+                            }
+                            title="导出资产变动表为 .xlsx"
+                        >
+                            导出
+                        </ExportBtn>
+                        <PrintBtn
+                            onClick={() => void printAssetSheet(token, accountSetId, `/change-ledger/pdf?startPeriod=${startPeriod}&endPeriod=${endPeriod}`, setToast)}
+                            title="打印资产变动表（后端生成 PDF）"
+                        >
+                            打印
+                        </PrintBtn>
+                        <span className="cursor-pointer" onClick={() => void reload()} title="刷新">
+                            <RefreshIcon />
+                        </span>
+                    </>
+                }
+            />
+            <StateBar loading={loading} error={error} />
+            <div className="flex-1 px-4">
+                <Table
+                    cols={cols}
+                    rows={rows.map((r) => ({
+                        period: r.period ?? "",
+                        code: r.assetCode,
+                        name: r.assetName,
+                        category: r.categoryName,
+                        kind: r.kindText,
+                        before: r.before ?? "",
+                        after: r.after ?? "",
+                        amount: r.amount != null ? fmtAmount(r.amount) : "",
+                        voucher: r.voucherText ?? "",
+                    }))}
+                    empty={<EmptyTip />}
+                />
+            </div>
+            <Pager total={rows.length} />
+            {toast && <Toast text={toast} onClose={() => setToast(null)} />}
+        </Page>
+    );
+}
+
+/* ---------- 资产盘点（主流软件：盘点单列表 + 明细录入 + 差异处理） ---------- */
+
+export function AssetInventoryPage() {
+    const { token, accountSetId } = useAccountContext();
+    const { period } = usePeriodStepper();
+    const [list, setList] = useState<AssetInventoryDto[]>([]);
+    const [detail, setDetail] = useState<AssetInventoryDto | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [toast, setToast] = useState<string | null>(null);
+    const [createOpen, setCreateOpen] = useState(false);
+    const [gainOpen, setGainOpen] = useState(false);
+
+    const reload = useCallback(async () => {
+        if (!accountSetId) {
+            return;
+        }
+        setLoading(true);
+        try {
+            setList(await new FixedAssetsApi(apiConfig(token)).accountsetsAccountSetIdFixedassetsInventoriesGet({ accountSetId }));
+            setError(null);
+        } catch (e) {
+            setList([]);
+            setError(await apiErrorMessage(e, "加载盘点单失败。"));
+        } finally {
+            setLoading(false);
+        }
+    }, [accountSetId, token]);
+
+    useEffect(() => {
+        void reload();
+    }, [reload]);
+
+    const openDetail = async (id: string) => {
+        if (!token || !accountSetId) {
+            return;
+        }
+        try {
+            setDetail(await new FixedAssetsApi(apiConfig(token)).accountsetsAccountSetIdFixedassetsInventoriesIdGet({ accountSetId, id }));
+        } catch (e) {
+            setToast(await apiErrorMessage(e, "加载盘点明细失败。"));
+        }
+    };
+
+    const recordLine = async (line: AssetInventoryLineDto, result: number) => {
+        if (!token || !accountSetId || !detail?.id || busy) {
+            return;
+        }
+        setBusy(true);
+        try {
+            const api = new FixedAssetsApi(apiConfig(token));
+            await api.accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut({
+                accountSetId,
+                id: detail.id,
+                lineId: line.id ?? "",
+                updateInventoryLineRequest: { result, note: line.note ?? null },
+            });
+            await openDetail(detail.id);
+            await reload();
+        } catch (e) {
+            setToast(await apiErrorMessage(e, "录入盘点结果失败。"));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const processDiffs = async () => {
+        if (!token || !accountSetId || !detail?.id || busy) {
+            return;
+        }
+        const pending = (detail.lines ?? []).filter((l) => (l.result === 3 || l.result === 4) && !l.processed);
+        if (pending.length === 0) {
+            setToast("没有待处理的盘盈 / 盘亏明细。");
+            return;
+        }
+        setBusy(true);
+        try {
+            const api = new FixedAssetsApi(apiConfig(token));
+            const r = await api.accountsetsAccountSetIdFixedassetsInventoriesIdProcessPost({
+                accountSetId,
+                id: detail.id,
+                processInventoryDiffRequest: { lineIds: pending.map((l) => l.id ?? "") },
+            });
+            setToast(`已处理 ${r.handled ?? 0} 条差异${r.messages?.length ? "：" + r.messages.join("；") : "。"}`);
+            await openDetail(detail.id);
+            await reload();
+        } catch (e) {
+            setToast(await apiErrorMessage(e, "差异处理失败。"));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const finish = async () => {
+        if (!token || !accountSetId || !detail?.id || busy) {
+            return;
+        }
+        setBusy(true);
+        try {
+            const api = new FixedAssetsApi(apiConfig(token));
+            await api.accountsetsAccountSetIdFixedassetsInventoriesIdFinishPost({ accountSetId, id: detail.id });
+            await openDetail(detail.id);
+            await reload();
+        } catch (e) {
+            setToast(await apiErrorMessage(e, "完成盘点失败。"));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const remove = async (id: string) => {
+        if (!token || !accountSetId || busy) {
+            return;
+        }
+        setBusy(true);
+        try {
+            await new FixedAssetsApi(apiConfig(token)).accountsetsAccountSetIdFixedassetsInventoriesIdDelete({ accountSetId, id });
+            if (detail?.id === id) {
+                setDetail(null);
+            }
+            await reload();
+        } catch (e) {
+            setToast(await apiErrorMessage(e, "删除盘点单失败。"));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    if (detail) {
+        const lines = detail.lines ?? [];
+        const finished = detail.status === 2;
+        const pendingDiff = lines.filter((l) => (l.result === 3 || l.result === 4) && !l.processed).length;
+        return (
+            <Page>
+                <ToolRow
+                    left={
+                        <span className="flex items-center gap-3 text-[13px]">
+                            <span
+                                className="cursor-pointer text-(--brand) hover:underline"
+                                onClick={() => setDetail(null)}
+                            >
+                                ← 返回列表
+                            </span>
+                            <span className="font-medium">{detail.title}</span>
+                            <span className="text-(--muted-foreground)">{detail.period}</span>
+                            <span className="text-(--muted-foreground)">{detail.statusText}</span>
+                        </span>
+                    }
+                    right={
+                        <>
+                            {!finished && (
+                                <>
+                                    <Btn onClick={() => setGainOpen(true)}>登记盘盈</Btn>
+                                    <Btn onClick={() => void processDiffs()} variant={busy || pendingDiff === 0 ? "disabled" : "plain"}>
+                                        处理差异{pendingDiff > 0 ? `（${pendingDiff}）` : ""}
+                                    </Btn>
+                                    <Btn onClick={() => void finish()} variant={busy ? "disabled" : "primary"}>
+                                        完成盘点
+                                    </Btn>
+                                </>
+                            )}
+                            <ExportBtn
+                                onClick={() =>
+                                    void (async () => {
+                                        if (!token || !accountSetId) {
+                                            return;
+                                        }
+                                        const err = await downloadBlob(
+                                            `${assetBase(accountSetId)}/inventories/${detail.id}/export`,
+                                            token,
+                                            `${detail.title ?? "盘点单"}.xlsx`,
+                                        );
+                                        if (err) {
+                                            setToast(err);
+                                        }
+                                    })()
+                                }
+                                title="导出盘点单为 .xlsx"
+                            >
+                                导出
+                            </ExportBtn>
+                        </>
+                    }
+                />
+                <div className="flex-1 px-4">
+                    <Table
+                        cols={[
+                            { key: "code", title: "资产编号", width: "110px" },
+                            { key: "name", title: "资产名称", width: "160px" },
+                            { key: "model", title: "规格型号", width: "120px" },
+                            { key: "dept", title: "使用部门", width: "110px" },
+                            { key: "location", title: "存放地点", width: "120px" },
+                            { key: "book", title: "账面状态", width: "90px" },
+                            { key: "result", title: "实盘结果", width: "90px" },
+                            { key: "note", title: "备注" },
+                            { key: "ops", title: "操作", width: "150px" },
+                        ]}
+                        rows={lines.map((l) => ({
+                            code: l.code ?? "",
+                            name: l.name,
+                            model: l.model ?? "",
+                            dept: l.dept ?? "",
+                            location: l.location ?? "",
+                            book: l.bookStatusText,
+                            result: (
+                                <span className={l.result === 3 || l.result === 4 ? "text-(--danger)" : ""}>
+                                    {l.resultText ?? INV_RESULT_LABELS[l.result ?? 1]}
+                                    {l.processed ? "（已处理）" : ""}
+                                </span>
+                            ),
+                            note: l.note ?? "",
+                            ops: finished ? (
+                                <span className="text-(--muted-foreground)">—</span>
+                            ) : (
+                                <span className="flex gap-2">
+                                    <span className="cursor-pointer text-[13px] text-(--brand) hover:underline" onClick={() => void recordLine(l, 2)}>
+                                        正常
+                                    </span>
+                                    <span className="cursor-pointer text-[13px] text-(--brand) hover:underline" onClick={() => void recordLine(l, 3)}>
+                                        盘亏
+                                    </span>
+                                    {l.assetId == null && (
+                                        <span className="cursor-pointer text-[13px] text-(--brand) hover:underline" onClick={() => void recordLine(l, 4)}>
+                                            盘盈确认
+                                        </span>
+                                    )}
+                                </span>
+                            ),
+                        }))}
+                        empty={<EmptyTip />}
+                    />
+                </div>
+                <Pager total={lines.length} />
+                {gainOpen && (
+                    <InventoryGainDialog
+                        onClose={() => setGainOpen(false)}
+                        onSubmit={async (payload) => {
+                            if (!token || !accountSetId || !detail.id) {
+                                return;
+                            }
+                            await new FixedAssetsApi(apiConfig(token)).accountsetsAccountSetIdFixedassetsInventoriesIdGainsPost({
+                                accountSetId,
+                                id: detail.id,
+                                addInventoryGainCandidateRequest: payload,
+                            });
+                            await openDetail(detail.id);
+                            await reload();
+                        }}
+                    />
+                )}
+                {toast && <Toast text={toast} onClose={() => setToast(null)} />}
+            </Page>
+        );
+    }
+
+    const cols: Col[] = [
+        { key: "title", title: "盘点单名称" },
+        { key: "period", title: "盘点期间", width: "110px" },
+        { key: "status", title: "状态", width: "100px" },
+        { key: "initiator", title: "盘点人", width: "100px" },
+        { key: "lines", title: "明细数", align: "right", width: "90px" },
+        { key: "diff", title: "差异数", align: "right", width: "90px" },
+        { key: "created", title: "创建时间", width: "160px" },
+        { key: "ops", title: "操作", width: "140px" },
+    ];
+    return (
+        <Page>
+            <ToolRow
+                left={<span className="text-[15px] font-medium">资产盘点</span>}
+                right={
+                    <>
+                        <Btn variant="primary" onClick={() => setCreateOpen(true)}>
+                            新建盘点
+                        </Btn>
+                        <span className="cursor-pointer" onClick={() => void reload()} title="刷新">
+                            <RefreshIcon />
+                        </span>
+                    </>
+                }
+            />
+            <StateBar loading={loading} error={error} />
+            <div className="flex-1 px-4">
+                <Table
+                    cols={cols}
+                    rows={list.map((s) => ({
+                        title: s.title,
+                        period: `${s.period ?? ""}`,
+                        status: s.statusText,
+                        initiator: s.initiator ?? "",
+                        lines: `${s.lineCount ?? 0}`,
+                        diff: <span className={s.diffCount ? "text-(--danger)" : ""}>{s.diffCount ?? 0}</span>,
+                        created: s.createdAt ? new Date(s.createdAt).toLocaleString("zh-CN", { hour12: false }) : "",
+                        ops: (
+                            <span className="flex gap-2">
+                                <span className="cursor-pointer text-[13px] text-(--brand) hover:underline" onClick={() => void openDetail(s.id ?? "")}>
+                                    {s.status === 2 ? "查看" : "进入盘点"}
+                                </span>
+                                <span className="cursor-pointer text-[13px] text-(--danger) hover:underline" onClick={() => void remove(s.id ?? "")}>
+                                    删除
+                                </span>
+                            </span>
+                        ),
+                    }))}
+                    empty={<EmptyTip />}
+                />
+            </div>
+            <Pager total={list.length} />
+            {createOpen && accountSetId && (
+                <InventoryCreateDialog
+                    defaultPeriod={period.period}
+                    onClose={() => setCreateOpen(false)}
+                    onSubmit={async (payload) => {
+                        if (!token || !accountSetId) {
+                            return;
+                        }
+                        await new FixedAssetsApi(apiConfig(token)).accountsetsAccountSetIdFixedassetsInventoriesPost({
+                            accountSetId,
+                            createAssetInventoryRequest: payload,
+                        });
+                        await reload();
+                    }}
+                />
+            )}
+            {toast && <Toast text={toast} onClose={() => setToast(null)} />}
+        </Page>
+    );
+}
+
+/** 新建盘点单：标题 + 期间 + 可选部门 / 地点筛选。 */
+function InventoryCreateDialog(props: {
+    defaultPeriod: number;
+    onClose: () => void;
+    onSubmit: (payload: { title: string; period: number; deptFilter?: string | null; locationFilter?: string | null; remark?: string | null; initiator?: string | null }) => Promise<void>;
+}) {
+    const { defaultPeriod, onClose, onSubmit } = props;
+    const [busy, setBusy] = useState(false);
+    const [toast, setToast] = useState<string | null>(null);
+    const [title, setTitle] = useState(`${defaultPeriod} 资产盘点`);
+    const [period, setPeriod] = useState(String(defaultPeriod));
+    const [dept, setDept] = useState("");
+    const [location, setLocation] = useState("");
+
+    const submit = async () => {
+        if (busy) {
+            return;
+        }
+        if (!title.trim()) {
+            setToast("请填写盘点单名称。");
+            return;
+        }
+        setBusy(true);
+        try {
+            await onSubmit({
+                title: title.trim(),
+                period: Number(period),
+                deptFilter: dept.trim() || null,
+                locationFilter: location.trim() || null,
+            });
+            onClose();
+        } catch (e) {
+            setToast(await apiErrorMessage(e, "创建盘点单失败"));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Dialog
+            title="新建盘点"
+            onClose={onClose}
+            footer={
+                <div className="flex justify-center gap-3">
+                    <Btn variant={busy ? "disabled" : "primary"} onClick={() => void submit()}>
+                        创建
+                    </Btn>
+                    <Btn onClick={onClose}>取消</Btn>
+                </div>
+            }
+        >
+            <div className="flex flex-col gap-4 py-2">
+                <label className="flex items-center gap-3 text-[13px]">
+                    <span className="w-[110px] shrink-0 text-right text-(--muted-foreground)">盘点单名称：</span>
+                    <TextInput value={title} onChange={setTitle} placeholder="如 202601 全面盘点" />
+                </label>
+                <label className="flex items-center gap-3 text-[13px]">
+                    <span className="w-[110px] shrink-0 text-right text-(--muted-foreground)">盘点期间：</span>
+                    <TextInput value={period} onChange={setPeriod} placeholder="202601" />
+                </label>
+                <label className="flex items-center gap-3 text-[13px]">
+                    <span className="w-[110px] shrink-0 text-right text-(--muted-foreground)">按部门筛选：</span>
+                    <TextInput value={dept} onChange={setDept} placeholder="选填，仅盘点该部门资产" />
+                </label>
+                <label className="flex items-center gap-3 text-[13px]">
+                    <span className="w-[110px] shrink-0 text-right text-(--muted-foreground)">按存放地点：</span>
+                    <TextInput value={location} onChange={setLocation} placeholder="选填" />
+                </label>
+                <p className="pl-[118px] text-[12.5px] text-(--muted-foreground)">创建后自动按筛选生成在册资产明细，进入盘点单逐台录入实盘结果。</p>
+            </div>
+            {toast && <Toast text={toast} onClose={() => setToast(null)} />}
+        </Dialog>
+    );
+}
+
+/** 登记盘盈候选（先入账外资产，处理差异时建卡）。 */
+function InventoryGainDialog(props: {
+    onClose: () => void;
+    onSubmit: (payload: { name: string; model?: string | null; dept?: string | null; location?: string | null }) => Promise<void>;
+}) {
+    const { onClose, onSubmit } = props;
+    const [busy, setBusy] = useState(false);
+    const [toast, setToast] = useState<string | null>(null);
+    const [name, setName] = useState("");
+    const [model, setModel] = useState("");
+    const [dept, setDept] = useState("");
+    const [location, setLocation] = useState("");
+
+    const submit = async () => {
+        if (busy) {
+            return;
+        }
+        if (!name.trim()) {
+            setToast("请填写盘盈资产名称。");
+            return;
+        }
+        setBusy(true);
+        try {
+            await onSubmit({ name: name.trim(), model: model.trim() || null, dept: dept.trim() || null, location: location.trim() || null });
+            onClose();
+        } catch (e) {
+            setToast(await apiErrorMessage(e, "登记盘盈失败"));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Dialog
+            title="登记盘盈资产"
+            onClose={onClose}
+            footer={
+                <div className="flex justify-center gap-3">
+                    <Btn variant={busy ? "disabled" : "primary"} onClick={() => void submit()}>
+                        登记
+                    </Btn>
+                    <Btn onClick={onClose}>取消</Btn>
+                </div>
+            }
+        >
+            <div className="flex flex-col gap-4 py-2">
+                <label className="flex items-center gap-3 text-[13px]">
+                    <span className="w-[110px] shrink-0 text-right text-(--muted-foreground)">资产名称：</span>
+                    <TextInput value={name} onChange={setName} placeholder="必填" />
+                </label>
+                <label className="flex items-center gap-3 text-[13px]">
+                    <span className="w-[110px] shrink-0 text-right text(--muted-foreground)">规格型号：</span>
+                    <TextInput value={model} onChange={setModel} placeholder="选填" />
+                </label>
+                <label className="flex items-center gap-3 text-[13px]">
+                    <span className="w-[110px] shrink-0 text-right text-(--muted-foreground)">使用部门：</span>
+                    <TextInput value={dept} onChange={setDept} placeholder="选填" />
+                </label>
+                <label className="flex items-center gap-3 text-[13px]">
+                    <span className="w-[110px] shrink-0 text-right text-(--muted-foreground)">存放地点：</span>
+                    <TextInput value={location} onChange={setLocation} placeholder="选填" />
+                </label>
+                <p className="pl-[118px] text-[12.5px] text-(--muted-foreground)">登记后在「处理差异」时建卡并写入「新增资产」变更记录。</p>
+            </div>
+            {toast && <Toast text={toast} onClose={() => setToast(null)} />}
+        </Dialog>
     );
 }

@@ -19,6 +19,7 @@ import type {
   AccountAssistTypeRequest,
   AccountDto,
   AccountImportResult,
+  AssistImportResultDto,
   CreateAccountRequest,
   OpeningBalanceImportResultDto,
   OpeningBalancesDto,
@@ -34,6 +35,8 @@ import {
     AccountDtoToJSON,
     AccountImportResultFromJSON,
     AccountImportResultToJSON,
+    AssistImportResultDtoFromJSON,
+    AssistImportResultDtoToJSON,
     CreateAccountRequestFromJSON,
     CreateAccountRequestToJSON,
     OpeningBalanceImportResultDtoFromJSON,
@@ -89,6 +92,17 @@ export interface AccountsetsAccountSetIdAccountsImportPostRequest {
 
 export interface AccountsetsAccountSetIdAccountsImportTemplateGetRequest {
     accountSetId: string;
+}
+
+export interface AccountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRequest {
+    accountSetId: string;
+    accountId?: string;
+    file?: Blob;
+}
+
+export interface AccountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRequest {
+    accountSetId: string;
+    accountId?: string;
 }
 
 export interface AccountsetsAccountSetIdAccountsOpeningBalancesGetRequest {
@@ -327,6 +341,54 @@ export interface AccountsApiInterface {
     /**
      */
     accountsetsAccountSetIdAccountsImportTemplateGet(requestParameters: AccountsetsAccountSetIdAccountsImportTemplateGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPost without sending the request
+     * @param {string} accountSetId 
+     * @param {string} [accountId] 
+     * @param {Blob} [file] 
+     * @throws {RequiredError}
+     * @memberof AccountsApiInterface
+     */
+    accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRequestOpts(requestParameters: AccountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} [accountId] 
+     * @param {Blob} [file] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AccountsApiInterface
+     */
+    accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRaw(requestParameters: AccountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AssistImportResultDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPost(requestParameters: AccountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssistImportResultDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGet without sending the request
+     * @param {string} accountSetId 
+     * @param {string} [accountId] 
+     * @throws {RequiredError}
+     * @memberof AccountsApiInterface
+     */
+    accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRequestOpts(requestParameters: AccountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} [accountId] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AccountsApiInterface
+     */
+    accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRaw(requestParameters: AccountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGet(requestParameters: AccountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
     /**
      * Creates request options for accountsetsAccountSetIdAccountsOpeningBalancesGet without sending the request
@@ -913,6 +975,120 @@ export class AccountsApi extends runtime.BaseAPI implements AccountsApiInterface
      */
     async accountsetsAccountSetIdAccountsImportTemplateGet(requestParameters: AccountsetsAccountSetIdAccountsImportTemplateGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.accountsetsAccountSetIdAccountsImportTemplateGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPost without sending the request
+     */
+    async accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRequestOpts(requestParameters: AccountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['accountId'] != null) {
+            queryParameters['accountId'] = requestParameters['accountId'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        const consumes: runtime.Consume[] = [
+            { contentType: 'multipart/form-data' },
+        ];
+        // @ts-ignore: canConsumeForm may be unused
+        const canConsumeForm = runtime.canConsumeForm(consumes);
+
+        let formParams: { append(param: string, value: any): any };
+        let useForm = false;
+        // use FormData to transmit files using content-type "multipart/form-data"
+        useForm = canConsumeForm;
+        if (useForm) {
+            formParams = new FormData();
+        } else {
+            formParams = new URLSearchParams();
+        }
+
+        if (requestParameters['file'] != null) {
+            formParams.append('file', requestParameters['file'] as any);
+        }
+
+
+        let urlPath = `/accountsets/{accountSetId}/Accounts/opening-balances/assist-import`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: formParams,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRaw(requestParameters: AccountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AssistImportResultDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => AssistImportResultDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPost(requestParameters: AccountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssistImportResultDto> {
+        const response = await this.accountsetsAccountSetIdAccountsOpeningBalancesAssistImportPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGet without sending the request
+     */
+    async accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRequestOpts(requestParameters: AccountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['accountId'] != null) {
+            queryParameters['accountId'] = requestParameters['accountId'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/Accounts/opening-balances/assist-template`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRaw(requestParameters: AccountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGet(requestParameters: AccountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdAccountsOpeningBalancesAssistTemplateGetRaw(requestParameters, initOverrides);
     }
 
     /**

@@ -51,6 +51,12 @@ export interface FixedAssetVoucherSettingDto {
     disposalAccountId?: string | null;
     /**
      * 
+     * @type {number}
+     * @memberof FixedAssetVoucherSettingDto
+     */
+    depreciationAssistDimension?: number;
+    /**
+     * 
      * @type {string}
      * @memberof FixedAssetVoucherSettingDto
      */
@@ -121,6 +127,7 @@ export function FixedAssetVoucherSettingDtoFromJSONTyped(json: any, ignoreDiscri
         'amortizationExpenseAccountId': json['amortizationExpenseAccountId'] == null ? undefined : json['amortizationExpenseAccountId'],
         'amortizationAccountId': json['amortizationAccountId'] == null ? undefined : json['amortizationAccountId'],
         'disposalAccountId': json['disposalAccountId'] == null ? undefined : json['disposalAccountId'],
+        'depreciationAssistDimension': json['depreciationAssistDimension'] == null ? undefined : json['depreciationAssistDimension'],
         'depreciationExpenseAccountText': json['depreciationExpenseAccountText'] == null ? undefined : json['depreciationExpenseAccountText'],
         'depreciationAccountText': json['depreciationAccountText'] == null ? undefined : json['depreciationAccountText'],
         'amortizationExpenseAccountText': json['amortizationExpenseAccountText'] == null ? undefined : json['amortizationExpenseAccountText'],
@@ -148,6 +155,7 @@ export function FixedAssetVoucherSettingDtoToJSONTyped(value?: FixedAssetVoucher
         'amortizationExpenseAccountId': value['amortizationExpenseAccountId'],
         'amortizationAccountId': value['amortizationAccountId'],
         'disposalAccountId': value['disposalAccountId'],
+        'depreciationAssistDimension': value['depreciationAssistDimension'],
         'depreciationExpenseAccountText': value['depreciationExpenseAccountText'],
         'depreciationAccountText': value['depreciationAccountText'],
         'amortizationExpenseAccountText': value['amortizationExpenseAccountText'],

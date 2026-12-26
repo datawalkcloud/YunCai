@@ -51,6 +51,30 @@ export interface SaveFixedAssetRequest {
     dept?: string | null;
     /**
      * 
+     * @type {string}
+     * @memberof SaveFixedAssetRequest
+     */
+    location?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveFixedAssetRequest
+     */
+    manager?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveFixedAssetRequest
+     */
+    deptAssistItemId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveFixedAssetRequest
+     */
+    projectAssistItemId?: string | null;
+    /**
+     * 
      * @type {Date}
      * @memberof SaveFixedAssetRequest
      */
@@ -67,6 +91,36 @@ export interface SaveFixedAssetRequest {
      * @memberof SaveFixedAssetRequest
      */
     initialAccumulatedDepreciation?: number | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveFixedAssetRequest
+     */
+    methodOverride?: number | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveFixedAssetRequest
+     */
+    monthsOverride?: number | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveFixedAssetRequest
+     */
+    residualRateOverride?: number | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveFixedAssetRequest
+     */
+    totalWorkload?: number | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveFixedAssetRequest
+     */
+    period?: number | null;
 }
 
 /**
@@ -91,9 +145,18 @@ export function SaveFixedAssetRequestFromJSONTyped(json: any, ignoreDiscriminato
         'name': json['name'] == null ? undefined : json['name'],
         'model': json['model'] == null ? undefined : json['model'],
         'dept': json['dept'] == null ? undefined : json['dept'],
+        'location': json['location'] == null ? undefined : json['location'],
+        'manager': json['manager'] == null ? undefined : json['manager'],
+        'deptAssistItemId': json['deptAssistItemId'] == null ? undefined : json['deptAssistItemId'],
+        'projectAssistItemId': json['projectAssistItemId'] == null ? undefined : json['projectAssistItemId'],
         'startDate': json['startDate'] == null ? undefined : (new Date(json['startDate'])),
         'originValue': json['originValue'] == null ? undefined : json['originValue'],
         'initialAccumulatedDepreciation': json['initialAccumulatedDepreciation'] == null ? undefined : json['initialAccumulatedDepreciation'],
+        'methodOverride': json['methodOverride'] == null ? undefined : json['methodOverride'],
+        'monthsOverride': json['monthsOverride'] == null ? undefined : json['monthsOverride'],
+        'residualRateOverride': json['residualRateOverride'] == null ? undefined : json['residualRateOverride'],
+        'totalWorkload': json['totalWorkload'] == null ? undefined : json['totalWorkload'],
+        'period': json['period'] == null ? undefined : json['period'],
     };
 }
 
@@ -113,9 +176,18 @@ export function SaveFixedAssetRequestToJSONTyped(value?: SaveFixedAssetRequest |
         'name': value['name'],
         'model': value['model'],
         'dept': value['dept'],
+        'location': value['location'],
+        'manager': value['manager'],
+        'deptAssistItemId': value['deptAssistItemId'],
+        'projectAssistItemId': value['projectAssistItemId'],
         'startDate': value['startDate'] == null ? value['startDate'] : value['startDate'].toISOString().substring(0,10),
         'originValue': value['originValue'],
         'initialAccumulatedDepreciation': value['initialAccumulatedDepreciation'],
+        'methodOverride': value['methodOverride'],
+        'monthsOverride': value['monthsOverride'],
+        'residualRateOverride': value['residualRateOverride'],
+        'totalWorkload': value['totalWorkload'],
+        'period': value['period'],
     };
 }
 

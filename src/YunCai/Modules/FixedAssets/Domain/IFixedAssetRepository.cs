@@ -49,6 +49,28 @@ namespace YunCai.Modules.FixedAssets.Domain
         Task<FixedAssetVoucherSetting?> GetVoucherSettingAsync(Guid accountSetId, CancellationToken cancellationToken = default);
         Task AddVoucherSettingAsync(FixedAssetVoucherSetting setting, CancellationToken cancellationToken = default);
 
+        // —— 变动单 ——
+        Task AddChangeOrderAsync(FixedAssetChangeOrder order, CancellationToken cancellationToken = default);
+        Task<IReadOnlyList<FixedAssetChangeOrder>> GetChangeOrdersAsync(Guid accountSetId, Guid? assetId = null, CancellationToken cancellationToken = default);
+
+        // —— 盘点 ——
+        Task AddInventoryAsync(AssetInventory inventory, CancellationToken cancellationToken = default);
+        Task AddInventoryLinesAsync(IEnumerable<AssetInventoryLine> lines, CancellationToken cancellationToken = default);
+        Task<IReadOnlyList<AssetInventory>> GetInventoriesAsync(Guid accountSetId, CancellationToken cancellationToken = default);
+
+        /// <summary>跟踪查询盘点单（含明细）；不存在时返回 null。</summary>
+        Task<AssetInventory?> GetInventoryForUpdateAsync(Guid accountSetId, Guid id, CancellationToken cancellationToken = default);
+        void RemoveInventory(AssetInventory inventory);
+
+        /// <summary>按类别读取辅助核算档案（部门 / 项目归集解析用，只取末级且启用的）。</summary>
+        Task<IReadOnlyList<(Guid Id, string Name)>> GetAssistItemsAsync(Guid accountSetId, int assistType, CancellationToken cancellationToken = default);
+
+        /// <summary>在共享数据库事务内执行一段写入；已有事务时直接内联执行（防重复嵌套）。</summary>
+        Task ExecuteInTransactionAsync(Func<Task> action, CancellationToken cancellationToken = default);
+
+        /// <summary>同上的带返回值版本（用例需要在事务内产出结果对象时使用）。</summary>
+        Task<TResult> ExecuteInTransactionAsync<TResult>(Func<Task<TResult>> action, CancellationToken cancellationToken = default);
+
         /// <summary>提交工作单元。</summary>
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     }

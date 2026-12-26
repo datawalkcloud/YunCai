@@ -14671,6 +14671,144 @@ namespace YunCai.Migrations
                     b.ToTable("expense_bills", (string)null);
                 });
 
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.AssetInventory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeptFilter")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("dept_filter");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("Initiator")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("initiator");
+
+                    b.Property<string>("LocationFilter")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("location_filter");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("integer")
+                        .HasColumnName("period");
+
+                    b.Property<string>("Remark")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("remark");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "CreatedAt");
+
+                    b.ToTable("asset_inventories", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.AssetInventoryLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<Guid?>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<string>("BookStatusText")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("book_status_text");
+
+                    b.Property<Guid?>("ChangeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("change_id");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Dept")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("dept");
+
+                    b.Property<Guid>("InventoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("inventory_id");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("location");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("note");
+
+                    b.Property<bool>("Processed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("processed");
+
+                    b.Property<int>("Result")
+                        .HasColumnType("integer")
+                        .HasColumnName("result");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InventoryId");
+
+                    b.HasIndex("AccountSetId", "InventoryId");
+
+                    b.ToTable("asset_inventory_lines", (string)null);
+                });
+
             modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FixedAsset", b =>
                 {
                     b.Property<Guid>("Id")
@@ -14704,6 +14842,10 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("dept");
 
+                    b.Property<Guid?>("DeptAssistItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dept_assist_item_id");
+
                     b.Property<bool>("IsInitial")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -14714,10 +14856,28 @@ namespace YunCai.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("last_depreciated_period");
 
+                    b.Property<string>("Location")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("location");
+
+                    b.Property<string>("Manager")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("manager");
+
+                    b.Property<int?>("MethodOverride")
+                        .HasColumnType("integer")
+                        .HasColumnName("method_override");
+
                     b.Property<string>("Model")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("model");
+
+                    b.Property<int?>("MonthsOverride")
+                        .HasColumnType("integer")
+                        .HasColumnName("months_override");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -14729,6 +14889,14 @@ namespace YunCai.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("origin_value");
 
+                    b.Property<Guid?>("ProjectAssistItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_assist_item_id");
+
+                    b.Property<decimal?>("ResidualRateOverride")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("residual_rate_override");
+
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("date")
                         .HasColumnName("start_date");
@@ -14736,6 +14904,16 @@ namespace YunCai.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer")
                         .HasColumnName("status");
+
+                    b.Property<decimal?>("TotalWorkload")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("total_workload");
+
+                    b.Property<decimal>("Workload")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,4)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("workload");
 
                     b.HasKey("Id");
 
@@ -14840,6 +15018,7 @@ namespace YunCai.Migrations
                         .HasColumnName("period");
 
                     b.Property<Guid?>("VoucherId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uuid")
                         .HasColumnName("voucher_id");
 
@@ -14850,6 +15029,61 @@ namespace YunCai.Migrations
                     b.HasIndex("AccountSetId", "Period");
 
                     b.ToTable("fixed_asset_changes", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FixedAssetChangeOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<Guid>("ChangeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("change_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("EffectivePeriod")
+                        .HasColumnType("integer")
+                        .HasColumnName("effective_period");
+
+                    b.Property<string>("Initiator")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("initiator");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("snapshot");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "AssetId");
+
+                    b.HasIndex("AccountSetId", "EffectivePeriod");
+
+                    b.ToTable("fixed_asset_change_orders", (string)null);
                 });
 
             modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FixedAssetVoucherSetting", b =>
@@ -14873,6 +15107,12 @@ namespace YunCai.Migrations
                     b.Property<Guid?>("DepreciationAccountId")
                         .HasColumnType("uuid")
                         .HasColumnName("depreciation_account_id");
+
+                    b.Property<int>("DepreciationAssistDimension")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("depreciation_assist_dimension");
 
                     b.Property<Guid?>("DepreciationExpenseAccountId")
                         .HasColumnType("uuid")
@@ -16949,6 +17189,24 @@ namespace YunCai.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.AssetInventory", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.AssetInventoryLine", b =>
+                {
+                    b.HasOne("YunCai.Modules.FixedAssets.Domain.AssetInventory", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("InventoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FixedAsset", b =>
                 {
                     b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
@@ -17281,6 +17539,11 @@ namespace YunCai.Migrations
                 });
 
             modelBuilder.Entity("YunCai.Modules.Closing.Domain.ClosingTemplate", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.AssetInventory", b =>
                 {
                     b.Navigation("Lines");
                 });

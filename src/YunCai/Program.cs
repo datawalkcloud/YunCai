@@ -194,6 +194,7 @@ builder.Services.AddHttpClient(YunCai.Modules.AccountSets.Infrastructure.Chinamo
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Application.VoucherWordService>();
 builder.Services.AddScoped<YunCai.Modules.Vouchers.Application.VoucherTemplateService>();
 builder.Services.AddScoped<YunCai.Modules.Funds.Application.BillService>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.IAssetExcelExporter, YunCai.Modules.FixedAssets.Infrastructure.FixedAssetExportBuilder>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.FixedAssetService>();
 builder.Services.AddScoped<YunCai.Modules.Expenses.Application.ExpenseService>();
         builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceService>();

@@ -49,6 +49,12 @@ export interface SaveFixedAssetVoucherSettingRequest {
      * @memberof SaveFixedAssetVoucherSettingRequest
      */
     disposalAccountId?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveFixedAssetVoucherSettingRequest
+     */
+    depreciationAssistDimension?: number | null;
 }
 
 /**
@@ -73,6 +79,7 @@ export function SaveFixedAssetVoucherSettingRequestFromJSONTyped(json: any, igno
         'amortizationExpenseAccountId': json['amortizationExpenseAccountId'] == null ? undefined : json['amortizationExpenseAccountId'],
         'amortizationAccountId': json['amortizationAccountId'] == null ? undefined : json['amortizationAccountId'],
         'disposalAccountId': json['disposalAccountId'] == null ? undefined : json['disposalAccountId'],
+        'depreciationAssistDimension': json['depreciationAssistDimension'] == null ? undefined : json['depreciationAssistDimension'],
     };
 }
 
@@ -92,6 +99,7 @@ export function SaveFixedAssetVoucherSettingRequestToJSONTyped(value?: SaveFixed
         'amortizationExpenseAccountId': value['amortizationExpenseAccountId'],
         'amortizationAccountId': value['amortizationAccountId'],
         'disposalAccountId': value['disposalAccountId'],
+        'depreciationAssistDimension': value['depreciationAssistDimension'],
     };
 }
 

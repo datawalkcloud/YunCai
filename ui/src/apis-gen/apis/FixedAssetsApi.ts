@@ -15,18 +15,26 @@
 
 import * as runtime from '../runtime';
 import type {
+  AddInventoryGainCandidateRequest,
+  AssetChangeLedgerRowDto,
+  AssetInventoryDto,
+  AssetLabelPrintRequest,
   BulkClearAssetsRequest,
   ChangeVoucherPreviewDto,
   ClearAssetRequest,
   CopyFixedAssetRequest,
+  CreateAssetChangeRequest,
+  CreateAssetInventoryRequest,
   DepreciatePeriodRequest,
   DepreciatePeriodResultDto,
   DepreciationLedgerRowDto,
+  DepreciationSummaryRowDto,
   DepreciationVoucherInfoDto,
   FixedAssetBulkIdsRequest,
   FixedAssetBulkResultDto,
   FixedAssetCategoryDto,
   FixedAssetChangeDto,
+  FixedAssetChangeOrderDto,
   FixedAssetCheckRowDto,
   FixedAssetDto,
   FixedAssetImportResultDto,
@@ -34,11 +42,23 @@ import type {
   FixedAssetVoucherSettingDto,
   GenerateChangeVoucherRequest,
   GenerateDepreciationVoucherRequest,
+  InventoryProcessResultDto,
+  ProcessInventoryDiffRequest,
+  RecordAssetWorkloadRequest,
   SaveFixedAssetCategoryRequest,
   SaveFixedAssetRequest,
   SaveFixedAssetVoucherSettingRequest,
+  UpdateInventoryLineRequest,
 } from '../models/index';
 import {
+    AddInventoryGainCandidateRequestFromJSON,
+    AddInventoryGainCandidateRequestToJSON,
+    AssetChangeLedgerRowDtoFromJSON,
+    AssetChangeLedgerRowDtoToJSON,
+    AssetInventoryDtoFromJSON,
+    AssetInventoryDtoToJSON,
+    AssetLabelPrintRequestFromJSON,
+    AssetLabelPrintRequestToJSON,
     BulkClearAssetsRequestFromJSON,
     BulkClearAssetsRequestToJSON,
     ChangeVoucherPreviewDtoFromJSON,
@@ -47,12 +67,18 @@ import {
     ClearAssetRequestToJSON,
     CopyFixedAssetRequestFromJSON,
     CopyFixedAssetRequestToJSON,
+    CreateAssetChangeRequestFromJSON,
+    CreateAssetChangeRequestToJSON,
+    CreateAssetInventoryRequestFromJSON,
+    CreateAssetInventoryRequestToJSON,
     DepreciatePeriodRequestFromJSON,
     DepreciatePeriodRequestToJSON,
     DepreciatePeriodResultDtoFromJSON,
     DepreciatePeriodResultDtoToJSON,
     DepreciationLedgerRowDtoFromJSON,
     DepreciationLedgerRowDtoToJSON,
+    DepreciationSummaryRowDtoFromJSON,
+    DepreciationSummaryRowDtoToJSON,
     DepreciationVoucherInfoDtoFromJSON,
     DepreciationVoucherInfoDtoToJSON,
     FixedAssetBulkIdsRequestFromJSON,
@@ -63,6 +89,8 @@ import {
     FixedAssetCategoryDtoToJSON,
     FixedAssetChangeDtoFromJSON,
     FixedAssetChangeDtoToJSON,
+    FixedAssetChangeOrderDtoFromJSON,
+    FixedAssetChangeOrderDtoToJSON,
     FixedAssetCheckRowDtoFromJSON,
     FixedAssetCheckRowDtoToJSON,
     FixedAssetDtoFromJSON,
@@ -77,12 +105,20 @@ import {
     GenerateChangeVoucherRequestToJSON,
     GenerateDepreciationVoucherRequestFromJSON,
     GenerateDepreciationVoucherRequestToJSON,
+    InventoryProcessResultDtoFromJSON,
+    InventoryProcessResultDtoToJSON,
+    ProcessInventoryDiffRequestFromJSON,
+    ProcessInventoryDiffRequestToJSON,
+    RecordAssetWorkloadRequestFromJSON,
+    RecordAssetWorkloadRequestToJSON,
     SaveFixedAssetCategoryRequestFromJSON,
     SaveFixedAssetCategoryRequestToJSON,
     SaveFixedAssetRequestFromJSON,
     SaveFixedAssetRequestToJSON,
     SaveFixedAssetVoucherSettingRequestFromJSON,
     SaveFixedAssetVoucherSettingRequestToJSON,
+    UpdateInventoryLineRequestFromJSON,
+    UpdateInventoryLineRequestToJSON,
 } from '../models/index';
 
 export interface AccountsetsAccountSetIdFixedassetsAssetsBulkClearPostRequest {
@@ -127,13 +163,25 @@ export interface AccountsetsAccountSetIdFixedassetsAssetsIdPutRequest {
     saveFixedAssetRequest: SaveFixedAssetRequest;
 }
 
+export interface AccountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRequest {
+    accountSetId: string;
+    id: string;
+    recordAssetWorkloadRequest: RecordAssetWorkloadRequest;
+}
+
 export interface AccountsetsAccountSetIdFixedassetsAssetsImportPostRequest {
     accountSetId: string;
+    period?: number;
     file?: Blob;
 }
 
 export interface AccountsetsAccountSetIdFixedassetsAssetsImportTemplateGetRequest {
     accountSetId: string;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRequest {
+    accountSetId: string;
+    assetLabelPrintRequest: AssetLabelPrintRequest;
 }
 
 export interface AccountsetsAccountSetIdFixedassetsAssetsPdfGetRequest {
@@ -170,6 +218,29 @@ export interface AccountsetsAccountSetIdFixedassetsCategoriesPostRequest {
     saveFixedAssetCategoryRequest: SaveFixedAssetCategoryRequest;
 }
 
+export interface AccountsetsAccountSetIdFixedassetsChangeLedgerExportGetRequest {
+    accountSetId: string;
+    startPeriod?: number;
+    endPeriod?: number;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsChangeLedgerGetRequest {
+    accountSetId: string;
+    startPeriod?: number;
+    endPeriod?: number;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRequest {
+    accountSetId: string;
+    startPeriod?: number;
+    endPeriod?: number;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsChangeOrdersGetRequest {
+    accountSetId: string;
+    assetId?: string;
+}
+
 export interface AccountsetsAccountSetIdFixedassetsChangesGetRequest {
     accountSetId: string;
     assetId?: string;
@@ -186,6 +257,11 @@ export interface AccountsetsAccountSetIdFixedassetsChangesIdVoucherPostRequest {
 export interface AccountsetsAccountSetIdFixedassetsChangesIdVoucherPreviewGetRequest {
     accountSetId: string;
     id: string;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsChangesPostRequest {
+    accountSetId: string;
+    createAssetChangeRequest: CreateAssetChangeRequest;
 }
 
 export interface AccountsetsAccountSetIdFixedassetsCheckExportGetRequest {
@@ -225,6 +301,24 @@ export interface AccountsetsAccountSetIdFixedassetsDepreciationLedgerPdfGetReque
     period?: number;
 }
 
+export interface AccountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRequest {
+    accountSetId: string;
+    period?: number;
+    byCategory?: boolean;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsDepreciationSummaryGetRequest {
+    accountSetId: string;
+    period?: number;
+    byCategory?: boolean;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRequest {
+    accountSetId: string;
+    period?: number;
+    byCategory?: boolean;
+}
+
 export interface AccountsetsAccountSetIdFixedassetsDepreciationVoucherGetRequest {
     accountSetId: string;
     period?: number;
@@ -248,6 +342,54 @@ export interface AccountsetsAccountSetIdFixedassetsInitialAssetsPdfGetRequest {
 export interface AccountsetsAccountSetIdFixedassetsInitialAssetsPostRequest {
     accountSetId: string;
     saveFixedAssetRequest: SaveFixedAssetRequest;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsInventoriesGetRequest {
+    accountSetId: string;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsInventoriesIdDeleteRequest {
+    accountSetId: string;
+    id: string;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsInventoriesIdExportGetRequest {
+    accountSetId: string;
+    id: string;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRequest {
+    accountSetId: string;
+    id: string;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRequest {
+    accountSetId: string;
+    id: string;
+    addInventoryGainCandidateRequest: AddInventoryGainCandidateRequest;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsInventoriesIdGetRequest {
+    accountSetId: string;
+    id: string;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRequest {
+    accountSetId: string;
+    id: string;
+    lineId: string;
+    updateInventoryLineRequest: UpdateInventoryLineRequest;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRequest {
+    accountSetId: string;
+    id: string;
+    processInventoryDiffRequest: ProcessInventoryDiffRequest;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsInventoriesPostRequest {
+    accountSetId: string;
+    createAssetInventoryRequest: CreateAssetInventoryRequest;
 }
 
 export interface AccountsetsAccountSetIdFixedassetsSummaryExportGetRequest {
@@ -469,8 +611,34 @@ export interface FixedAssetsApiInterface {
     accountsetsAccountSetIdFixedassetsAssetsIdPut(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FixedAssetDto>;
 
     /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPost without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {RecordAssetWorkloadRequest} recordAssetWorkloadRequest 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {RecordAssetWorkloadRequest} recordAssetWorkloadRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<FixedAssetDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPost(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FixedAssetDto>;
+
+    /**
      * Creates request options for accountsetsAccountSetIdFixedassetsAssetsImportPost without sending the request
      * @param {string} accountSetId 
+     * @param {number} [period] 
      * @param {Blob} [file] 
      * @throws {RequiredError}
      * @memberof FixedAssetsApiInterface
@@ -480,6 +648,7 @@ export interface FixedAssetsApiInterface {
     /**
      * 
      * @param {string} accountSetId 
+     * @param {number} [period] 
      * @param {Blob} [file] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -511,6 +680,29 @@ export interface FixedAssetsApiInterface {
     /**
      */
     accountsetsAccountSetIdFixedassetsAssetsImportTemplateGet(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsImportTemplateGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPost without sending the request
+     * @param {string} accountSetId 
+     * @param {AssetLabelPrintRequest} assetLabelPrintRequest 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {AssetLabelPrintRequest} assetLabelPrintRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPost(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
     /**
      * Creates request options for accountsetsAccountSetIdFixedassetsAssetsPdfGet without sending the request
@@ -672,6 +864,104 @@ export interface FixedAssetsApiInterface {
     accountsetsAccountSetIdFixedassetsCategoriesPost(requestParameters: AccountsetsAccountSetIdFixedassetsCategoriesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FixedAssetCategoryDto>;
 
     /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsChangeLedgerExportGet without sending the request
+     * @param {string} accountSetId 
+     * @param {number} [startPeriod] 
+     * @param {number} [endPeriod] 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsChangeLedgerExportGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerExportGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {number} [startPeriod] 
+     * @param {number} [endPeriod] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsChangeLedgerExportGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsChangeLedgerExportGet(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsChangeLedgerGet without sending the request
+     * @param {string} accountSetId 
+     * @param {number} [startPeriod] 
+     * @param {number} [endPeriod] 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsChangeLedgerGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {number} [startPeriod] 
+     * @param {number} [endPeriod] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsChangeLedgerGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AssetChangeLedgerRowDto>>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsChangeLedgerGet(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AssetChangeLedgerRowDto>>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsChangeLedgerPdfGet without sending the request
+     * @param {string} accountSetId 
+     * @param {number} [startPeriod] 
+     * @param {number} [endPeriod] 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {number} [startPeriod] 
+     * @param {number} [endPeriod] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsChangeLedgerPdfGet(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsChangeOrdersGet without sending the request
+     * @param {string} accountSetId 
+     * @param {string} [assetId] 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsChangeOrdersGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsChangeOrdersGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} [assetId] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsChangeOrdersGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsChangeOrdersGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<FixedAssetChangeOrderDto>>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsChangeOrdersGet(requestParameters: AccountsetsAccountSetIdFixedassetsChangeOrdersGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<FixedAssetChangeOrderDto>>;
+
+    /**
      * Creates request options for accountsetsAccountSetIdFixedassetsChangesGet without sending the request
      * @param {string} accountSetId 
      * @param {string} [assetId] 
@@ -745,6 +1035,29 @@ export interface FixedAssetsApiInterface {
     /**
      */
     accountsetsAccountSetIdFixedassetsChangesIdVoucherPreviewGet(requestParameters: AccountsetsAccountSetIdFixedassetsChangesIdVoucherPreviewGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ChangeVoucherPreviewDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsChangesPost without sending the request
+     * @param {string} accountSetId 
+     * @param {CreateAssetChangeRequest} createAssetChangeRequest 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsChangesPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsChangesPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {CreateAssetChangeRequest} createAssetChangeRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsChangesPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsChangesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<FixedAssetDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsChangesPost(requestParameters: AccountsetsAccountSetIdFixedassetsChangesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FixedAssetDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdFixedassetsCheckExportGet without sending the request
@@ -912,6 +1225,81 @@ export interface FixedAssetsApiInterface {
     accountsetsAccountSetIdFixedassetsDepreciationLedgerPdfGet(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationLedgerPdfGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
     /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGet without sending the request
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @param {boolean} [byCategory] 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @param {boolean} [byCategory] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGet(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsDepreciationSummaryGet without sending the request
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @param {boolean} [byCategory] 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsDepreciationSummaryGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @param {boolean} [byCategory] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsDepreciationSummaryGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<DepreciationSummaryRowDto>>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsDepreciationSummaryGet(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<DepreciationSummaryRowDto>>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGet without sending the request
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @param {boolean} [byCategory] 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {number} [period] 
+     * @param {boolean} [byCategory] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGet(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
      * Creates request options for accountsetsAccountSetIdFixedassetsDepreciationVoucherGet without sending the request
      * @param {string} accountSetId 
      * @param {number} [period] 
@@ -1025,6 +1413,219 @@ export interface FixedAssetsApiInterface {
     /**
      */
     accountsetsAccountSetIdFixedassetsInitialAssetsPost(requestParameters: AccountsetsAccountSetIdFixedassetsInitialAssetsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FixedAssetDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesGet without sending the request
+     * @param {string} accountSetId 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AssetInventoryDto>>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesGet(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AssetInventoryDto>>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdDelete without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdDeleteRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdDeleteRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdDeleteRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdDelete(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdExportGet without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdExportGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdExportGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdExportGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdExportGet(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdFinishPost without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AssetInventoryDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdFinishPost(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssetInventoryDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdGainsPost without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {AddInventoryGainCandidateRequest} addInventoryGainCandidateRequest 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {AddInventoryGainCandidateRequest} addInventoryGainCandidateRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AssetInventoryDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdGainsPost(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssetInventoryDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdGet without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AssetInventoryDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdGet(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssetInventoryDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {string} lineId 
+     * @param {UpdateInventoryLineRequest} updateInventoryLineRequest 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {string} lineId 
+     * @param {UpdateInventoryLineRequest} updateInventoryLineRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AssetInventoryDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssetInventoryDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdProcessPost without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {ProcessInventoryDiffRequest} processInventoryDiffRequest 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {ProcessInventoryDiffRequest} processInventoryDiffRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<InventoryProcessResultDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesIdProcessPost(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<InventoryProcessResultDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesPost without sending the request
+     * @param {string} accountSetId 
+     * @param {CreateAssetInventoryRequest} createAssetInventoryRequest 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {CreateAssetInventoryRequest} createAssetInventoryRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AssetInventoryDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsInventoriesPost(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssetInventoryDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdFixedassetsSummaryExportGet without sending the request
@@ -1560,6 +2161,67 @@ export class FixedAssetsApi extends runtime.BaseAPI implements FixedAssetsApiInt
     }
 
     /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPost without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPost().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPost().'
+            );
+        }
+
+        if (requestParameters['recordAssetWorkloadRequest'] == null) {
+            throw new runtime.RequiredError(
+                'recordAssetWorkloadRequest',
+                'Required parameter "recordAssetWorkloadRequest" was null or undefined when calling accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/assets/{id}/workload`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: RecordAssetWorkloadRequestToJSON(requestParameters['recordAssetWorkloadRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<FixedAssetDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => FixedAssetDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPost(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FixedAssetDto> {
+        const response = await this.accountsetsAccountSetIdFixedassetsAssetsIdWorkloadPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
      * Creates request options for accountsetsAccountSetIdFixedassetsAssetsImportPost without sending the request
      */
     async accountsetsAccountSetIdFixedassetsAssetsImportPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsImportPostRequest): Promise<runtime.RequestOpts> {
@@ -1571,6 +2233,10 @@ export class FixedAssetsApi extends runtime.BaseAPI implements FixedAssetsApiInt
         }
 
         const queryParameters: any = {};
+
+        if (requestParameters['period'] != null) {
+            queryParameters['period'] = requestParameters['period'];
+        }
 
         const headerParameters: runtime.HTTPHeaders = {};
 
@@ -1663,6 +2329,58 @@ export class FixedAssetsApi extends runtime.BaseAPI implements FixedAssetsApiInt
      */
     async accountsetsAccountSetIdFixedassetsAssetsImportTemplateGet(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsImportTemplateGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.accountsetsAccountSetIdFixedassetsAssetsImportTemplateGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPost without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPost().'
+            );
+        }
+
+        if (requestParameters['assetLabelPrintRequest'] == null) {
+            throw new runtime.RequiredError(
+                'assetLabelPrintRequest',
+                'Required parameter "assetLabelPrintRequest" was null or undefined when calling accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/assets/labels/pdf`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: AssetLabelPrintRequestToJSON(requestParameters['assetLabelPrintRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPost(requestParameters: AccountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdFixedassetsAssetsLabelsPdfPostRaw(requestParameters, initOverrides);
     }
 
     /**
@@ -2014,6 +2732,204 @@ export class FixedAssetsApi extends runtime.BaseAPI implements FixedAssetsApiInt
     }
 
     /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsChangeLedgerExportGet without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsChangeLedgerExportGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerExportGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsChangeLedgerExportGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['startPeriod'] != null) {
+            queryParameters['startPeriod'] = requestParameters['startPeriod'];
+        }
+
+        if (requestParameters['endPeriod'] != null) {
+            queryParameters['endPeriod'] = requestParameters['endPeriod'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/change-ledger/export`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsChangeLedgerExportGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsChangeLedgerExportGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsChangeLedgerExportGet(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdFixedassetsChangeLedgerExportGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsChangeLedgerGet without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsChangeLedgerGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsChangeLedgerGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['startPeriod'] != null) {
+            queryParameters['startPeriod'] = requestParameters['startPeriod'];
+        }
+
+        if (requestParameters['endPeriod'] != null) {
+            queryParameters['endPeriod'] = requestParameters['endPeriod'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/change-ledger`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsChangeLedgerGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AssetChangeLedgerRowDto>>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsChangeLedgerGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(AssetChangeLedgerRowDtoFromJSON));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsChangeLedgerGet(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AssetChangeLedgerRowDto>> {
+        const response = await this.accountsetsAccountSetIdFixedassetsChangeLedgerGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsChangeLedgerPdfGet without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsChangeLedgerPdfGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['startPeriod'] != null) {
+            queryParameters['startPeriod'] = requestParameters['startPeriod'];
+        }
+
+        if (requestParameters['endPeriod'] != null) {
+            queryParameters['endPeriod'] = requestParameters['endPeriod'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/change-ledger/pdf`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsChangeLedgerPdfGet(requestParameters: AccountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdFixedassetsChangeLedgerPdfGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsChangeOrdersGet without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsChangeOrdersGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsChangeOrdersGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsChangeOrdersGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['assetId'] != null) {
+            queryParameters['assetId'] = requestParameters['assetId'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/change-orders`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsChangeOrdersGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsChangeOrdersGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<FixedAssetChangeOrderDto>>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsChangeOrdersGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(FixedAssetChangeOrderDtoFromJSON));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsChangeOrdersGet(requestParameters: AccountsetsAccountSetIdFixedassetsChangeOrdersGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<FixedAssetChangeOrderDto>> {
+        const response = await this.accountsetsAccountSetIdFixedassetsChangeOrdersGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
      * Creates request options for accountsetsAccountSetIdFixedassetsChangesGet without sending the request
      */
     async accountsetsAccountSetIdFixedassetsChangesGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsChangesGetRequest): Promise<runtime.RequestOpts> {
@@ -2176,6 +3092,59 @@ export class FixedAssetsApi extends runtime.BaseAPI implements FixedAssetsApiInt
      */
     async accountsetsAccountSetIdFixedassetsChangesIdVoucherPreviewGet(requestParameters: AccountsetsAccountSetIdFixedassetsChangesIdVoucherPreviewGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ChangeVoucherPreviewDto> {
         const response = await this.accountsetsAccountSetIdFixedassetsChangesIdVoucherPreviewGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsChangesPost without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsChangesPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsChangesPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsChangesPost().'
+            );
+        }
+
+        if (requestParameters['createAssetChangeRequest'] == null) {
+            throw new runtime.RequiredError(
+                'createAssetChangeRequest',
+                'Required parameter "createAssetChangeRequest" was null or undefined when calling accountsetsAccountSetIdFixedassetsChangesPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/changes`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: CreateAssetChangeRequestToJSON(requestParameters['createAssetChangeRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsChangesPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsChangesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<FixedAssetDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsChangesPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => FixedAssetDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsChangesPost(requestParameters: AccountsetsAccountSetIdFixedassetsChangesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FixedAssetDto> {
+        const response = await this.accountsetsAccountSetIdFixedassetsChangesPostRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
@@ -2519,6 +3488,157 @@ export class FixedAssetsApi extends runtime.BaseAPI implements FixedAssetsApiInt
     }
 
     /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGet without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['period'] != null) {
+            queryParameters['period'] = requestParameters['period'];
+        }
+
+        if (requestParameters['byCategory'] != null) {
+            queryParameters['byCategory'] = requestParameters['byCategory'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/depreciation-summary/export`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGet(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdFixedassetsDepreciationSummaryExportGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsDepreciationSummaryGet without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsDepreciationSummaryGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsDepreciationSummaryGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['period'] != null) {
+            queryParameters['period'] = requestParameters['period'];
+        }
+
+        if (requestParameters['byCategory'] != null) {
+            queryParameters['byCategory'] = requestParameters['byCategory'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/depreciation-summary`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsDepreciationSummaryGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<DepreciationSummaryRowDto>>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsDepreciationSummaryGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(DepreciationSummaryRowDtoFromJSON));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsDepreciationSummaryGet(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<DepreciationSummaryRowDto>> {
+        const response = await this.accountsetsAccountSetIdFixedassetsDepreciationSummaryGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGet without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['period'] != null) {
+            queryParameters['period'] = requestParameters['period'];
+        }
+
+        if (requestParameters['byCategory'] != null) {
+            queryParameters['byCategory'] = requestParameters['byCategory'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/depreciation-summary/pdf`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGet(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdFixedassetsDepreciationSummaryPdfGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
      * Creates request options for accountsetsAccountSetIdFixedassetsDepreciationVoucherGet without sending the request
      */
     async accountsetsAccountSetIdFixedassetsDepreciationVoucherGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsDepreciationVoucherGetRequest): Promise<runtime.RequestOpts> {
@@ -2761,6 +3881,495 @@ export class FixedAssetsApi extends runtime.BaseAPI implements FixedAssetsApiInt
      */
     async accountsetsAccountSetIdFixedassetsInitialAssetsPost(requestParameters: AccountsetsAccountSetIdFixedassetsInitialAssetsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FixedAssetDto> {
         const response = await this.accountsetsAccountSetIdFixedassetsInitialAssetsPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesGet without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/inventories`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AssetInventoryDto>>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsInventoriesGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(AssetInventoryDtoFromJSON));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesGet(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AssetInventoryDto>> {
+        const response = await this.accountsetsAccountSetIdFixedassetsInventoriesGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdDelete without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdDeleteRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdDeleteRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdDelete().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdDelete().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/inventories/{id}`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'DELETE',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdDeleteRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsInventoriesIdDeleteRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdDelete(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdDeleteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdFixedassetsInventoriesIdDeleteRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdExportGet without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdExportGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdExportGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdExportGet().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdExportGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/inventories/{id}/export`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdExportGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsInventoriesIdExportGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdExportGet(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdFixedassetsInventoriesIdExportGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdFinishPost without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdFinishPost().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdFinishPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/inventories/{id}/finish`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AssetInventoryDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => AssetInventoryDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdFinishPost(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssetInventoryDto> {
+        const response = await this.accountsetsAccountSetIdFixedassetsInventoriesIdFinishPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdGainsPost without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdGainsPost().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdGainsPost().'
+            );
+        }
+
+        if (requestParameters['addInventoryGainCandidateRequest'] == null) {
+            throw new runtime.RequiredError(
+                'addInventoryGainCandidateRequest',
+                'Required parameter "addInventoryGainCandidateRequest" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdGainsPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/inventories/{id}/gains`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: AddInventoryGainCandidateRequestToJSON(requestParameters['addInventoryGainCandidateRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AssetInventoryDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => AssetInventoryDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdGainsPost(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssetInventoryDto> {
+        const response = await this.accountsetsAccountSetIdFixedassetsInventoriesIdGainsPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdGet without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdGetRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdGet().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/inventories/{id}`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdGetRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AssetInventoryDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsInventoriesIdGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => AssetInventoryDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdGet(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssetInventoryDto> {
+        const response = await this.accountsetsAccountSetIdFixedassetsInventoriesIdGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut().'
+            );
+        }
+
+        if (requestParameters['lineId'] == null) {
+            throw new runtime.RequiredError(
+                'lineId',
+                'Required parameter "lineId" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut().'
+            );
+        }
+
+        if (requestParameters['updateInventoryLineRequest'] == null) {
+            throw new runtime.RequiredError(
+                'updateInventoryLineRequest',
+                'Required parameter "updateInventoryLineRequest" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/inventories/{id}/lines/{lineId}`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace(`{${"lineId"}}`, encodeURIComponent(String(requestParameters['lineId'])));
+
+        return {
+            path: urlPath,
+            method: 'PUT',
+            headers: headerParameters,
+            query: queryParameters,
+            body: UpdateInventoryLineRequestToJSON(requestParameters['updateInventoryLineRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AssetInventoryDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => AssetInventoryDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPut(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssetInventoryDto> {
+        const response = await this.accountsetsAccountSetIdFixedassetsInventoriesIdLinesLineIdPutRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesIdProcessPost without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdProcessPost().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdProcessPost().'
+            );
+        }
+
+        if (requestParameters['processInventoryDiffRequest'] == null) {
+            throw new runtime.RequiredError(
+                'processInventoryDiffRequest',
+                'Required parameter "processInventoryDiffRequest" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesIdProcessPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/inventories/{id}/process`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: ProcessInventoryDiffRequestToJSON(requestParameters['processInventoryDiffRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<InventoryProcessResultDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => InventoryProcessResultDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesIdProcessPost(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<InventoryProcessResultDto> {
+        const response = await this.accountsetsAccountSetIdFixedassetsInventoriesIdProcessPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsInventoriesPost without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesPost().'
+            );
+        }
+
+        if (requestParameters['createAssetInventoryRequest'] == null) {
+            throw new runtime.RequiredError(
+                'createAssetInventoryRequest',
+                'Required parameter "createAssetInventoryRequest" was null or undefined when calling accountsetsAccountSetIdFixedassetsInventoriesPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/inventories`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: CreateAssetInventoryRequestToJSON(requestParameters['createAssetInventoryRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AssetInventoryDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsInventoriesPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => AssetInventoryDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsInventoriesPost(requestParameters: AccountsetsAccountSetIdFixedassetsInventoriesPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AssetInventoryDto> {
+        const response = await this.accountsetsAccountSetIdFixedassetsInventoriesPostRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

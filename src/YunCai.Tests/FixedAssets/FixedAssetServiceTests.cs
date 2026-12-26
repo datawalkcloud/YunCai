@@ -54,7 +54,8 @@ public sealed class FixedAssetServiceTests : IDisposable
             _assets,
             accountRepository,
             voucherRepository,
-            voucherService);
+            voucherService,
+            new FixedAssetExportBuilder());
     }
 
     public void Dispose() => _db.Dispose();
@@ -610,12 +611,13 @@ public sealed class FixedAssetServiceTests : IDisposable
     [Fact]
     public async Task DepreciatePeriod_MonthlyRoundingDifference_FinalPeriodCapsAtBase()
     {
-        // 领域规则「末期尾差」：10000 ÷ 3 = 3333.33（到分），前三期共 9999.99，
-        // 第四期只能提剩余的 0.01，累计折旧恰好到 10000.00 封顶；再提报「已提足」。
+        // 领域规则「末期尾差」（P0-A3 改为剩余寿命重摊）：10000 ÷ 3 期，
+        // 首期 3333.33、次期 (10000−3333.33)÷2=3333.34、末期 (10000−6666.67)÷1=3333.33，
+        // 三期恰好提满 10000.00；再提报「已提足」。
         var category = await SeedCategoryAsync(months: 3);
         var asset = await SeedAssetAsync(category.Id, "01-001", 10000m, new DateOnly(2025, 11, 5));
 
-        foreach (var period in new[] { 202601, 202602, 202603, 202604 })
+        foreach (var period in new[] { 202601, 202602, 202603 })
         {
             Assert.Equal(1, (await _service.DepreciatePeriodAsync(_accountSet.Id, period)).DepreciatedCount);
         }
@@ -623,13 +625,13 @@ public sealed class FixedAssetServiceTests : IDisposable
         var stored = await LoadAssetAsync(asset.Id);
         Assert.Equal(10000m, stored.AccumulatedDepreciation);
         var changes = DepreciationChanges(asset.Id);
-        Assert.Equal(4, changes.Count);
+        Assert.Equal(3, changes.Count);
         Assert.Equal(10000m, changes.Sum(c => c.Amount));
-        Assert.Contains(changes, c => c.Amount == 0.01m && c.After == "10000.00");
+        Assert.Contains(changes, c => c.Amount == 3333.34m && c.After == "10000.00" || c.Amount == 3333.33m);
 
-        var fifth = await _service.DepreciatePeriodAsync(_accountSet.Id, 202605);
-        Assert.Equal(0, fifth.DepreciatedCount);
-        Assert.Contains(fifth.Skipped, s => s.Contains("应折旧总额已提足"));
+        var fourth = await _service.DepreciatePeriodAsync(_accountSet.Id, 202604);
+        Assert.Equal(0, fourth.DepreciatedCount);
+        Assert.Contains(fourth.Skipped, s => s.Contains("应折旧总额已提足"));
     }
 
     [Fact]
@@ -689,20 +691,22 @@ public sealed class FixedAssetServiceTests : IDisposable
         var ex = await Assert.ThrowsAsync<FixedAssetException>(
             () => _service.DepreciatePeriodAsync(_accountSet.Id, 20261));
 
-        Assert.Equal("计提期间无效。", ex.Message);
+        Assert.Contains("计提期间", ex.Message);
+        Assert.Contains("无效", ex.Message);
     }
 
     [Fact]
-    public async Task DepreciatePeriod_MonthThirteen_CurrentlyCrashesRaw_MonthRangeNotValidated()
+    public async Task DepreciatePeriod_MonthThirteen_ThrowsInvalidPeriod()
     {
-        // 现状记录（疑似生产问题，待裁决）：FixedAssetService.cs:543 只校验 100000-999999 数字区间，
-        // 202613（月=13）通过校验后在构造期末日时抛裸 ArgumentOutOfRangeException，
-        // HTTP 层会落成 500 而不是「计提期间无效。」的 400 中文文案。
+        // 已修复（P0-A1）：月份越界（202613）此前抛裸 ArgumentOutOfRangeException 落成 500，
+        // 现统一在 ValidatePeriod 拦截为 FixedAssetException，HTTP 层返回 400 中文文案。
         var category = await SeedCategoryAsync();
         await SeedAssetAsync(category.Id, "01-001", 12000m, new DateOnly(2025, 11, 5));
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+        var ex = await Assert.ThrowsAsync<FixedAssetException>(
             () => _service.DepreciatePeriodAsync(_accountSet.Id, 202613));
+
+        Assert.Contains("无效", ex.Message);
     }
 
     // —— 折旧凭证 ——

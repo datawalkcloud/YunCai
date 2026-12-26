@@ -14,7 +14,7 @@ All URIs are relative to *http://localhost:5271*
 
 ## accountsetsAccountSetIdCopyJobsJobIdGet
 
-> CopyJobDto accountsetsAccountSetIdCopyJobsJobIdGet(jobId, accountSetId)
+> CopyJobDto accountsetsAccountSetIdCopyJobsJobIdGet(accountSetId, jobId)
 
 
 
@@ -33,9 +33,9 @@ async function example() {
 
   const body = {
     // string
-    jobId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
-    // string
     accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    jobId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
   } satisfies AccountsetsAccountSetIdCopyJobsJobIdGetRequest;
 
   try {
@@ -55,8 +55,8 @@ example().catch(console.error);
 
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
-| **jobId** | `string` |  | [Defaults to `undefined`] |
 | **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **jobId** | `string` |  | [Defaults to `undefined`] |
 
 ### Return type
 
@@ -82,7 +82,7 @@ No authorization required
 
 ## accountsetsAccountSetIdCopyJobsJobIdRetryPost
 
-> CopyJobDto accountsetsAccountSetIdCopyJobsJobIdRetryPost(jobId, accountSetId)
+> CopyJobDto accountsetsAccountSetIdCopyJobsJobIdRetryPost(accountSetId, jobId)
 
 
 
@@ -101,9 +101,9 @@ async function example() {
 
   const body = {
     // string
-    jobId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
-    // string
     accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string
+    jobId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
   } satisfies AccountsetsAccountSetIdCopyJobsJobIdRetryPostRequest;
 
   try {
@@ -123,8 +123,8 @@ example().catch(console.error);
 
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
-| **jobId** | `string` |  | [Defaults to `undefined`] |
 | **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **jobId** | `string` |  | [Defaults to `undefined`] |
 
 ### Return type
 

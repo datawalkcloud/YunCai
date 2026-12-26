@@ -1,7 +1,8 @@
+using Microsoft.EntityFrameworkCore;
 using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.AccountSets.Domain;
+using YunCai.Modules.Assist.Domain;
 using YunCai.Modules.FixedAssets.Domain;
-using YunCai.Modules.FixedAssets.Infrastructure;
 using YunCai.Modules.Vouchers.Application;
 using YunCai.Modules.Vouchers.Domain;
 using System.Globalization;
@@ -17,10 +18,13 @@ namespace YunCai.Modules.FixedAssets.Application
     }
 
     /// <summary>
-    /// 固定资产应用服务：类别 / 卡片 / 变更记录 / 期间计提 / 折旧摊销明细 / 汇总表 / 核对总账，
-    /// 以及折旧、摊销、清理凭证生成与资产导入导出。
-    /// 折旧口径：平均年限法，月折旧额 = (原值 × (1 − 净残值率)) ÷ 折旧年限月数；
-    /// 当月起用次月计提；累计折旧以应折旧总额封顶。
+    /// 固定资产应用服务：类别 / 卡片 / 变动单与变更记录 / 期间计提 / 折旧摊销明细 / 汇总表 / 核对总账，
+    /// 以及折旧、变更凭证生成、折旧汇总 / 资产变动表、资产盘点与导入导出。
+    /// 折旧口径：卡片级参数（方法 / 月数 / 残值率 / 工作量）覆盖类别默认；
+    /// 平均年限法月折旧额 = 应折旧总额 ÷ 月数；工作量法按本期工作量计提（须先录入本期工作量）；
+    /// 双倍余额递减 / 年数总和按服务年度口径（见 <see cref="DepreciationMethod"/> 注释）；
+    /// 当月起用次月计提（起用日无例外）；累计折旧以应折旧总额封顶；停用 / 清理停止计提。
+    /// 所有写入口先校验会计期间格式（yyyyMM 且月份 1-12）与结账状态。
     /// </summary>
     public sealed class FixedAssetService
     {
@@ -29,19 +33,45 @@ namespace YunCai.Modules.FixedAssets.Application
         private readonly IAccountRepository _accountRepository;
         private readonly IVoucherRepository _voucherRepository;
         private readonly VoucherService _voucherService;
+        private readonly IAssetExcelExporter _excel;
 
         public FixedAssetService(
             IAccountSetRepository accountSetRepository,
             IFixedAssetRepository assetRepository,
             IAccountRepository accountRepository,
             IVoucherRepository voucherRepository,
-            VoucherService voucherService)
+            VoucherService voucherService,
+            IAssetExcelExporter excelExporter)
         {
             _accountSetRepository = accountSetRepository;
             _assetRepository = assetRepository;
             _accountRepository = accountRepository;
             _voucherRepository = voucherRepository;
             _voucherService = voucherService;
+            _excel = excelExporter;
+        }
+
+        /// <summary>会计期间格式校验：yyyyMM 六位且月份 1-12；不合法抛业务异常（HTTP 400 中文文案）。</summary>
+        internal static void ValidatePeriod(int period, string label = "会计期间")
+        {
+            var month = period % 100;
+            if (period is < 100000 or > 999999 || month is < 1 or > 12)
+            {
+                throw new FixedAssetException($"{label}「{period}」无效，应为 yyyyMM 且月份在 1-12 之间。");
+            }
+        }
+
+        /// <summary>取账套并校验指定期间未结账：结账后卡片折旧 / 状态不得再变化，须先反结账。</summary>
+        private async Task<AccountSet> EnsurePeriodOpenAsync(Guid accountSetId, int period, string action, CancellationToken cancellationToken)
+        {
+            var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
+                             ?? throw new FixedAssetException("指定的账套不存在。");
+            if (accountSet.ClosedPeriod != 0 && period <= accountSet.ClosedPeriod)
+            {
+                throw new FixedAssetException($"{FormatPeriod(accountSet.ClosedPeriod)} 及以前期间已结账，不能{action}。请先反结账。");
+            }
+
+            return accountSet;
         }
 
         // —— 类别 ——
@@ -67,6 +97,7 @@ namespace YunCai.Modules.FixedAssets.Application
                         Id = c.Id,
                         Code = c.Code,
                         Name = c.Name,
+                        Method = c.Method,
                         AttrText = FixedAssetCategoryDto.AttrTextOf(c.Attr),
                         SubjectAccountId = c.SubjectAccountId,
                         SubjectCode = subject?.Code ?? string.Empty,
@@ -200,6 +231,11 @@ namespace YunCai.Modules.FixedAssets.Application
         /// 期间早于卡片起用期间的不返回，与资产页跟随期间的口径一致。</summary>
         public async Task<IReadOnlyList<FixedAssetDto>> GetAssetsAsync(Guid accountSetId, int? period, CancellationToken cancellationToken = default)
         {
+            if (period is { } checkedPeriod)
+            {
+                ValidatePeriod(checkedPeriod, "查询期间");
+            }
+
             var assets = await _assetRepository.GetAssetsAsync(accountSetId, cancellationToken);
             var categories = (await _assetRepository.GetCategoriesAsync(accountSetId, cancellationToken))
                 .ToDictionary(c => c.Id, c => c);
@@ -245,23 +281,63 @@ namespace YunCai.Modules.FixedAssets.Application
 
                     var clearedAsOf = a.ClearedDate is { } cleared
                                       && (period is not { } clearedBy || PeriodOf(cleared) <= clearedBy);
+                    // 卡片级覆盖优先，未覆盖取类别默认；类别缺失（脏数据）给保守默认避免崩溃。
+                    var profile = category is not null
+                        ? a.ProfileFor(category)
+                        : new FixedAsset.DepreciationProfile(
+                            a.MethodOverride ?? DepreciationMethod.StraightLine,
+                            a.MonthsOverride ?? 0,
+                            a.ResidualRateOverride ?? 0m,
+                            a.TotalWorkload);
+                    string statusText;
+                    if (clearedAsOf)
+                    {
+                        statusText = "已清理";
+                    }
+                    else
+                    {
+                        var lastToggle = period is { } toggleBy
+                            ? changes
+                                .Where(x => x.AssetId == a.Id && x.Period > toggleBy
+                                            && (x.Kind == FixedAssetChangeKind.Disable || x.Kind == FixedAssetChangeKind.Enable))
+                                .OrderByDescending(x => x.Period).ThenByDescending(x => x.CreatedAt)
+                                .FirstOrDefault()
+                            : null;
+                        statusText = lastToggle switch
+                        {
+                            { Kind: FixedAssetChangeKind.Disable } => "使用中",
+                            { Kind: FixedAssetChangeKind.Enable } => "已停用",
+                            _ => a.Status == FixedAssetStatus.Disabled ? "已停用" : "使用中",
+                        };
+                    }
+
                     return new FixedAssetDto
                     {
                         Id = a.Id,
                         Code = a.Code,
                         CategoryId = a.CategoryId,
+                        CategoryCode = category?.Code ?? string.Empty,
                         CategoryName = category?.Name ?? string.Empty,
                         AttrText = FixedAssetCategoryDto.AttrTextOf(category?.Attr ?? FixedAssetAttr.Fixed),
                         Name = a.Name,
                         Model = a.Model,
                         Dept = a.Dept,
+                        Location = a.Location,
+                        Manager = a.Manager,
+                        DeptAssistItemId = a.DeptAssistItemId,
+                        ProjectAssistItemId = a.ProjectAssistItemId,
                         StartDate = a.StartDate,
                         OriginValue = originValue,
                         AccumulatedDepreciation = accumulated,
                         CurrentPeriodDepreciation = currentPeriod,
-                        StatusText = clearedAsOf ? "已清理" : "使用中",
+                        StatusText = statusText,
                         ClearedDate = a.ClearedDate,
                         IsInitial = a.IsInitial,
+                        Method = profile.Method,
+                        Months = profile.Months,
+                        ResidualRate = profile.ResidualRate,
+                        TotalWorkload = profile.TotalWorkload,
+                        Workload = a.Workload,
                     };
                 })
                 .ToList();
@@ -316,9 +392,32 @@ namespace YunCai.Modules.FixedAssets.Application
                     request.StartDate,
                     request.OriginValue,
                     isInitial);
+                // 实物字段与折旧覆盖统一走 Update 落卡（Create 只承载基础要素）。
+                asset.Update(
+                    code,
+                    request.CategoryId,
+                    request.Name,
+                    request.Model,
+                    request.Dept,
+                    request.StartDate,
+                    request.OriginValue,
+                    request.Location,
+                    request.Manager,
+                    request.MethodOverride,
+                    request.MonthsOverride,
+                    request.ResidualRateOverride,
+                    request.TotalWorkload,
+                    request.DeptAssistItemId,
+                    request.ProjectAssistItemId);
+                var effectiveMethod = request.MethodOverride ?? category.Method;
+                if (effectiveMethod == DepreciationMethod.Workload && request.TotalWorkload is not > 0m)
+                {
+                    throw new ArgumentException("工作量法必须填写预计总工作量。");
+                }
+
                 if (request.InitialAccumulatedDepreciation is { } initial)
                 {
-                    asset.AdjustAccumulatedDepreciation(initial, asset.DepreciableBase(category.ResidualRate));
+                    asset.AdjustAccumulatedDepreciation(initial, asset.DepreciableBase(asset.ProfileFor(category).ResidualRate));
                 }
             }
             catch (ArgumentException ex)
@@ -342,7 +441,8 @@ namespace YunCai.Modules.FixedAssets.Application
             return (await GetAssetsAsync(accountSetId, cancellationToken)).First(a => a.Id == asset.Id);
         }
 
-        /// <summary>修改资产卡片；原值变动写变更记录。不存在时返回 null。</summary>
+        /// <summary>修改资产卡片；原值变动写「原值调整」、类别 / 起用日变动写「卡片要素调整」留痕，
+        /// 变更期间取请求指定的会计期间（缺省系统当前月），已结账期间拒绝。不存在时返回 null。</summary>
         public async Task<FixedAssetDto?> UpdateAssetAsync(Guid accountSetId, Guid id, SaveFixedAssetRequest request, CancellationToken cancellationToken = default)
         {
             var asset = await _assetRepository.GetAssetForUpdateAsync(accountSetId, id, cancellationToken);
@@ -351,10 +451,14 @@ namespace YunCai.Modules.FixedAssets.Application
                 return null;
             }
 
-            if (asset.Status != FixedAssetStatus.InUse)
+            if (asset.Status == FixedAssetStatus.Cleared)
             {
                 throw new FixedAssetException("资产已清理，不可修改。");
             }
+
+            var period = request.Period ?? (DateTime.UtcNow.Year * 100 + DateTime.UtcNow.Month);
+            ValidatePeriod(period);
+            await EnsurePeriodOpenAsync(accountSetId, period, "修改资产卡片", cancellationToken);
 
             var code = request.Code?.Trim() ?? string.Empty;
             if (await _assetRepository.AssetCodeExistsAsync(accountSetId, code, asset.Id, cancellationToken))
@@ -362,28 +466,60 @@ namespace YunCai.Modules.FixedAssets.Application
                 throw new FixedAssetException($"资产编号「{code}」已存在。");
             }
 
-            var before = asset.OriginValue;
+            var beforeOrigin = asset.OriginValue;
+            var beforeCategoryId = asset.CategoryId;
+            var beforeStartDate = asset.StartDate;
             try
             {
-                asset.Update(code, request.CategoryId, request.Name, request.Model, request.Dept, request.StartDate, request.OriginValue);
+                asset.Update(
+                    code,
+                    request.CategoryId,
+                    request.Name,
+                    request.Model,
+                    request.Dept,
+                    request.StartDate,
+                    request.OriginValue,
+                    request.Location,
+                    request.Manager,
+                    request.MethodOverride,
+                    request.MonthsOverride,
+                    request.ResidualRateOverride,
+                    request.TotalWorkload,
+                    request.DeptAssistItemId,
+                    request.ProjectAssistItemId);
             }
             catch (ArgumentException ex)
             {
                 throw new FixedAssetException(ex.Message);
             }
 
-            var period = DateTime.UtcNow.Year * 100 + DateTime.UtcNow.Month;
-            if (before != asset.OriginValue)
+            if (beforeOrigin != asset.OriginValue)
             {
                 await _assetRepository.AddChangeAsync(new FixedAssetChange(
                     Guid.NewGuid(),
                     accountSetId,
                     asset.Id,
                     FixedAssetChangeKind.OriginValueAdjust,
-                    before.ToString("0.00"),
+                    beforeOrigin.ToString("0.00"),
                     asset.OriginValue.ToString("0.00"),
                     period,
-                    asset.OriginValue - before));
+                    asset.OriginValue - beforeOrigin));
+            }
+
+            // 类别 / 起用日影响折旧口径与历史期间回算，必须留痕（历史查询按变更记录回算）。
+            if (beforeCategoryId != asset.CategoryId || beforeStartDate != asset.StartDate)
+            {
+                var categories = await _assetRepository.GetCategoriesAsync(accountSetId, cancellationToken);
+                string Label(Guid categoryId, DateOnly startDate)
+                    => $"{categories.FirstOrDefault(c => c.Id == categoryId)?.Name ?? "未知类别"}｜起用 {startDate:yyyy-MM-dd}";
+                await _assetRepository.AddChangeAsync(new FixedAssetChange(
+                    Guid.NewGuid(),
+                    accountSetId,
+                    asset.Id,
+                    FixedAssetChangeKind.CardEdit,
+                    Label(beforeCategoryId, beforeStartDate),
+                    Label(asset.CategoryId, asset.StartDate),
+                    period));
             }
 
             await _assetRepository.SaveChangesAsync(cancellationToken);
@@ -449,13 +585,14 @@ namespace YunCai.Modules.FixedAssets.Application
         /// <summary>批量清理资产：统一按指定日期清理，已清理 / 已生成清理凭证的计入跳过。</summary>
         public async Task<FixedAssetBulkResultDto> ClearAssetsAsync(Guid accountSetId, IReadOnlyList<Guid> ids, DateOnly clearedDate, CancellationToken cancellationToken = default)
         {
+            await EnsurePeriodOpenAsync(accountSetId, PeriodOf(clearedDate), "清理资产", cancellationToken);
             var affected = 0;
             var skipped = 0;
             var messages = new List<string>();
             foreach (var id in ids.Distinct())
             {
                 var asset = await _assetRepository.GetAssetForUpdateAsync(accountSetId, id, cancellationToken);
-                if (asset is null || asset.Status != FixedAssetStatus.InUse)
+                if (asset is null || asset.Status == FixedAssetStatus.Cleared)
                 {
                     skipped++;
                     continue;
@@ -542,9 +679,10 @@ namespace YunCai.Modules.FixedAssets.Application
             return (await GetAssetsAsync(accountSetId, cancellationToken)).First(a => a.Id == copy.Id);
         }
 
-        /// <summary>清理资产：记录清理变更并终止计提。不存在时返回 null。</summary>
+        /// <summary>清理资产：记录清理变更并终止计提；已结账期间拒绝。不存在时返回 null。</summary>
         public async Task<FixedAssetDto?> ClearAssetAsync(Guid accountSetId, Guid id, DateOnly clearedDate, CancellationToken cancellationToken = default)
         {
+            await EnsurePeriodOpenAsync(accountSetId, PeriodOf(clearedDate), "清理资产", cancellationToken);
             var asset = await _assetRepository.GetAssetForUpdateAsync(accountSetId, id, cancellationToken);
             if (asset is null)
             {
@@ -624,52 +762,90 @@ namespace YunCai.Modules.FixedAssets.Application
 
         // —— 期间计提 ——
 
-        /// <summary>按期间批量计提折旧：对所有在用、当期可提的资产计提，逐条留痕。
-        /// 未到起用次月 / 已提足的资产跳过并给出原因。</summary>
+        /// <summary>按期间批量计提折旧：对使用中的资产按卡片生效折旧方法逐张计算并计提，逐条留痕；
+        /// 工作量法资产须先录入本期工作量（否则跳过并提示）；已结账期间整批拒绝；
+        /// 计提与留痕同一事务，任一失败整体回滚。未到起用次月 / 已提足的资产跳过并给出原因。</summary>
         public async Task<DepreciatePeriodResultDto> DepreciatePeriodAsync(Guid accountSetId, int period, CancellationToken cancellationToken = default)
         {
-            if (period is < 100000 or > 999999)
-            {
-                throw new FixedAssetException("计提期间无效。");
-            }
+            ValidatePeriod(period, "计提期间");
+            await EnsurePeriodOpenAsync(accountSetId, period, "计提折旧", cancellationToken);
 
             // 计提要回写累计折旧与最后计提期间，必须用跟踪查询（AsNoTracking 改完不落库）。
             var assets = await _assetRepository.GetAssetsForUpdateAsync(accountSetId, cancellationToken);
             var categories = (await _assetRepository.GetCategoriesAsync(accountSetId, cancellationToken))
                 .ToDictionary(c => c.Id, c => c);
+            var changes = await _assetRepository.GetChangesAsync(accountSetId, cancellationToken: cancellationToken);
+            var depreciationChanges = changes
+                .Where(c => c.Kind == FixedAssetChangeKind.Depreciation)
+                .ToList();
+            var workloadInputs = changes
+                .Where(c => c.Kind == FixedAssetChangeKind.WorkloadAdjust && c.Period == period)
+                .ToDictionary(c => c.AssetId, c => c.Amount);
             var skipped = new List<string>();
             var count = 0;
-            foreach (var asset in assets.Where(a => a.Status == FixedAssetStatus.InUse))
+            await _assetRepository.ExecuteInTransactionAsync(async () =>
             {
-                var category = categories.GetValueOrDefault(asset.CategoryId);
-                if (category is null)
+                foreach (var asset in assets.Where(a => a.Status == FixedAssetStatus.InUse))
                 {
-                    skipped.Add($"{asset.Code} {asset.Name}：所属类别缺失，跳过");
-                    continue;
+                    var category = categories.GetValueOrDefault(asset.CategoryId);
+                    if (category is null)
+                    {
+                        skipped.Add($"{asset.Code} {asset.Name}：所属类别缺失，跳过");
+                        continue;
+                    }
+
+                    var profile = asset.ProfileFor(category);
+                    var assetDepChanges = depreciationChanges
+                        .Where(c => c.AssetId == asset.Id && c.Period < period)
+                        .ToList();
+                    decimal expected;
+                    try
+                    {
+                        // 年界类方法（双倍余额递减 / 年数总和）按已计提期间数定位服务年度。
+                        expected = asset.ComputePeriodDepreciation(
+                            profile,
+                            asset.DepreciableBase(profile.ResidualRate),
+                            assetDepChanges.Count,
+                            workloadInputs.GetValueOrDefault(asset.Id, 0m));
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        skipped.Add($"{asset.Code} {asset.Name}：{ex.Message}");
+                        continue;
+                    }
+                    catch (ArgumentException ex)
+                    {
+                        skipped.Add($"{asset.Code} {asset.Name}：{ex.Message}");
+                        continue;
+                    }
+
+                    var periodEnd = new DateOnly(period / 100, period % 100, DateTime.DaysInMonth(period / 100, period % 100));
+                    try
+                    {
+                        var periodWorkload = profile.Method == DepreciationMethod.Workload
+                            ? workloadInputs.GetValueOrDefault(asset.Id, 0m)
+                            : 0m;
+                        var amount = asset.Depreciate(period, expected, asset.DepreciableBase(profile.ResidualRate), periodEnd, periodWorkload);
+                        await _assetRepository.AddChangeAsync(new FixedAssetChange(
+                            Guid.NewGuid(),
+                            accountSetId,
+                            asset.Id,
+                            FixedAssetChangeKind.Depreciation,
+                            (asset.AccumulatedDepreciation - amount).ToString("0.00"),
+                            asset.AccumulatedDepreciation.ToString("0.00"),
+                            period,
+                            amount));
+                        count++;
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        skipped.Add($"{asset.Code} {asset.Name}：{ex.Message}");
+                    }
                 }
 
-                var periodEnd = new DateOnly(period / 100, period % 100, DateTime.DaysInMonth(period / 100, period % 100));
-                try
-                {
-                    var amount = asset.Depreciate(period, asset.MonthlyDepreciation(category.ResidualRate, category.Months), asset.DepreciableBase(category.ResidualRate), periodEnd);
-                    await _assetRepository.AddChangeAsync(new FixedAssetChange(
-                        Guid.NewGuid(),
-                        accountSetId,
-                        asset.Id,
-                        FixedAssetChangeKind.Depreciation,
-                        (asset.AccumulatedDepreciation - amount).ToString("0.00"),
-                        asset.AccumulatedDepreciation.ToString("0.00"),
-                        period,
-                        amount));
-                    count++;
-                }
-                catch (InvalidOperationException ex)
-                {
-                    skipped.Add($"{asset.Code} {asset.Name}：{ex.Message}");
-                }
-            }
+                await _assetRepository.SaveChangesAsync(cancellationToken);
+            }, cancellationToken);
 
-            await _assetRepository.SaveChangesAsync(cancellationToken);
             return new DepreciatePeriodResultDto { Period = period, DepreciatedCount = count, Skipped = skipped };
         }
 
@@ -677,6 +853,7 @@ namespace YunCai.Modules.FixedAssets.Application
         /// 当期间尚未计提折旧时明细为空，不展示零额行。</summary>
         public async Task<IReadOnlyList<DepreciationLedgerRowDto>> GetDepreciationLedgerAsync(Guid accountSetId, int period, CancellationToken cancellationToken = default)
         {
+            ValidatePeriod(period, "查询期间");
             var assets = await _assetRepository.GetAssetsAsync(accountSetId, cancellationToken);
             var categories = (await _assetRepository.GetCategoriesAsync(accountSetId, cancellationToken))
                 .ToDictionary(c => c.Id, c => c);
@@ -727,6 +904,8 @@ namespace YunCai.Modules.FixedAssets.Application
         /// 期末数按截止期间回算（不取卡片当前值），期初数取起始期间前一期；本期减少为期间内清理。</summary>
         public async Task<IReadOnlyList<FixedAssetSummaryRowDto>> GetSummaryAsync(Guid accountSetId, int startPeriod, int endPeriod, bool byCategory, CancellationToken cancellationToken = default)
         {
+            ValidatePeriod(startPeriod, "起始期间");
+            ValidatePeriod(endPeriod, "截止期间");
             var assets = await _assetRepository.GetAssetsAsync(accountSetId, cancellationToken);
             var categories = (await _assetRepository.GetCategoriesAsync(accountSetId, cancellationToken))
                 .ToDictionary(c => c.Id, c => c);
@@ -1016,6 +1195,7 @@ namespace YunCai.Modules.FixedAssets.Application
                 AmortizationExpenseAccountId = setting?.AmortizationExpenseAccountId,
                 AmortizationAccountId = setting?.AmortizationAccountId,
                 DisposalAccountId = setting?.DisposalAccountId,
+                DepreciationAssistDimension = setting?.DepreciationAssistDimension ?? 0,
                 DepreciationExpenseAccountText = Text(accountsById, resolved.DepreciationExpense?.Id),
                 DepreciationAccountText = Text(accountsById, resolved.Depreciation?.Id),
                 AmortizationExpenseAccountText = Text(accountsById, resolved.AmortizationExpense?.Id),
@@ -1064,28 +1244,33 @@ namespace YunCai.Modules.FixedAssets.Application
                 request.DepreciationAccountId,
                 request.AmortizationExpenseAccountId,
                 request.AmortizationAccountId,
-                request.DisposalAccountId);
+                request.DisposalAccountId,
+                request.DepreciationAssistDimension);
             await _assetRepository.SaveChangesAsync(cancellationToken);
             return await GetVoucherSettingAsync(accountSetId, cancellationToken);
         }
 
         // —— 折旧凭证 ——
 
-        /// <summary>查询某期间折旧凭证状态（供「计提折旧」页回显）。</summary>
+        /// <summary>查询某期间折旧凭证状态（供「计提折旧」页回显）；
+        /// 关联凭证已被删除时先自愈清空，再按真实状态回显，避免界面停留在「已生成」的假状态。</summary>
         public async Task<DepreciationVoucherInfoDto> GetDepreciationVoucherInfoAsync(Guid accountSetId, int period, CancellationToken cancellationToken = default)
         {
-            var changes = await _assetRepository.GetChangesAsync(accountSetId, cancellationToken: cancellationToken);
-            var depChanges = changes.Where(c => c.Kind == FixedAssetChangeKind.Depreciation && c.Period == period).ToList();
-            var voucherId = depChanges.Select(c => c.VoucherId).FirstOrDefault(id => id is not null);
-            var vouchersById = voucherId is null
+            ValidatePeriod(period, "查询期间");
+            var depChanges = await _assetRepository.GetChangesForUpdateAsync(accountSetId, period, cancellationToken: cancellationToken);
+            var tracked = depChanges.Where(c => c.Kind == FixedAssetChangeKind.Depreciation).ToList();
+            var voucherIds = tracked.Select(c => c.VoucherId).Where(id => id is not null).Select(id => id!.Value).Distinct().ToList();
+            var vouchersById = voucherIds.Count == 0
                 ? new Dictionary<Guid, Voucher>()
                 : await LoadVouchersByIdAsync(accountSetId, cancellationToken);
+            await ClearStaleVouchersAsync(tracked, vouchersById, cancellationToken);
 
+            var voucherId = tracked.Select(c => c.VoucherId).FirstOrDefault(id => id is not null);
             return new DepreciationVoucherInfoDto
             {
                 Period = period,
-                ChangeCount = depChanges.Count,
-                TotalAmount = depChanges.Sum(c => c.Amount),
+                ChangeCount = tracked.Count,
+                TotalAmount = tracked.Sum(c => c.Amount),
                 Generated = voucherId is not null,
                 VoucherId = voucherId,
                 VoucherText = VoucherTextOf(voucherId, vouchersById),
@@ -1093,20 +1278,26 @@ namespace YunCai.Modules.FixedAssets.Application
         }
 
         /// <summary>
-        /// 生成某期间的折旧 / 摊销凭证：把当期尚无关联合同的计提记录按资产属性归集，
+        /// 生成某期间的折旧 / 摊销凭证：把当期尚无关联凭证的计提记录按资产属性归集，
         /// 固定资产走「借 折旧费用 / 贷 累计折旧」，无形资产走「借 摊销费用 / 贷 累计摊销」，
         /// 长期待摊费用直接冲减其资产科目；同一科目合并成一行，最终生成一张凭证。
+        /// 设置了部门 / 项目归集维度时，固定资产折旧按「使用部门 / 项目（按生效期间回溯）×费用科目」拆行，
+        /// 费用科目支持对应辅助核算维度时在借方分录挂辅助档案，与部门 / 项目利润表口径一致。
+        /// 建凭证与回填计提记录关联同事务提交；并发重复生成时后提交者整体回滚（变更记录的
+        /// VoucherId 为并发标记，0 行命中即抛并发异常）。
         /// </summary>
         public async Task<DepreciationVoucherInfoDto> GenerateDepreciationVoucherAsync(
             Guid accountSetId,
             GenerateDepreciationVoucherRequest request,
             CancellationToken cancellationToken = default)
         {
-            await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
             var period = request.Period;
+            ValidatePeriod(period, "计提期间");
+            await EnsurePeriodOpenAsync(accountSetId, period, "生成折旧凭证", cancellationToken);
             var accountsById = await LoadAccountsByIdAsync(accountSetId, cancellationToken);
             var setting = await _assetRepository.GetVoucherSettingAsync(accountSetId, cancellationToken);
             var resolved = ResolveVoucherAccounts(setting, accountsById);
+            var dimension = setting?.DepreciationAssistDimension ?? 0;
 
             var periodChanges = await _assetRepository.GetChangesForUpdateAsync(accountSetId, period, cancellationToken: cancellationToken);
             var depChanges = periodChanges.Where(c => c.Kind == FixedAssetChangeKind.Depreciation).ToList();
@@ -1123,8 +1314,18 @@ namespace YunCai.Modules.FixedAssets.Application
 
             var assets = (await _assetRepository.GetAssetsAsync(accountSetId, cancellationToken)).ToDictionary(a => a.Id, a => a);
             var categories = (await _assetRepository.GetCategoriesAsync(accountSetId, cancellationToken)).ToDictionary(c => c.Id, c => c);
-            var debits = new Dictionary<Guid, decimal>();
+            var debits = new Dictionary<(Guid AccountId, Guid? AssistItemId), (decimal Amount, string Summary)>();
             var credits = new Dictionary<Guid, decimal>();
+            IReadOnlyList<FixedAssetChange> allChanges = dimension is 4 or 5
+                ? await _assetRepository.GetChangesAsync(accountSetId, cancellationToken: cancellationToken)
+                : [];
+            // 归集维度对应的辅助档案（末级启用），一次取回复用。
+            IReadOnlyList<(Guid Id, string Name)> assistItems = dimension switch
+            {
+                4 => await _assetRepository.GetAssistItemsAsync(accountSetId, (int)AssistType.Department, cancellationToken),
+                5 => await _assetRepository.GetAssistItemsAsync(accountSetId, (int)AssistType.Project, cancellationToken),
+                _ => [],
+            };
 
             foreach (var change in pending)
             {
@@ -1139,7 +1340,34 @@ namespace YunCai.Modules.FixedAssets.Application
                                ?? throw new FixedAssetException($"资产「{asset.Code}」所属类别已删除，无法生成凭证。");
 
                 var (debitId, creditId) = ResolveDepreciationPair(category, resolved, accountsById);
-                Accumulate(debits, debitId, change.Amount);
+                if (dimension is 4 or 5 && category.Attr == FixedAssetAttr.Fixed)
+                {
+                    // 按生效期间回溯费用归属：期间内最早一笔「之后的部门调拨」的变动前部门即本期归属；项目无调拨类变动取当前值。
+                    var dimItemId = dimension == 4 ? asset.DeptAssistItemId : asset.ProjectAssistItemId;
+                    var dimName = dimension == 4 ? DeptAtPeriod(asset, allChanges, period) : null;
+                    if (string.IsNullOrEmpty(dimName))
+                    {
+                        dimName = assistItems.FirstOrDefault(i => i.Id == dimItemId).Name;
+                    }
+
+                    var debitAccount = accountsById[debitId];
+                    var attachAssist = dimItemId is { } itemId && itemId != Guid.Empty
+                        && debitAccount.AssistTypes.Any(s => s.Type == (dimension == 4 ? AssistType.Department : AssistType.Project))
+                        && assistItems.Any(i => i.Id == itemId);
+                    var summary = string.IsNullOrEmpty(dimName)
+                        ? $"{FormatPeriod(period)} 计提折旧"
+                        : $"{FormatPeriod(period)} 计提折旧（{dimName}）";
+                    var key = (debitId, attachAssist ? dimItemId : null);
+                    var (amount, existing) = debits.TryGetValue(key, out var current) ? current : (0m, summary);
+                    debits[key] = (amount + change.Amount, existing);
+                }
+                else
+                {
+                    var summary = $"{FormatPeriod(period)} 计提折旧";
+                    var (amount, existing) = debits.TryGetValue((debitId, null), out var current) ? current : (0m, summary);
+                    debits[(debitId, null)] = (amount + change.Amount, existing);
+                }
+
                 Accumulate(credits, creditId, change.Amount);
             }
 
@@ -1148,42 +1376,80 @@ namespace YunCai.Modules.FixedAssets.Application
                 throw new FixedAssetException($"{FormatPeriod(period)} 的计提金额为零，无需生成凭证。");
             }
 
-            var summary = $"{FormatPeriod(period)} 计提折旧";
             var entries = new List<CreateVoucherEntryRequest>();
-            entries.AddRange(debits.Where(d => d.Value != 0m)
-                .Select(d => new CreateVoucherEntryRequest { Summary = summary, AccountId = d.Key, Debit = d.Value, Credit = 0m }));
-            entries.AddRange(credits.Where(c => c.Value != 0m)
-                .Select(c => new CreateVoucherEntryRequest { Summary = summary, AccountId = c.Key, Debit = 0m, Credit = c.Value }));
-
-            var voucher = await _voucherService.CreateAsync(
-                accountSetId,
-                string.IsNullOrWhiteSpace(request.Preparer) ? "系统" : request.Preparer,
-                new CreateVoucherRequest
-                {
-                    Word = string.IsNullOrWhiteSpace(request.Word) ? "记" : request.Word.Trim(),
-                    Number = 0,
-                    Date = PeriodEndDate(period),
-                    AttachmentCount = 0,
-                    Entries = entries,
-                },
-                cancellationToken);
-
-            foreach (var change in pending)
+            foreach (var (key, value) in debits.Where(d => d.Value.Amount != 0m).OrderBy(d => d.Key.AccountId))
             {
-                change.MarkVoucher(voucher.Id);
+                entries.Add(new CreateVoucherEntryRequest
+                {
+                    Summary = value.Summary,
+                    AccountId = key.AccountId,
+                    Debit = value.Amount,
+                    Credit = 0m,
+                    Assists = key.AssistItemId is { } assistItemId
+                        ? [new VoucherEntryAssistRequest
+                        {
+                            Type = dimension == 5 ? AssistType.Project : AssistType.Department,
+                            ItemId = assistItemId,
+                        }]
+                        : [],
+                });
             }
 
-            await _assetRepository.SaveChangesAsync(cancellationToken);
+            entries.AddRange(credits.Where(c => c.Value != 0m)
+                .Select(c => new CreateVoucherEntryRequest { Summary = $"{FormatPeriod(period)} 计提折旧", AccountId = c.Key, Debit = 0m, Credit = c.Value }));
 
-            return new DepreciationVoucherInfoDto
+            DepreciationVoucherInfoDto result;
+            try
             {
-                Period = period,
-                ChangeCount = depChanges.Count,
-                TotalAmount = depChanges.Sum(c => c.Amount),
-                Generated = true,
-                VoucherId = voucher.Id,
-                VoucherText = $"{voucher.Word}-{voucher.Number}",
-            };
+                result = await _assetRepository.ExecuteInTransactionAsync(async () =>
+                {
+                    var voucher = await _voucherService.CreateAsync(
+                        accountSetId,
+                        string.IsNullOrWhiteSpace(request.Preparer) ? "系统" : request.Preparer,
+                        new CreateVoucherRequest
+                        {
+                            Word = string.IsNullOrWhiteSpace(request.Word) ? "记" : request.Word.Trim(),
+                            Number = 0,
+                            Date = PeriodEndDate(period),
+                            AttachmentCount = 0,
+                            Entries = entries,
+                        },
+                        cancellationToken);
+
+                    foreach (var change in pending)
+                    {
+                        change.MarkVoucher(voucher.Id);
+                    }
+
+                    await _assetRepository.SaveChangesAsync(cancellationToken);
+                    return new DepreciationVoucherInfoDto
+                    {
+                        Period = period,
+                        ChangeCount = depChanges.Count,
+                        TotalAmount = depChanges.Sum(c => c.Amount),
+                        Generated = true,
+                        VoucherId = voucher.Id,
+                        VoucherText = $"{voucher.Word}-{voucher.Number}",
+                    };
+                }, cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                throw new FixedAssetException($"{FormatPeriod(period)} 的折旧凭证已由其他操作生成，请刷新后查看。");
+            }
+
+            return result;
+        }
+
+        /// <summary>回溯资产在指定期间的使用部门：期间之后最早一笔部门调拨的「变动前」即本期归属；
+        /// 之后无调拨则取卡片当前部门。</summary>
+        private static string? DeptAtPeriod(FixedAsset asset, IReadOnlyList<FixedAssetChange> changes, int period)
+        {
+            var next = changes
+                .Where(c => c.AssetId == asset.Id && c.Kind == FixedAssetChangeKind.DeptTransfer && c.Period > period)
+                .OrderBy(c => c.Period).ThenBy(c => c.CreatedAt)
+                .FirstOrDefault();
+            return next?.Before ?? asset.Dept;
         }
 
         // —— 变更记录凭证 ——
@@ -1264,6 +1530,26 @@ namespace YunCai.Modules.FixedAssets.Application
                     break;
                 }
 
+                case FixedAssetChangeKind.Add:
+                {
+                    entries.Add(Entry("资产取得", subjectId, accountsById, debit: change.Amount));
+                    entries.Add(Entry("资产取得", Guid.Empty, accountsById, credit: change.Amount));
+                    hint = "资产取得：借方为资产科目，贷方请按实际取得方式选择（银行存款 / 应付账款等）；已入账请勿重复生成。";
+                    break;
+                }
+
+                case FixedAssetChangeKind.DeptTransfer:
+                case FixedAssetChangeKind.ServiceLifeChange:
+                case FixedAssetChangeKind.MethodChange:
+                case FixedAssetChangeKind.Disable:
+                case FixedAssetChangeKind.Enable:
+                case FixedAssetChangeKind.WorkloadAdjust:
+                case FixedAssetChangeKind.CardEdit:
+                {
+                    hint = "该类变动只调整卡片口径与费用归属，不直接产生账务分录；折旧差异通过各期折旧凭证体现。";
+                    break;
+                }
+
                 default:
                 {
                     entries.Add(Entry($"{FormatPeriod(change.Period)} 计提折旧", subjectId, accountsById, debit: change.Amount));
@@ -1303,6 +1589,20 @@ namespace YunCai.Modules.FixedAssets.Application
             {
                 throw new FixedAssetException("折旧记录请在「计提折旧及生成凭证」页按期生成折旧凭证。");
             }
+
+            if (change.Kind is FixedAssetChangeKind.DeptTransfer
+                or FixedAssetChangeKind.ServiceLifeChange
+                or FixedAssetChangeKind.MethodChange
+                or FixedAssetChangeKind.Disable
+                or FixedAssetChangeKind.Enable
+                or FixedAssetChangeKind.WorkloadAdjust
+                or FixedAssetChangeKind.CardEdit)
+            {
+                throw new FixedAssetException("该类变动只调整卡片口径与费用归属，不产生账务凭证。");
+            }
+
+            var period = change.Period > 0 ? change.Period : DateTime.UtcNow.Year * 100 + DateTime.UtcNow.Month;
+            await EnsurePeriodOpenAsync(accountSetId, period, "生成变更凭证", cancellationToken);
 
             var accountsById = await LoadAccountsByIdAsync(accountSetId, cancellationToken);
             var entries = new List<CreateVoucherEntryRequest>();
@@ -1359,24 +1659,41 @@ namespace YunCai.Modules.FixedAssets.Application
                 throw new FixedAssetException("凭证金额不能为零。");
             }
 
-            var voucher = await _voucherService.CreateAsync(
-                accountSetId,
-                string.IsNullOrWhiteSpace(request.Preparer) ? "系统" : request.Preparer,
-                new CreateVoucherRequest
+            try
+            {
+                // 建凭证与回填关联同事务：并发重复生成时后提交者 0 行命中 → 整体回滚，不会出现两张凭证。
+                return await _assetRepository.ExecuteInTransactionAsync(async () =>
                 {
-                    Word = string.IsNullOrWhiteSpace(request.Word) ? "记" : request.Word.Trim(),
-                    Number = 0,
-                    Date = request.Date ?? (change.Period > 0 ? PeriodEndDate(change.Period) : DateOnly.FromDateTime(DateTime.UtcNow)),
-                    AttachmentCount = 0,
-                    Entries = entries,
-                },
-                cancellationToken);
+                    var voucher = await _voucherService.CreateAsync(
+                        accountSetId,
+                        string.IsNullOrWhiteSpace(request.Preparer) ? "系统" : request.Preparer,
+                        new CreateVoucherRequest
+                        {
+                            Word = string.IsNullOrWhiteSpace(request.Word) ? "记" : request.Word.Trim(),
+                            Number = 0,
+                            Date = request.Date ?? (change.Period > 0 ? PeriodEndDate(change.Period) : DateOnly.FromDateTime(DateTime.UtcNow)),
+                            AttachmentCount = 0,
+                            Entries = entries,
+                        },
+                        cancellationToken);
 
-            var tracked = await _assetRepository.GetChangesForUpdateAsync(accountSetId, assetId: change.AssetId, cancellationToken: cancellationToken);
-            var target = tracked.FirstOrDefault(c => c.Id == change.Id);
-            target?.MarkVoucher(voucher.Id);
-            await _assetRepository.SaveChangesAsync(cancellationToken);
-            return $"{voucher.Word}-{voucher.Number}";
+                    var tracked = await _assetRepository.GetChangesForUpdateAsync(accountSetId, assetId: change.AssetId, cancellationToken: cancellationToken);
+                    var target = tracked.FirstOrDefault(c => c.Id == change.Id)
+                                ?? throw new FixedAssetException("变更记录已被删除，凭证已回滚。");
+                    if (target.VoucherId is not null)
+                    {
+                        throw new FixedAssetException("该变更记录已生成凭证，请勿重复生成。");
+                    }
+
+                    target.MarkVoucher(voucher.Id);
+                    await _assetRepository.SaveChangesAsync(cancellationToken);
+                    return $"{voucher.Word}-{voucher.Number}";
+                }, cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                throw new FixedAssetException("该变更记录已并发生成凭证，请刷新后查看。");
+            }
         }
 
         // —— 导入导出 ——
@@ -1385,24 +1702,28 @@ namespace YunCai.Modules.FixedAssets.Application
         public async Task<byte[]> ExportAssetsAsync(Guid accountSetId, CancellationToken cancellationToken = default)
         {
             var assets = await GetAssetsAsync(accountSetId, cancellationToken);
-            return FixedAssetExportBuilder.BuildAssets(assets, await LoadCategoryCodesAsync(accountSetId, cancellationToken));
+            return _excel.BuildAssets(assets);
         }
 
         /// <summary>资产导入模板（表头 + 空行）。</summary>
-        public byte[] BuildAssetTemplate() => FixedAssetExportBuilder.BuildAssetTemplate();
+        public byte[] BuildAssetTemplate() => _excel.BuildAssetTemplate();
 
-        /// <summary>导入资产：按资产编号匹配，存在则更新卡片要素，不存在则新建。</summary>
+        /// <summary>导入资产：按资产编号匹配，存在则更新卡片要素，不存在则新建；
+        /// 更新时按差异写「原值调整 / 累计折旧调整 / 卡片要素调整」变更记录，保证历史期间回算口径不失真；
+        /// 会计期间（变更留痕所属期，缺省系统当前月）已结账时整批拒绝。</summary>
         public async Task<FixedAssetImportResultDto> ImportAssetsAsync(
             Guid accountSetId,
             IReadOnlyList<FixedAssetImportRow> rows,
+            int? period = null,
             CancellationToken cancellationToken = default)
         {
-            await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
+            var changePeriod = period ?? (DateTime.UtcNow.Year * 100 + DateTime.UtcNow.Month);
+            ValidatePeriod(changePeriod, "导入期间");
+            await EnsurePeriodOpenAsync(accountSetId, changePeriod, "导入资产", cancellationToken);
             var categories = await _assetRepository.GetCategoriesAsync(accountSetId, cancellationToken);
             var byCode = categories.ToDictionary(c => c.Code, c => c, StringComparer.Ordinal);
             var byName = categories
                 .GroupBy(c => c.Name, StringComparer.Ordinal)
-                .Where(g => g.Count() == 1)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
             var failures = new List<FixedAssetImportFailureDto>();
@@ -1470,24 +1791,81 @@ namespace YunCai.Modules.FixedAssets.Application
                     if (existing is null)
                     {
                         var asset = FixedAsset.Create(accountSetId, code, category.Id, row.Name ?? string.Empty, row.Model, row.Dept, startDate, origin);
+                        asset.Update(code, category.Id, row.Name ?? string.Empty, row.Model, row.Dept, startDate, origin, row.Location, row.Manager);
                         if (accumulated > 0m)
                         {
                             asset.AdjustAccumulatedDepreciation(accumulated, asset.DepreciableBase(category.ResidualRate));
                         }
 
                         await _assetRepository.AddAssetAsync(asset, cancellationToken);
+                        await _assetRepository.AddChangeAsync(new FixedAssetChange(
+                            Guid.NewGuid(),
+                            accountSetId,
+                            asset.Id,
+                            FixedAssetChangeKind.Add,
+                            origin.ToString("0.00", CultureInfo.InvariantCulture),
+                            origin.ToString("0.00", CultureInfo.InvariantCulture),
+                            PeriodOf(startDate),
+                            origin));
                         imported++;
                     }
                     else
                     {
-                        if (existing.Status != FixedAssetStatus.InUse)
+                        if (existing.Status == FixedAssetStatus.Cleared)
                         {
                             failures.Add(new FixedAssetImportFailureDto { Row = row.Row, Reason = $"资产「{code}」已清理，不可更新。" });
                             continue;
                         }
 
-                        existing.Update(code, category.Id, row.Name ?? string.Empty, row.Model, row.Dept, startDate, origin);
-                        existing.AdjustAccumulatedDepreciation(accumulated, existing.DepreciableBase(category.ResidualRate));
+                        // 差异口径：原值 / 累计折旧变动写金额调整变更（历史期间回算依赖变更记录），
+                        // 类别 / 起用日变动写「卡片要素调整」文本留痕；未变不落痕。
+                        var beforeOrigin = existing.OriginValue;
+                        var beforeAccumulated = existing.AccumulatedDepreciation;
+                        var beforeCategory = existing.CategoryId;
+                        var beforeStartDate = existing.StartDate;
+                        existing.Update(
+                            code,
+                            category.Id,
+                            row.Name ?? string.Empty,
+                            row.Model,
+                            row.Dept,
+                            startDate,
+                            origin,
+                            row.Location,
+                            row.Manager);
+                        var newBase = existing.DepreciableBase(existing.ProfileFor(category).ResidualRate);
+                        existing.AdjustAccumulatedDepreciation(accumulated, newBase);
+
+                        if (beforeOrigin != origin)
+                        {
+                            await _assetRepository.AddChangeAsync(new FixedAssetChange(
+                                Guid.NewGuid(), accountSetId, existing.Id,
+                                FixedAssetChangeKind.OriginValueAdjust,
+                                beforeOrigin.ToString("0.00"), origin.ToString("0.00"),
+                                changePeriod, origin - beforeOrigin));
+                        }
+
+                        if (beforeAccumulated != accumulated)
+                        {
+                            await _assetRepository.AddChangeAsync(new FixedAssetChange(
+                                Guid.NewGuid(), accountSetId, existing.Id,
+                                FixedAssetChangeKind.AccumulatedDepreciationAdjust,
+                                beforeAccumulated.ToString("0.00"), accumulated.ToString("0.00"),
+                                changePeriod, accumulated - beforeAccumulated));
+                        }
+
+                        if (beforeCategory != category.Id || beforeStartDate != startDate)
+                        {
+                            string Label(Guid categoryId, DateOnly date)
+                                => $"{categories.FirstOrDefault(c => c.Id == categoryId)?.Name ?? "未知类别"}｜起用 {date:yyyy-MM-dd}";
+                            await _assetRepository.AddChangeAsync(new FixedAssetChange(
+                                Guid.NewGuid(), accountSetId, existing.Id,
+                                FixedAssetChangeKind.CardEdit,
+                                Label(beforeCategory, beforeStartDate),
+                                Label(category.Id, startDate),
+                                changePeriod));
+                        }
+
                         updated++;
                     }
                 }
@@ -1509,36 +1887,698 @@ namespace YunCai.Modules.FixedAssets.Application
         public async Task<byte[]> ExportDepreciationLedgerAsync(Guid accountSetId, int period, CancellationToken cancellationToken = default)
         {
             var rows = await GetDepreciationLedgerAsync(accountSetId, period, cancellationToken);
-            return FixedAssetExportBuilder.BuildDepreciationLedger(rows, period);
+            return _excel.BuildDepreciationLedger(rows, period);
         }
 
         /// <summary>导出资产汇总表。</summary>
         public async Task<byte[]> ExportSummaryAsync(Guid accountSetId, int startPeriod, int endPeriod, bool byCategory, CancellationToken cancellationToken = default)
         {
             var rows = await GetSummaryAsync(accountSetId, startPeriod, endPeriod, byCategory, cancellationToken);
-            return FixedAssetExportBuilder.BuildSummary(rows, byCategory);
+            return _excel.BuildSummary(rows, byCategory);
         }
 
         /// <summary>导出资产类别。</summary>
         public async Task<byte[]> ExportCategoriesAsync(Guid accountSetId, CancellationToken cancellationToken = default)
         {
             var categories = await GetCategoriesAsync(accountSetId, cancellationToken);
-            return FixedAssetExportBuilder.BuildCategories(categories);
+            return _excel.BuildCategories(categories);
         }
 
         /// <summary>导出资产核对总账。</summary>
         public async Task<byte[]> ExportCheckAsync(Guid accountSetId, int? startPeriod = null, int? endPeriod = null, CancellationToken cancellationToken = default)
         {
             var rows = await GetCheckAsync(accountSetId, startPeriod, endPeriod, cancellationToken);
-            return FixedAssetExportBuilder.BuildCheck(rows);
+            return _excel.BuildCheck(rows);
         }
 
-        /// <summary>类别编码映射（导出资产时附类别编码，便于回导）。</summary>
-        private async Task<IReadOnlyDictionary<string, string>> LoadCategoryCodesAsync(Guid accountSetId, CancellationToken cancellationToken)
+        /// <summary>导出折旧汇总表。</summary>
+        public async Task<byte[]> ExportDepreciationSummaryAsync(Guid accountSetId, int period, bool byCategory, CancellationToken cancellationToken = default)
         {
-            var categories = await _assetRepository.GetCategoriesAsync(accountSetId, cancellationToken);
-            return categories.ToDictionary(c => c.Name, c => c.Code, StringComparer.Ordinal);
+            var rows = await GetDepreciationSummaryAsync(accountSetId, period, byCategory, cancellationToken);
+            return _excel.BuildDepreciationSummary(rows, byCategory, period);
         }
+
+        /// <summary>导出资产变动表。</summary>
+        public async Task<byte[]> ExportChangeLedgerAsync(Guid accountSetId, int startPeriod, int endPeriod, CancellationToken cancellationToken = default)
+        {
+            var rows = await GetChangeLedgerAsync(accountSetId, startPeriod, endPeriod, cancellationToken);
+            return _excel.BuildChangeLedger(rows, startPeriod, endPeriod);
+        }
+
+        /// <summary>导出盘点单明细。</summary>
+        public async Task<byte[]> ExportInventoryAsync(Guid accountSetId, Guid id, CancellationToken cancellationToken = default)
+        {
+            var inventory = await GetInventoryAsync(accountSetId, id, cancellationToken)
+                           ?? throw new FixedAssetException("盘点单不存在。");
+            return _excel.BuildInventory(inventory);
+        }
+
+        // —— 资产变动单 ——
+
+        /// <summary>
+        /// 发起资产变动单（部门调拨 / 原值变更 / 使用年限变更 / 折旧方法变更 / 停用 / 启用 / 累计折旧调整）：
+        /// 校验生效期间未结账后，作用到卡片、写一条变更记录并登记变动单，三者同一事务提交；
+        /// 停用后停止计提、启用恢复；调拨 / 方法 / 年限变动按生效期间影响未来期间口径。
+        /// </summary>
+        public async Task<FixedAssetDto> CreateChangeAsync(Guid accountSetId, CreateAssetChangeRequest request, CancellationToken cancellationToken = default)
+        {
+            var period = request.Period ?? (DateTime.UtcNow.Year * 100 + DateTime.UtcNow.Month);
+            ValidatePeriod(period, "生效期间");
+            await EnsurePeriodOpenAsync(accountSetId, period, "发起资产变动", cancellationToken);
+            var asset = await _assetRepository.GetAssetForUpdateAsync(accountSetId, request.AssetId, cancellationToken)
+                        ?? throw new FixedAssetException("资产不存在。");
+            if (asset.Status == FixedAssetStatus.Cleared)
+            {
+                throw new FixedAssetException("资产已清理，不能再发起变动。");
+            }
+
+            var category = await _assetRepository.GetCategoryByIdAsync(accountSetId, asset.CategoryId, cancellationToken);
+            var profile = category is null
+                ? new FixedAsset.DepreciationProfile(asset.MethodOverride ?? DepreciationMethod.StraightLine, asset.MonthsOverride ?? 0, asset.ResidualRateOverride ?? 0m, asset.TotalWorkload)
+                : asset.ProfileFor(category);
+            var changeId = Guid.NewGuid();
+            FixedAssetChange change;
+            var snapshot = new Dictionary<string, (string Before, string After)>();
+
+            try
+            {
+                switch (request.Kind)
+                {
+                    case FixedAssetChangeKind.OriginValueAdjust:
+                    {
+                        if (request.NewOriginValue is not { } newOrigin || newOrigin <= 0m)
+                        {
+                            throw new FixedAssetException("请填写新的资产原值（须大于零）。");
+                        }
+
+                        var before = asset.OriginValue;
+                        asset.Update(asset.Code, asset.CategoryId, asset.Name, asset.Model, asset.Dept, asset.StartDate, newOrigin);
+                        snapshot["资产原值"] = (before.ToString("0.00"), newOrigin.ToString("0.00"));
+                        change = new FixedAssetChange(changeId, accountSetId, asset.Id, request.Kind,
+                            before.ToString("0.00"), newOrigin.ToString("0.00"), period, newOrigin - before);
+                        break;
+                    }
+
+                    case FixedAssetChangeKind.AccumulatedDepreciationAdjust:
+                    {
+                        if (request.NewAccumulatedDepreciation is not { } newAccumulated)
+                        {
+                            throw new FixedAssetException("请填写新的累计折旧。");
+                        }
+
+                        var before = asset.AccumulatedDepreciation;
+                        asset.AdjustAccumulatedDepreciation(newAccumulated, asset.DepreciableBase(profile.ResidualRate));
+                        snapshot["累计折旧"] = (before.ToString("0.00"), newAccumulated.ToString("0.00"));
+                        change = new FixedAssetChange(changeId, accountSetId, asset.Id, request.Kind,
+                            before.ToString("0.00"), newAccumulated.ToString("0.00"), period, newAccumulated - before);
+                        break;
+                    }
+
+                    case FixedAssetChangeKind.DeptTransfer:
+                    {
+                        var newDept = string.IsNullOrWhiteSpace(request.NewDept) ? null : request.NewDept.Trim();
+                        var before = asset.Dept ?? "（空）";
+                        asset.Update(asset.Code, asset.CategoryId, asset.Name, asset.Model, newDept, asset.StartDate, asset.OriginValue,
+                            asset.Location, asset.Manager, asset.MethodOverride, asset.MonthsOverride, asset.ResidualRateOverride, asset.TotalWorkload);
+                        asset.SetAssistLinks(request.NewDeptAssistItemId, asset.ProjectAssistItemId);
+                        snapshot["使用部门"] = (before, newDept ?? "（空）");
+                        change = new FixedAssetChange(changeId, accountSetId, asset.Id, request.Kind,
+                            before, newDept ?? "（空）", period);
+                        break;
+                    }
+
+                    case FixedAssetChangeKind.ServiceLifeChange:
+                    {
+                        if (request.NewMonths is not { } newMonths)
+                        {
+                            throw new FixedAssetException("请填写新的折旧月数。");
+                        }
+
+                        var before = profile.Months;
+                        asset.ChangeServiceLife(newMonths);
+                        snapshot["折旧月数"] = (before.ToString(), newMonths.ToString());
+                        change = new FixedAssetChange(changeId, accountSetId, asset.Id, request.Kind,
+                            $"{before} 个月", $"{newMonths} 个月", period);
+                        break;
+                    }
+
+                    case FixedAssetChangeKind.MethodChange:
+                    {
+                        if (request.NewMethod is not { } newMethod)
+                        {
+                            throw new FixedAssetException("请选择新的折旧方法。");
+                        }
+
+                        var before = profile.Method;
+                        asset.ChangeMethod(newMethod, request.NewTotalWorkload);
+                        snapshot["折旧方法"] = (FixedAssetCategoryDto.MethodTextOf(before), FixedAssetCategoryDto.MethodTextOf(newMethod));
+                        if (request.NewTotalWorkload is { } workload)
+                        {
+                            snapshot["预计总工作量"] = (profile.TotalWorkload?.ToString("0.####") ?? "（空）", workload.ToString("0.####"));
+                        }
+
+                        change = new FixedAssetChange(changeId, accountSetId, asset.Id, request.Kind,
+                            FixedAssetCategoryDto.MethodTextOf(before), FixedAssetCategoryDto.MethodTextOf(newMethod), period);
+                        break;
+                    }
+
+                    case FixedAssetChangeKind.Disable:
+                    {
+                        asset.Disable();
+                        snapshot["状态"] = ("使用中", "已停用");
+                        change = new FixedAssetChange(changeId, accountSetId, asset.Id, request.Kind, "使用中", "已停用", period);
+                        break;
+                    }
+
+                    case FixedAssetChangeKind.Enable:
+                    {
+                        asset.Enable();
+                        snapshot["状态"] = ("已停用", "使用中");
+                        change = new FixedAssetChange(changeId, accountSetId, asset.Id, request.Kind, "已停用", "使用中", period);
+                        break;
+                    }
+
+                    default:
+                        throw new FixedAssetException("不支持的变动类型：清理与计提请使用各自专用入口。");
+                }
+            }
+            catch (ArgumentException ex)
+            {
+                throw new FixedAssetException(ex.Message);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new FixedAssetException(ex.Message);
+            }
+
+            var order = new FixedAssetChangeOrder(
+                Guid.NewGuid(),
+                accountSetId,
+                asset.Id,
+                request.Kind,
+                period,
+                FixedAssetChangeOrder.BuildSnapshot(snapshot),
+                request.Initiator ?? "系统",
+                changeId);
+
+            await _assetRepository.ExecuteInTransactionAsync(async () =>
+            {
+                await _assetRepository.AddChangeAsync(change, cancellationToken);
+                await _assetRepository.AddChangeOrderAsync(order, cancellationToken);
+                await _assetRepository.SaveChangesAsync(cancellationToken);
+            }, cancellationToken);
+
+            return (await GetAssetsAsync(accountSetId, cancellationToken)).First(a => a.Id == asset.Id);
+        }
+
+        /// <summary>变动单列表（附关联变更的凭证状态；单据状态由变更记录派生）。</summary>
+        public async Task<IReadOnlyList<FixedAssetChangeOrderDto>> GetChangeOrdersAsync(Guid accountSetId, Guid? assetId = null, CancellationToken cancellationToken = default)
+        {
+            var orders = await _assetRepository.GetChangeOrdersAsync(accountSetId, assetId, cancellationToken);
+            var assets = (await _assetRepository.GetAssetsAsync(accountSetId, cancellationToken))
+                .ToDictionary(a => a.Id, a => a);
+            var changes = (await _assetRepository.GetChangesAsync(accountSetId, assetId, cancellationToken))
+                .ToDictionary(c => c.Id, c => c);
+            var vouchersById = await LoadVouchersByIdAsync(accountSetId, cancellationToken);
+            return orders
+                .OrderByDescending(o => o.CreatedAt)
+                .Select(o => new FixedAssetChangeOrderDto
+                {
+                    Id = o.Id,
+                    AssetId = o.AssetId,
+                    AssetCode = assets.GetValueOrDefault(o.AssetId)?.Code ?? string.Empty,
+                    AssetName = assets.GetValueOrDefault(o.AssetId)?.Name ?? string.Empty,
+                    Kind = o.Kind,
+                    KindText = FixedAssetChangeDto.KindTextOf(o.Kind),
+                    Period = FormatPeriod(o.EffectivePeriod),
+                    Snapshot = o.Snapshot,
+                    Initiator = o.Initiator,
+                    ChangeId = o.ChangeId,
+                    VoucherText = VoucherTextOf(changes.GetValueOrDefault(o.ChangeId)?.VoucherId, vouchersById),
+                    CreatedAt = o.CreatedAt,
+                })
+                .ToList();
+        }
+
+        /// <summary>录入本期工作量（工作量法计提前置）：校验未结账后累计卡片工作量并留痕。</summary>
+        public async Task<FixedAssetDto> RecordWorkloadAsync(Guid accountSetId, Guid id, RecordAssetWorkloadRequest request, CancellationToken cancellationToken = default)
+        {
+            ValidatePeriod(request.Period, "录入期间");
+            await EnsurePeriodOpenAsync(accountSetId, request.Period, "录入工作量", cancellationToken);
+            var asset = await _assetRepository.GetAssetForUpdateAsync(accountSetId, id, cancellationToken)
+                        ?? throw new FixedAssetException("资产不存在。");
+            var category = await _assetRepository.GetCategoryByIdAsync(accountSetId, asset.CategoryId, cancellationToken);
+            FixedAsset.DepreciationProfile? profile = category is null ? null : asset.ProfileFor(category);
+            if (profile?.Method != DepreciationMethod.Workload)
+            {
+                throw new FixedAssetException("仅工作量法资产需要录入本期工作量，请先在卡片或变动单中切换折旧方法。");
+            }
+
+            var before = asset.Workload;
+            try
+            {
+                asset.RecordWorkload(request.Workload);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new FixedAssetException(ex.Message);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new FixedAssetException(ex.Message);
+            }
+
+            await _assetRepository.AddChangeAsync(new FixedAssetChange(
+                Guid.NewGuid(),
+                accountSetId,
+                asset.Id,
+                FixedAssetChangeKind.WorkloadAdjust,
+                before.ToString("0.####"),
+                asset.Workload.ToString("0.####"),
+                request.Period,
+                request.Workload));
+            await _assetRepository.SaveChangesAsync(cancellationToken);
+            return (await GetAssetsAsync(accountSetId, cancellationToken)).First(a => a.Id == asset.Id);
+        }
+
+        // —— 折旧汇总表 / 资产变动表 ——
+
+        /// <summary>折旧汇总表：按使用部门或资产类别分组的本期折旧、本年累计与累计折旧，合计口径与折旧摊销明细表一致。</summary>
+        public async Task<IReadOnlyList<DepreciationSummaryRowDto>> GetDepreciationSummaryAsync(Guid accountSetId, int period, bool byCategory, CancellationToken cancellationToken = default)
+        {
+            ValidatePeriod(period, "查询期间");
+            var rows = await GetDepreciationLedgerAsync(accountSetId, period, cancellationToken);
+            return rows
+                .GroupBy(r => byCategory ? r.CategoryName : r.Dept ?? "未分配")
+                .OrderBy(g => g.Key)
+                .Select(g => new DepreciationSummaryRowDto
+                {
+                    GroupName = g.Key,
+                    AssetCount = g.Count(),
+                    OriginValue = g.Sum(r => r.OriginValue),
+                    PeriodDepreciation = g.Sum(r => r.PeriodDepreciation),
+                    YearAccumulated = g.Sum(r => r.YearAccumulated),
+                    TotalAccumulated = g.Sum(r => r.TotalAccumulated),
+                })
+                .ToList();
+        }
+
+        /// <summary>资产变动表：期间区间内全部变动类型（含每月计提）的台账式列表，附关联凭证字号。</summary>
+        public async Task<IReadOnlyList<AssetChangeLedgerRowDto>> GetChangeLedgerAsync(Guid accountSetId, int startPeriod, int endPeriod, CancellationToken cancellationToken = default)
+        {
+            ValidatePeriod(startPeriod, "起始期间");
+            ValidatePeriod(endPeriod, "截止期间");
+            if (endPeriod < startPeriod)
+            {
+                (startPeriod, endPeriod) = (endPeriod, startPeriod);
+            }
+
+            var changes = await _assetRepository.GetChangesAsync(accountSetId, cancellationToken: cancellationToken);
+            var assets = (await _assetRepository.GetAssetsAsync(accountSetId, cancellationToken))
+                .ToDictionary(a => a.Id, a => a);
+            var categories = (await _assetRepository.GetCategoriesAsync(accountSetId, cancellationToken))
+                .ToDictionary(c => c.Id, c => c);
+            var linkedVoucherIds = changes
+                .Where(c => c.VoucherId is not null && c.Period >= startPeriod && c.Period <= endPeriod)
+                .Select(c => c.VoucherId!.Value)
+                .Distinct()
+                .ToList();
+            var vouchersById = linkedVoucherIds.Count == 0
+                ? new Dictionary<Guid, Voucher>()
+                : await LoadVouchersByIdAsync(accountSetId, cancellationToken);
+
+            return changes
+                .Where(c => c.Period >= startPeriod && c.Period <= endPeriod)
+                .OrderBy(c => c.Period)
+                .ThenBy(c => assets.GetValueOrDefault(c.AssetId)?.Code ?? string.Empty)
+                .ThenBy(c => c.CreatedAt)
+                .Select(c =>
+                {
+                    var asset = assets.GetValueOrDefault(c.AssetId);
+                    var category = asset is null ? null : categories.GetValueOrDefault(asset.CategoryId);
+                    return new AssetChangeLedgerRowDto
+                    {
+                        Period = FormatPeriod(c.Period),
+                        AssetCode = asset?.Code ?? string.Empty,
+                        CategoryName = category?.Name ?? string.Empty,
+                        AssetName = asset?.Name ?? string.Empty,
+                        KindText = FixedAssetChangeDto.KindTextOf(c.Kind),
+                        Before = c.Before,
+                        After = c.After,
+                        Amount = c.Amount,
+                        VoucherText = VoucherTextOf(c.VoucherId, vouchersById),
+                    };
+                })
+                .ToList();
+        }
+
+        // —— 资产盘点 ——
+
+        /// <summary>新建盘点单：按部门 / 存放地点筛选在册（未清理）卡片生成盘点表，卡片状态按期回算。</summary>
+        public async Task<AssetInventoryDto> CreateInventoryAsync(Guid accountSetId, CreateAssetInventoryRequest request, CancellationToken cancellationToken = default)
+        {
+            var period = request.Period ?? (DateTime.UtcNow.Year * 100 + DateTime.UtcNow.Month);
+            ValidatePeriod(period, "盘点期间");
+            await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
+            var assets = await GetAssetsAsync(accountSetId, period, cancellationToken);
+            var deptFilter = string.IsNullOrWhiteSpace(request.DeptFilter) ? null : request.DeptFilter.Trim();
+            var locationFilter = string.IsNullOrWhiteSpace(request.LocationFilter) ? null : request.LocationFilter.Trim();
+            var inScope = assets
+                .Where(a => a.StatusText != "已清理")
+                .Where(a => deptFilter is null || string.Equals(a.Dept ?? string.Empty, deptFilter, StringComparison.Ordinal))
+                .Where(a => locationFilter is null || string.Equals(a.Location ?? string.Empty, locationFilter, StringComparison.Ordinal))
+                .ToList();
+
+            var inventory = new AssetInventory(
+                Guid.NewGuid(),
+                accountSetId,
+                request.Title,
+                period,
+                deptFilter,
+                locationFilter,
+                request.Initiator ?? "系统",
+                request.Remark);
+            var lines = inScope.Select(a => new AssetInventoryLine(
+                Guid.NewGuid(),
+                inventory.Id,
+                accountSetId,
+                a.Id,
+                a.Code,
+                a.Name,
+                a.Model,
+                a.Dept,
+                a.Location,
+                a.StatusText)).ToList();
+            foreach (var line in lines)
+            {
+                inventory.AddLine(line);
+            }
+
+            if (inScope.Count == 0)
+            {
+                throw new FixedAssetException("筛选范围内没有在册资产卡片，请调整部门 / 存放地点或先在资产列表建卡。");
+            }
+
+            await _assetRepository.AddInventoryAsync(inventory, cancellationToken);
+            await _assetRepository.SaveChangesAsync(cancellationToken);
+            return (await GetInventoryAsync(accountSetId, inventory.Id, cancellationToken))!;
+        }
+
+        /// <summary>盘点单列表（含明细计数，不带明细行；盘点单数量级小，逐单取明细可接受）。</summary>
+        public async Task<IReadOnlyList<AssetInventoryDto>> GetInventoriesAsync(Guid accountSetId, CancellationToken cancellationToken = default)
+        {
+            await EnsureAccountSetExistsAsync(accountSetId, cancellationToken);
+            var inventories = await _assetRepository.GetInventoriesAsync(accountSetId, cancellationToken);
+            var result = new List<AssetInventoryDto>(inventories.Count);
+            foreach (var inventory in inventories)
+            {
+                var detail = ToInventoryDto(inventory);
+                result.Add(new AssetInventoryDto
+                {
+                    Id = detail.Id,
+                    Title = detail.Title,
+                    Period = detail.Period,
+                    Status = detail.Status,
+                    StatusText = detail.StatusText,
+                    Initiator = detail.Initiator,
+                    Remark = detail.Remark,
+                    DeptFilter = detail.DeptFilter,
+                    LocationFilter = detail.LocationFilter,
+                    CreatedAt = detail.CreatedAt,
+                    FinishedAt = detail.FinishedAt,
+                    LineCount = detail.LineCount,
+                    DiffCount = detail.DiffCount,
+                });
+            }
+
+            return result;
+        }
+
+        /// <summary>盘点单详情（含明细）。不存在时返回 null。</summary>
+        public async Task<AssetInventoryDto?> GetInventoryAsync(Guid accountSetId, Guid id, CancellationToken cancellationToken = default)
+        {
+            var inventory = await _assetRepository.GetInventoryForUpdateAsync(accountSetId, id, cancellationToken);
+            return inventory is null ? null : ToInventoryDto(inventory);
+        }
+
+        /// <summary>录入实盘结果（正常 / 盘亏 / 未盘）；盘盈候选行请用「新增盘盈资产」。</summary>
+        public async Task<AssetInventoryDto> UpdateInventoryLineAsync(Guid accountSetId, Guid inventoryId, Guid lineId, UpdateInventoryLineRequest request, CancellationToken cancellationToken = default)
+        {
+            var inventory = await _assetRepository.GetInventoryForUpdateAsync(accountSetId, inventoryId, cancellationToken)
+                            ?? throw new FixedAssetException("盘点单不存在。");
+            if (inventory.Status == InventoryStatus.Finished)
+            {
+                throw new FixedAssetException("盘点单已完成，不能再修改。");
+            }
+
+            var line = inventory.Lines.FirstOrDefault(l => l.Id == lineId)
+                       ?? throw new FixedAssetException("盘点明细不存在。");
+            try
+            {
+                line.Record((InventoryResult)request.Result, request.Note);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new FixedAssetException(ex.Message);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new FixedAssetException(ex.Message);
+            }
+
+            await _assetRepository.SaveChangesAsync(cancellationToken);
+            return ToInventoryDto(inventory);
+        }
+
+        /// <summary>登记盘盈候选行（实物有、账上无）：先挂差异清单，处理成功后回填新卡片。</summary>
+        public async Task<AssetInventoryDto> AddInventoryGainAsync(Guid accountSetId, Guid inventoryId, AddInventoryGainCandidateRequest request, CancellationToken cancellationToken = default)
+        {
+            var inventory = await _assetRepository.GetInventoryForUpdateAsync(accountSetId, inventoryId, cancellationToken)
+                            ?? throw new FixedAssetException("盘点单不存在。");
+            if (inventory.Status == InventoryStatus.Finished)
+            {
+                throw new FixedAssetException("盘点单已完成，不能再修改。");
+            }
+
+            var line = new AssetInventoryLine(
+                Guid.NewGuid(),
+                inventory.Id,
+                accountSetId,
+                assetId: null,
+                code: null,
+                name: request.Name,
+                model: request.Model,
+                dept: request.Dept,
+                location: request.Location,
+                bookStatusText: "账外");
+            try
+            {
+                inventory.AddLine(line);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new FixedAssetException(ex.Message);
+            }
+
+            await _assetRepository.SaveChangesAsync(cancellationToken);
+            return ToInventoryDto(inventory);
+        }
+
+        /// <summary>删除盘点单（仅盘点中允许；明细随主单级联删除）。</summary>
+        public async Task<bool> DeleteInventoryAsync(Guid accountSetId, Guid id, CancellationToken cancellationToken = default)
+        {
+            var inventory = await _assetRepository.GetInventoryForUpdateAsync(accountSetId, id, cancellationToken);
+            if (inventory is null)
+            {
+                return false;
+            }
+
+            if (inventory.Status == InventoryStatus.Finished)
+            {
+                throw new FixedAssetException("盘点单已完成，不可删除。");
+            }
+
+            _assetRepository.RemoveInventory(inventory);
+            await _assetRepository.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+
+        /// <summary>完成盘点：全部差异须已处理；置为已完成并落完成时间。</summary>
+        public async Task<AssetInventoryDto> FinishInventoryAsync(Guid accountSetId, Guid id, CancellationToken cancellationToken = default)
+        {
+            var inventory = await _assetRepository.GetInventoryForUpdateAsync(accountSetId, id, cancellationToken)
+                            ?? throw new FixedAssetException("盘点单不存在。");
+            try
+            {
+                inventory.Finish();
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new FixedAssetException(ex.Message);
+            }
+
+            await _assetRepository.SaveChangesAsync(cancellationToken);
+            return ToInventoryDto(inventory);
+        }
+
+        /// <summary>处理盘点差异：盘亏按指定日期清理卡片（写清理变更），盘盈按指定类别 / 原值建卡（写新增变更）；
+        /// 逐行处理，已结账期间拒绝；单项失败不影响已成功的行，返回处理数与逐项原因。</summary>
+        public async Task<InventoryProcessResultDto> ProcessInventoryDiffsAsync(Guid accountSetId, Guid inventoryId, ProcessInventoryDiffRequest request, CancellationToken cancellationToken = default)
+        {
+            var inventory = await _assetRepository.GetInventoryForUpdateAsync(accountSetId, inventoryId, cancellationToken)
+                            ?? throw new FixedAssetException("盘点单不存在。");
+            if (inventory.Status == InventoryStatus.Finished)
+            {
+                throw new FixedAssetException("盘点单已完成，不能再处理差异。");
+            }
+
+            var lineIds = request.LineIds?.Distinct().ToList() ?? [];
+            if (lineIds.Count == 0)
+            {
+                throw new FixedAssetException("请先选择要处理的差异行。");
+            }
+
+            var handled = 0;
+            var messages = new List<string>();
+            foreach (var lineId in lineIds)
+            {
+                var line = inventory.Lines.FirstOrDefault(l => l.Id == lineId);
+                if (line is null)
+                {
+                    messages.Add("盘点明细不存在，已跳过。");
+                    continue;
+                }
+
+                if (line.Processed)
+                {
+                    messages.Add($"{line.Name}：差异已处理。");
+                    continue;
+                }
+
+                try
+                {
+                    switch (line.Result)
+                    {
+                        case InventoryResult.Loss:
+                        {
+                            if (line.AssetId is not { } assetId)
+                            {
+                                messages.Add($"{line.Name}：盘亏行缺少账面卡片。");
+                                continue;
+                            }
+
+                            var clearedDate = request.ClearedDate ?? PeriodEndDate(inventory.Period);
+                            await EnsurePeriodOpenAsync(accountSetId, PeriodOf(clearedDate), "盘亏清理", cancellationToken);
+                            var asset = await _assetRepository.GetAssetForUpdateAsync(accountSetId, assetId, cancellationToken);
+                            if (asset is null || asset.Status == FixedAssetStatus.Cleared)
+                            {
+                                messages.Add($"{line.Name}：账面卡片已不存在或已清理。");
+                                continue;
+                            }
+
+                            asset.Clear(clearedDate);
+                            var change = new FixedAssetChange(
+                                Guid.NewGuid(), accountSetId, asset.Id, FixedAssetChangeKind.Clearing,
+                                "盘点在账", "盘亏清理", PeriodOf(clearedDate));
+                            await _assetRepository.AddChangeAsync(change, cancellationToken);
+                            line.MarkProcessed(newAssetId: null, change.Id);
+                            handled++;
+                            break;
+                        }
+
+                        case InventoryResult.Gain:
+                        {
+                            if (request.CategoryId is not { } categoryId || categoryId == Guid.Empty)
+                            {
+                                throw new FixedAssetException("盘盈建卡请先选择入账资产类别。");
+                            }
+
+                            if (request.OriginValue is not { } originValue || originValue <= 0m)
+                            {
+                                throw new FixedAssetException("盘盈建卡请填写入账原值（须大于零）。");
+                            }
+
+                            var category = await _assetRepository.GetCategoryByIdAsync(accountSetId, categoryId, cancellationToken)
+                                           ?? throw new FixedAssetException("资产类别不存在。");
+                            var startDate = new DateOnly(inventory.Period / 100, inventory.Period % 100, 1);
+                            var code = await GenerateAssetCodeAsync(accountSetId, category, cancellationToken);
+                            var asset = FixedAsset.Create(accountSetId, code, category.Id, line.Name, line.Model, line.Dept, startDate, originValue);
+                            asset.Update(code, category.Id, line.Name, line.Model, line.Dept, startDate, originValue, line.Location);
+                            await _assetRepository.AddAssetAsync(asset, cancellationToken);
+                            var change = new FixedAssetChange(
+                                Guid.NewGuid(), accountSetId, asset.Id, FixedAssetChangeKind.Add,
+                                originValue.ToString("0.00"), originValue.ToString("0.00"),
+                                PeriodOf(startDate), originValue);
+                            await _assetRepository.AddChangeAsync(change, cancellationToken);
+                            line.MarkProcessed(asset.Id, change.Id);
+                            handled++;
+                            break;
+                        }
+
+                        default:
+                            messages.Add($"{line.Name}：该行不是盘盈 / 盘亏差异，无需处理。");
+                            break;
+                    }
+                }
+                catch (FixedAssetException ex)
+                {
+                    messages.Add(ex.Message);
+                }
+                catch (ArgumentException ex)
+                {
+                    messages.Add($"{line.Name}：{ex.Message}");
+                }
+                catch (InvalidOperationException ex)
+                {
+                    messages.Add($"{line.Name}：{ex.Message}");
+                }
+            }
+
+            if (handled > 0)
+            {
+                await _assetRepository.SaveChangesAsync(cancellationToken);
+            }
+
+            return new InventoryProcessResultDto { Handled = handled, Messages = messages };
+        }
+
+        private static AssetInventoryDto ToInventoryDto(AssetInventory inventory) => new()
+        {
+            Id = inventory.Id,
+            Title = inventory.Title,
+            Period = inventory.Period,
+            Status = (int)inventory.Status,
+            StatusText = inventory.Status == InventoryStatus.Finished ? "已完成" : "盘点中",
+            Initiator = inventory.Initiator,
+            Remark = inventory.Remark,
+            DeptFilter = inventory.DeptFilter,
+            LocationFilter = inventory.LocationFilter,
+            CreatedAt = inventory.CreatedAt,
+            FinishedAt = inventory.FinishedAt,
+            LineCount = inventory.Lines.Count,
+            DiffCount = inventory.Lines.Count(l => l.Result is InventoryResult.Loss or InventoryResult.Gain && !l.Processed),
+            Lines = inventory.Lines.Select(l => new AssetInventoryLineDto
+            {
+                Id = l.Id,
+                AssetId = l.AssetId,
+                Code = l.Code,
+                Name = l.Name,
+                Model = l.Model,
+                Dept = l.Dept,
+                Location = l.Location,
+                BookStatusText = l.BookStatusText,
+                Result = (int)l.Result,
+                ResultText = l.Result switch
+                {
+                    InventoryResult.Found => "正常",
+                    InventoryResult.Loss => "盘亏",
+                    InventoryResult.Gain => "盘盈",
+                    _ => "未盘",
+                },
+                Note = l.Note,
+                Processed = l.Processed,
+            }).ToList(),
+        };
 
         private static FixedAssetCategory BuildCategory(Guid accountSetId, SaveFixedAssetCategoryRequest request)
         {
@@ -1797,7 +2837,8 @@ namespace YunCai.Modules.FixedAssets.Application
 
         private async Task<IReadOnlyDictionary<Guid, Account>> LoadAccountsByIdAsync(Guid accountSetId, CancellationToken cancellationToken)
         {
-            var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
+            // 必须带科目设置加载：折旧凭证按部门 / 项目归集时要读 AssistTypes 判断能否挂辅助核算。
+            var accounts = await _accountRepository.GetAllWithSettingsAsync(accountSetId, cancellationToken);
             return accounts.ToDictionary(a => a.Id, a => a);
         }
     }

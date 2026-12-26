@@ -48,6 +48,12 @@ export interface FixedAssetDto {
      * @type {string}
      * @memberof FixedAssetDto
      */
+    categoryCode?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof FixedAssetDto
+     */
     attrText?: string;
     /**
      * 
@@ -67,6 +73,18 @@ export interface FixedAssetDto {
      * @memberof FixedAssetDto
      */
     dept?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof FixedAssetDto
+     */
+    location?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof FixedAssetDto
+     */
+    manager?: string | null;
     /**
      * 
      * @type {Date}
@@ -115,6 +133,54 @@ export interface FixedAssetDto {
      * @memberof FixedAssetDto
      */
     isInitial?: boolean;
+    /**
+     * 
+     * @type {number}
+     * @memberof FixedAssetDto
+     */
+    method?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof FixedAssetDto
+     */
+    methodText?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof FixedAssetDto
+     */
+    months?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof FixedAssetDto
+     */
+    residualRate?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof FixedAssetDto
+     */
+    totalWorkload?: number | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof FixedAssetDto
+     */
+    workload?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof FixedAssetDto
+     */
+    deptAssistItemId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof FixedAssetDto
+     */
+    projectAssistItemId?: string | null;
 }
 
 /**
@@ -138,10 +204,13 @@ export function FixedAssetDtoFromJSONTyped(json: any, ignoreDiscriminator: boole
         'code': json['code'] == null ? undefined : json['code'],
         'categoryId': json['categoryId'] == null ? undefined : json['categoryId'],
         'categoryName': json['categoryName'] == null ? undefined : json['categoryName'],
+        'categoryCode': json['categoryCode'] == null ? undefined : json['categoryCode'],
         'attrText': json['attrText'] == null ? undefined : json['attrText'],
         'name': json['name'] == null ? undefined : json['name'],
         'model': json['model'] == null ? undefined : json['model'],
         'dept': json['dept'] == null ? undefined : json['dept'],
+        'location': json['location'] == null ? undefined : json['location'],
+        'manager': json['manager'] == null ? undefined : json['manager'],
         'startDate': json['startDate'] == null ? undefined : (new Date(json['startDate'])),
         'originValue': json['originValue'] == null ? undefined : json['originValue'],
         'accumulatedDepreciation': json['accumulatedDepreciation'] == null ? undefined : json['accumulatedDepreciation'],
@@ -150,6 +219,14 @@ export function FixedAssetDtoFromJSONTyped(json: any, ignoreDiscriminator: boole
         'statusText': json['statusText'] == null ? undefined : json['statusText'],
         'clearedDate': json['clearedDate'] == null ? undefined : (new Date(json['clearedDate'])),
         'isInitial': json['isInitial'] == null ? undefined : json['isInitial'],
+        'method': json['method'] == null ? undefined : json['method'],
+        'methodText': json['methodText'] == null ? undefined : json['methodText'],
+        'months': json['months'] == null ? undefined : json['months'],
+        'residualRate': json['residualRate'] == null ? undefined : json['residualRate'],
+        'totalWorkload': json['totalWorkload'] == null ? undefined : json['totalWorkload'],
+        'workload': json['workload'] == null ? undefined : json['workload'],
+        'deptAssistItemId': json['deptAssistItemId'] == null ? undefined : json['deptAssistItemId'],
+        'projectAssistItemId': json['projectAssistItemId'] == null ? undefined : json['projectAssistItemId'],
     };
 }
 
@@ -168,10 +245,13 @@ export function FixedAssetDtoToJSONTyped(value?: FixedAssetDto | null, ignoreDis
         'code': value['code'],
         'categoryId': value['categoryId'],
         'categoryName': value['categoryName'],
+        'categoryCode': value['categoryCode'],
         'attrText': value['attrText'],
         'name': value['name'],
         'model': value['model'],
         'dept': value['dept'],
+        'location': value['location'],
+        'manager': value['manager'],
         'startDate': value['startDate'] == null ? value['startDate'] : value['startDate'].toISOString().substring(0,10),
         'originValue': value['originValue'],
         'accumulatedDepreciation': value['accumulatedDepreciation'],
@@ -180,6 +260,14 @@ export function FixedAssetDtoToJSONTyped(value?: FixedAssetDto | null, ignoreDis
         'statusText': value['statusText'],
         'clearedDate': value['clearedDate'] == null ? value['clearedDate'] : value['clearedDate'].toISOString().substring(0,10),
         'isInitial': value['isInitial'],
+        'method': value['method'],
+        'methodText': value['methodText'],
+        'months': value['months'],
+        'residualRate': value['residualRate'],
+        'totalWorkload': value['totalWorkload'],
+        'workload': value['workload'],
+        'deptAssistItemId': value['deptAssistItemId'],
+        'projectAssistItemId': value['projectAssistItemId'],
     };
 }
 
