@@ -355,7 +355,8 @@ export async function driveInvoicePage(
     const necessary = ['kprq', 'fplxmc', 'hjse', ...(direction === 1 ? ['xsfnsrsbh', 'gmfmc'] : ['gmfnsrsbh', 'xsfmc'])]
     if (Object.values(indices).some((columns) => columns.length > 1) ||
         necessary.some((key) => !indices[key].length) || (!indices.hjje.length && !indices.jshj.length)) {
-      return { ok: false, error: '税局发票表缺少唯一可核对的日期、票种、购销方或金额税额列。' }
+      const found = headers.map(normalized).filter(Boolean).slice(0, 16).join('/')
+      return { ok: false, error: '税局发票表缺少唯一可核对的日期、票种、购销方或金额税额列（表头：' + (found || '无') + '）。' }
     }
     const rows: Record<string, string>[] = []
     for (const row of bodyRows) {
