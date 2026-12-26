@@ -2433,14 +2433,15 @@ export default function VoucherSheet({
                                 )}
                             </Button>
                             {remarkOpen ? (
-                                <Input
+                                <Input.TextArea
                                     autoFocus
                                     value={remark}
                                     placeholder="凭证备注"
                                     maxLength={255}
+                                    autoSize={{ minRows: 1, maxRows: 6 }}
                                     onChange={(e) => setRemark(e.target.value)}
                                     onBlur={() => setRemarkOpen(!remark.trim() ? false : true)}
-                                    style={{ width: 200 }}
+                                    style={{ width: 320, verticalAlign: "middle" }}
                                 />
                             ) : (
                                 <Button
