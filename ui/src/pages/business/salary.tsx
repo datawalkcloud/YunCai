@@ -3,11 +3,12 @@
  * 工资管理、员工信息、工资统计表、五险一金设置。
  * 视觉遵循全站云财蓝：主色 #273cf3、直角卡片、白卡 + slate 灰阶文字。
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Alert, Drawer, Dropdown, Radio, Segmented } from "antd";
 import { InfoCircleIcon, SettingIcon } from "tdesign-icons-react";
 
 import { HelpTip } from "@/components/page/help-tip";
+import { ImportDialog } from "@/components/import-dialog";
 
 import { ICON_STYLE, PILL, FORM_CONTROL_W, FORM_LABEL_W } from "@/components/page/styles";
 import { useAuth } from "@/auth/AuthContext";
@@ -1225,7 +1226,7 @@ export function SalaryManage() {
         companyPart: "",
     });
     const { employees } = useEmployeeAndInsurance();
-    const fileRef = useRef<HTMLInputElement | null>(null);
+    const [importOpen, setImportOpen] = useState(false);
     /** 显示所有信息：补出计提凭证与发放凭证两列。 */
     const [showAll, setShowAll] = useState(false);
     // 工资表快捷操作：勾选删除 + 清空 / 复制上月 / 生成零工资 / 减除费用扣除确认。
@@ -1490,7 +1491,7 @@ export function SalaryManage() {
                                 title="按当期工资表以累计预扣法计算个税，并推送到电子税务局的个税申报表；需要税局登录态与申报接口，当前尚未接入。"
                             />
                         </span>
-                        <Btn dropdown onClick={() => fileRef.current?.click()} title="从 .xlsx 导入工资表（按员工编号匹配）">
+                        <Btn onClick={() => setImportOpen(true)} title="从 .xlsx 导入工资表（按员工编号匹配）">
                             导入
                         </Btn>
                         <WipBtn title="发送工资条需短信 / 邮件通道，暂未实现">发送工资条</WipBtn>
@@ -1502,7 +1503,6 @@ export function SalaryManage() {
                             menu={{
                                 items: [
                                     { key: "export", label: "导出工资表" },
-                                    { key: "template", label: "下载导入模板" },
                                     { type: "divider" },
                                     {
                                         key: "delete",
@@ -1517,7 +1517,6 @@ export function SalaryManage() {
                                 ],
                                 onClick: ({ key }) => {
                                     if (key === "export") void exportBills();
-                                    else if (key === "template") void downloadBillTemplate();
                                     else if (key === "delete") {
                                         if (selected.length === 0) {
                                             setToast("请先勾选要删除的工资单");
@@ -1574,19 +1573,18 @@ export function SalaryManage() {
                 />
             </div>
             <Pager total={list.length} />
-            <input
-                ref={fileRef}
-                type="file"
-                accept=".xlsx"
-                className="hidden"
-                onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (file) {
+            {importOpen && (
+                <ImportDialog
+                    title="导入工资表"
+                    description={`按员工编号匹配：当期已有工资单则更新，不存在则新增（导入到 ${periodLabel(period)}）。模板列与「导出」一致，可导出后修改再导回。`}
+                    onDownloadTemplate={() => void downloadBillTemplate()}
+                    onImport={(file) => {
+                        setImportOpen(false);
                         void importBills(file);
-                    }
-                }}
-            />
+                    }}
+                    onClose={() => setImportOpen(false)}
+                />
+            )}
             {confirming && (
                 <ConfirmDialog
                     title={QUICK_ACTION_META[confirming].title}
@@ -1713,13 +1711,11 @@ export function SalaryEmployee() {
             cancelled = true;
         };
     }, []);
-    const empFileRef = useRef<HTMLInputElement | null>(null);
     /** 员工导入弹窗：mode=tax 走「税局人员信息采集表导入」，template 走原「系统模板导入」。 */
     const [importOpen, setImportOpen] = useState(false);
     const [importMode, setImportMode] = useState<"tax" | "template">("tax");
     /** 对应弹窗「导入相同姓名和身份证号的人员时是否更新已有人员」：否=只新增不动已有（仅税局表模式生效）。 */
     const [taxUpdateExisting, setTaxUpdateExisting] = useState(true);
-    const [pendingFile, setPendingFile] = useState<File | null>(null);
     const [importBusy, setImportBusy] = useState(false);
     /** 列表筛选：部门为空表示不限，status 为空表示不限，active 在职，disabled 已停用。 */
     const [deptFilter, setDeptFilter] = useState("");
@@ -1752,12 +1748,8 @@ export function SalaryEmployee() {
     };
 
     /** 弹窗「导入」：按当前模式打到对应端点。税局表走 import-tax-table（带 updateExisting），模板走 import。 */
-    const submitImport = async () => {
+    const submitImport = async (file: File) => {
         if (!token || !accountSetId) {
-            return;
-        }
-        if (!pendingFile) {
-            showWarn("请先选择要导入的文件。");
             return;
         }
         setImportBusy(true);
@@ -1765,14 +1757,13 @@ export function SalaryEmployee() {
             const url = importMode === "tax"
                 ? `${empBase}/employees/import-tax-table?updateExisting=${taxUpdateExisting}`
                 : `${empBase}/employees/import`;
-            const { data: result, error } = await uploadFile<EmployeeImportResultDto>(url, token, pendingFile);
+            const { data: result, error } = await uploadFile<EmployeeImportResultDto>(url, token, file);
             if (error) {
                 showWarn(error);
                 return;
             }
             setImportResult(result ?? null);
             setImportOpen(false);
-            setPendingFile(null);
             await data.reload();
         } finally {
             setImportBusy(false);
@@ -1968,28 +1959,15 @@ export function SalaryEmployee() {
                     <>
                         <CheckBox label="显示所有信息" checked={showAll} onChange={setShowAll} />
                         <Btn variant="primary" onClick={() => setDrawer("new")}>增加员工</Btn>
-                        <Btn dropdown onClick={() => setImportOpen(true)} title="导入员工：支持税局人员信息采集表 / 系统模板">
+                        <Btn onClick={() => setImportOpen(true)} title="导入员工：支持税局人员信息采集表 / 系统模板">
                             导入
                         </Btn>
                         <ExportBtn onClick={() => void exportEmployees()} title="导出员工名册为 .xlsx">
                             导出
                         </ExportBtn>
-                        <Dropdown
-                            trigger={["click"]}
-                            menu={{
-                                items: [
-                                    { key: "delete", label: `批量删除（已选 ${selected.size} 人）`, disabled: selected.size === 0 },
-                                    { key: "template", label: "下载导入模板" },
-                                ],
-                                onClick: ({ key }) => void (key === "delete" ? bulkDelete() : downloadTemplate()),
-                            }}
-                        >
-                            <span>
-                                <Btn dropdown title="批量删除 / 下载导入模板">
-                                    批量操作
-                                </Btn>
-                            </span>
-                        </Dropdown>
+                        <Btn disabled={selected.size === 0} onClick={() => void bulkDelete()} title="删除勾选的员工">
+                            批量删除
+                        </Btn>
                         <span className="cursor-pointer" onClick={() => void data.reload()} title="刷新">
                             <RefreshIcon />
                         </span>
@@ -2034,82 +2012,50 @@ export function SalaryEmployee() {
                 }}
             />
             {toast && <Toast text={toast} type={toastType} onClose={() => setToast(null)} />}
-            <input
-                ref={empFileRef}
-                type="file"
-                accept=".xls,.xlsx"
-                className="hidden"
-                onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (file) {
-                        setPendingFile(file);
-                    }
-                }}
-            />
             {importOpen && (
-                <Dialog
+                <ImportDialog
                     title="导入人员信息"
-                    width={560}
-                    onClose={() => { setImportOpen(false); setPendingFile(null); }}
-                    footer={
-                        <div className="flex justify-end gap-2">
-                            <Btn onClick={() => { setImportOpen(false); setPendingFile(null); }}>取消</Btn>
-                            <Btn variant="primary" disabled={importBusy || !pendingFile} onClick={() => void submitImport()}>
-                                {importBusy ? "导入中…" : "导入"}
-                            </Btn>
-                        </div>
-                    }
-                >
-                    <div className="space-y-4 px-1 py-1 text-[13px]">
-                        <div>
-                            <div className="mb-1 font-medium">选择导入方式：</div>
-                            <Radio.Group
-                                value={importMode}
-                                onChange={(e) => setImportMode(e.target.value as "tax" | "template")}
-                            >
-                                <div className="space-y-1">
-                                    <Radio value="tax">
-                                        税局人员信息采集表导入
-                                        <span className="ml-1 text-[12px] text-(--muted-foreground)">
-                                            （从自然人电子税务局（扣缴端/Web端）下载或导出的人员信息表直接导入）
-                                        </span>
-                                    </Radio>
-                                    <Radio value="template">
-                                        系统模板导入
-                                        <span
-                                            className="ml-2 text-(--brand) cursor-pointer"
-                                            onClick={(ev) => { ev.preventDefault(); void downloadTemplate(); }}
-                                        >
-                                            点击下载模板
-                                        </span>
-                                    </Radio>
-                                </div>
-                            </Radio.Group>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <span className="font-medium">选择导入文件：</span>
-                            <span className="text-(--brand) cursor-pointer" onClick={() => empFileRef.current?.click()}>
-                                选择文件
-                            </span>
-                            <span className="text-[12px] text-(--muted-foreground)">
-                                {pendingFile ? pendingFile.name : "未选择（.xlsx）"}
-                            </span>
-                        </div>
-                        {importMode === "tax" && (
-                            <div className="flex items-center gap-3">
-                                <span className="font-medium">导入相同姓名和身份证号的人员时，是否更新已有人员的信息：</span>
+                    description="支持从自然人电子税务局（扣缴端/Web端）导出的人员信息采集表，或按系统模板整理后导入。"
+                    accept=".xls,.xlsx"
+                    acceptHint="支持 .xls / .xlsx"
+                    busy={importBusy}
+                    onDownloadTemplate={() => void downloadTemplate()}
+                    onImport={(file) => void submitImport(file)}
+                    onClose={() => setImportOpen(false)}
+                    extra={
+                        <div className="flex flex-col gap-3 text-[13px]">
+                            <div>
+                                <div className="mb-1 font-medium">选择导入方式：</div>
                                 <Radio.Group
-                                    value={taxUpdateExisting ? "yes" : "no"}
-                                    onChange={(e) => setTaxUpdateExisting(e.target.value === "yes")}
+                                    value={importMode}
+                                    onChange={(e) => setImportMode(e.target.value as "tax" | "template")}
                                 >
-                                    <Radio value="yes">是</Radio>
-                                    <Radio value="no">否</Radio>
+                                    <div className="space-y-1">
+                                        <Radio value="tax">
+                                            税局人员信息采集表导入
+                                            <span className="ml-1 text-[12px] text-(--muted-foreground)">
+                                                （从自然人电子税务局（扣缴端/Web端）下载或导出的人员信息表直接导入）
+                                            </span>
+                                        </Radio>
+                                        <Radio value="template">系统模板导入</Radio>
+                                    </div>
                                 </Radio.Group>
                             </div>
-                        )}
-                    </div>
-                </Dialog>
+                            {importMode === "tax" && (
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-medium">导入相同姓名和身份证号的人员时，是否更新已有人员的信息：</span>
+                                    <Radio.Group
+                                        value={taxUpdateExisting ? "yes" : "no"}
+                                        onChange={(e) => setTaxUpdateExisting(e.target.value === "yes")}
+                                    >
+                                        <Radio value="yes">是</Radio>
+                                        <Radio value="no">否</Radio>
+                                    </Radio.Group>
+                                </div>
+                            )}
+                        </div>
+                    }
+                />
             )}
             {importResult && (
                 <Dialog

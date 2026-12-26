@@ -31,6 +31,7 @@ import { printPdf } from "@/lib/print-pdf"
 import { fmtMoney, toISODate } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { useConfirm } from "@/hooks/useConfirm"
+import { ImportDialog } from "@/components/import-dialog"
 
 /** 每页条数候选，与账页页脚的分页器一致。 */
 const PAGE_SIZE_OPTIONS = [20, 50, 100]
@@ -101,7 +102,6 @@ export default function TransferPage() {
 
     // 导入
     const [importOpen, setImportOpen] = useState(false)
-    const [importFile, setImportFile] = useState<File | null>(null)
     const [importing, setImporting] = useState(false)
 
     const loadTransfers = useCallback(async () => {
@@ -343,15 +343,14 @@ export default function TransferPage() {
         }
     }
 
-    async function submitImport() {
-        if (!importFile || importing) {
-            setError("请先选择要导入的文件。")
+    async function submitImport(file: File) {
+        if (importing) {
             return
         }
         setImporting(true)
         try {
             const form = new FormData()
-            form.append("file", importFile)
+            form.append("file", file)
             const res = await fetch(`/api/accountsets/${accountSetId}/transfers/import`, {
                 method: "POST",
                 headers: token ? { Authorization: `Bearer ${token}` } : undefined,
@@ -362,7 +361,6 @@ export default function TransferPage() {
                 throw new Error(payload?.message ?? "导入失败，请重试。")
             }
             setImportOpen(false)
-            setImportFile(null)
             // 导入转账的日期取自文件，可能落在当前期间之外；列表按期间过滤，
             // 不切期间会「导入成功却看不到」。把期间扩到数据所在月份范围。
             if (!showAll && (payload?.imported ?? 0) > 0 && payload?.firstDate && payload?.lastDate) {
@@ -740,51 +738,20 @@ export default function TransferPage() {
             </Card>
 
             {/* 导入内部转账 */}
-            <Modal
-                open={importOpen}
-                title="导入内部转账"
-                width={560}
-                onCancel={() => {
-                    setImportOpen(false)
-                    setImportFile(null)
-                }}
-                onOk={() => void submitImport()}
-                okText="导入"
-                cancelText="取消"
-                confirmLoading={importing}
-            >
-                <div className="flex flex-col gap-3 py-1 text-[13px] text-(--foreground)">
-                    <span>1.选择以下任意一种方式导入内部转账</span>
-                    <div className="ps-3 text-[12.5px] leading-6 text-(--muted-foreground)">
-                        <div>(1) 在内部转账列表导出所需数据，确认后直接导入</div>
-                        <div>
-                            (2) 下载模板，按照模板格式进行数据整理再导入
-                            <Button
-                                type="link"
-                                                               onClick={() =>
-                                    void downloadFile(
-                                        `/accountsets/${accountSetId}/transfers/import/template`,
-                                        "内部转账导入模板.xlsx",
-                                    )
-                                }
-                            >
-                                下载模板
-                            </Button>
-                        </div>
-                    </div>
-                    <span>2.选择文件导入</span>
-                    <label className="flex h-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-(--border) bg-(--muted) text-[12.5px] text-(--muted-foreground) hover:border-(--brand)">
-                        <input
-                            type="file"
-                            accept=".xls,.xlsx"
-                            className="hidden"
-                            onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
-                        />
-                        <span className="text-[13px] text-(--brand)">{importFile ? importFile.name : "点击选择文件"}</span>
-                        <span>支持 .xls / .xlsx，表头需含 日期 / 转出账户 / 转入账户 / 金额</span>
-                    </label>
-                </div>
-            </Modal>
+            {importOpen && (
+                <ImportDialog
+                    title="导入内部转账"
+                    description="可在内部转账列表导出后直接导入，或下载模板按模板格式整理后再导入。"
+                    accept=".xls,.xlsx"
+                    acceptHint="支持 .xls / .xlsx，表头需含 日期 / 转出账户 / 转入账户 / 金额"
+                    busy={importing}
+                    onDownloadTemplate={() =>
+                        void downloadFile(`/accountsets/${accountSetId}/transfers/import/template`, "内部转账导入模板.xlsx")
+                    }
+                    onImport={(file) => void submitImport(file)}
+                    onClose={() => setImportOpen(false)}
+                />
+            )}
 
             {/* 编辑转账 */}
             <Modal

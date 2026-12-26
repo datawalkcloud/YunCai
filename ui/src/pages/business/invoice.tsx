@@ -13,6 +13,7 @@ import { Alert, DatePicker, Dropdown, Form, Input, Modal, InputNumber, Select as
 import dayjs from "dayjs";
 
 import { HelpTip } from "@/components/page/help-tip";
+import { ImportDialog } from "@/components/import-dialog";
 import { PageHeader } from "@/components/page/page-header";
 import { type PillTone, FORM_CONTROL_W, FORM_LABEL_W } from "@/components/page/styles";
 import {
@@ -195,7 +196,6 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     const voucherPreviewReq = useRef<AbortController | null>(null);
     const [showImport, setShowImport] = useState(false);
     const [showRecognition, setShowRecognition] = useState(false);
-    const [importFile, setImportFile] = useState<File | null>(null);
     /** 显示所有信息：在标准列之外展开全部商品行与商品行数。 */
     const [showAll, setShowAll] = useState(false);
     const [importResult, setImportResult] = useState<InvoiceImportResult | null>(null);
@@ -246,7 +246,6 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     const [offsetSuggestions, setOffsetSuggestions] = useState<OffsetSuggestion[]>([]);
     const [showOffset, setShowOffset] = useState(false);
     const [offsetBusy, setOffsetBusy] = useState(false);
-    const importInputRef = useRef<HTMLInputElement>(null);
 
     const toggleSel = (id: string) =>
         setSelected((prev) => {
@@ -377,15 +376,14 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
     };
 
     /** 导入发票：选中的 .xls/.xlsx 走批量导入端点，按发票号码聚合明细行。 */
-    const submitImport = async () => {
-        if (!token || !accountSetId || !importFile) {
-            setAddToast("请选择要导入的 .xls/.xlsx 文件");
+    const submitImport = async (file: File) => {
+        if (!token || !accountSetId) {
             return;
         }
         setBusy(true);
         try {
             const body = new FormData();
-            body.append("file", importFile);
+            body.append("file", file);
             const res = await fetch(
                 `/api/accountsets/${accountSetId}/invoices/import?direction=${kind === "sales" ? 1 : 2}`,
                 { method: "POST", headers: { Authorization: `Bearer ${token}` }, body },
@@ -396,7 +394,6 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
             }
             const result = (await res.json()) as InvoiceImportResult;
             setImportResult(result);
-            setImportFile(null);
             setShowImport(false);
             // 导入的发票（或与库中重复的发票）开票日期取自文件/库，可能落在当前期间之外；
             // 列表按期间过滤，不切期间会出现「导入成功/已存在却看不到」。
@@ -1010,40 +1007,16 @@ function InvoiceListPage({ kind }: { kind: "sales" | "purchase" }) {
                 onImported={() => void data.reload()}
             />
             {showImport && (
-                <Dialog
+                <ImportDialog
                     title={kind === "sales" ? "导入销项发票" : "导入进项发票"}
+                    description="支持 .xlsx 与本系统/税局导出的 .xls（同一发票号码的多行商品会合并为一张发票的多条明细；「合计」行自动忽略）。已存在的发票号会被跳过。"
+                    accept=".xls,.xlsx"
+                    acceptHint="支持 .xls / .xlsx"
+                    busy={busy}
+                    onDownloadTemplate={() => void downloadTemplate()}
+                    onImport={(file) => void submitImport(file)}
                     onClose={() => setShowImport(false)}
-                    footer={
-                        <div className="flex justify-center gap-3">
-                            <Btn variant="primary" onClick={() => void submitImport()}>
-                                导入
-                            </Btn>
-                            <Btn onClick={() => setShowImport(false)}>取消</Btn>
-                        </div>
-                    }
-                >
-                    <div className="flex flex-col gap-3 px-1 text-[13px] text-(--foreground)">
-                        <HintBox>
-                            支持 .xlsx 与本系统/税局导出的 .xls（同一发票号码的多行商品会合并为一张发票的多条明细；「合计」行自动忽略）。已存在的发票号会被跳过。
-                        </HintBox>
-                        <div className="flex items-center gap-3">
-                            <span className={`${FORM_LABEL_W} text-right`}>选择文件：</span>
-                            <input
-                                ref={importInputRef}
-                                type="file"
-                                accept=".xls,.xlsx"
-                                className="hidden"
-                                onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
-                            />
-                            <Btn onClick={() => importInputRef.current?.click()}>选择文件</Btn>
-                            <span className="text-[12px] text-(--muted-foreground)">{importFile ? importFile.name : "未选择文件"}</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <span className={`${FORM_LABEL_W} text-right`} />
-                            <LinkAction onClick={() => void downloadTemplate()}>下载导入模板</LinkAction>
-                        </div>
-                    </div>
-                </Dialog>
+                />
             )}
             {/* 关联凭证下钻：整张凭证抽屉，账页同款组件 */}
             <VoucherDetailSheet
@@ -1463,7 +1436,7 @@ export function ExpenseBill() {
     const [voucherForm, setVoucherForm] = useState({ expense: "", counter: "", tax: "", word: "记" });
     const [importResult, setImportResult] = useState<ExpenseImportResultDto | null>(null);
     const [confirmDelete, setConfirmDelete] = useState<{ ids: string[]; label: string } | null>(null);
-    const importRef = useRef<HTMLInputElement>(null);
+    const [importOpen, setImportOpen] = useState(false);
 
     const stepPeriod = (delta: number) => setUserPeriod(shiftPeriod(period, delta));
 
@@ -1771,7 +1744,7 @@ export function ExpenseBill() {
                 right={
                     <>
                         <Btn variant="primary" dropdown onClick={() => openEdit()}>新增</Btn>
-                        <Btn dropdown title="从 .xlsx 导入费用单据（按单据编号更新已存在单据）" onClick={() => importRef.current?.click()}>
+                        <Btn title="从 .xlsx 导入费用单据（按单据编号更新已存在单据）" onClick={() => setImportOpen(true)}>
                             导入
                         </Btn>
                         <ExportBtn disabled={busy} title="导出全部费用单据为 .xlsx" onClick={() => void exportBills()}>
@@ -1793,19 +1766,6 @@ export function ExpenseBill() {
                         <RefreshIcon onClick={() => void reload()} />
                     </>
                 }
-            />
-            <input
-                ref={importRef}
-                type="file"
-                accept=".xlsx"
-                className="hidden"
-                onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (file) {
-                        void submitImport(file);
-                    }
-                }}
             />
             <div className="flex-1 px-4">
                 {error2(error)}
@@ -2069,9 +2029,21 @@ export function ExpenseBill() {
                                 </ul>
                             </div>
                         )}
-                        <LinkAction onClick={() => void downloadTemplate()}>下载导入模板</LinkAction>
                     </div>
                 </Dialog>
+            )}
+            {importOpen && (
+                <ImportDialog
+                    title="导入费用单据"
+                    description="按单据编号匹配：编号已存在则更新该单据，不存在则新增。模板列与「导出」一致，可导出后修改再导回。"
+                    busy={busy}
+                    onDownloadTemplate={() => void downloadTemplate()}
+                    onImport={(file) => {
+                        setImportOpen(false);
+                        void submitImport(file);
+                    }}
+                    onClose={() => setImportOpen(false)}
+                />
             )}
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
         </Page>

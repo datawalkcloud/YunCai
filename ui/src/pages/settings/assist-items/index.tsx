@@ -14,9 +14,8 @@ import {
     Tag,
     Tooltip,
     Typography,
-    Upload,
 } from "antd"
-import type { TableColumnsType, UploadFile } from "antd"
+import type { TableColumnsType } from "antd"
 import {
     ViewOrganizationIcon,
     AppIcon,
@@ -49,6 +48,7 @@ import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { useConfirm } from "@/hooks/useConfirm"
 import { cn } from "@/lib/utils"
 import { StatusPill } from "@/components/page/status-pill"
+import { ImportDialog } from "@/components/import-dialog"
 import {
     ASSIST_CODE_MAX_LENGTH,
     ASSIST_HIERARCHY_LEVEL_LENGTH,
@@ -405,7 +405,6 @@ function AssistItemPanel({
     const [saving, setSaving] = useState(false)
 
     const [importOpen, setImportOpen] = useState(false)
-    const [importFile, setImportFile] = useState<UploadFile | null>(null)
     const [importing, setImporting] = useState(false)
     const [importResult, setImportResult] = useState<ImportResult | null>(null)
 
@@ -674,13 +673,8 @@ function AssistItemPanel({
         downloadText(`${typeName}档案导入模板.csv`, `${header}\r\n${sample}`)
     }
 
-    async function submitImport() {
+    async function submitImport(file: File) {
         if (importing) return
-        const file = importFile?.originFileObj
-        if (!file) {
-            message.warning("请选择要导入的 CSV 文件。")
-            return
-        }
         setImporting(true)
         try {
             const text = await readCsvFile(file)
@@ -691,7 +685,6 @@ function AssistItemPanel({
             const result = await importRows(rows)
             setImportResult(result)
             setImportOpen(false)
-            setImportFile(null)
             await refresh()
         } catch (err) {
             message.error(err instanceof Error ? err.message : "导入失败，请重试。")
@@ -1201,46 +1194,25 @@ function AssistItemPanel({
             </Modal>
 
             {/* 导入 */}
-            <Modal
-                open={importOpen}
-                width={520}
-                title={`导入${typeName}档案`}
-                okText="导入"
-                cancelText="取消"
-                confirmLoading={importing}
-                okButtonProps={{ disabled: !importFile }}
-                onOk={() => void submitImport()}
-                onCancel={() => {
-                    setImportOpen(false)
-                    setImportFile(null)
-                }}
-            >
-                <div className="flex flex-col gap-3 py-2 text-[13px] leading-6 text-(--foreground)">
-                    <p>
-                        1. 下载模板（CSV，可直接用 Excel 打开编辑），
-                        <Typography.Link className="mx-1" onClick={downloadTemplate}>
-                            下载模板
-                        </Typography.Link>
-                        。编码留空时按规则自动生成。
-                    </p>
-                    <p>2. 选择填写好的文件导入：</p>
-                    <Upload
-                        accept=".csv,text/csv"
-                        maxCount={1}
-                        fileList={importFile ? [importFile] : []}
-                        beforeUpload={() => false}
-                        onChange={({ fileList }) => setImportFile(fileList[0] ?? null)}
-                        onRemove={() => setImportFile(null)}
-                    >
-                        <Button icon={<UploadIcon />}>选择 CSV 文件</Button>
-                    </Upload>
-                    <ul className="pl-5 text-[12px] leading-6 text-(--muted-foreground)">
-                        <li>表头需包含「编码」「名称」，可选「上级编码」「联系资料」「备注」。</li>
-                        {hierarchical && <li>多级类别请先导入上级档案，或把上级行放在同一文件中。</li>}
-                        <li>编码重复或不合规的行会被跳过，导入完成后会列出原因。</li>
-                    </ul>
-                </div>
-            </Modal>
+            {importOpen && (
+                <ImportDialog
+                    title={`导入${typeName}档案`}
+                    description="CSV 可直接用 Excel 打开编辑。表头需包含「编码」「名称」，可选「上级编码」「联系资料」「备注」；编码留空时按规则自动生成，编码重复或不合规的行会被跳过，导入完成后会列出原因。"
+                    accept=".csv"
+                    acceptHint="仅支持 .csv"
+                    busy={importing}
+                    onDownloadTemplate={downloadTemplate}
+                    onImport={(file) => void submitImport(file)}
+                    onClose={() => setImportOpen(false)}
+                    extra={
+                        hierarchical ? (
+                            <p className="m-0 text-[12.5px] text-(--muted-foreground)">
+                                多级类别请先导入上级档案，或把上级行放在同一文件中。
+                            </p>
+                        ) : undefined
+                    }
+                />
+            )}
 
             {/* 导入结果 */}
             <Modal

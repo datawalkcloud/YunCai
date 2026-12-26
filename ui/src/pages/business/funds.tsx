@@ -4,12 +4,13 @@
  * 资金报表（六页签汇总）、核对总账、收支类别（收入/支出 + 新增表单）、账户设置（现金/银行存款，启停用/编辑/删除/新增已接后端）。
  * 视觉遵循全站统一风格（云财蓝）：主色 #273cf3、白卡 + slate 灰阶文字、收入 #10b981 / 支出与错误 #ef4444。
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Alert, Form, Input, InputNumber, Popconfirm, Select as AntSelect } from "antd";
 import type { FormInstance } from "antd";
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
+import { ImportDialog } from "@/components/import-dialog";
 import { JournalLedgerPage } from "@/pages/funds/journal-ledger";
 import { BillLedgerPage } from "@/pages/funds/bill-ledger";
 import {
@@ -169,9 +170,33 @@ export function AccountSettings() {
     const [showAdd, setShowAdd] = useState(false);
     const [addForm] = Form.useForm();
     const [accounts, setAccounts] = useState<AccountDto[]>([]);
-    const accountImportRef = useRef<HTMLInputElement>(null);
+    const [importOpen, setImportOpen] = useState(false);
     const [importing, setImporting] = useState(false);
     const [importResult, setImportResult] = useState<JournalAccountImportResultDto | null>(null);
+
+    /** 下载资金账户导入模板（仅表头 + 示例）。 */
+    const downloadAccountTemplate = async () => {
+        if (!token || !accountSetId) return;
+        try {
+            const res = await fetch(`/api/accountsets/${accountSetId}/journals/accounts/import-template`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!res.ok) {
+                setToast("模板下载失败，请重试。");
+                return;
+            }
+            const url = URL.createObjectURL(await res.blob());
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "资金账户导入模板.xlsx";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+        } catch {
+            setToast("模板下载失败，请重试。");
+        }
+    };
 
     /** 资金账户批量导入：同名同类型更新，否则新建。 */
     const doImportAccounts = async (file: File) => {
@@ -405,18 +430,7 @@ export function AccountSettings() {
                 right={
                     <>
                         {tab === 1 && <WipBtn title="预约开户建设中，后端未提供端点">预约开户</WipBtn>}
-                        <Btn onClick={() => accountImportRef.current?.click()} disabled={importing}>{importing ? "导入中…" : "导入"}</Btn>
-                        <input
-                            ref={accountImportRef}
-                            type="file"
-                            accept=".xlsx"
-                            className="hidden"
-                            onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                e.target.value = "";
-                                if (f) void doImportAccounts(f);
-                            }}
-                        />
+                        <Btn onClick={() => setImportOpen(true)} disabled={importing}>{importing ? "导入中…" : "导入"}</Btn>
                         <Btn variant="primary" onClick={() => { addForm.setFieldsValue({ code: "", name: "", currency: "人民币", accountId: "", openingBalance: 0, bankName: "", bankAccountNo: "" }); setShowAdd(true); }}>新增</Btn>
                         <RefreshIcon onClick={() => void reload()} />
                     </>
@@ -481,6 +495,19 @@ export function AccountSettings() {
                 >
                     <AccountFormFields form={addForm} accounts={accounts} type={tab === 0 ? 1 : 2} hideBank={tab !== 1} />
                 </Dialog>
+            )}
+            {importOpen && (
+                <ImportDialog
+                    title="导入资金账户"
+                    description="按同一类型下的账户名称匹配：已存在则更新，不存在则新增。"
+                    busy={importing}
+                    onDownloadTemplate={() => void downloadAccountTemplate()}
+                    onImport={(file) => {
+                        setImportOpen(false);
+                        void doImportAccounts(file);
+                    }}
+                    onClose={() => setImportOpen(false)}
+                />
             )}
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
         </Page>

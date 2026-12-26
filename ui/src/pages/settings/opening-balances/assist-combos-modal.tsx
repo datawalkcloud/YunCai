@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { Alert, Button, Modal, Select } from "antd"
-import { AddIcon, DeleteIcon, DownloadIcon, RemoveIcon, UploadIcon } from "tdesign-icons-react"
+import { AddIcon, DeleteIcon, RemoveIcon, UploadIcon } from "tdesign-icons-react"
 
 import type { AssistItemDto } from "@/apis-gen"
 import { fetchAssistItems } from "@/components/assist/assist-store"
 import { apiErrorMessage } from "@/lib/api-client"
 import { fmtAmount } from "@/lib/format"
+import { ImportDialog } from "@/components/import-dialog"
 import { NumberField } from "@/components/fields/number-field"
 import { comboFromAssists, type AssistRefLocal } from "./assist-combo"
 
@@ -71,8 +72,8 @@ export function AssistCombosModal(props: AssistCombosModalProps) {
     const [rowErrors, setRowErrors] = useState<Set<string>>(new Set())
     const [notice, setNotice] = useState<string | null>(null)
     const [importing, setImporting] = useState(false)
+    const [importOpen, setImportOpen] = useState(false)
     const [preview, setPreview] = useState<{ rows: ComboRow[]; failures: AssistImportResult["failures"] } | null>(null)
-    const fileInputRef = useRef<HTMLInputElement>(null)
 
     // 拉取每个类别的可选档案；失败要显式提示，不静默按空档案处理。
     useEffect(() => {
@@ -149,7 +150,6 @@ export function AssistCombosModal(props: AssistCombosModalProps) {
             setNotice(await apiErrorMessage(err, "导入失败，请重试。"))
         } finally {
             setImporting(false)
-            if (fileInputRef.current) fileInputRef.current.value = ""
         }
     }
 
@@ -223,12 +223,23 @@ export function AssistCombosModal(props: AssistCombosModalProps) {
             ) : (
                 <div className="flex flex-col gap-3">
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button size="small" icon={<DownloadIcon />} onClick={() => void downloadTemplate()}>下载模板</Button>
-                        <Button size="small" icon={<UploadIcon />} loading={importing} onClick={() => fileInputRef.current?.click()}>Excel 导入</Button>
+                        <Button size="small" icon={<UploadIcon />} loading={importing} onClick={() => setImportOpen(true)}>导入 Excel</Button>
                         <span className="text-[12.5px] text-(--muted-foreground)">模板按本科目辅助项生成，可批量填写期初后导入。</span>
-                        <input ref={fileInputRef} type="file" accept=".xlsx" className="hidden"
-                            onChange={(e) => void onImportFile(e.target.files?.[0] ?? null)} />
                     </div>
+                    {importOpen && (
+                        <ImportDialog
+                            title={`导入辅助期初 — ${accountCode} ${account}`}
+                            description="模板按本科目辅助项生成，可批量填写期初后导入。导入后先校验并预览，全部合法才可确认导入。"
+                            acceptHint="仅支持 .xlsx"
+                            busy={importing}
+                            onDownloadTemplate={() => void downloadTemplate()}
+                            onImport={(file) => {
+                                setImportOpen(false)
+                                void onImportFile(file)
+                            }}
+                            onClose={() => setImportOpen(false)}
+                        />
+                    )}
                     {existing.length > 0 && (
                         <div className="rounded-lg border p-3">
                             <div className="mb-1 text-[12.5px] text-(--muted-foreground)">已添加 {existing.length} 条辅助明细：</div>

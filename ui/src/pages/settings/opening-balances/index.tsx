@@ -33,6 +33,7 @@ import { assistLabel } from "@/components/assist/constants"
 import { fetchAssistItems, useAssistCategories } from "@/components/assist/assist-store"
 import { cn } from "@/lib/utils"
 import { SectionCard } from "@/components/page/section"
+import { ImportDialog } from "@/components/import-dialog"
 import { StatusPill } from "@/components/page/status-pill"
 import { NumberField } from "@/components/fields/number-field"
 import { AssistCombosModal, type AssistComboInput } from "./assist-combos-modal"
@@ -156,7 +157,7 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
     const [retryAvailable, setRetryAvailable] = useState(false)
     const [savedTip, setSavedTip] = useState(false)
     const [checkMessage, setCheckMessage] = useState<string | null>(null)
-    const importInputRef = useRef<HTMLInputElement>(null)
+    const [importOpen, setImportOpen] = useState(false)
     const [importing, setImporting] = useState(false)
 
     const [activeCategory, setActiveCategory] = useState(1)
@@ -697,7 +698,6 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
             setError(await apiErrorMessage(err, "导入失败，请重试。"))
         } finally {
             setImporting(false)
-            if (importInputRef.current) importInputRef.current.value = ""
         }
     }, [token, accountSetId, load, dirty])
 
@@ -912,9 +912,8 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
                         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                             <Button onClick={expandAll}>展开所有层次</Button>
                             <Button icon={<DownloadIcon />} onClick={() => void exportTemplate()} disabled={!accountSetId}>导出</Button>
-                            <Button icon={<UploadIcon />} onClick={() => importInputRef.current?.click()} disabled={!accountSetId || dirty || loading || importing || saving}>导入</Button>
+                            <Button icon={<UploadIcon />} onClick={() => setImportOpen(true)} disabled={!accountSetId || dirty || loading || importing || saving}>导入</Button>
                             <Button icon={<CalculatorIcon />} onClick={() => setCheckMessage(trialInfo.text)}>试算平衡</Button>
-                            <input ref={importInputRef} type="file" accept=".xlsx" className="hidden" onChange={(e) => void importFile(e.target.files?.[0] ?? null)} />
                             <Button icon={<RefreshIcon className={loading ? "animate-spin" : ""} />} disabled={loading || saving || importing || (dirty && !retryAvailable)} onClick={reload}>刷新</Button>
                             {saving && <span className="text-[12.5px] text-(--muted-foreground)">自动保存中…</span>}
                         </div>
@@ -951,6 +950,19 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
                 </SectionCard>
             </fieldset>
 
+            {importOpen && (
+                <ImportDialog
+                    title="导入期初余额"
+                    description="按科目编码导入期初余额（支持借贷余额列或单列余额 + 方向）。导入前请先保存当前修改。"
+                    busy={importing}
+                    onDownloadTemplate={() => void exportTemplate()}
+                    onImport={(file) => {
+                        setImportOpen(false)
+                        void importFile(file)
+                    }}
+                    onClose={() => setImportOpen(false)}
+                />
+            )}
             {comboModalAccount && (
                 <AssistCombosModal
                     account={comboModalAccount.name ?? ""}

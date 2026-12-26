@@ -847,7 +847,6 @@ export function TaxIitPage() {
                                 menu={{
                                     items: [
                                         { key: "export", label: "导出员工名册" },
-                                        { key: "template", label: "下载导入模板" },
                                         { type: "divider" },
                                         {
                                             key: "delete",
@@ -858,7 +857,6 @@ export function TaxIitPage() {
                                     ],
                                     onClick: ({ key }) => {
                                         if (key === "export") void download("employees/export", "员工信息.xlsx");
-                                        if (key === "template") void download("employees/import-template", "员工导入模板.xlsx");
                                         if (key === "delete") void bulkDelete();
                                     },
                                 }}

@@ -21,9 +21,8 @@ import {
     Tabs,
     Tooltip,
     Typography,
-    Upload,
 } from "antd"
-import type { TableColumnsType, UploadFile } from "antd"
+import type { TableColumnsType } from "antd"
 import { RefreshIcon, SearchIcon } from "tdesign-icons-react";
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
@@ -36,6 +35,7 @@ import {
     type EntryCategoryImportResult,
 } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
+import { ImportDialog } from "@/components/import-dialog"
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 200]
 
@@ -75,7 +75,6 @@ export default function EntryCategoriesPage() {
     const [saving, setSaving] = useState(false)
 
     const [importOpen, setImportOpen] = useState(false)
-    const [importFile, setImportFile] = useState<UploadFile | null>(null)
     const [importing, setImporting] = useState(false)
     const [importResult, setImportResult] = useState<EntryCategoryImportResult | null>(null)
 
@@ -285,15 +284,14 @@ export default function EntryCategoriesPage() {
         URL.revokeObjectURL(url)
     }
 
-    const submitImport = async () => {
-        if (!accountSetId || !importFile?.originFileObj) {
-            message.warning("请选择要导入的文件。")
+    const submitImport = async (file: File) => {
+        if (!accountSetId) {
             return
         }
         setImporting(true)
         try {
             const body = new FormData()
-            body.append("file", importFile.originFileObj as File)
+            body.append("file", file)
             const res = await fetch(`/api/accountsets/${accountSetId}/entrycategories/import`, {
                 method: "POST",
                 headers: { Authorization: `Bearer ${token}` },
@@ -302,7 +300,6 @@ export default function EntryCategoriesPage() {
             if (!res.ok) throw new Error(await apiErrorMessage(await res.json().catch(() => null), "导入失败，请重试。"))
             const result = (await res.json()) as EntryCategoryImportResult
             setImportResult(result)
-            setImportFile(null)
             setImportOpen(false)
             await load()
         } catch (err) {
@@ -538,46 +535,16 @@ export default function EntryCategoriesPage() {
             </Modal>
 
             {/* 导入 */}
-            <Modal
-                open={importOpen}
-                title="导入收支类别"
-                width={520}
-                onCancel={() => setImportOpen(false)}
-                footer={
-                    <Space>
-                        <Button autoInsertSpace={false} onClick={() => setImportOpen(false)}>
-                            取消
-                        </Button>
-                        <Button type="primary" autoInsertSpace={false} loading={importing} onClick={() => void submitImport()}>
-                            导入
-                        </Button>
-                    </Space>
-                }
-            >
-                <div className="flex flex-col gap-3 py-2 text-[13px] leading-6 text-(--foreground)">
-                    <p>1.请选择下面任意一种方式导入收支类别</p>
-                    <p className="pl-4">
-                        (1)在收支类别列表导出所需数据，确认后直接导入
-                        <br />
-                        (2)点击
-                        <Typography.Link className="mx-1 text-[13px]" onClick={() => void downloadTemplate()}>
-                            下载模板
-                        </Typography.Link>
-                        ，按照模板格式进行数据整理再导入
-                    </p>
-                    <p>2.选择文件导入</p>
-                    <Upload
-                        accept=".xlsx"
-                        maxCount={1}
-                        fileList={importFile ? [importFile] : []}
-                        beforeUpload={() => false}
-                        onChange={({ fileList }) => setImportFile(fileList[0] ?? null)}
-                        onRemove={() => setImportFile(null)}
-                    >
-                        <Button>选择文件</Button>
-                    </Upload>
-                </div>
-            </Modal>
+            {importOpen && (
+                <ImportDialog
+                    title="导入收支类别"
+                    description="可在收支类别列表导出后直接导入，或下载模板按模板格式整理后再导入。"
+                    busy={importing}
+                    onDownloadTemplate={() => void downloadTemplate()}
+                    onImport={(file) => void submitImport(file)}
+                    onClose={() => setImportOpen(false)}
+                />
+            )}
 
             {/* 导入结果 */}
             {importResult && (

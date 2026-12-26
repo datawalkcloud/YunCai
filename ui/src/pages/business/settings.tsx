@@ -50,6 +50,7 @@ import {
     type VoucherTemplateImportResultDto,
     type VoucherWordDto,
 } from "@/apis-gen";
+import { ImportDialog } from "@/components/import-dialog";
 import { StatusPill } from "@/components/page/status-pill";
 import { apiConfig, apiConfigWithHeaders, apiErrorMessage } from "@/lib/api-client";
 import { fetchPeriodRates } from "@/api/currency-rates";
@@ -529,7 +530,7 @@ export function VoucherTemplate() {
     const [saving, setSaving] = useState(false);
     const [busy, setBusy] = useState(false);
     const [importResult, setImportResult] = useState<VoucherTemplateImportResultDto | null>(null);
-    const importRef = useRef<HTMLInputElement>(null);
+    const [importOpen, setImportOpen] = useState(false);
 
     const load = useCallback(async () => {
         if (!accountSetId) return;
@@ -810,22 +811,9 @@ export function VoucherTemplate() {
                         >
                             导出
                         </ExportBtn>
-                        <Btn disabled={busy} title="从 .xlsx 导入凭证模板（同名模板跳过）" onClick={() => importRef.current?.click()}>
+                        <Btn disabled={busy} title="从 .xlsx 导入凭证模板（同名模板跳过）" onClick={() => setImportOpen(true)}>
                             导入
                         </Btn>
-                        <input
-                            ref={importRef}
-                            type="file"
-                            accept=".xlsx"
-                            className="hidden"
-                            onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                e.target.value = "";
-                                if (file) {
-                                    void submitImport(file);
-                                }
-                            }}
-                        />
                     </>
                 }
                 right={<RefreshIcon onClick={() => void load()} />}
@@ -894,14 +882,23 @@ export function VoucherTemplate() {
                                 </ul>
                             </div>
                         )}
-                        <LinkAction
-                            title="下载凭证模板导入模板 .xlsx"
-                            onClick={() => void settingsDownload(`/api/accountsets/${accountSetId}/vouchertemplates/import-template`, token ?? "", "凭证模板导入模板.xlsx")}
-                        >
-                            下载导入模板
-                        </LinkAction>
                     </div>
                 </Dialog>
+            )}
+            {importOpen && (
+                <ImportDialog
+                    title="导入凭证模板"
+                    description="模板列与「导出」一致，可导出后修改再导回。按模板名称分组导入，同名模板会跳过。"
+                    busy={busy}
+                    onDownloadTemplate={() =>
+                        void settingsDownload(`/api/accountsets/${accountSetId}/vouchertemplates/import-template`, token ?? "", "凭证模板导入模板.xlsx")
+                    }
+                    onImport={(file) => {
+                        setImportOpen(false);
+                        void submitImport(file);
+                    }}
+                    onClose={() => setImportOpen(false)}
+                />
             )}
             {toast && <Toast text={toast} onClose={() => setToast(null)} />}
         </Page>

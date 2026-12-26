@@ -34,6 +34,7 @@ import {
 } from "antd"
 import type { TableColumnsType } from "antd"
 import { FilterTriggerButton } from "@/components/page/filter-trigger-button"
+import { ImportDialog } from "@/components/import-dialog"
 import { StatusPill } from "@/components/page/status-pill"
 import {
     ChevronDownIcon,
@@ -400,8 +401,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
     const [batchError, setBatchError] = useState("")
     const [batchOverrides, setBatchOverrides] = useState<Record<string, string>>({})
     const batchPreviewRequest = useRef<AbortController | null>(null)
-
-    const importRef = useRef<HTMLInputElement>(null)
+    const [importOpen, setImportOpen] = useState(false)
     /** 已按该账簿初始化过期间，保存流水刷新明细时不再覆盖用户选的区间。 */
     const periodInitRef = useRef("")
 
@@ -2109,7 +2109,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 </div>
             ),
             okText: "选择文件导入",
-            onOk: () => importRef.current?.click(),
+            onOk: () => setImportOpen(true),
         })
     }
 
@@ -2144,18 +2144,12 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                         { key: "wechat", label: "微信导入" },
                         { key: "wecom", label: "企微导入" },
                         { key: "detail", label: "明细账导入" },
-                        { type: "divider" as const },
-                        { key: "template", label: "下载导入模板" },
                     ],
                     onClick: ({ key }) => {
                         if (key === "alipay") partnerImportHint("支付宝")()
                         else if (key === "wechat") partnerImportHint("微信")()
                         else if (key === "wecom") partnerImportHint("企业微信")()
-                        else if (key === "template") {
-                            void downloadFile(`/accountsets/${accountSetId}/Journals/import/template`, "日记账导入模板.xlsx")
-                        } else {
-                            importRef.current?.click()
-                        }
+                        else setImportOpen(true)
                     },
                 }}
             >
@@ -2266,17 +2260,20 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                     {toolbarRight}
                 </Flex>
 
-                <input
-                    ref={importRef}
-                    type="file"
-                    accept=".xls,.xlsx"
-                    className="hidden"
-                    onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        e.target.value = ""
-                        if (file) void importEntries(file)
-                    }}
-                />
+                {importOpen && (
+                    <ImportDialog
+                        title="导入日记账"
+                        description="支持 .xls / .xlsx，表头需含「日期、摘要、收入、支出」。支付宝 / 微信 / 企微账单请先按模板整理成同一表头再导入。"
+                        accept=".xls,.xlsx"
+                        acceptHint="支持 .xls / .xlsx"
+                        onDownloadTemplate={() => void downloadFile(`/accountsets/${accountSetId}/Journals/import/template`, "日记账导入模板.xlsx")}
+                        onImport={(file) => {
+                            setImportOpen(false)
+                            void importEntries(file)
+                        }}
+                        onClose={() => setImportOpen(false)}
+                    />
+                )}
 
                 {journals.length === 0 && !loading ? (
                     <div className="flex flex-col items-center gap-3 py-16">

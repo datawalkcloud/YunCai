@@ -47,6 +47,7 @@ import { useAuth } from "@/auth/AuthContext"
 import { BillsApi, type BillAttachmentInfo, type BillDto, type SaveBillRequest } from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { fmtAmount } from "@/lib/format"
+import { ImportDialog } from "@/components/import-dialog"
 import { StatusPill } from "@/components/page/status-pill"
 
 /** 每页条数候选，与分页器一致。 */
@@ -156,7 +157,6 @@ export function BillLedgerPage() {
     const [attachUploading, setAttachUploading] = useState(false)
 
     const [importOpen, setImportOpen] = useState(false)
-    const [importFile, setImportFile] = useState<File | null>(null)
     const [importing, setImporting] = useState(false)
 
     const [helpOpen, setHelpOpen] = useState(false)
@@ -448,15 +448,14 @@ export function BillLedgerPage() {
         void downloadFile(`/accountsets/${accountSetId}/bills/export${query}`, "票据台账.xlsx")
     }
 
-    async function submitImport() {
-        if (!importFile || importing) {
-            message.warning("请选择要导入的文件。")
+    async function submitImport(file: File) {
+        if (importing) {
             return
         }
         setImporting(true)
         try {
             const formData = new FormData()
-            formData.append("file", importFile)
+            formData.append("file", file)
             const res = await fetch(`/api/accountsets/${accountSetId}/bills/import`, {
                 method: "POST",
                 headers: token ? { Authorization: `Bearer ${token}` } : undefined,
@@ -467,7 +466,6 @@ export function BillLedgerPage() {
                 throw new Error(payload?.message ?? "导入失败，请重试。")
             }
             setImportOpen(false)
-            setImportFile(null)
             // 导入票据（或与库中重复的票据）出票日取自文件/库，可能落在当前区间之外；
             // 列表按区间过滤，不调整区间会「导入成功/已存在却看不到」。把区间扩到数据所在月份范围。
             if (!showAll && payload?.firstDate && payload?.lastDate) {
@@ -725,7 +723,6 @@ export function BillLedgerPage() {
         ],
         onClick: ({ key }: { key: string }) => {
             if (key === "import") {
-                setImportFile(null)
                 setImportOpen(true)
             } else {
                 exportData()
@@ -1035,49 +1032,20 @@ export function BillLedgerPage() {
             </Modal>
 
             {/* 导入 */}
-            <Modal
-                open={importOpen}
-                title="导入票据信息"
-                width={560}
-                okText="导入"
-                cancelText="取消"
-                confirmLoading={importing}
-                onOk={() => void submitImport()}
-                onCancel={() => setImportOpen(false)}
-                destroyOnHidden
-            >
-                <div className="flex flex-col gap-3 py-1 text-[13px] text-(--foreground)">
-                    <span>1.选择以下任意一种方式导入票据</span>
-                    <div className="ps-3 text-[12.5px] leading-6 text-(--muted-foreground)">
-                        <div>(1) 在票据列表导出所需数据，确认后直接导入</div>
-                        <div>
-                            (2) 点击下载模板，按照模板格式进行数据整理再导入
-                            <Button
-                                type="link"
-                                onClick={() =>
-                                    void downloadFile(`/accountsets/${accountSetId}/bills/import/template`, "票据导入模板.xlsx")
-                                }
-                            >
-                                下载模板
-                            </Button>
-                        </div>
-                    </div>
-                    <span>2.选择文件导入</span>
-                    <Upload.Dragger
-                        accept=".xls,.xlsx"
-                        maxCount={1}
-                        beforeUpload={() => false}
-                        fileList={importFile ? [{ uid: "import", name: importFile.name }] : []}
-                        onChange={({ fileList }) => {
-                            const file = fileList[0]?.originFileObj
-                            setImportFile((file as File) ?? null)
-                        }}
-                        onRemove={() => setImportFile(null)}
-                    >
-                        <p className="text-[13px] text-(--muted-foreground)">“点击”或“按 Ctrl + V 粘贴”或“拖拽至弹窗”上传</p>
-                    </Upload.Dragger>
-                </div>
-            </Modal>
+            {importOpen && (
+                <ImportDialog
+                    title="导入票据信息"
+                    description="可在票据列表导出后直接导入，或下载模板按模板格式整理后再导入。"
+                    accept=".xls,.xlsx"
+                    acceptHint="支持 .xls / .xlsx"
+                    busy={importing}
+                    onDownloadTemplate={() =>
+                        void downloadFile(`/accountsets/${accountSetId}/bills/import/template`, "票据导入模板.xlsx")
+                    }
+                    onImport={(file) => void submitImport(file)}
+                    onClose={() => setImportOpen(false)}
+                />
+            )}
 
             {/* 如何管理票据 */}
             <Modal open={helpOpen} title="如何管理票据" width={600} footer={null} onCancel={() => setHelpOpen(false)}>
