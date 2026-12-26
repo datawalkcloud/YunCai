@@ -318,15 +318,25 @@ export async function driveInvoicePage(
       !body.closest('[class*="t-table__fixed"]') &&
       (body.closest('table') === table || !body.closest('table')?.querySelector('thead')))
     if (bodies.length > 1) return { ok: false, error: '发现多份发票明细，无法核对查询结果。' }
-    const pager = pagers()
-    if (pager.length > 1) return undefined
-    const totals = pager.length ? [...new Set(Array.from(pager[0].innerText.matchAll(/共\s*([\d,，]+)\s*(?:条|项)/g),
-      (item) => Number(item[1].replace(/[,，]/g, ''))))] : []
-    if (totals.length > 1 || (totals.length && !Number.isSafeInteger(totals[0]))) return undefined
-    const [total] = totals
-    const active = pager.length ? matching<HTMLElement>(pager[0],
+    const allPagers = pagers()
+    const pagerEl = allPagers.find((item) => wrapper.contains(item)) ?? (allPagers.length === 1 ? allPagers[0] : undefined)
+    if (allPagers.length > 1 && pagerEl === undefined) return undefined
+    const readTotal = (text: string): number | undefined => {
+      const values = [...new Set(Array.from(text.matchAll(/共\s*([\d,，]+)\s*(?:条|项)/g),
+        (item) => Number(item[1].replace(/[,，]/g, ''))))]
+      return values.length === 1 && Number.isSafeInteger(values[0]) ? values[0] : undefined
+    }
+    let total: number | undefined
+    for (const item of allPagers) {
+      total = readTotal(item.innerText)
+      if (total !== undefined) break
+    }
+    // 税局表格的分页组件可能不是同一种控件：分页元素里找不到总数时，退回页面正文里的「共 N 条」。
+    if (total === undefined) total = readTotal(document.body?.innerText ?? '')
+    const active = pagerEl ? matching<HTMLElement>(pagerEl,
       '[aria-current="page"], .t-pagination__number.t-is-active, .t-pagination__number[aria-current="true"], .t-pagination__number.t-button--theme-primary') : []
-    if (active.length > 1 || (active.length === 1 && Number(normalized(active[0])) !== expectedPage)) return undefined
+    const activePage = active.length === 1 ? normalized(active[0]) : ''
+    if (active.length > 1 || (activePage && /^\d+$/.test(activePage) && Number(activePage) !== expectedPage)) return undefined
 
     const noMatches = /^(未查询到(?:相关|符合条件的)?(?:数据|发票|记录)|当前条件下无数据|查询结果为空)[。！!]?$/
     const emptyLabel = /^(暂无数据|没有数据|无数据|暂无记录)[。]?$/
@@ -363,6 +373,36 @@ export async function driveInvoicePage(
     return { ok: true, total, rows }
   }
 
+  /** 只在读不到可确认结果时附带：让用户/排查方看到页面上到底有什么，不再只有一句笼统失败。 */
+  const describePage = (): string => {
+    const pageText = document.body?.innerText ?? ''
+    const totalText = (pageText.match(/共\s*[\d,，]+\s*(?:条|项)/) ?? ['无'])[0]
+    const tables = matching<HTMLTableElement>(document, 'table').filter((table) =>
+      !table.closest('.t-date-picker__panel, .t-date-range-picker__panel, [class*="t-table__fixed"]'))
+    const headers = tables.flatMap((table) => {
+      const head = table.tHead?.rows.item((table.tHead?.rows.length ?? 0) - 1)
+      if (!head) return []
+      return ['[' + Array.from(head.cells).map(normalized).filter(Boolean).slice(0, 16).join('/') + ']']
+    }).slice(0, 3)
+    const buttons = [...new Set(Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], .t-button'))
+      .filter((button) => isVisible(button) && !button.closest('.t-date-picker__panel, .t-date-range-picker__panel'))
+      .map((button) => (button.textContent ?? '').trim()).filter((text) => text && text.length <= 6))].slice(0, 10)
+    const pagerEl = pagers()[0]
+    return '表头' + (headers.length ? headers.join(' ') : '无') +
+      '；分页' + (pagerEl ? normalized(pagerEl).slice(0, 40) : '无') +
+      '；总数' + totalText + '；按钮' + (buttons.length ? buttons.join(',') : '无')
+  }
+
+  /** 时间范围页签（「近24小时 / 全量」）：停在「近24小时」时开票日期区间不会生效。 */
+  const timeScopeTab = (): HTMLElement | null => {
+    const hits = Array.from(document.querySelectorAll<HTMLElement>('a, button, span, div, li, [role="tab"]'))
+      .filter((item) => isVisible(item) && (item.textContent ?? '').trim() === '全量' &&
+        !item.closest('.t-date-picker__panel, .t-date-range-picker__panel'))
+    const leaves = hits.filter((item) => !hits.some((other) => other !== item && item.contains(other)))
+    const entries = [...new Set(leaves.map((item) => item.closest<HTMLElement>('a, button, [role="tab"], [role="button"], li') ?? item))]
+    return entries.length === 1 ? entries[0] : null
+  }
+
   const label = direction === 1 ? '开具发票' : '取得发票'
   const filtersMatch = () => typeInput()?.value.trim() === label &&
     dateTriggers()[0]?.value === start && dateTriggers()[1]?.value === end
@@ -372,6 +412,11 @@ export async function driveInvoicePage(
     if (!DATE_RE.test(start) || !DATE_RE.test(end) || start > end) return failure('开票日期有误。')
     if (!await waitFor(() => !!findQueryButton() && !!typeInput() && dateTriggers().length === 2 && !busy(), 6000)) {
       return failure('税局未显示完整的全量发票查询表单。')
+    }
+    const scopeTab = timeScopeTab()
+    if (scopeTab) {
+      scopeTab.click()
+      await sleep(300)
     }
     if (!await setQueryType(label)) return failure('税局查询类型未能切换到' + label + '。')
     const dates = [start, end]
@@ -386,10 +431,17 @@ export async function driveInvoicePage(
     }
   }
   if (!filtersMatch()) return failure('税局的日期或发票方向与本次取票条件不一致。')
-  const [pager] = pagers()
-  const next = pager && matching<HTMLElement>(pager, '.t-pagination__btn-next')
-    .filter((button) => !button.closest('[disabled], [aria-disabled="true"], .t-is-disabled'))
-  const button = command === 'search' ? findQueryButton() : pagers().length === 1 && next?.length === 1 ? next[0] : null
+  const usableNext = (): HTMLElement | null => {
+    const disabled = (item: HTMLElement) =>
+      item.closest('[disabled], [aria-disabled="true"], .t-is-disabled') !== null || (item as HTMLButtonElement).disabled === true
+    const byClass = matching<HTMLElement>(document, '.t-pagination__btn-next').filter((item) => !disabled(item))
+    if (byClass.length === 1) return byClass[0]
+    const byText = Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], a, .t-button, li'))
+      .filter((item) => isVisible(item) && !item.closest('.t-date-picker__panel, .t-date-range-picker__panel') &&
+        (item.textContent ?? '').trim() === '下一页' && !disabled(item))
+    return byText.length === 1 ? byText[0] : null
+  }
+  const button = command === 'search' ? findQueryButton() : usableNext()
   if (!button || busy() || blocked()) return failure(command === 'search' ? '税局查询按钮当前不可用。' : '税局还有未读取的记录，但下一页按钮不可用。')
 
   // 页码可以先于表身变化。只在结果区域重绘后接收数据，并等待一次稳定读取。
@@ -423,7 +475,6 @@ export async function driveInvoicePage(
     do {
       const reason = blocked()
       if (reason) return { ok: false, error: reason }
-      if (!filtersMatch()) return failure('查询后税局更改了开票日期或发票方向。')
       const loading = busy()
       sawLoading ||= loading
       if (revision > 0 && !loading) {
@@ -435,9 +486,10 @@ export async function driveInvoicePage(
       }
       await sleep(200)
     } while (Date.now() < deadline)
-    return failure(busy()
+    const reason = busy()
       ? '等待结束时税局仍在加载发票。'
-      : '税局页面未显示可确认的查询结果，无法判断本次是否查到发票。')
+      : '税局页面未显示可确认的查询结果，无法判断本次是否查到发票。'
+    return failure(reason + '（页面诊断：' + describePage() + '）')
   } finally {
     observer.disconnect()
   }
