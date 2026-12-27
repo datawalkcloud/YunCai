@@ -176,7 +176,9 @@ npm run build
 
 ## 部署
 
-- **Docker Compose（推荐起步）**：`cp .env.example .env`，填好 `YUNCAI_DB_PASSWORD`、`YUNCAI_JWT_KEY`，`docker compose up -d --build`；`migrate` 容器先跑 `--migrate-only` 建结构，主服务起来后在登录页注册账号、按建账引导建账套。`api` 不映射宿主机端口，外部只能经 nginx 访问，这是登录限流按真实 IP 生效的前提。
+按环境选择 [手动部署、Docker Compose 或 Kubernetes 部署指南](docs/部署指南.md)。推送版本标签后，可从 GitHub Releases 下载编译好的主站部署包，也可从阿里云 ACR 拉取对应版本的镜像。
+
+- **Docker Compose（推荐起步）**：`cp .env.example .env`，填好 `YUNCAI_DB_PASSWORD`、`YUNCAI_JWT_KEY`、`YUNCAI_TAX_INTERNAL_KEY`，`docker compose up -d --build`；`migrate` 容器先跑 `--migrate-only` 建结构，主服务起来后在登录页注册账号、按建账引导建账套。`api` 不映射宿主机端口，外部只能经 nginx 访问，这是登录限流按真实 IP 生效的前提。
 - **镜像发布**：推 `v*` 标签触发 `.github/workflows/release-image.yml`，构建并推送 `api` / `web` 镜像到 ACR；服务器用 `docker-compose.acr.yml` 按版本号拉取与回滚。
 
 完整步骤、环境变量、TLS、备份恢复与排障见 [`docs/部署上线说明.md`](docs/部署上线说明.md)。

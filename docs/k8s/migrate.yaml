@@ -1,0 +1,20 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: yuncai-migrate-
+  labels: {app: yuncai-migrate}
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels: {app: yuncai-migrate}
+    spec:
+      restartPolicy: Never
+      nodeSelector: {kubernetes.io/os: linux, kubernetes.io/arch: amd64}
+      imagePullSecrets: [{name: acr-pull}]
+      containers:
+        - name: migrate
+          image: ${ACR_REGISTRY}/${ACR_NAMESPACE}/yuncai-api:${YUNCAI_IMAGE_TAG}
+          args: [--migrate-only]
+          envFrom:
+            - secretRef: {name: yuncai-env}

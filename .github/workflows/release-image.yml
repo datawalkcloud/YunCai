@@ -14,6 +14,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  package:
+    name: 编译主站手动部署包
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      REF: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: 校验版本标签
+        run: '[[ "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.REF }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: 编译后端和前端
+        run: |
+          dotnet publish src/YunCai/YunCai.csproj -c Release -o bundle/api /p:UseAppHost=false
+          npm ci --prefix ui
+          npm run build --prefix ui
+          cp -R ui/dist bundle/web
+      - name: 校验并打包
+        run: |
+          find bundle/api -type f -name 'appsettings.*.json' -delete
+          test -z "$(find bundle -type f -name '.env*' -print -quit)"
+          sed 's|/usr/share/nginx/html|/opt/yuncai/current/web|g;s|http://api:8080/|http://127.0.0.1:8080/|g' ui/nginx.conf > bundle/nginx.conf
+          grep -Fq 'proxy_pass http://127.0.0.1:8080/;' bundle/nginx.conf
+          for file in api/YunCai.dll api/appsettings.json web/index.html web/home.html web/site.config.js; do
+            test -s "bundle/$file"
+          done
+          archive="yuncai-$REF.tar.gz"
+          tar -czf "$archive" -C bundle api web nginx.conf
+          sha256sum "$archive" > "$archive.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manual-deployment
+          path: yuncai-*.tar.gz*
+          if-no-files-found: error
+
   # 三个镜像各跑一份。tax 带 Playwright + 无头 Chromium，体积是主站的好几倍，
   # 用「内容指纹 tag」在 ACR 里复用：税局代码没动就只做远端转 tag，不构建、不装浏览器。
   image:
@@ -211,7 +257,7 @@ jobs:
   # 命中不了前缀的提交落到「其他」。!cancelled() 让镜像有失败时仍照常出发行版，保证「每次打 tag 都有」。
   release:
     name: 创建 GitHub 发行版
-    needs: image
+    needs: [image, package]
     if: "!cancelled()"
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -294,3 +340,18 @@ jobs:
             gh release create "$REF" --title "$REF" --notes-file "$NOTES"
             echo "已创建发行版 $REF"
           fi
+
+      - uses: actions/download-artifact@v4
+        if: needs.package.result == 'success'
+        with:
+          name: manual-deployment
+          path: release-assets
+      - name: 上传主站部署包与校验文件
+        if: needs.package.result == 'success'
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.tag || github.ref_name }}
+        run: |
+          sha256sum -c "yuncai-$REF.tar.gz.sha256"
+          gh release upload "$REF" "yuncai-$REF.tar.gz" "yuncai-$REF.tar.gz.sha256" --clobber
