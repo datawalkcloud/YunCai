@@ -185,14 +185,9 @@ function HeroBanner({
                     <Button type="primary" icon={<AddIcon />} onClick={() => navigate(`${base}/vouchers/new`)}>
                         新增凭证
                     </Button>
-                    <button
-                        type="button"
-                        onClick={() => navigate(`${base}/vouchers/manage?import=1`)}
-                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-(--pk-border) bg-(--pk-surface) px-3.5 text-[12.5px] text-(--pk-text) transition-colors hover:bg-(--pk-gray-bg)"
-                    >
-                        <UploadIcon className="text-[12px]" />
+                    <Button icon={<UploadIcon className="text-[12px]" />} onClick={() => navigate(`${base}/vouchers/manage?import=1`)}>
                         导入凭证
-                    </button>
+                    </Button>
                 </div>
             </div>
         </section>
@@ -606,14 +601,15 @@ function RecentVouchersCard({
                     <h2 className="text-[14px] font-semibold text-(--pk-text)">最近凭证</h2>
                     <span className={"text-[11.5px] " + MUTED}>共 {vouchers.length} 张</span>
                 </div>
-                <button
-                    type="button"
+                <Button
+                    type="link"
+                    size="small"
                     onClick={() => navigate(`${base}/vouchers/manage`)}
-                    className="inline-flex cursor-pointer items-center gap-0.5 text-[12px] text-(--pk-brand-text) hover:opacity-75"
+                    className="!h-auto !p-0 !text-[12px]"
                 >
                     全部凭证
                     <ArrowRightIcon className="text-[10px]" />
-                </button>
+                </Button>
             </header>
 
             {rows.length === 0 ? (
@@ -728,14 +724,15 @@ function BalanceCard({ summary, className }: { summary: FinancialSummaryDto | nu
         <section className={CARD + " p-4 " + (className ?? "")}>
             <header className="flex items-center justify-between gap-2">
                 <h2 className="text-[14px] font-semibold text-(--pk-text)">往来与税费</h2>
-                <button
-                    type="button"
+                <Button
+                    type="link"
+                    size="small"
                     onClick={() => navigate(`${base}/reports/financial-summary`)}
-                    className="inline-flex cursor-pointer items-center gap-0.5 text-[12px] text-(--pk-brand-text) hover:opacity-75"
+                    className="!h-auto !p-0 !text-[12px]"
                 >
                     财务概要
                     <ArrowRightIcon className="text-[10px]" />
-                </button>
+                </Button>
             </header>
             <div className="mt-2 divide-y divide-(--pk-border)">
                 {rows.map((row) => (
@@ -775,13 +772,9 @@ function OnboardingStrip() {
                 这个账套还没有数据。先录入期初余额，或新增第一张凭证（保存即入账），首页指标与趋势会实时更新。
             </span>
             <div className="flex shrink-0 items-center gap-2">
-                <button
-                    type="button"
-                    onClick={() => navigate(`${base}/settings/opening-balances`)}
-                    className="h-7 cursor-pointer rounded-md border border-(--pk-brand-border) bg-(--pk-surface) px-3 text-[12px] text-(--pk-brand-text) hover:bg-(--card)"
-                >
+                <Button type="primary" ghost onClick={() => navigate(`${base}/settings/opening-balances`)}>
                     录入期初
-                </button>
+                </Button>
                 <Button type="primary" icon={<AddIcon />} onClick={() => navigate(`${base}/vouchers/new`)}>
                     新增凭证
                 </Button>
@@ -823,14 +816,9 @@ function ErrorView({ message, onRetry }: { message: string; onRetry: () => void 
             </span>
             <h3 className="text-[15px] font-semibold text-(--pk-text)">首页数据加载失败</h3>
             <p className={"max-w-md text-[13px] leading-5 " + MUTED}>{message}</p>
-            <button
-                type="button"
-                onClick={onRetry}
-                className="mt-1 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-(--pk-border) bg-(--pk-surface) px-3.5 text-[12.5px] text-(--pk-text) hover:border-(--pk-brand-border) hover:text-(--pk-brand-text)"
-            >
-                <RefreshIcon className="text-[12px]" />
+            <Button className="mt-1" icon={<RefreshIcon className="text-[12px]" />} onClick={onRetry}>
                 重新加载
-            </button>
+            </Button>
         </section>
     )
 }

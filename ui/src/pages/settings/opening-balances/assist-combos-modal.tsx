@@ -250,10 +250,9 @@ export function AssistCombosModal(props: AssistCombosModalProps) {
                                         <li key={i} className="flex items-center gap-2">
                                             <span className="min-w-0 flex-1 truncate">{label}</span>
                                             <span className="shrink-0 tabular-nums text-(--muted-foreground)">{fmtAmount(e.amount ?? 0)}</span>
-                                            <button type="button" title="删除该辅助明细" className="shrink-0 rounded-md p-1 text-(--muted-foreground) transition-colors hover:bg-(--table-neg-bg) hover:text-(--danger)"
-                                                onClick={() => onDeleteExisting(comboFromAssists(e.assists), label)}>
-                                                <DeleteIcon />
-                                            </button>
+                                            <Button type="text" size="small" title="删除该辅助明细" className="!h-auto shrink-0 !p-1 text-(--muted-foreground) hover:!bg-(--table-neg-bg) hover:!text-(--danger)"
+                                                icon={<DeleteIcon />}
+                                                onClick={() => onDeleteExisting(comboFromAssists(e.assists), label)} />
                                         </li>
                                     )
                                 })}
@@ -300,9 +299,9 @@ export function AssistCombosModal(props: AssistCombosModalProps) {
                                 {rows.length > 1 && (
                                     <div className="mb-2 flex items-center justify-between">
                                         <span className="text-[12.5px] text-(--muted-foreground)">{`明细 ${i + 1}`}</span>
-                                        <button type="button" className="flex items-center gap-1 text-[12.5px] text-(--muted-foreground) hover:text-(--danger)" onClick={() => delRow(row.key)}>
-                                            <RemoveIcon /> 移除
-                                        </button>
+                                        <Button type="text" size="small" className="!h-auto !px-0 text-[12.5px] text-(--muted-foreground) hover:!text-(--danger)" icon={<RemoveIcon />} onClick={() => delRow(row.key)}>
+                                            移除
+                                        </Button>
                                     </div>
                                 )}
                                 <div className="flex flex-col gap-2">

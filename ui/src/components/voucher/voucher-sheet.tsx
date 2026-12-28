@@ -407,15 +407,17 @@ function AccountSelect({
             suffixIcon={
                 preferAssistPanel ? (
                     // 后缀按钮：把「更换科目」下拉做成显式入口；拦截冒泡避免被当成整格点击只展开辅助面板。
-                    <button
-                        type="button"
+                    <Button
+                        type="text"
+                        size="small"
                         aria-label="更换科目"
                         title="更换科目"
                         aria-expanded={open}
+                        icon={<ChevronDownIcon className="text-[10px]" />}
                         onKeyDown={(e) => {
                             if (e.key === "Enter" || e.key === " ") e.stopPropagation()
                         }}
-                        className="pointer-events-auto flex items-center justify-center text-(--muted-foreground) hover:text-(--brand)"
+                        className="pointer-events-auto !h-auto !p-0 text-(--muted-foreground) hover:!text-(--brand)"
                         onMouseDown={(e) => {
                             e.preventDefault()
                             e.stopPropagation()
@@ -426,9 +428,7 @@ function AccountSelect({
                             selectRef.current?.focus()
                             updateOpen(true)
                         }}
-                    >
-                        <ChevronDownIcon className="text-[10px]" />
-                    </button>
+                    />
                 ) : null
             }
             popupMatchSelectWidth={420}
@@ -480,10 +480,10 @@ function AccountSelect({
                         {canAddChild && (
                             // 阻止冒泡与默认行为，否则点击会先被下拉当成「选中该项」。
                             <Tooltip title="添加下一级科目">
-                                <button
-                                    type="button"
+                                <Button
+                                    size="small"
                                     aria-label="添加下一级科目"
-                                    className="flex size-5 shrink-0 items-center justify-center rounded border border-(--border) text-[13px] leading-none text-(--muted-foreground) hover:border-(--brand) hover:text-(--brand)"
+                                    className="!h-5 !w-5 shrink-0 !p-0 !text-[13px] !leading-none text-(--muted-foreground) hover:!border-(--brand) hover:!text-(--brand)"
                                     onMouseDown={(e) => {
                                         e.preventDefault()
                                         e.stopPropagation()
@@ -496,7 +496,7 @@ function AccountSelect({
                                     }}
                                 >
                                     +
-                                </button>
+                                </Button>
                             </Tooltip>
                         )}
                     </div>
@@ -509,19 +509,20 @@ function AccountSelect({
                         onMouseDown={(e) => e.preventDefault()}
                     >
                         {ACCOUNT_CATEGORIES.map((c) => (
-                            <button
+                            <Button
                                 key={c.key}
-                                type="button"
+                                type="text"
+                                size="small"
                                 className={cn(
-                                    "border-b-2 border-transparent pb-0.5",
+                                    "!h-auto !p-0 pb-0.5 !text-[13px]",
                                     category === c.key
-                                        ? "border-(--brand) font-medium text-(--brand)"
-                                        : "text-(--foreground) hover:text-(--brand)",
+                                        ? "font-medium !text-(--brand)"
+                                        : "text-(--foreground) hover:!text-(--brand)",
                                 )}
                                 onClick={() => setCategory(c.key)}
                             >
                                 {c.label}
-                            </button>
+                            </Button>
                         ))}
                     </div>
                     {menu}
@@ -2235,18 +2236,18 @@ export default function VoucherSheet({
                             onChange={(e) => setFx(r, { exchangeRate: sanitizeDecimal(e.target.value, 8) }, "rate")}
                         />
                         <Tooltip title="切换借贷方向">
-                            <button
-                                type="button"
+                            <Button
+                                size="small"
                                 className={cn(
-                                    "shrink-0 rounded border border-(--border) px-1 text-[11px] leading-4",
+                                    "shrink-0 !h-auto !px-1 !py-0 !text-[11px] !leading-4",
                                     r.fxSide === "credit"
-                                        ? "border-(--brand) text-(--brand)"
+                                        ? "!border-(--brand) !text-(--brand)"
                                         : "text-(--muted-foreground)",
                                 )}
                                 onClick={() => toggleFxSide(r)}
                             >
                                 {r.fxSide === "credit" ? "贷" : "借"}
-                            </button>
+                            </Button>
                         </Tooltip>
                     </>
                 )}
@@ -2538,10 +2539,11 @@ export default function VoucherSheet({
                                             {summaryPickRow === r.key && summaryCandidates.length > 0 && (
                                                 <div className="absolute left-0 top-full z-20 max-h-[220px] w-[300px] overflow-auto rounded border border-(--border) bg-(--card) py-1 shadow-lg">
                                                     {summaryCandidates.map((item) => (
-                                                        <button
+                                                        <Button
                                                             key={item}
-                                                            type="button"
-                                                            className="block w-full px-3 py-1.5 text-left text-[13px] text-(--foreground) hover:bg-(--brand-soft)"
+                                                            type="text"
+                                                            block
+                                                            className="!h-auto !justify-start !px-3 !py-1.5 !text-[13px] !text-(--foreground) hover:!bg-(--brand-soft)"
                                                             onMouseDown={(e) => {
                                                                 e.preventDefault()
                                                                 patchRow(r.key, { summary: item })
@@ -2549,7 +2551,7 @@ export default function VoucherSheet({
                                                             }}
                                                         >
                                                             {item}
-                                                        </button>
+                                                        </Button>
                                                     ))}
                                                 </div>
                                             )}
@@ -2606,9 +2608,9 @@ export default function VoucherSheet({
                                                     <div className="shrink-0 pl-3 text-[12.5px] leading-4 font-medium tabular-nums text-(--muted-foreground)">
                                                         余额：{typeof balance === "number" ? balance.toFixed(2)
                                                             : !assist.key ? "—" : balance === "error" ? (
-                                                                <button type="button" className="text-(--primary)" onClick={() => setBalanceRevision((previous) => previous + 1)}>
+                                                                <Button type="link" size="small" className="!h-auto !p-0" onClick={() => setBalanceRevision((previous) => previous + 1)}>
                                                                     读取失败，重试
-                                                                </button>
+                                                                </Button>
                                                             ) : "读取中…"}
                                                     </div>
                                                 )}
@@ -2800,27 +2802,30 @@ export default function VoucherSheet({
                 ) : (
                     <div className="flex max-h-[320px] flex-col gap-1.5 overflow-auto py-1">
                         {templates.map((t) => (
-                            <button
+                            <Button
                                 key={t.id}
-                                type="button"
+                                type="text"
+                                block
                                 className={cn(
-                                    "flex flex-col items-start gap-0.5 rounded border px-3 py-2 text-left text-[13px]",
+                                    "!h-auto !justify-start !px-3 !py-2 !text-left !text-[13px]",
                                     templateId === t.id
-                                        ? "border-(--brand) bg-(--brand-soft)"
-                                        : "border-(--border) hover:border-(--brand)",
+                                        ? "!border !border-(--brand) !bg-(--brand-soft)"
+                                        : "!border !border-(--border) hover:!border-(--brand)",
                                 )}
                                 onClick={() => setTemplateId(t.id ?? "")}
                             >
-                                <span className="text-(--foreground)">
-                                    {t.name}
-                                    <span className="ml-2 text-[12px] text-(--muted-foreground)">{t.typeText}</span>
+                                <span className="flex flex-col items-start gap-0.5">
+                                    <span className="text-(--foreground)">
+                                        {t.name}
+                                        <span className="ml-2 text-[12px] text-(--muted-foreground)">{t.typeText}</span>
+                                    </span>
+                                    <span className="text-[12px] text-(--muted-foreground)">
+                                        {(t.lines ?? [])
+                                            .map((l) => `${l.accountCode ?? ""} ${l.accountName ?? ""}`)
+                                            .join(" / ")}
+                                    </span>
                                 </span>
-                                <span className="text-[12px] text-(--muted-foreground)">
-                                    {(t.lines ?? [])
-                                        .map((l) => `${l.accountCode ?? ""} ${l.accountName ?? ""}`)
-                                        .join(" / ")}
-                                </span>
-                            </button>
+                            </Button>
                         ))}
                     </div>
                 )}
@@ -2837,14 +2842,15 @@ export default function VoucherSheet({
             >
                 <div className="flex max-h-[320px] flex-col gap-1.5 overflow-auto py-1 text-[13px]">
                     {drafts.map((v) => (
-                        <button
+                        <Button
                             key={v.id}
-                            type="button"
+                            type="text"
+                            block
                             className={cn(
-                                "flex items-center gap-3 rounded border px-3 py-2 text-left",
+                                "!h-auto !justify-start !gap-3 !px-3 !py-2 !text-left",
                                 draftId === v.id
-                                    ? "border-(--brand) bg-(--brand-soft)"
-                                    : "border-(--border) hover:border-(--brand)",
+                                    ? "!border !border-(--brand) !bg-(--brand-soft)"
+                                    : "!border !border-(--border) hover:!border-(--brand)",
                             )}
                             onClick={() => setDraftId(v.id ?? "")}
                         >
@@ -2854,7 +2860,7 @@ export default function VoucherSheet({
                             <span className="ml-auto tabular-nums text-(--foreground)">
                                 {(v.totalDebit ?? 0).toFixed(2)}
                             </span>
-                        </button>
+                        </Button>
                     ))}
                 </div>
             </Modal>

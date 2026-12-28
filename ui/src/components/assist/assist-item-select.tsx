@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 
 import { LoadingIcon } from "tdesign-icons-react";
-import { Select } from "antd"
+import { Button, Select } from "antd"
 
 import type { AssistItemDto } from "@/apis-gen"
 import { cn } from "@/lib/utils"
@@ -93,14 +93,15 @@ export function AssistItemSelect({
                             onMouseDown={(e) => e.preventDefault()}
                         >
                             <span>辅助档案加载失败</span>
-                            <button
-                                type="button"
-                                className="shrink-0 underline disabled:opacity-50"
+                            <Button
+                                type="link"
+                                size="small"
+                                className="!h-auto shrink-0 !p-0 underline"
                                 disabled={loading}
                                 onClick={() => void reload(true)}
                             >
                                 {loading ? "重试中…" : "重试"}
-                            </button>
+                            </Button>
                         </div>
                     )}
                     {menu}

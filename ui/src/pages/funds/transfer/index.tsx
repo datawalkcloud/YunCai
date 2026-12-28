@@ -472,9 +472,9 @@ export default function TransferPage() {
                         <Input placeholder="资金内部调拨" />
                     </Form.Item>
                 ) : (
-                    <span className="cursor-pointer text-(--brand) hover:underline" onClick={() => startEdit(row.t)}>
+                    <Button type="link" size="small" className="!px-0" onClick={() => startEdit(row.t)}>
                         {row.t.summary}
-                    </span>
+                    </Button>
                 ),
         },
         {

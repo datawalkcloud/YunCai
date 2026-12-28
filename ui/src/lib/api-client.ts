@@ -67,6 +67,11 @@ function errorResponse(err: unknown): Response | null {
     return null
 }
 
+/** 取生成客户端抛错里的 HTTP 状态码（无响应或非 HTTP 错误返回 null）。 */
+export function apiErrorStatus(err: unknown): number | null {
+    return errorResponse(err)?.status ?? null
+}
+
 /** 代理 / 网关返回的技术文本，不适合直接展示给用户。 */
 const INFRA_NOISE = /upstream|bad gateway|gateway timeout|econnrefused|<html|<!doctype|nginx|response returned an error code/i
 

@@ -169,11 +169,11 @@ function SectionLabel({ children }: { children: string }) {
 /** 圆角预览：用一块小方块按档位画出实际圆角，选择时看得见效果。 */
 function RadiusChip({ step, active, onClick }: { step: Radius; active: boolean; onClick: () => void }) {
     return (
-        <button
-            type="button"
+        <Button
+            type="text"
             onClick={onClick}
             title={RADIUS_LABELS[step]}
-            className="flex flex-1 flex-col items-center gap-1 rounded border px-1 py-1.5"
+            className="!flex !h-auto !flex-1 !flex-col !items-center !gap-1 !rounded !border !border-(--border) !px-1 !py-1.5"
             style={active ? { borderColor: "var(--brand)", color: "var(--brand)" } : undefined}
         >
             <span
@@ -182,7 +182,7 @@ function RadiusChip({ step, active, onClick }: { step: Radius; active: boolean; 
                 aria-hidden
             />
             <span className="text-[13px] leading-none">{RADIUS_LABELS[step]}</span>
-        </button>
+        </Button>
     )
 }
 
@@ -190,12 +190,12 @@ function RadiusChip({ step, active, onClick }: { step: Radius; active: boolean; 
 function LayoutChip({ layout, active, onClick }: { layout: NavLayout; active: boolean; onClick: () => void }) {
     const bar = active ? "var(--brand)" : "var(--muted-foreground)"
     return (
-        <button
-            type="button"
+        <Button
+            type="text"
             onClick={onClick}
             title={NAV_LAYOUT_LABELS[layout]}
             aria-pressed={active}
-            className="flex flex-1 flex-col items-center gap-1 rounded border px-1 py-1.5"
+            className="!flex !h-auto !flex-1 !flex-col !items-center !gap-1 !rounded !border !border-(--border) !px-1 !py-1.5"
             style={active ? { borderColor: "var(--brand)", color: "var(--brand)" } : undefined}
         >
             <span
@@ -213,7 +213,7 @@ function LayoutChip({ layout, active, onClick }: { layout: NavLayout; active: bo
                 )}
             </span>
             <span className="text-[13px] leading-none">{NAV_LAYOUT_LABELS[layout]}</span>
-        </button>
+        </Button>
     )
 }
 
@@ -229,16 +229,17 @@ function ColorSwatch({
     onClick: () => void
 }) {
     return (
-        <button
-            type="button"
+        <Button
+            type="text"
+            shape="circle"
             title={label}
             aria-label={label}
             aria-pressed={active}
             onClick={onClick}
-            className="flex size-5 items-center justify-center rounded-full text-white"
+            className="!size-5 !min-w-0 !p-0 !text-white hover:!text-white"
             style={{ background: color, outline: active ? "2px solid var(--brand)" : "none", outlineOffset: 1 }}
         >
             {active && <CheckIcon style={{ fontSize: 11 }} />}
-        </button>
+        </Button>
     )
 }

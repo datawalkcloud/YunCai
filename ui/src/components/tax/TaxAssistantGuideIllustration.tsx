@@ -33,22 +33,25 @@ export function GuideStep1({ className }: StepProps) {
     );
 }
 
-/** 第 2 步：打开浏览器扩展管理页（地址栏输入）。 */
-export function GuideStep2({ className, url }: StepProps & { url?: string }) {
+/** 第 2 步：打开浏览器扩展管理页（地址栏输入 Edge / Chrome 的地址）。 */
+export function GuideStep2({ className }: StepProps) {
     return (
         <svg {...base} className={`${base.className} ${className ?? ""}`} aria-label="打开浏览器扩展管理页面">
             <rect x="8" y="14" width="184" height="68" rx="8" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
-            <path d="M8 34 H192" stroke="#e2e8f0" strokeWidth="1.5" />
-            <circle cx="20" cy="24" r="2.6" fill="#f87171" />
-            <circle cx="29" cy="24" r="2.6" fill="#fbbf24" />
-            <circle cx="38" cy="24" r="2.6" fill="#34d399" />
-            <rect x="48" y="18" width="136" height="14" rx="7" fill="#f1f5f9" />
-            <text x="58" y="28" fontSize="9" fill="#334155">
-                {url ?? "edge://extensions/"}
-            </text>
-            <rect x="48" y="44" width="136" height="26" rx="5" fill="#f8fafc" stroke="#e2e8f0" strokeWidth="1" />
-            <text x="58" y="61" fontSize="9" fill="#475569">
+            <path d="M8 32 H192" stroke="#e2e8f0" strokeWidth="1.5" />
+            <circle cx="20" cy="23" r="2.6" fill="#f87171" />
+            <circle cx="29" cy="23" r="2.6" fill="#fbbf24" />
+            <circle cx="38" cy="23" r="2.6" fill="#34d399" />
+            <text x="52" y="27" fontSize="9" fill="#64748b">
                 扩展管理页面
+            </text>
+            <rect x="14" y="38" width="172" height="16" rx="5" fill="#f8fafc" stroke="#e2e8f0" strokeWidth="1" />
+            <text x="22" y="49" fontSize="8.5" fill="#334155">
+                Edge：edge://extensions/
+            </text>
+            <rect x="14" y="58" width="172" height="16" rx="5" fill="#f8fafc" stroke="#e2e8f0" strokeWidth="1" />
+            <text x="22" y="69" fontSize="8.5" fill="#334155">
+                Chrome：chrome://extensions/
             </text>
         </svg>
     );

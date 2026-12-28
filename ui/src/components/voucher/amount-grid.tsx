@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from "react"
+import { Input } from "antd"
+import type { InputRef } from "antd"
 
 import { cn } from "@/lib/utils"
 
@@ -123,7 +125,7 @@ export function AmountCells({
     const [editing, setEditing] = useState(false)
     /** 空金额进入编辑时先显示 0.00 并全选；只影响显示，不写入行数据，避免污染撤销历史。 */
     const [zeroHint, setZeroHint] = useState(false)
-    const inputRef = useRef<HTMLInputElement>(null)
+    const inputRef = useRef<InputRef>(null)
     useEffect(() => {
         if (zeroHint) inputRef.current?.select()
     }, [zeroHint])
@@ -146,8 +148,9 @@ export function AmountCells({
                 ))}
             </div>
             {editable && (
-                <input
+                <Input
                     ref={inputRef}
+                    variant="borderless"
                     inputMode="decimal"
                     {...inputAttrs}
                     value={zeroHint && text === "" ? "0.00" : text}
@@ -167,11 +170,11 @@ export function AmountCells({
                         inputAttrs?.onBlur?.()
                     }}
                     className={cn(
-                        "absolute inset-0 h-full w-full text-[13px] font-semibold outline-none",
+                        "!absolute !inset-0 !h-full !w-full !rounded-none !text-[13px] !font-semibold !outline-none",
                         // 编辑态用不透明底色盖住分位竖线、整组并成一格；静止态必须透明，否则会盖掉格线。
                         editing
-                            ? "rounded-[2px] border-2 border-(--success) bg-(--card) pl-3 text-left text-foreground caret-primary"
-                            : "bg-transparent px-2 text-right text-transparent caret-transparent",
+                            ? "!rounded-[2px] !border-2 !border-(--success) !bg-(--card) !pl-3 text-left !text-foreground !caret-primary"
+                            : "!bg-transparent !px-2 text-right !text-transparent !caret-transparent",
                     )}
                 />
             )}

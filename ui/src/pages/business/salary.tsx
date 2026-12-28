@@ -1536,9 +1536,7 @@ export function SalaryManage() {
                                 </Btn>
                             </span>
                         </Dropdown>
-                        <span className="cursor-pointer" onClick={() => void reload()} title="刷新">
-                            <RefreshIcon />
-                        </span>
+                        <RefreshIcon onClick={() => void reload()} />
                     </>
                 }
             />
@@ -1968,9 +1966,7 @@ export function SalaryEmployee() {
                         <Btn disabled={selected.size === 0} onClick={() => void bulkDelete()} title="删除勾选的员工">
                             批量删除
                         </Btn>
-                        <span className="cursor-pointer" onClick={() => void data.reload()} title="刷新">
-                            <RefreshIcon />
-                        </span>
+                        <RefreshIcon onClick={() => void data.reload()} />
                     </>
                 }
             />
@@ -2202,9 +2198,7 @@ export function SalarySummary() {
                         </span>
                         <PrintBtn onClick={() => void printSummary()} title="打印当前区间的工资统计表（后端生成 PDF）">打印</PrintBtn>
                         <ExportBtn onClick={() => void exportSummary()} title="导出当前区间的工资统计表为 .xlsx">导出</ExportBtn>
-                        <span className="cursor-pointer" onClick={() => void reload()} title="刷新">
-                            <RefreshIcon />
-                        </span>
+                        <RefreshIcon onClick={() => void reload()} />
                     </>
                 }
             />
@@ -2357,9 +2351,7 @@ export function SalaryInsurance() {
                     </Btn>
                 }
                 right={
-                    <span className="cursor-pointer" onClick={() => void data.reload()} title="刷新">
-                        <RefreshIcon />
-                    </span>
+                    <RefreshIcon onClick={() => void data.reload()} />
                 }
             />
             <StateBar loading={data.loading} error={data.error} />

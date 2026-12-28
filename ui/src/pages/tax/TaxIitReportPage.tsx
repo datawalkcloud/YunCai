@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
-import { Card, App, Button, Dropdown, Input, Modal, Table, Tooltip } from "antd";
+import { Card, App, Button, Dropdown, Input, Modal, Table, Tabs, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
 import { ChevronDownIcon, FilterFilledIcon, HelpCircleIcon } from "tdesign-icons-react";
 import { useNavigate } from "react-router";
@@ -320,15 +320,11 @@ export function TaxIitReportPage() {
 
     return (
         <Card>
-            <div className="flex shrink-0 items-center border-b border-(--border)">
-                <button
-                    type="button"
-                    className="relative h-[46px] text-[13px] font-medium text-(--foreground)"
-                >
-                    综合工资薪金所得
-                    <span className="absolute inset-x-0 bottom-0 h-[2px] bg-(--brand-fill)" />
-                </button>
-            </div>
+            <Tabs
+                activeKey="report"
+                items={[{ key: "report", label: "综合工资薪金所得" }]}
+                tabBarStyle={{ marginBottom: 8 }}
+            />
 
             <div className="flex shrink-0 flex-wrap items-center gap-6 pt-3 text-[13px]">
                 <span className="text-(--muted-foreground)">

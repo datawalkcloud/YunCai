@@ -850,19 +850,18 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
                     ? (
                         <div className="flex items-center gap-2">
                             <span className="truncate" title={`${row.parentName}_${row.label}`}>{row.parentName}_{row.label}</span>
-                            <button type="button" title="删除明细" disabled={saving} className="shrink-0 rounded-md p-1 text-(--muted-foreground) transition-colors hover:bg-(--table-neg-bg) hover:text-(--danger) disabled:pointer-events-none disabled:opacity-40"
-                                onClick={() => removeAssist(row.aid, row, `${row.parentName}_${row.label}`)}>
-                                <DeleteIcon />
-                            </button>
+                            <Button type="text" size="small" title="删除明细" disabled={saving} className="!h-auto shrink-0 !p-1 text-(--muted-foreground) hover:!bg-(--table-neg-bg) hover:!text-(--danger)"
+                                icon={<DeleteIcon />}
+                                onClick={() => removeAssist(row.aid, row, `${row.parentName}_${row.label}`)} />
                         </div>
                     )
                     : (
                         <div className={cn("flex items-center gap-2 truncate", !row.isLeaf && "font-medium")}>
                             <span className="truncate">{row.name}</span>
                             {row.isLeaf && row.isAssistAccounted ? (
-                                <button type="button" className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12.5px] text-(--primary) transition-colors hover:bg-(--brand-soft) disabled:opacity-40" disabled={saving} onClick={() => openComboModal(row)}>
-                                    <AddIcon /> 添加辅助明细
-                                </button>
+                                <Button type="link" size="small" className="shrink-0 text-[12.5px]" icon={<AddIcon />} disabled={saving} onClick={() => openComboModal(row)}>
+                                    添加辅助明细
+                                </Button>
                             ) : null}
                             <AssistStatusPill status={row.assistStatus} />
                         </div>

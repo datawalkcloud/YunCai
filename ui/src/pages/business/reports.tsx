@@ -12,7 +12,7 @@
 import { smallBusinessIncomeRows, smallBusinessIncomeTotal } from "@/lib/small-business-income";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Modal, QRCode, Table as AntTable } from "antd";
+import { Button, Modal, QRCode, Table as AntTable } from "antd";
 import { CheckCircleIcon, InfoCircleIcon } from "tdesign-icons-react";
 
 import {
@@ -258,9 +258,7 @@ const INCOME_COLS = (curTitle: string, withMark = true, withLastYear = false): C
 /** 刷新按钮（可点击触发重载）。 */
 function ReloadButton({ onClick }: { onClick: () => void }) {
     return (
-        <span className="cursor-pointer" onClick={onClick} title="刷新">
-            <RefreshIcon />
-        </span>
+        <Button type="text" icon={<RefreshIcon />} onClick={onClick} title="刷新" aria-label="刷新" />
     );
 }
 
@@ -269,13 +267,15 @@ function HelpButton({ label = "帮助", title, items }: { label?: string; title:
     const [open, setOpen] = useState(false);
     return (
         <>
-            <button
-                type="button"
-                className="flex cursor-pointer items-center gap-1 text-[13px] text-(--muted-foreground) hover:text-(--brand)"
+            <Button
+                type="text"
+                size="small"
+                icon={<InfoCircleIcon />}
+                className="text-[13px] text-(--muted-foreground) hover:text-(--brand)"
                 onClick={() => setOpen(true)}
             >
-                <InfoCircleIcon className="text-[14px]" /> {label}
-            </button>
+                {label}
+            </Button>
             <Modal open={open} title={title} width={620} footer={null} onCancel={() => setOpen(false)}>
                 <ul className="list-disc space-y-2 pl-5 text-[13px] leading-6 text-(--foreground)">
                     {items.map((t) => (
@@ -2175,21 +2175,18 @@ export function Pivot() {
             title: "操作", fixed: "right",
             width: "100px",
             render: (row: Row) => (
-                <span className="flex gap-2 text-[13px] text-(--brand)">
-                    <span
-                        className="cursor-pointer hover:underline"
-                        onClick={() => {
-                            const r = reports.find((x) => x.id === row.id);
-                            if (r) {
-                                view(r);
-                            }
-                        }}
-                    >
+                <span className="flex items-center gap-1 text-[13px]">
+                    <Btn variant="link" size="small" onClick={() => {
+                        const r = reports.find((x) => x.id === row.id);
+                        if (r) {
+                            view(r);
+                        }
+                    }}>
                         查看
-                    </span>
-                    <span className="cursor-pointer hover:underline" onClick={() => void del([String(row.id)])}>
+                    </Btn>
+                    <Btn variant="link" size="small" className="text-(--danger)" onClick={() => void del([String(row.id)])}>
                         删除
-                    </span>
+                    </Btn>
                 </span>
             ),
         },

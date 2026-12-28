@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { App } from "antd";
+import { App, Button, Input, Segmented } from "antd";
+import type { InputRef } from "antd";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
     ArrowLeftIcon,
@@ -42,8 +43,8 @@ const C = {
   danger: "var(--danger)",
 };
 
-const FOCUS_RING = "focus:shadow-[0_0_0_2px_color-mix(in_srgb,var(--seed-primary)_22%,transparent)]";
-const FOCUS_WITHIN_RING = "focus-within:shadow-[0_0_0_2px_color-mix(in_srgb,var(--seed-primary)_22%,transparent)]";
+/** 登录页输入框统一外观：52px 高、大圆角、填充底色，与全站主题 token 一致。 */
+const INPUT_CLASS = "!h-[52px] !rounded-xl !px-4 !text-[15px] !font-normal";
 const PHONE_RE = /^1\d{10}$/;
 
 /* 是否开放「短信验证码登录」。临时隐藏改 false 即可，恢复只改回 true。 */
@@ -105,10 +106,10 @@ export default function LoginPage() {
   const [sendingCode, setSendingCode] = useState(false);
   const [countdown, setCountdown] = useState(0);
 
-  const pwdRef = useRef<HTMLInputElement | null>(null);
-  const phoneRef = useRef<HTMLInputElement | null>(null);
-  const codeRef = useRef<HTMLInputElement | null>(null);
-  const newPwdRef = useRef<HTMLInputElement | null>(null);
+  const pwdRef = useRef<InputRef | null>(null);
+  const phoneRef = useRef<InputRef | null>(null);
+  const codeRef = useRef<InputRef | null>(null);
+  const newPwdRef = useRef<InputRef | null>(null);
 
   const phoneValid = PHONE_RE.test(phone.trim());
   const resetReady =
@@ -396,23 +397,16 @@ export default function LoginPage() {
         {/* 登录方式切换（设置密码步骤不显示；关闭短信验证码时只余密码登录，隐藏切换条） */}
         {step === "login" &&
           (ENABLE_SMS_LOGIN ? LOGIN_TABS : LOGIN_TABS.filter((t) => t.key !== "phone")).length > 1 && (
-            <div className="mt-7 flex gap-1 rounded-xl p-1" style={{ background: C.field }}>
-              {(ENABLE_SMS_LOGIN ? LOGIN_TABS : LOGIN_TABS.filter((t) => t.key !== "phone")).map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => switchMode(tab.key)}
-                  className="h-9 flex-1 rounded-lg text-[13.5px] font-normal transition-colors"
-                  style={
-                    mode === tab.key
-                      ? { background: "var(--card)", color: C.ink, boxShadow: "0 1px 3px rgba(10,20,16,.08)" }
-                      : { color: C.sub }
-                  }
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              block
+              className="mt-7 !h-11 !p-1 !text-[13.5px]"
+              value={mode}
+              onChange={(value) => switchMode(value as LoginMode)}
+              options={(ENABLE_SMS_LOGIN ? LOGIN_TABS : LOGIN_TABS.filter((t) => t.key !== "phone")).map((tab) => ({
+                label: tab.label,
+                value: tab.key,
+              }))}
+            />
           )}
 
         {/* 表单 */}
@@ -433,295 +427,233 @@ export default function LoginPage() {
         >
           {step === "set-password" ? (
             <>
-              <div
-                className={
-                  "flex h-[52px] items-center rounded-xl px-4 transition-shadow " + FOCUS_WITHIN_RING
-                }
-                style={{ background: C.field }}
-              >
-                <input
-                  ref={newPwdRef}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  type={showPwd ? "text" : "password"}
-                  autoComplete="new-password"
-                  maxLength={64}
-                  placeholder="设置登录密码（至少 8 位）"
-                  className="h-full w-full bg-transparent text-[15px] font-normal outline-none placeholder:font-normal placeholder:text-(--muted-foreground)"
-                  style={{ color: C.ink }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPwd((v) => !v)}
-                  aria-label={showPwd ? "隐藏密码" : "显示密码"}
-                  className="ml-2 flex size-6 shrink-0 items-center justify-center text-[14px] transition-colors hover:text-(--foreground)!"
-                  style={{ color: C.faint }}
-                >
-                  {showPwd ? <BrowseIcon /> : <BrowseOffIcon />}
-                </button>
-              </div>
+              <Input.Password
+                ref={newPwdRef}
+                variant="filled"
+                className={INPUT_CLASS}
+                style={{ background: C.field, color: C.ink }}
+                visibilityToggle={{ visible: showPwd, onVisibleChange: setShowPwd }}
+                iconRender={(visible) => (visible ? <BrowseIcon /> : <BrowseOffIcon />)}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                autoComplete="new-password"
+                maxLength={64}
+                placeholder="设置登录密码（至少 8 位）"
+              />
 
-              <input
+              <Input
+                variant="filled"
+                className={INPUT_CLASS}
+                style={{ background: C.field, color: C.ink }}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 type={showPwd ? "text" : "password"}
                 autoComplete="new-password"
                 maxLength={64}
                 placeholder="再次输入密码"
-                className={
-                  "h-[52px] w-full rounded-xl px-4 text-[15px] font-normal outline-none transition-shadow placeholder:font-normal placeholder:text-(--muted-foreground) " +
-                  FOCUS_RING
-                }
-                style={{ background: C.field, color: C.ink }}
               />
             </>
           ) : step === "reset-password" ? (
             <>
-              <input
+              <Input
                 ref={phoneRef}
+                variant="filled"
+                className={INPUT_CLASS}
+                style={{ background: C.field, color: C.ink }}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
                 inputMode="numeric"
                 autoComplete="tel"
                 maxLength={11}
                 placeholder="请输入注册手机号"
-                className={
-                  "h-[52px] w-full rounded-xl px-4 text-[15px] font-normal outline-none transition-shadow placeholder:font-normal placeholder:text-(--muted-foreground) " +
-                  FOCUS_RING
-                }
-                style={{ background: C.field, color: C.ink }}
               />
 
-              <div
-                className={
-                  "flex h-[52px] items-center gap-3 rounded-xl px-4 transition-shadow " + FOCUS_WITHIN_RING
-                }
-                style={{ background: C.field }}
-              >
-                <input
+              <div className="flex h-[52px] items-center gap-3 rounded-xl px-4" style={{ background: C.field }}>
+                <Input
+                  variant="borderless"
+                  className="!h-full !min-w-0 !flex-1 !bg-transparent !p-0 !text-[15px] !font-normal !shadow-none"
+                  style={{ color: C.ink }}
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={6}
                   placeholder="短信验证码"
-                  className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-normal outline-none placeholder:font-normal placeholder:text-(--muted-foreground)"
-                  style={{ color: C.ink }}
                 />
                 <span className="h-5 w-px shrink-0" style={{ background: C.line }} />
-                <button
-                  type="button"
+                <Button
+                  type="link"
+                  size="small"
+                  className="shrink-0 !h-auto !p-0 !text-[13px] !font-normal"
                   onClick={() => void handleSendCode()}
                   disabled={countdown > 0 || sendingCode || !phoneValid}
-                  className="shrink-0 text-[13px] font-normal transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
-                  style={{ color: C.brand }}
                 >
                   {countdown > 0 ? `${countdown}s 后重发` : sendingCode ? "发送中…" : "获取验证码"}
-                </button>
+                </Button>
               </div>
 
-              <input
+              <Input.Password
+                variant="filled"
+                className={INPUT_CLASS}
+                style={{ background: C.field, color: C.ink }}
+                visibilityToggle={{ visible: showPwd, onVisibleChange: setShowPwd }}
+                iconRender={(visible) => (visible ? <BrowseIcon /> : <BrowseOffIcon />)}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                type={showPwd ? "text" : "password"}
                 autoComplete="new-password"
                 maxLength={64}
                 placeholder="新密码（至少 8 位）"
-                className={
-                  "h-[52px] w-full rounded-xl px-4 text-[15px] font-normal outline-none transition-shadow placeholder:font-normal placeholder:text-(--muted-foreground) " +
-                  FOCUS_RING
-                }
-                style={{ background: C.field, color: C.ink }}
               />
 
-              <input
+              <Input
+                variant="filled"
+                className={INPUT_CLASS}
+                style={{ background: C.field, color: C.ink }}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 type={showPwd ? "text" : "password"}
                 autoComplete="new-password"
                 maxLength={64}
                 placeholder="再次输入新密码"
-                className={
-                  "h-[52px] w-full rounded-xl px-4 text-[15px] font-normal outline-none transition-shadow placeholder:font-normal placeholder:text-(--muted-foreground) " +
-                  FOCUS_RING
-                }
-                style={{ background: C.field, color: C.ink }}
               />
 
-              <button
-                type="button"
-                onClick={() => enterStep("login")}
-                className="self-start text-[12.5px] font-normal transition-opacity hover:opacity-70"
+              <Button
+                type="link"
+                size="small"
+                className="self-start !h-auto !p-0 !text-[12.5px] !font-normal"
                 style={{ color: C.sub }}
+                onClick={() => enterStep("login")}
               >
                 返回登录
-              </button>
+              </Button>
             </>
           ) : step === "register" ? (
             <>
-              <input
+              <Input
                 ref={phoneRef}
+                variant="filled"
+                className={INPUT_CLASS}
+                style={{ background: C.field, color: C.ink }}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
                 inputMode="numeric"
                 autoComplete="tel"
                 maxLength={11}
                 placeholder="请输入手机号"
-                className={
-                  "h-[52px] w-full rounded-xl px-4 text-[15px] font-normal outline-none transition-shadow placeholder:font-normal placeholder:text-(--muted-foreground) " +
-                  FOCUS_RING
-                }
-                style={{ background: C.field, color: C.ink }}
               />
 
-              <div
-                className={
-                  "flex h-[52px] items-center rounded-xl px-4 transition-shadow " + FOCUS_WITHIN_RING
-                }
-                style={{ background: C.field }}
-              >
-                <input
-                  ref={newPwdRef}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  type={showPwd ? "text" : "password"}
-                  autoComplete="new-password"
-                  maxLength={64}
-                  placeholder="设置登录密码（至少 8 位）"
-                  className="h-full w-full bg-transparent text-[15px] font-normal outline-none placeholder:font-normal placeholder:text-(--muted-foreground)"
-                  style={{ color: C.ink }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPwd((v) => !v)}
-                  aria-label={showPwd ? "隐藏密码" : "显示密码"}
-                  className="ml-2 flex size-6 shrink-0 items-center justify-center text-[14px] transition-colors hover:text-(--foreground)!"
-                  style={{ color: C.faint }}
-                >
-                  {showPwd ? <BrowseIcon /> : <BrowseOffIcon />}
-                </button>
-              </div>
+              <Input.Password
+                ref={newPwdRef}
+                variant="filled"
+                className={INPUT_CLASS}
+                style={{ background: C.field, color: C.ink }}
+                visibilityToggle={{ visible: showPwd, onVisibleChange: setShowPwd }}
+                iconRender={(visible) => (visible ? <BrowseIcon /> : <BrowseOffIcon />)}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                autoComplete="new-password"
+                maxLength={64}
+                placeholder="设置登录密码（至少 8 位）"
+              />
 
-              <input
+              <Input
+                variant="filled"
+                className={INPUT_CLASS}
+                style={{ background: C.field, color: C.ink }}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 type={showPwd ? "text" : "password"}
                 autoComplete="new-password"
                 maxLength={64}
                 placeholder="再次输入密码"
-                className={
-                  "h-[52px] w-full rounded-xl px-4 text-[15px] font-normal outline-none transition-shadow placeholder:font-normal placeholder:text-(--muted-foreground) " +
-                  FOCUS_RING
-                }
-                style={{ background: C.field, color: C.ink }}
               />
 
-              <button
-                type="button"
-                onClick={() => enterStep("login")}
-                className="self-start text-[12.5px] font-normal transition-opacity hover:opacity-70"
+              <Button
+                type="link"
+                size="small"
+                className="self-start !h-auto !p-0 !text-[12.5px] !font-normal"
                 style={{ color: C.sub }}
+                onClick={() => enterStep("login")}
               >
                 已有账号？返回登录
-              </button>
+              </Button>
             </>
           ) : mode === "password" ? (
             <>
-              <input
+              <Input
                 ref={phoneRef}
+                variant="filled"
+                className={INPUT_CLASS}
+                style={{ background: C.field, color: C.ink }}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
                 inputMode="numeric"
                 autoComplete="tel"
                 maxLength={11}
                 placeholder="请输入手机号"
-                className={
-                  "h-[52px] w-full rounded-xl px-4 text-[15px] font-normal outline-none transition-shadow placeholder:font-normal placeholder:text-(--muted-foreground) " +
-                  FOCUS_RING
-                }
-                style={{ background: C.field, color: C.ink }}
               />
 
-              <div
-                className={
-                  "flex h-[52px] items-center rounded-xl px-4 transition-shadow " + FOCUS_WITHIN_RING
-                }
-                style={{ background: C.field }}
-              >
-                <input
-                  ref={pwdRef}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  type={showPwd ? "text" : "password"}
-                  autoComplete="current-password"
-                  placeholder="请输入密码"
-                  className="h-full w-full bg-transparent text-[15px] font-normal outline-none placeholder:font-normal placeholder:text-(--muted-foreground)"
-                  style={{ color: C.ink }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPwd((v) => !v)}
-                  aria-label={showPwd ? "隐藏密码" : "显示密码"}
-                  className="ml-2 flex size-6 shrink-0 items-center justify-center text-[14px] transition-colors hover:text-(--foreground)!"
-                  style={{ color: C.faint }}
-                >
-                  {showPwd ? <BrowseIcon /> : <BrowseOffIcon />}
-                </button>
-              </div>
+              <Input.Password
+                ref={pwdRef}
+                variant="filled"
+                className={INPUT_CLASS}
+                style={{ background: C.field, color: C.ink }}
+                visibilityToggle={{ visible: showPwd, onVisibleChange: setShowPwd }}
+                iconRender={(visible) => (visible ? <BrowseIcon /> : <BrowseOffIcon />)}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                placeholder="请输入密码"
+              />
 
-              <button
-                type="button"
-                onClick={() => enterStep("reset-password")}
-                className="self-end text-[12.5px] font-normal transition-opacity hover:opacity-70"
+              <Button
+                type="link"
+                size="small"
+                className="self-end !h-auto !p-0 !text-[12.5px] !font-normal"
                 style={{ color: C.brand }}
+                onClick={() => enterStep("reset-password")}
               >
                 忘记密码？
-              </button>
+              </Button>
             </>
           ) : (
             <>
-              <input
+              <Input
                 ref={phoneRef}
+                variant="filled"
+                className={INPUT_CLASS}
+                style={{ background: C.field, color: C.ink }}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
                 inputMode="numeric"
                 autoComplete="tel"
                 maxLength={11}
                 placeholder="请输入手机号"
-                className={
-                  "h-[52px] w-full rounded-xl px-4 text-[15px] font-normal outline-none transition-shadow placeholder:font-normal placeholder:text-(--muted-foreground) " +
-                  FOCUS_RING
-                }
-                style={{ background: C.field, color: C.ink }}
               />
 
-              <div
-                className={
-                  "flex h-[52px] items-center gap-3 rounded-xl px-4 transition-shadow " + FOCUS_WITHIN_RING
-                }
-                style={{ background: C.field }}
-              >
-                <input
+              <div className="flex h-[52px] items-center gap-3 rounded-xl px-4" style={{ background: C.field }}>
+                <Input
                   ref={codeRef}
+                  variant="borderless"
+                  className="!h-full !min-w-0 !flex-1 !bg-transparent !p-0 !text-[15px] !font-normal !shadow-none"
+                  style={{ color: C.ink }}
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={6}
                   placeholder="请输入 6 位验证码"
-                  className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-normal outline-none placeholder:font-normal placeholder:text-(--muted-foreground)"
-                  style={{ color: C.ink }}
                 />
                 <span className="h-5 w-px shrink-0" style={{ background: C.line }} />
-                <button
-                  type="button"
+                <Button
+                  type="link"
+                  size="small"
+                  className="shrink-0 !h-auto !p-0 !text-[13px] !font-normal"
                   onClick={() => void handleSendCode()}
                   disabled={countdown > 0 || sendingCode}
-                  className="shrink-0 text-[13px] font-normal transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
-                  style={{ color: C.brand }}
                 >
                   {countdown > 0 ? `${countdown}s 后重发` : sendingCode ? "发送中…" : "获取验证码"}
-                </button>
+                </Button>
               </div>
 
               <p className="px-0.5 text-[12px] font-normal" style={{ color: C.sub }}>
@@ -736,10 +668,12 @@ export default function LoginPage() {
             </p>
           )}
 
-          <button
-            type="submit"
+          <Button
+            type="primary"
+            htmlType="submit"
             disabled={!canSubmit}
-            className="mt-2 h-[52px] w-full rounded-xl text-[16px] font-medium text-white transition-colors"
+            loading={submitting}
+            className="mt-2 !h-[52px] !w-full !rounded-xl !text-[16px] !font-medium !text-white"
             style={canSubmit ? { background: "var(--brand-fill)" } : { background: C.disabled, color: "var(--icon-muted)", cursor: "not-allowed" }}
           >
             {step === "set-password"
@@ -757,20 +691,21 @@ export default function LoginPage() {
                   : submitting
                     ? "登录中…"
                     : "登录"}
-          </button>
+          </Button>
         </form>
 
         {step === "login" && (
           <p className="mt-5 text-center text-[12.5px] font-normal" style={{ color: C.sub }}>
             还没有账号？
-            <button
-              type="button"
-              onClick={() => enterStep("register")}
-              className="ml-1 font-normal transition-opacity hover:opacity-70"
+            <Button
+              type="link"
+              size="small"
+              className="!h-auto !p-0 !text-[12.5px] !font-normal"
               style={{ color: C.brand }}
+              onClick={() => enterStep("register")}
             >
               立即注册
-            </button>
+            </Button>
           </p>
         )}
 
@@ -788,9 +723,9 @@ export default function LoginPage() {
 
             <div className="mt-6 flex items-center justify-center gap-6">
               {CHANNELS.map((ch) => (
-                <button
+                <Button
                   key={ch.key}
-                  type="button"
+                  type="text"
                   onClick={() =>
                     ch.key === "phone"
                       ? switchMode(mode === "password" ? "phone" : "password")
@@ -798,7 +733,7 @@ export default function LoginPage() {
                   }
                   aria-label={`${ch.label}登录`}
                   title={`${ch.label}登录`}
-                  className="flex w-[52px] flex-col items-center gap-2 transition-opacity hover:opacity-70"
+                  className="!flex !h-auto !w-[52px] !flex-col !items-center !gap-2 !p-0 transition-opacity hover:!opacity-70"
                 >
                   <span
                     className="flex size-[52px] items-center justify-center rounded-full"
@@ -809,7 +744,7 @@ export default function LoginPage() {
                   <span className="text-[11px] font-normal" style={{ color: C.faint }}>
                     {ch.label}
                   </span>
-                </button>
+                </Button>
               ))}
             </div>
           </>

@@ -269,7 +269,7 @@ export function Currency() {
                 const c = rows[i];
                 return (
                     <span className="flex gap-2">
-                        <span className="cursor-pointer text-[13px] text-(--brand) hover:underline" onClick={() => openEdit(c)}>编辑</span>
+                        <LinkAction onClick={() => openEdit(c)}>编辑</LinkAction>
                         <LinkAction danger onClick={() => remove(c)}>删除</LinkAction>
                     </span>
                 );
@@ -424,7 +424,7 @@ export function VoucherWord() {
                 const w = rows[i];
                 return (
                     <span className="flex gap-2">
-                        <span className="cursor-pointer text-[13px] text-(--brand) hover:underline" onClick={() => openEdit(w)}>编辑</span>
+                        <LinkAction onClick={() => openEdit(w)}>编辑</LinkAction>
                         <LinkAction danger onClick={() => void remove(w)}>删除</LinkAction>
                     </span>
                 );
@@ -2732,13 +2732,7 @@ export function EisRelation() {
             <WipNotice text="关联云发票界面复刻，尚未接入后端：发票关联与自动凭证能力待建设。" />
             <ToolRow
                 left={
-                    <button
-                        type="button"
-                        onClick={() => setHelpOpen(true)}
-                        className="cursor-pointer text-[13px] text-(--brand) hover:underline"
-                    >
-                        查看帮助
-                    </button>
+                    <LinkAction onClick={() => setHelpOpen(true)}>查看帮助</LinkAction>
                 }
                 right={<RefreshIcon />}
             />
@@ -2791,13 +2785,7 @@ export function ScmRelation() {
             <WipNotice text="关联进销存界面复刻，尚未接入后端：业财关联与凭证自动生成能力待建设。" />
             <ToolRow
                 left={
-                    <button
-                        type="button"
-                        onClick={() => setHelpOpen(true)}
-                        className="cursor-pointer text-[13px] text-(--brand) hover:underline"
-                    >
-                        查看帮助
-                    </button>
+                    <LinkAction onClick={() => setHelpOpen(true)}>查看帮助</LinkAction>
                 }
                 right={<RefreshIcon />}
             />

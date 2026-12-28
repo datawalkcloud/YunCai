@@ -60,14 +60,15 @@ export function TicketComposer({
                                 alt={f.name}
                                 className="h-16 w-16 rounded border border-gray-200 object-cover"
                             />
-                            <button
-                                type="button"
+                            <Button
+                                shape="circle"
+                                size="small"
                                 aria-label="移除图片"
                                 onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
-                                className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-xs text-white"
+                                className="absolute -right-1.5 -top-1.5 !h-5 !w-5 min-w-0 !p-0 bg-black/60 text-xs text-white"
                             >
                                 ×
-                            </button>
+                            </Button>
                         </div>
                     ))}
                 </div>

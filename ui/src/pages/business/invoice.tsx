@@ -2,7 +2,8 @@
  * 复刻区发票模块：
  * 销项发票、进项发票（期间可切换、批量认证已接后端单条认证端点、
  * 生成凭证已接后端单张 / 批量端点，科目可留空由后端按方向取默认）、
- * 费用单据（已接后端）、发票资金一览表（已接后端）、发票风险分析（建设中）。
+ * 费用单据（已接后端）、发票资金一览表（已接后端）、发票风险分析（建设中）、
+ * 银企互联（尚未支持，仅告知页，不提供授权入口）。
  * 商品明细页签把发票列表接口返回的行明细直接摊平展示（真实数据）；
  * 暂不入账页签走发票列表接口 status=3（暂不入账），「入账」经状态变更端点恢复发票进入账流程。
  * 视觉遵循全站「云财蓝」设计语言：主色 #273cf3、直角卡片、白卡 + slate 灰阶文字。
@@ -12,7 +13,7 @@ import type { ReactNode } from "react";
 import { Alert, DatePicker, Dropdown, Form, Input, Modal, InputNumber, Select as AntSelect, Table as AntTable } from "antd";
 import dayjs from "dayjs";
 
-import { HelpTip } from "@/components/page/help-tip";
+import { LinkIcon } from "tdesign-icons-react";
 import { ImportDialog } from "@/components/import-dialog";
 import { PageHeader } from "@/components/page/page-header";
 import { type PillTone, FORM_CONTROL_W, FORM_LABEL_W } from "@/components/page/styles";
@@ -23,8 +24,6 @@ import {
     CheckBox,
     Dialog,
     EmptyTip,
-    FakeInput,
-    FakeSelect,
     DateInput,
     HintBox,
     LinkAction,
@@ -2505,120 +2504,27 @@ function InvoicePendingTable({ period, onTab, onStep, onRestored }: { period: Ac
     );
 }
 
-/** 银企互联落地页（建设中：银行页签可切换，表单为示意，不接后端）。 */
-const BANK_TABS = ["工商银行", "中国银行", "招商银行", "邮储银行", "交通银行", "中信银行", "浦发银行", "微众银行", "平安银行", "光大银行", "民生银行", "广发银行"];
-
+/** 银企互联落地页：功能尚未支持，仅展示告知态，不提供银行选择、授权表单或任何签约入口。 */
 export function BankLink() {
-    const [bank, setBank] = useState(1);
-    const [manualOpen, setManualOpen] = useState(false);
-    const [toast, setToast] = useState<string | null>(null);
     return (
         <>
-            <PageHeader tabs={<SubTabs tabs={BANK_TABS} active={bank} onChange={setBank} />} />
+            <PageHeader />
             <Page>
-            <WipNotice text="银企互联需对接银行直连服务，后端尚未提供端点，本页为签约流程示意（建设中），表单内容不会提交。" />
-            <div
-                className="mx-auto my-6 w-[1220px] rounded-2xl border border-(--border) bg-(--card) p-8"
-                style={{ maxWidth: "calc(100% - 32px)" }}
-            >
-                <div className="flex justify-end">
-                    <button
-                        type="button"
-                        onClick={() => setManualOpen(true)}
-                        className="flex cursor-pointer items-center gap-1 text-[13px] text-(--brand) hover:underline"
-                    >
-                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-(--brand-fill) text-[11px] text-white">?</span>
-                        点此查看操作手册
-                    </button>
-                </div>
-                <div className="mt-4 flex flex-wrap gap-10">
-                    <div className="flex flex-1 flex-col gap-5">
-                        <div className="flex items-center">
-                            <span className="w-[170px] text-right text-[13px] text-(--foreground)"><span className="text-(--danger)">*</span> 公司名称：</span>
-                            <FakeInput className={FORM_CONTROL_W} />
-                        </div>
-                        <div className="flex items-center">
-                            <span className="w-[170px] text-right text-[13px] text-(--foreground)"><span className="text-(--danger)">*</span> 统一社会信用代码：</span>
-                            <FakeInput className={FORM_CONTROL_W} />
-                        </div>
-                        <div className="flex items-center">
-                            <span className="w-[170px] text-right text-[13px] text-(--foreground)"><span className="text-(--danger)">*</span> 银行账户：</span>
-                            <FakeSelect text="" className={FORM_CONTROL_W} />
-                        </div>
-                        <div className="flex items-center">
-                            <span className="w-[170px] text-right text-[13px] text-(--foreground)"><span className="text-(--danger)">*</span> 银行账号：</span>
-                            <FakeInput className={FORM_CONTROL_W} />
-                        </div>
-                        <div className="flex items-center">
-                            <span className="w-[170px] text-right text-[13px] text-(--foreground)">企业客户号：</span>
-                            <span className={`${FORM_CONTROL_W} inline-flex h-8 items-center rounded-lg border border-(--border) px-2.5 text-[13px] text-(--muted-foreground)`}>
-                                若集团账号签约，请输入企业客户号
-                            </span>
-                            <HelpTip
-                                className="ml-1"
-                                title="集团客户与银行统一签约时，由银行分配的企业客户号；单独签约的企业无需填写。"
-                            />
+                <div className="flex flex-1 items-center justify-center px-4 py-10">
+                    <div className="flex w-[720px] max-w-full flex-col items-center rounded-2xl border border-(--border) bg-(--card) px-10 py-12 text-center shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+                        <span className="flex size-16 items-center justify-center rounded-2xl bg-(--brand-tint) text-(--brand)">
+                            <LinkIcon className="text-[32px]" />
+                        </span>
+                        <h2 className="mt-5 text-[20px] font-semibold text-(--foreground)">银企互联暂未支持</h2>
+                        <p className="mt-3 max-w-[520px] text-[13px] leading-6 text-(--muted-foreground)">
+                            当前版本尚未接入银行直连服务，暂不支持银行账户签约授权、对账单同步与凭证生成。该功能开放后将在此页提供入口，敬请期待。
+                        </p>
+                        <div className="mt-6 w-full rounded-xl bg-(--table-zebra-bg) px-4 py-3 text-left text-[12.5px] leading-6 text-(--muted-foreground)">
+                            本页不提供授权入口，也不会收集公司名称、统一社会信用代码、银行账号等信息，请勿在此尝试任何授权操作。
                         </div>
                     </div>
-                    <div className="w-[370px] max-w-full shrink-0 self-start rounded-xl bg-(--table-zebra-bg) p-5 text-[13px] leading-6">
-                        <div className="font-medium text-(--danger)">提示：</div>
-                        <div className="text-(--foreground)">1、请确认公司名称和统一社会信用代码</div>
-                        <div className="text-(--foreground)">2、选择对应的银行账户，并确认银行账号和名称正确</div>
-                        <div className="text-(--foreground)">3、在电脑上插入“{BANK_TABS[bank]}飞盾”</div>
-                        <div className="text-(--foreground)">4、点击立即授权</div>
-                    </div>
                 </div>
-                <div className="mt-8 flex justify-center">
-                    <WipBtn title="银企互联建设中，后端未提供授权端点">立即授权</WipBtn>
-                </div>
-                <div className="mt-5 text-center text-[13px] text-(--muted-foreground)">
-                    如有疑问，请{" "}
-                    <button
-                        type="button"
-                        onClick={() => setToast("在线客服服务时间：周一至周日 8:30-12:00、13:30-20:30。当前版本暂未接入在线会话，请通过服务商渠道联系客服。")}
-                        className="cursor-pointer text-(--brand) hover:underline"
-                    >
-                        咨询客服
-                    </button>{" "}
-                    ，咨询时间：周一至周日 8:30-12:00,13:30-20:30
-                </div>
-            </div>
-            <div
-                className="mx-auto mb-8 mt-8 flex h-[85px] w-[990px] items-center justify-between rounded-2xl bg-(--brand-soft) px-10"
-                style={{ maxWidth: "calc(100% - 32px)" }}
-            >
-                <span className="text-[20px] font-bold">
-                    <span className="text-(--foreground)">云财与各大银行 </span>
-                    <span className="text-(--brand)">携手研发</span>
-                </span>
-                <span className="text-[13px] text-(--muted-foreground)">实时同步对账单，自动生成凭证，银行级加密，安全可靠</span>
-                <span className="text-[26px]">🏦</span>
-            </div>
-            {manualOpen && (
-                <Dialog
-                    title="银企互联操作手册"
-                    width={560}
-                    onClose={() => setManualOpen(false)}
-                    footer={
-                        <Btn variant="primary" onClick={() => setManualOpen(false)}>
-                            我知道了
-                        </Btn>
-                    }
-                >
-                    <ol className="m-0 flex list-decimal flex-col gap-2 pl-5 text-[13px] leading-6 text-(--foreground)">
-                        <li>在上方选择要签约的银行页签，填写公司名称、统一社会信用代码、银行账户与银行账号。</li>
-                        <li>集团客户与银行统一签约时，填写银行分配的企业客户号；单独签约的企业无需填写。</li>
-                        <li>在电脑上插入对应银行的「飞盾」（U 盾）并安装驱动，点击「立即授权」按银行提示完成签约。</li>
-                        <li>授权成功后，系统可按日同步该账户的对账单并批量生成凭证；当前版本尚未接入银行直连，页面仅演示签约流程。</li>
-                    </ol>
-                    <div className="mt-4 rounded-lg bg-(--table-zebra-bg) px-3 py-2 text-[12px] leading-5 text-(--muted-foreground)">
-                        授权前请确认银行账户与账号、账户名称一致；换账户或换银行需要重新授权。客服服务时间：周一至周日
-                        8:30-12:00、13:30-20:30。
-                    </div>
-                </Dialog>
-            )}
-            {toast && <Toast text={toast} onClose={() => setToast(null)} />}
-        </Page>
+            </Page>
         </>
     );
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "antd";
 import { useNavigate, useParams } from "react-router";
 import { InvitationsApi } from "@/apis-gen";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
@@ -43,12 +44,8 @@ export default function InviteAcceptPage() {
                 <p className={`text-[14px] ${status === "error" ? "text-(--danger)" : "text-(--muted-foreground)"}`}>{message}</p>
                 {status === "error" && (
                     <div className="mt-6 flex items-center justify-center gap-3">
-                        <button className="rounded-md border border-(--border) px-4 py-2 text-[13px]" onClick={() => navigate("/login", { replace: true })}>
-                            去登录
-                        </button>
-                        <button className="rounded-md bg-(--brand) px-4 py-2 text-[13px] text-white" onClick={() => void accept()}>
-                            重试
-                        </button>
+                        <Button onClick={() => navigate("/login", { replace: true })}>去登录</Button>
+                        <Button type="primary" onClick={() => void accept()}>重试</Button>
                     </div>
                 )}
             </div>

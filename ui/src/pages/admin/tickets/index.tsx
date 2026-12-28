@@ -144,14 +144,20 @@ export default function AdminTicketsPage() {
             title: "工单标题",
             dataIndex: "title",
             ellipsis: true,
-            render: (v: string, r) => <a onClick={() => openDetail(r.id)}>{v}</a>,
+            render: (v: string, r) => (
+                <Button type="link" size="small" className="!h-auto !p-0" onClick={() => openDetail(r.id)}>
+                    {v}
+                </Button>
+            ),
         },
         {
             title: "提交人",
             dataIndex: "userDisplayName",
             width: 130,
             render: (v: string | null, r) => (
-                <a onClick={() => setDrawerTicketId(r.id)}>{v || "（已注销）"}</a>
+                <Button type="link" size="small" className="!h-auto !p-0" onClick={() => setDrawerTicketId(r.id)}>
+                    {v || "（已注销）"}
+                </Button>
             ),
         },
         { title: "分类", dataIndex: "category", width: 100, render: (v: TicketCategory) => CATEGORY_LABELS[v] },

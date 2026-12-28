@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { Button } from "antd";
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from "tdesign-icons-react";
 
 /**
  * 工单图片灯箱：在当前窗口以覆盖层展示图片。
@@ -65,19 +67,17 @@ export function Lightbox({
             aria-label={cur.alt}
         >
             {/* 关闭按钮 */}
-            <button
-                type="button"
+            <Button
+                type="text"
+                shape="circle"
                 aria-label="关闭"
+                icon={<CloseIcon className="text-[22px]" />}
                 onClick={(e) => {
                     e.stopPropagation();
                     onClose();
                 }}
-                className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white/90 hover:bg-white/25"
-            >
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                    <path d="M6 6l12 12M18 6L6 18" />
-                </svg>
-            </button>
+                className="absolute top-4 right-4 !h-10 !w-10 !bg-white/10 !text-white/90 hover:!bg-white/25"
+            />
 
             {/* 计数 */}
             <div className="absolute top-5 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-3 py-1 text-sm text-white/85">
@@ -85,20 +85,18 @@ export function Lightbox({
             </div>
 
             {/* 上一张 */}
-            <button
-                type="button"
+            <Button
+                type="text"
+                shape="circle"
                 aria-label="上一张"
                 disabled={index <= 0}
+                icon={<ChevronLeftIcon className="text-[26px]" />}
                 onClick={(e) => {
                     e.stopPropagation();
                     nav(-1);
                 }}
-                className="absolute left-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white/90 hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-30"
-            >
-                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M15 6l-6 6 6 6" />
-                </svg>
-            </button>
+                className="absolute left-4 !h-11 !w-11 !bg-white/10 !text-white/90 hover:!bg-white/25 disabled:!opacity-30"
+            />
 
             {/* 图片本体：点击不关闭 */}
             <img
@@ -109,20 +107,18 @@ export function Lightbox({
             />
 
             {/* 下一张 */}
-            <button
-                type="button"
+            <Button
+                type="text"
+                shape="circle"
                 aria-label="下一张"
                 disabled={index >= total - 1}
+                icon={<ChevronRightIcon className="text-[26px]" />}
                 onClick={(e) => {
                     e.stopPropagation();
                     nav(1);
                 }}
-                className="absolute right-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white/90 hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-30"
-            >
-                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M9 6l6 6-6 6" />
-                </svg>
-            </button>
+                className="absolute right-4 !h-11 !w-11 !bg-white/10 !text-white/90 hover:!bg-white/25 disabled:!opacity-30"
+            />
 
             {/* 文件名 */}
             <div className="absolute bottom-5 left-1/2 max-w-[80vw] -translate-x-1/2 truncate rounded-full bg-white/10 px-3 py-1 text-sm text-white/80">

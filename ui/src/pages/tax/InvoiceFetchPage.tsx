@@ -10,8 +10,9 @@ import { trackBrowserTaxQuery } from "@/lib/browser-tax-task";
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
-import { Alert, App, Button, Card, Modal, Table, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Card, DatePicker, Modal, Table, Tabs, Tooltip, Typography } from "antd";
 import type { TableColumnsType } from "antd";
+import dayjs from "dayjs";
 import { HelpCircleIcon, RefreshIcon } from "tdesign-icons-react";
 import { useNavigate } from "react-router";
 
@@ -656,42 +657,34 @@ function InvoiceFetchContent({ accountSetId, period }: { accountSetId: string; p
     return (
         <>
             <Card>
-                <div className="flex shrink-0 items-center gap-6 border-b border-(--pk-border)">
-                    {TABS.map((item) => (
-                        <button
-                            key={item.key}
-                            type="button"
-                            onClick={() => {
-                                setTab(item.key);
-                                setDetail(null);
-                            }}
-                            className={cn(
-                                "relative h-[42px] text-[13px] transition-colors",
-                                tab === item.key
-                                    ? "font-medium text-(--pk-text)"
-                                    : "text-(--pk-text-2) hover:text-(--pk-text)",
-                            )}
-                        >
-                            {item.label}
-                            {tab === item.key && (
-                                <span className="absolute inset-x-0 bottom-0 h-[2px] bg-(--pk-brand-text)" />
-                            )}
-                        </button>
-                    ))}
-                </div>
+                <Tabs
+                    activeKey={tab}
+                    onChange={(key) => {
+                        setTab(key as TabKey);
+                        setDetail(null);
+                    }}
+                    items={TABS.map((item) => ({ key: item.key, label: item.label }))}
+                    tabBarStyle={{ marginBottom: 12 }}
+                />
 
-                <div className="flex shrink-0 flex-wrap items-center gap-2 py-3">
+                <div className="flex shrink-0 flex-wrap items-center gap-2 pb-3">
                     <span className="flex flex-wrap items-center gap-2 text-[13px] text-(--muted-foreground)">
                         <label className="flex items-center gap-1">
                             开票日期
-                            <input aria-label="开票起始日期" type="date" className="rounded border px-1"
-                                value={invoiceStart} max={invoiceEnd || today} disabled={syncing}
-                                onChange={(event) => setInvoiceStart(event.target.value)} />
+                            <DatePicker.RangePicker
+                                aria-label="开票日期区间"
+                                value={invoiceStart && invoiceEnd ? [dayjs(invoiceStart), dayjs(invoiceEnd)] : null}
+                                allowClear={false}
+                                disabled={syncing}
+                                format="YYYY-MM-DD"
+                                disabledDate={(current) => !!current && current.format("YYYY-MM-DD") > today}
+                                onChange={(dates) => {
+                                    if (!dates?.[0] || !dates?.[1]) return;
+                                    setInvoiceStart(dates[0].format("YYYY-MM-DD"));
+                                    setInvoiceEnd(dates[1].format("YYYY-MM-DD"));
+                                }}
+                            />
                         </label>
-                        <span>至</span>
-                        <input aria-label="开票截止日期" type="date" className="rounded border px-1"
-                            value={invoiceEnd} min={invoiceStart} max={today} disabled={syncing}
-                            onChange={(event) => setInvoiceEnd(event.target.value)} />
                         {syncing && (
                             <span role="status">{fetchProgress.total > 1
                                 ? "正在查询第 " + fetchProgress.current + " / " + fetchProgress.total + " 段"

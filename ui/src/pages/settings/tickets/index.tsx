@@ -99,7 +99,14 @@ export default function TicketsPage() {
             dataIndex: "title",
             ellipsis: true,
             render: (v: string, r) => (
-                <a onClick={(e) => { e.stopPropagation(); openDetail(r.id); }}>{v}</a>
+                <Button
+                    type="link"
+                    size="small"
+                    className="!h-auto !p-0"
+                    onClick={(e) => { e.stopPropagation(); openDetail(r.id); }}
+                >
+                    {v}
+                </Button>
             ),
         },
         { title: "分类", dataIndex: "category", width: 100, render: (v: TicketCategory) => CATEGORY_LABELS[v] },
@@ -196,14 +203,15 @@ export default function TicketsPage() {
                                             alt={f.name}
                                             className="h-16 w-16 rounded border border-gray-200 object-cover"
                                         />
-                                        <button
-                                            type="button"
+                                        <Button
+                                            shape="circle"
+                                            size="small"
                                             aria-label="移除图片"
                                             onClick={() => setCreateImages((prev) => prev.filter((_, idx) => idx !== i))}
-                                            className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-xs text-white"
+                                            className="absolute -right-1.5 -top-1.5 !h-5 !w-5 min-w-0 !p-0 bg-black/60 text-xs text-white"
                                         >
                                             ×
-                                        </button>
+                                        </Button>
                                     </div>
                                 ))}
                             </div>

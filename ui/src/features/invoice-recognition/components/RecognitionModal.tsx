@@ -142,7 +142,7 @@ export const RecognitionModal: React.FC<RecognitionModalProps> = ({
       ellipsis: true,
       render: (no: string, row) =>
         row.status !== "failed" ? (
-          <a onClick={() => setEditingRow(row)}>{no || "(空)"}</a>
+          <Typography.Link onClick={() => setEditingRow(row)}>{no || "(空)"}</Typography.Link>
         ) : (
           <Text type="danger">{no || "(解析失败)"}</Text>
         ),

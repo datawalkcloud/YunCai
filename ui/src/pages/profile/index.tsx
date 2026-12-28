@@ -113,9 +113,14 @@ export default function ProfilePage() {
                         <Field label="账号ID" hint="系统内唯一标识">
                             {user?.id || "—"}
                             {user?.id && (
-                                <button type="button" className="cursor-pointer text-(--muted-foreground) hover:text-(--pk-brand-text)" onClick={() => copy(user?.id)} aria-label="复制账号ID">
-                                    <CopyIcon className="size-[14px]" />
-                                </button>
+                                <Button
+                                    type="text"
+                                    size="small"
+                                    className="!h-auto !p-0 text-(--muted-foreground) hover:!text-(--pk-brand-text)"
+                                    icon={<CopyIcon className="size-[14px]" />}
+                                    onClick={() => copy(user?.id)}
+                                    aria-label="复制账号ID"
+                                />
                             )}
                         </Field>
                         <Field label="身份">{user?.isSystemAdmin ? <Tag color="blue">系统管理员</Tag> : "普通用户"}</Field>

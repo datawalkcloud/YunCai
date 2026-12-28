@@ -85,10 +85,11 @@ export function AccountPicker({
                     <div className="py-6 text-center text-[13px] text-(--muted-foreground)">无匹配科目</div>
                 ) : (
                     list.map((a) => (
-                        <button
+                        <Button
                             key={a.id ?? a.code}
-                            type="button"
-                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px] hover:bg-(--muted)"
+                            type="text"
+                            block
+                            className="!h-auto !justify-start gap-2 rounded px-2 py-1.5 text-left text-[13px]"
                             onClick={() => {
                                 onPick(a.code ?? "")
                                 onClose()
@@ -96,7 +97,7 @@ export function AccountPicker({
                         >
                             <span className="font-mono text-(--muted-foreground)">{a.code}</span>
                             <span className="truncate text-(--foreground)">{a.name}</span>
-                        </button>
+                        </Button>
                     ))
                 )}
             </div>

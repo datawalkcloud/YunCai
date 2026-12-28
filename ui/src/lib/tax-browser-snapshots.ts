@@ -1,6 +1,6 @@
 import { TaxBrowserSnapshotsApi, type TaxBrowserSnapshotResult } from "@/apis-gen";
 import { fetchMyPermissions } from "@/api/security";
-import { apiConfig, apiErrorMessage } from "./api-client";
+import { apiConfig, apiErrorMessage, apiErrorStatus } from "./api-client";
 import { trackBrowserTaxQuery } from "./browser-tax-task";
 
 export interface BrowserTaxAccount {
@@ -41,6 +41,9 @@ export async function readTaxSnapshots<Row>(
         );
         return parseSnapshots(response, validate);
     } catch (error) {
+        // 服务端版本较旧时尚未提供快照接口（404）：按「暂无已保存数据」处理，
+        // 避免进入报税各页就在首屏弹出与页面无关的接口不存在提示；升级服务端后自动恢复。
+        if (apiErrorStatus(error) === 404) return [];
         throw new Error(await apiErrorMessage(error, "读取已保存的税务数据失败。"));
     }
 }
@@ -73,6 +76,10 @@ export async function syncTaxSnapshots<Row extends object>(
             return parseSnapshots(response, validate);
         });
     } catch (error) {
+        // 快照保存接口同样依赖新版服务端；旧版返回 404 时给明确原因，而不是泛化的「接口不存在」。
+        if (apiErrorStatus(error) === 404) {
+            throw new Error("当前服务端版本暂不支持保存税务同步数据，请管理员升级服务端后重试。");
+        }
         throw new Error(await apiErrorMessage(error, "税务数据同步失败，已保存的结果仍可查看。"));
     }
 }

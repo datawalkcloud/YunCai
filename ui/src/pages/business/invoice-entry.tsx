@@ -17,6 +17,7 @@ import {
     DateInput,
     Dialog,
     HintBox,
+    LinkAction,
     Select,
     TextInput,
     Toast,
@@ -533,14 +534,14 @@ export function InvoiceEntryDialog({
                                 <div key={`${f.name}-${i}`} className="flex items-center gap-2 text-[12.5px]">
                                     <span className="truncate text-(--foreground)">{f.name}</span>
                                     <span className="shrink-0 tabular-nums text-(--muted-foreground)">{fmtSize(f.size)}</span>
-                                    <button
-                                        type="button"
-                                        className="ml-auto shrink-0 text-(--danger) hover:underline"
+                                    <LinkAction
+                                        className="ml-auto shrink-0"
+                                        danger
                                         onClick={() => removeFile(i)}
                                         disabled={busy}
                                     >
                                         移除
-                                    </button>
+                                    </LinkAction>
                                 </div>
                             ))}
                         </div>

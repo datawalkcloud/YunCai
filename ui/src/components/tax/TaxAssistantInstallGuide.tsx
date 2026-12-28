@@ -1,8 +1,8 @@
 /**
  * 报税助手「离线安装」分步图文教程。
  *
- * 面向不熟悉浏览器扩展的财务人员：每一步是「示意图 + 人话说明」，扩展管理页地址给「复制地址」与
- * 「打开扩展管理页」按钮（按当前浏览器给 edge://extensions/ 或 chrome://extensions/），
+ * 面向不熟悉浏览器扩展的财务人员：每一步是「示意图 + 人话说明」，
+ * 扩展管理页地址同时列出 Edge 与 Chrome 两个（各配「复制地址」按钮），
  * 强调不要删除解压目录、受企业策略限制时找管理员。商店渠道尚未开放时，这是唯一可用的安装路径。
  */
 import { useState, type ReactNode } from "react";
@@ -36,49 +36,23 @@ function Step({ no, title, art, children }: { no: number; title: string; art: Re
 
 export function TaxAssistantInstallGuide({ browser }: { browser: BrowserKind }) {
     const { message } = App.useApp();
-    const [copied, setCopied] = useState(false);
-    const ext = browser === "chrome" ? "chrome" : "edge";
-    const pageUrl = BROWSER_EXTENSIONS_PAGE[ext];
+    const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
 
-    const handleCopy = async () => {
-        const ok = await copyText(pageUrl);
+    const handleCopy = async (url: string) => {
+        const ok = await copyText(url);
         if (ok) {
-            setCopied(true);
+            setCopiedUrl(url);
             message.success("地址已复制，粘贴到浏览器地址栏回车打开。");
         } else {
             message.warning("无法自动复制，请手动选择地址复制。");
         }
     };
 
-    /**
-     * 尝试直接打开扩展管理页（Edge 为 edge://extensions/，Chrome 为 chrome://extensions/）。
-     * 浏览器安全策略通常禁止普通网页跳转特权页，window.open 会被拦或只开空白页，
-     * 所以无论结果如何都顺手复制地址兜底，被拦时用户直接粘贴到地址栏回车即可。
-     */
-    const handleOpenPage = async () => {
-        let opened: Window | null = null;
-        try {
-            opened = window.open(pageUrl, "_blank");
-        } catch {
-            opened = null;
-        }
-        if (opened) {
-            try {
-                opened.opener = null;
-            } catch {
-                // 跨进程新标签页可能不允许改写 opener，忽略即可。
-            }
-        }
-        const ok = await copyText(pageUrl);
-        if (ok) setCopied(true);
-        if (opened) {
-            message.info("已尝试打开扩展管理页；若新标签页未跳转，请把已复制的地址粘贴到地址栏回车。");
-        } else if (ok) {
-            message.info("浏览器不允许网页直接跳转扩展管理页，地址已复制，请粘贴到地址栏回车打开。");
-        } else {
-            message.info(`浏览器不允许网页直接跳转扩展管理页，请手动在地址栏输入：${pageUrl}`);
-        }
-    };
+    /** Edge / Chrome 两个扩展管理页地址都列出，按当前浏览器标注一个「当前浏览器」。 */
+    const extensionPages: { kind: "edge" | "chrome"; label: string; url: string }[] = [
+        { kind: "edge", label: "Edge 浏览器", url: BROWSER_EXTENSIONS_PAGE.edge },
+        { kind: "chrome", label: "Chrome 浏览器", url: BROWSER_EXTENSIONS_PAGE.chrome },
+    ];
 
     return (
         <div className="text-[13px] leading-6 text-(--pk-text)">
@@ -99,16 +73,27 @@ export function TaxAssistantInstallGuide({ browser }: { browser: BrowserKind }) 
                         </span>
                     </div>
                 </Step>
-                <Step no={2} title="打开扩展管理页面" art={<GuideStep2 url={pageUrl} />}>
-                    在浏览器地址栏输入下面的地址回车（或点「复制地址」后粘贴）：
-                    <div className="mt-1 flex flex-wrap items-center gap-2">
-                        <code className="rounded bg-(--pk-gray-bg) px-2 py-0.5 font-mono text-[12.5px]">{pageUrl}</code>
-                        <Button size="small" onClick={() => void handleCopy()}>
-                            {copied ? "已复制" : "复制地址"}
-                        </Button>
-                        <Button size="small" type="primary" ghost onClick={() => void handleOpenPage()}>
-                            打开扩展管理页
-                        </Button>
+                <Step no={2} title="打开扩展管理页面" art={<GuideStep2 />}>
+                    在浏览器地址栏输入对应的地址回车（或点「复制地址」后粘贴）：
+                    <div className="mt-1 flex flex-col gap-1.5">
+                        {extensionPages.map((item) => (
+                            <div key={item.kind} className="flex flex-wrap items-center gap-2">
+                                <span className="inline-flex items-center gap-1 text-[12px] text-(--pk-text-2)">
+                                    {item.label}
+                                    {browser === item.kind && (
+                                        <span className="rounded bg-(--pk-brand-soft) px-1 text-[11px] text-(--pk-brand-text)">
+                                            当前浏览器
+                                        </span>
+                                    )}
+                                </span>
+                                <code className="rounded bg-(--pk-gray-bg) px-2 py-0.5 font-mono text-[12.5px]">
+                                    {item.url}
+                                </code>
+                                <Button size="small" onClick={() => void handleCopy(item.url)}>
+                                    {copiedUrl === item.url ? "已复制" : "复制地址"}
+                                </Button>
+                            </div>
+                        ))}
                     </div>
                 </Step>
                 <Step no={3} title="打开「开发人员模式」" art={<GuideStep3 />}>

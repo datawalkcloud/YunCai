@@ -31,6 +31,7 @@ import {
     Btn,
     CheckBox,
     Dialog,
+    LinkAction,
     Page,
     RefreshIcon,
     Select,
@@ -1358,8 +1359,8 @@ export default function ERecord() {
     const fileNameCell = (it: ArchiveItemDto, maxWidth: string) => {
         const name = withVoucherNo ? nameWithVoucher(it.fileName ?? "", it.voucherText) : (it.fileName ?? "");
         return (
-            <span
-                className={`inline-flex ${maxWidth} cursor-pointer items-center gap-1.5`}
+            <LinkAction
+                className={`inline-flex ${maxWidth} items-center gap-1.5`}
                 onClick={() => void download(it)}
                 title={`点击下载 ${name}`}
             >
@@ -1368,8 +1369,8 @@ export default function ERecord() {
                 ) : (
                     <ImageIcon className="text-[14px] shrink-0" style={{ color: "var(--tone-green)" }} />
                 )}
-                <span className="truncate text-(--brand) hover:underline">{name}</span>
-            </span>
+                <span className="truncate text-(--brand)">{name}</span>
+            </LinkAction>
         );
     };
 
@@ -1442,12 +1443,8 @@ export default function ERecord() {
             width: 120,
             render: (it) => (
                 <span className="flex gap-2 text-(--brand)">
-                    <span className="cursor-pointer hover:underline" onClick={() => void download(it)}>
-                        下载
-                    </span>
-                    <span className="cursor-pointer hover:underline" onClick={() => confirmRemove([it])}>
-                        删除
-                    </span>
+                    <LinkAction onClick={() => void download(it)}>下载</LinkAction>
+                    <LinkAction onClick={() => confirmRemove([it])}>删除</LinkAction>
                 </span>
             ),
         },
@@ -1485,12 +1482,7 @@ export default function ERecord() {
                                         tab === 1 ? (
                                             <span>
                                                 您还没有归档数据，请点击{" "}
-                                                <span
-                                                    className="cursor-pointer text-(--brand) hover:underline"
-                                                    onClick={openPicker}
-                                                >
-                                                    “归档”
-                                                </span>{" "}
+                                                <LinkAction onClick={openPicker}>“归档”</LinkAction>{" "}
                                                 按钮进行归档操作哦~
                                             </span>
                                         ) : (
@@ -1670,12 +1662,12 @@ export default function ERecord() {
                             <div key={`${f.name}-${i}`} className="flex items-center justify-between border-b border-(--border) px-2 py-1 text-[13px] last:border-b-0">
                                 <span className="truncate">{f.name}</span>
                                 <span className="ml-3 shrink-0 text-(--muted-foreground)">{fmtBytes(f.size)}</span>
-                                <span
-                                    className="ml-3 shrink-0 cursor-pointer text-(--brand) hover:underline"
+                                <LinkAction
+                                    className="ml-3 shrink-0"
                                     onClick={() => setUploadFiles((prev) => prev.filter((_, k) => k !== i))}
                                 >
                                     移除
-                                </span>
+                                </LinkAction>
                             </div>
                         ))}
                     </div>

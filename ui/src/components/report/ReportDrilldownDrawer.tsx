@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Alert, Drawer, Empty, Table } from "antd"
+import { Alert, Button, Drawer, Empty, Table } from "antd"
 import type { TableColumnsType } from "antd"
 
 import {
@@ -85,9 +85,9 @@ export function ReportDrilldownDrawer({
             title: "科目名称",
             dataIndex: "name",
             render: (name: string, row) => (
-                <span className="cursor-pointer text-(--brand) hover:underline" onClick={() => onOpenLedger(row.code)}>
+                <Button type="link" size="small" className="!px-0" onClick={() => onOpenLedger(row.code)}>
                     {name}
-                </span>
+                </Button>
             ),
         },
         {

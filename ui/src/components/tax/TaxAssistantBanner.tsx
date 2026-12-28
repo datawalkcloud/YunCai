@@ -72,14 +72,15 @@ export function TaxAssistantBanner() {
                         </Button>
                     </div>
                 </div>
-                <button
-                    type="button"
+                <Button
+                    type="text"
+                    size="small"
                     onClick={handleDismiss}
                     aria-label="关闭提示"
-                    className="cursor-pointer text-(--pk-text-2) hover:text-(--pk-text)"
+                    className="text-(--pk-text-2) hover:!text-(--pk-text)"
                 >
                     ×
-                </button>
+                </Button>
             </div>
             <TaxAssistantInstallModal open={open} onClose={() => setOpen(false)} assistant={assistant} />
         </div>
