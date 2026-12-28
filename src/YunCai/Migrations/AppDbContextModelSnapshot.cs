@@ -18486,6 +18486,10 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("remark");
 
+                    b.Property<Guid?>("ReversalOfVoucherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reversal_of_voucher_id");
+
                     b.Property<string>("Reviewer")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
@@ -18505,6 +18509,10 @@ namespace YunCai.Migrations
 
                     b.HasIndex("Date")
                         .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("AccountSetId", "ReversalOfVoucherId")
+                        .IsUnique()
+                        .HasFilter("reversal_of_voucher_id IS NOT NULL AND deleted_at IS NULL");
 
                     b.HasIndex("AccountSetId", "Word", "Number", "Date");
 

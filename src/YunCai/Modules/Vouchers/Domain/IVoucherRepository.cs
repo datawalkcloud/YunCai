@@ -8,6 +8,9 @@ namespace YunCai.Modules.Vouchers.Domain
         /// <summary>按标识获取凭证（含分录，限定账套）。</summary>
         Task<Voucher?> GetByIdAsync(Guid accountSetId, Guid id, CancellationToken cancellationToken = default);
 
+        /// <summary>获取指定原凭证当前有效的整张红字单（含分录；已删除的红字单不算）。</summary>
+        Task<Voucher?> GetActiveReversalOfAsync(Guid accountSetId, Guid sourceVoucherId, CancellationToken cancellationToken = default);
+
         /// <summary>获取指定账套的全部凭证（含分录，用于列表展示借贷合计）。</summary>
         Task<IReadOnlyList<Voucher>> GetAllAsync(Guid accountSetId, CancellationToken cancellationToken = default);
 

@@ -4,6 +4,7 @@ using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Assist.Domain;
 using YunCai.Modules.Vouchers.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace YunCai.Modules.Vouchers.Application
 {
@@ -588,6 +589,8 @@ namespace YunCai.Modules.Vouchers.Application
         /// <summary>
         /// 红冲：生成一张金额取反的凭证并直接入账，摘要统一加「冲销&lt;期间&gt;&lt;凭证字&gt;-&lt;号&gt;_」前缀，
         /// 用于冲销原凭证的账务影响（原凭证保留，符合红字冲销的习惯做法）。
+        /// 只接受本账套内有效且已过账的原凭证；同一原单至多一张有效红字单（重复请求幂等返回已有红字单）。
+        /// 关联字段与凭证创建在同一事务落库，并发重复由数据库唯一约束兜底。
         /// </summary>
         public async Task<VoucherDetailDto> ReverseAsync(Guid accountSetId, Guid id, string preparer, DateOnly? date = null, CancellationToken cancellationToken = default)
         {
@@ -597,6 +600,20 @@ namespace YunCai.Modules.Vouchers.Application
             if (source.IsDeleted)
             {
                 throw new VoucherException("回收站中的凭证不能红冲，请先还原。");
+            }
+
+            if (source.Status != VoucherStatus.Posted)
+            {
+                throw new VoucherException("暂存凭证尚未入账，无需红冲；如需修改请直接编辑。");
+            }
+
+            // 幂等：同一原单已有有效红字单时直接返回，不再新增（连续点击 / 响应丢失重试安全）。
+            var existing = await _voucherRepository.GetActiveReversalOfAsync(accountSetId, id, cancellationToken);
+            if (existing is not null)
+            {
+                var accountsById0 = await LoadAccountsById(accountSetId, cancellationToken);
+                var assistItemsById0 = await LoadAssistItemsById(accountSetId, cancellationToken);
+                return VoucherDetailDto.FromDomain(existing, accountsById0, assistItemsById0);
             }
 
             var targetDate = date ?? source.Date;
@@ -609,13 +626,31 @@ namespace YunCai.Modules.Vouchers.Application
             var number = await _voucherRepository.GetMaxNumberAsync(accountSetId, source.Word, cancellationToken) + 1;
             var prefix = $"冲销{source.Date:yyyyMM}{source.Word}-{source.Number}_";
             var reversal = Voucher.Duplicate(source, number, targetDate, preparer, prefix, negateAmounts: true);
+            reversal.MarkAsReversalOf(source.Id);
             if (reversal.IsBalanced)
             {
                 reversal.Post();
             }
 
             await _voucherRepository.AddAsync(reversal, cancellationToken);
-            await _voucherRepository.SaveChangesAsync(cancellationToken);
+            try
+            {
+                // 关联 + 创建 + 入账状态同一事务提交，保证不产生无关联的孤立红字单。
+                await _voucherRepository.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                // 并发重复：唯一约束拦下本次写入，返回并发会话已创建的红字单。
+                var raced = await _voucherRepository.GetActiveReversalOfAsync(accountSetId, id, cancellationToken);
+                if (raced is null)
+                {
+                    throw;
+                }
+
+                var accountsById1 = await LoadAccountsById(accountSetId, cancellationToken);
+                var assistItemsById1 = await LoadAssistItemsById(accountSetId, cancellationToken);
+                return VoucherDetailDto.FromDomain(raced, accountsById1, assistItemsById1);
+            }
 
             var accountsById = await LoadAccountsById(accountSetId, cancellationToken);
             var assistItemsById = await LoadAssistItemsById(accountSetId, cancellationToken);

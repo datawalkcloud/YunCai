@@ -39,6 +39,9 @@ namespace YunCai.Modules.Vouchers.Application
 
         public bool IsBalanced { get; init; }
 
+        /// <summary>本凭证为整张红字单时，指向被冲销的原凭证；否则为空。</summary>
+        public Guid? ReversalOfVoucherId { get; init; }
+
         public IReadOnlyList<VoucherEntryDto> Entries { get; init; } = [];
 
         public static VoucherListItemDto FromDomain(Voucher voucher, IReadOnlyDictionary<Guid, Account> accountsById, IReadOnlyDictionary<Guid, AssistItem> assistItemsById) => new()
@@ -58,6 +61,7 @@ namespace YunCai.Modules.Vouchers.Application
             TotalDebit = voucher.TotalDebit,
             TotalCredit = voucher.TotalCredit,
             IsBalanced = voucher.IsBalanced,
+            ReversalOfVoucherId = voucher.ReversalOfVoucherId,
             Entries = voucher.Entries
                 .OrderBy(e => e.LineNumber)
                 .Select(e => VoucherEntryDto.FromDomain(e, accountsById.GetValueOrDefault(e.AccountId), assistItemsById))
@@ -205,6 +209,9 @@ namespace YunCai.Modules.Vouchers.Application
 
         public bool IsBalanced { get; init; }
 
+        /// <summary>本凭证为整张红字单时，指向被冲销的原凭证；否则为空。</summary>
+        public Guid? ReversalOfVoucherId { get; init; }
+
         public IReadOnlyList<VoucherEntryDto> Entries { get; init; } = [];
 
         public static VoucherDetailDto FromDomain(Voucher voucher, IReadOnlyDictionary<Guid, Account> accountsById, IReadOnlyDictionary<Guid, AssistItem> assistItemsById) => new()
@@ -223,6 +230,7 @@ namespace YunCai.Modules.Vouchers.Application
             TotalDebit = voucher.TotalDebit,
             TotalCredit = voucher.TotalCredit,
             IsBalanced = voucher.IsBalanced,
+            ReversalOfVoucherId = voucher.ReversalOfVoucherId,
             Entries = voucher.Entries
                 .OrderBy(e => e.LineNumber)
                 .Select(e => VoucherEntryDto.FromDomain(e, accountsById.GetValueOrDefault(e.AccountId), assistItemsById))

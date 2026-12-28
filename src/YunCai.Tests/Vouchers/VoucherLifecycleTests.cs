@@ -609,7 +609,7 @@ public sealed class VoucherLifecycleTests : IDisposable
     [Fact]
     public async Task Reverse_NegatesAmountsWithRedLetterPrefix()
     {
-        var created = await CreateDraftAsync();
+        var created = await CreatePostedAsync();
 
         var reversal = await _service.ReverseAsync(_accountSet.Id, created.Id, "制单人");
 
@@ -619,6 +619,17 @@ public sealed class VoucherLifecycleTests : IDisposable
         Assert.Equal(-100m, reversal.Entries[1].Credit);
         Assert.StartsWith("冲销202602记-1_", reversal.Entries[0].Summary);
         Assert.StartsWith("冲销202602记-1_", reversal.Entries[1].Summary);
+    }
+
+    [Fact]
+    public async Task Reverse_DraftVoucher_IsRejected()
+    {
+        var created = await CreateDraftAsync();
+
+        var ex = await Assert.ThrowsAsync<VoucherException>(
+            () => _service.ReverseAsync(_accountSet.Id, created.Id, "制单人"));
+
+        Assert.Contains("暂存凭证尚未入账", ex.Message);
     }
 
     [Fact]

@@ -559,6 +559,10 @@ interface VoucherColumnActions {
     selectedKeys: Key[]
     deletingId: string | null
     recycleMode: boolean
+    /** 原凭证 id → 其有效红字单（由列表中的红字单回推），用于原单侧展示与红冲入口控制。 */
+    reversalBySource: Map<string, VoucherListItemDto>
+    /** 红字单 id → 被冲销的原凭证，用于红字单侧回跳。 */
+    sourceByReversal: Map<string, VoucherListItemDto>
     /** 是否在分录列后追加「数量 / 单价」列。 */
     showQuantity: boolean
     /** 是否在分录列后追加「原币 / 汇率」列。 */
@@ -607,12 +611,29 @@ function buildVoucherColumns(x: VoucherColumnActions): TableColumnsType<VoucherR
             title: "凭证字号",
             width: 96,
             onCell: metaCell,
-            render: (_, row) => (
-                <div className="flex flex-col items-start gap-1">
-                    <span className="font-medium">{row.voucher.voucherNo}</span>
-                    <StatusPill record={row.voucher} />
-                </div>
-            ),
+            render: (_, row) => {
+                const v = row.voucher
+                const source = v.reversalOfVoucherId ? x.sourceByReversal.get(v.id ?? "") : undefined
+                const reversal = source ? x.reversalBySource.get(source.id ?? "") : undefined
+                return (
+                    <div className="flex flex-col items-start gap-1">
+                        <span className="font-medium">{row.voucher.voucherNo}</span>
+                        <StatusPill record={row.voucher} />
+                        {reversal && (
+                            <ActionLink
+                                label={`红字 ${reversal.voucherNo}`}
+                                onClick={() => x.onEdit(reversal)}
+                            />
+                        )}
+                        {source && (
+                            <ActionLink
+                                label={`冲销 ${source.voucherNo}`}
+                                onClick={() => x.onEdit(source)}
+                            />
+                        )}
+                    </div>
+                )
+            },
         },
         {
             key: "summary",
@@ -742,12 +763,23 @@ function buildVoucherColumns(x: VoucherColumnActions): TableColumnsType<VoucherR
                         <Dropdown
                             trigger={["click"]}
                             menu={{
-                                items: [
-                                    { key: "insert", label: "插入凭证" },
-                                    { key: "reverse", label: "红冲" },
-                                    { key: "template", label: "存为模板" },
-                                    { key: "print", label: "打印" },
-                                ],
+                            items: [
+                                { key: "insert", label: "插入凭证" },
+                                // 整张红冲只对已入账且尚无有效红字单的凭证开放（与后端口径一致）。
+                                {
+                                    key: "reverse",
+                                    label: "红冲",
+                                    disabled: v.status !== 1 || x.reversalBySource.has(v.id ?? ""),
+                                    title:
+                                        v.status !== 1
+                                            ? "暂存凭证尚未入账，不能红冲"
+                                            : x.reversalBySource.has(v.id ?? "")
+                                              ? "该凭证已存在有效红字凭证"
+                                              : undefined,
+                                },
+                                { key: "template", label: "存为模板" },
+                                { key: "print", label: "打印" },
+                            ],
                                 onClick: ({ key }) => {
                                     if (key === "insert") x.onInsert(v)
                                     else if (key === "reverse") x.onReverse(v)
@@ -1521,10 +1553,21 @@ export default function VoucherManagePage() {
     /** 表格行：当前页的凭证摊平成「分录行 + 合计行」。 */
     const voucherRows = toVoucherRows(pageRows)
 
+    /** 红冲关联的双向索引：原单 → 红字单、红字单 → 原单（基于后端回传的 reversalOfVoucherId）。 */
+    const reversalBySource = new Map<string, VoucherListItemDto>()
+    const sourceByReversal = new Map<string, VoucherListItemDto>()
+    for (const v of vouchers) {
+        if (!v.reversalOfVoucherId) continue
+        reversalBySource.set(v.reversalOfVoucherId, v)
+        sourceByReversal.set(v.id ?? "", vouchers.find((s) => s.id === v.reversalOfVoucherId) as VoucherListItemDto)
+    }
+
     const voucherColumns = buildVoucherColumns({
         selectedKeys,
         deletingId,
         recycleMode,
+        reversalBySource,
+        sourceByReversal,
         showQuantity,
         showForeign,
         selectAll: {

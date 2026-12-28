@@ -20,6 +20,7 @@ Name | Type
 `totalDebit` | number
 `totalCredit` | number
 `isBalanced` | boolean
+`reversalOfVoucherId` | string
 `entries` | [Array&lt;VoucherEntryDto&gt;](VoucherEntryDto.md)
 
 ## Example
@@ -43,6 +44,7 @@ const example = {
   "totalDebit": null,
   "totalCredit": null,
   "isBalanced": null,
+  "reversalOfVoucherId": null,
   "entries": null,
 } satisfies VoucherDetailDto
 

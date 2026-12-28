@@ -10,6 +10,9 @@ namespace YunCai.Modules.Vouchers.Domain
     /// </summary>
     public class Voucher
     {
+        /// <summary>分录摘要长度上限（与数据库列一致）。</summary>
+        public const int SummaryMaxLength = 200;
+
         private readonly List<VoucherEntry> _entries = new();
 
         // EF Core 物化实体所需的无参构造函数。
@@ -61,6 +64,9 @@ namespace YunCai.Modules.Vouchers.Domain
 
         /// <summary>移入回收站的时间，为空表示未删除（回收站为软删除，可还原）。</summary>
         public DateTimeOffset? DeletedAt { get; private set; }
+
+        /// <summary>整张红冲关联：本凭证为红字单时，指向被冲销的原凭证（同账套内）。</summary>
+        public Guid? ReversalOfVoucherId { get; private set; }
 
         /// <summary>是否已在回收站中。</summary>
         public bool IsDeleted => DeletedAt.HasValue;
@@ -181,7 +187,7 @@ namespace YunCai.Modules.Vouchers.Domain
             }
 
             if (quantity != 0m || unitPrice != 0m)
-                GuardEntry(string.IsNullOrWhiteSpace(summary) ? "导入" : summary, accountId, debit, credit, quantity, unitPrice);
+                GuardEntry(string.IsNullOrWhiteSpace(summary) ? "导入" : summary, accountId, debit, credit, quantity, unitPrice, lineNumber);
 
             var entry = new VoucherEntry(Guid.NewGuid(), Id, summary?.Trim() ?? string.Empty, accountId, debit, credit, quantity, unitPrice);
             entry.SetLineNumber(lineNumber > 0 ? lineNumber : _entries.Count + 1);
@@ -197,7 +203,7 @@ namespace YunCai.Modules.Vouchers.Domain
         public VoucherEntry AddEntry(string summary, Guid accountId, decimal debit, decimal credit, IReadOnlyCollection<AssistRef>? assists = null, decimal quantity = 0m, decimal unitPrice = 0m, ForeignMoney? foreign = null)
         {
             EnsureDraft();
-            GuardEntry(summary, accountId, debit, credit, quantity, unitPrice);
+            GuardEntry(summary, accountId, debit, credit, quantity, unitPrice, _entries.Count + 1);
 
             var entry = new VoucherEntry(Guid.NewGuid(), Id, summary.Trim(), accountId, debit, credit, quantity, unitPrice);
             entry.SetForeign(foreign);
@@ -217,7 +223,7 @@ namespace YunCai.Modules.Vouchers.Domain
             var entry = _entries.FirstOrDefault(e => e.Id == entryId)
                         ?? throw new InvalidOperationException("凭证分录不存在。");
 
-            GuardEntry(summary, accountId, debit, credit, quantity, unitPrice);
+            GuardEntry(summary, accountId, debit, credit, quantity, unitPrice, _entries.FindIndex(e => e.Id == entryId) + 1);
             entry.Update(summary.Trim(), accountId, debit, credit, quantity, unitPrice);
             entry.SetForeign(foreign);
             entry.SetAssists(assists ?? []);
@@ -295,6 +301,22 @@ namespace YunCai.Modules.Vouchers.Domain
             Status = VoucherStatus.Draft;
         }
 
+        /// <summary>标记本凭证为指定原凭证的整张红字单（同一账套内，一原单至多一张有效红字单）。</summary>
+        public void MarkAsReversalOf(Guid sourceVoucherId)
+        {
+            if (sourceVoucherId == Guid.Empty)
+            {
+                throw new ArgumentException("原凭证标识不能为空。");
+            }
+
+            if (sourceVoucherId == Id)
+            {
+                throw new InvalidOperationException("凭证不能红冲自身。");
+            }
+
+            ReversalOfVoucherId = sourceVoucherId;
+        }
+
         /// <summary>
         /// 复制一张凭证：保留分录与辅助核算，生成同凭证字下的新暂存凭证。
         /// 摘要可整体加前缀（红冲用「冲销202601记-1_」这类前缀），金额可按需取反。
@@ -321,7 +343,16 @@ namespace YunCai.Modules.Vouchers.Domain
 
             foreach (var entry in source._entries.OrderBy(e => e.LineNumber))
             {
-                var summary = string.IsNullOrEmpty(summaryPrefix) ? entry.Summary : summaryPrefix + entry.Summary;
+                var summary = entry.Summary;
+                if (!string.IsNullOrEmpty(summaryPrefix))
+                {
+                    // 红冲为来源前缀预留长度：仅缩短生成摘要中的原文副本，原单全文与来源关联保持不变。
+                    var room = SummaryMaxLength - summaryPrefix.Length;
+                    summary = room > 0
+                        ? summaryPrefix + (summary.Length <= room ? summary : summary[..room])
+                        : summaryPrefix;
+                }
+
                 var debit = negateAmounts ? -entry.Debit : entry.Debit;
                 var credit = negateAmounts ? -entry.Credit : entry.Credit;
                 // 红冲时数量随金额取反，单价不变，保持「数量×单价=金额」自洽。
@@ -473,11 +504,19 @@ namespace YunCai.Modules.Vouchers.Domain
             }
         }
 
-        private static void GuardEntry(string summary, Guid accountId, decimal debit, decimal credit, decimal quantity, decimal unitPrice)
+        private static void GuardEntry(string summary, Guid accountId, decimal debit, decimal credit, decimal quantity, decimal unitPrice, int lineNumber = 0)
         {
             if (string.IsNullOrWhiteSpace(summary))
             {
-                throw new ArgumentException("摘要不能为空。");
+                throw new ArgumentException(lineNumber > 0 ? $"第 {lineNumber} 行摘要不能为空。" : "摘要不能为空。");
+            }
+
+            // 摘要统一上限 200 字符（与数据库列一致），手工录入 / 修改时提前给中文 400，避免落库时 500。
+            if (summary.Trim().Length > SummaryMaxLength)
+            {
+                throw new ArgumentException(lineNumber > 0
+                    ? $"第 {lineNumber} 行摘要超过 {SummaryMaxLength} 字上限，请精简后保存。"
+                    : $"摘要超过 {SummaryMaxLength} 字上限，请精简后保存。");
             }
 
             if (accountId == Guid.Empty)

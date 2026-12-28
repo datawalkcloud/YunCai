@@ -495,6 +495,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.AttachmentCount).HasColumnName("attachment_count").IsRequired();
                 entity.Property(e => e.Remark).HasColumnName("remark").HasMaxLength(255);
                 entity.Property(e => e.DeletedAt).HasColumnName("deleted_at");
+                entity.Property(e => e.ReversalOfVoucherId).HasColumnName("reversal_of_voucher_id");
                 entity.Property(e => e.Status).HasColumnName("status").HasConversion<int>().IsRequired();
                 entity.Property(e => e.Preparer).HasColumnName("preparer").IsRequired().HasMaxLength(50);
                 entity.Property(e => e.Reviewer).HasColumnName("reviewer").HasMaxLength(50);
@@ -504,6 +505,11 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.HasIndex(e => new { e.AccountSetId, e.Word, e.Number, e.Date });
                 // 运营看板每日凭证量按业务日期窗口聚合，且只看未删除凭证：局部索引只覆盖有效行，扫描更省。
                 entity.HasIndex(e => e.Date).HasFilter("deleted_at IS NULL");
+
+                // 整张红冲防重：同一账套内每张原单至多一张有效红字单（并发下由数据库唯一约束兜底）。
+                entity.HasIndex(e => new { e.AccountSetId, e.ReversalOfVoucherId })
+                      .IsUnique()
+                      .HasFilter("reversal_of_voucher_id IS NOT NULL AND deleted_at IS NULL");
 
                 // 凭证归属于账套；账套非空时不可删除（Restrict）。
                 entity.HasOne<AccountSet>()

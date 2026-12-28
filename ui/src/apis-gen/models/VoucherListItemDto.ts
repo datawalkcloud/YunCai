@@ -119,6 +119,12 @@ export interface VoucherListItemDto {
     isBalanced?: boolean;
     /**
      * 
+     * @type {string}
+     * @memberof VoucherListItemDto
+     */
+    reversalOfVoucherId?: string | null;
+    /**
+     * 
      * @type {Array<VoucherEntryDto>}
      * @memberof VoucherListItemDto
      */
@@ -157,6 +163,7 @@ export function VoucherListItemDtoFromJSONTyped(json: any, ignoreDiscriminator: 
         'totalDebit': json['totalDebit'] == null ? undefined : json['totalDebit'],
         'totalCredit': json['totalCredit'] == null ? undefined : json['totalCredit'],
         'isBalanced': json['isBalanced'] == null ? undefined : json['isBalanced'],
+        'reversalOfVoucherId': json['reversalOfVoucherId'] == null ? undefined : json['reversalOfVoucherId'],
         'entries': json['entries'] == null ? undefined : ((json['entries'] as Array<any>).map(VoucherEntryDtoFromJSON)),
     };
 }
@@ -187,6 +194,7 @@ export function VoucherListItemDtoToJSONTyped(value?: VoucherListItemDto | null,
         'totalDebit': value['totalDebit'],
         'totalCredit': value['totalCredit'],
         'isBalanced': value['isBalanced'],
+        'reversalOfVoucherId': value['reversalOfVoucherId'],
         'entries': value['entries'] == null ? undefined : ((value['entries'] as Array<any>).map(VoucherEntryDtoToJSON)),
     };
 }

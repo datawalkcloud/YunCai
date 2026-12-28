@@ -22,6 +22,18 @@ namespace YunCai.Modules.Vouchers.Infrastructure
                 .SingleOrDefaultAsync(v => v.AccountSetId == accountSetId && v.Id == id, cancellationToken);
         }
 
+        public Task<Voucher?> GetActiveReversalOfAsync(Guid accountSetId, Guid sourceVoucherId, CancellationToken cancellationToken = default)
+        {
+            return _context.Vouchers
+                .Include(v => v.Entries)
+                .ThenInclude(e => e.Assists)
+                .FirstOrDefaultAsync(
+                    v => v.AccountSetId == accountSetId
+                         && v.ReversalOfVoucherId == sourceVoucherId
+                         && v.DeletedAt == null,
+                    cancellationToken);
+        }
+
         public async Task<IReadOnlyList<Voucher>> GetAllAsync(Guid accountSetId, CancellationToken cancellationToken = default)
         {
             return await _context.Vouchers
@@ -82,9 +94,10 @@ namespace YunCai.Modules.Vouchers.Infrastructure
             _context.Vouchers.Remove(voucher);
         }
 
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
-            return _context.SaveChangesAsync(cancellationToken);
+            // 首次凭证过账自动关闭资产端期初反写资格的逻辑统一由 AppDbContext 保存出口处理。
+            return await _context.SaveChangesAsync(cancellationToken);
         }
     }
 }
