@@ -13,6 +13,13 @@
  */
 
 import { mapValues } from '../runtime';
+import type { CashJournalAccountDto } from './CashJournalAccountDto';
+import {
+    CashJournalAccountDtoFromJSON,
+    CashJournalAccountDtoFromJSONTyped,
+    CashJournalAccountDtoToJSON,
+    CashJournalAccountDtoToJSONTyped,
+} from './CashJournalAccountDto';
 import type { CashJournalRowDto } from './CashJournalRowDto';
 import {
     CashJournalRowDtoFromJSON,
@@ -47,10 +54,40 @@ export interface CashJournalDto {
     periodText?: string;
     /**
      * 
+     * @type {string}
+     * @memberof CashJournalDto
+     */
+    accountId?: string | null;
+    /**
+     * 
      * @type {number}
      * @memberof CashJournalDto
      */
     openingBalance?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof CashJournalDto
+     */
+    totalIncome?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof CashJournalDto
+     */
+    totalExpense?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof CashJournalDto
+     */
+    closingBalance?: number;
+    /**
+     * 
+     * @type {Array<CashJournalAccountDto>}
+     * @memberof CashJournalDto
+     */
+    accounts?: Array<CashJournalAccountDto>;
     /**
      * 
      * @type {Array<CashJournalRowDto>}
@@ -79,7 +116,12 @@ export function CashJournalDtoFromJSONTyped(json: any, ignoreDiscriminator: bool
         'startDate': json['startDate'] == null ? undefined : json['startDate'],
         'endDate': json['endDate'] == null ? undefined : json['endDate'],
         'periodText': json['periodText'] == null ? undefined : json['periodText'],
+        'accountId': json['accountId'] == null ? undefined : json['accountId'],
         'openingBalance': json['openingBalance'] == null ? undefined : json['openingBalance'],
+        'totalIncome': json['totalIncome'] == null ? undefined : json['totalIncome'],
+        'totalExpense': json['totalExpense'] == null ? undefined : json['totalExpense'],
+        'closingBalance': json['closingBalance'] == null ? undefined : json['closingBalance'],
+        'accounts': json['accounts'] == null ? undefined : ((json['accounts'] as Array<any>).map(CashJournalAccountDtoFromJSON)),
         'rows': json['rows'] == null ? undefined : ((json['rows'] as Array<any>).map(CashJournalRowDtoFromJSON)),
     };
 }
@@ -98,7 +140,12 @@ export function CashJournalDtoToJSONTyped(value?: CashJournalDto | null, ignoreD
         'startDate': value['startDate'],
         'endDate': value['endDate'],
         'periodText': value['periodText'],
+        'accountId': value['accountId'],
         'openingBalance': value['openingBalance'],
+        'totalIncome': value['totalIncome'],
+        'totalExpense': value['totalExpense'],
+        'closingBalance': value['closingBalance'],
+        'accounts': value['accounts'] == null ? undefined : ((value['accounts'] as Array<any>).map(CashJournalAccountDtoToJSON)),
         'rows': value['rows'] == null ? undefined : ((value['rows'] as Array<any>).map(CashJournalRowDtoToJSON)),
     };
 }

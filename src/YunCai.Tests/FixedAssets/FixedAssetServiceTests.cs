@@ -3,6 +3,7 @@ using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Accounting.Infrastructure;
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.AccountSets.Infrastructure;
+using YunCai.Modules.Assist.Domain;
 using YunCai.Modules.Assist.Infrastructure;
 using YunCai.Modules.FixedAssets.Application;
 using YunCai.Modules.FixedAssets.Domain;
@@ -726,6 +727,148 @@ public sealed class FixedAssetServiceTests : IDisposable
         var second = await _service.DepreciatePeriodAsync(_accountSet.Id, 202602);
         Assert.Equal(1, second.DepreciatedCount);
         Assert.Equal(1000m, (await LoadAssetAsync(asset.Id)).AccumulatedDepreciation);
+    }
+
+    [Fact]
+    public async Task ExpenseAllocations_MultiDepartment_SplitsDepreciationVoucherByDeptAndAccount()
+    {
+        // 多选使用部门 + 折旧费用分摊：1000 按 60%/40% 拆到两个费用科目，部门辅助核算随分录挂接。
+        var deptA = AssistItem.Create(_accountSet.Id, AssistType.Department, "01", "总经办");
+        var deptB = AssistItem.Create(_accountSet.Id, AssistType.Department, "02", "人力资源部");
+        _db.Context.AssistItems.AddRange(deptA, deptB);
+        var accountSet = await _db.Context.AccountSets.SingleAsync(s => s.Id == _accountSet.Id);
+        accountSet.SetEnabledAssistTypes([AssistType.Department]);
+        var adminExpense = _db.AddAccount(_accountSet, "660202", "管理费用-折旧费");
+        var opsExpense = _db.AddAccount(_accountSet, "660203", "运营成本-折旧费");
+        var admin = await _db.Context.Accounts.SingleAsync(a => a.Id == adminExpense.Id);
+        admin.SetAssistTypes([(AssistType.Department, true)]);
+        var ops = await _db.Context.Accounts.SingleAsync(a => a.Id == opsExpense.Id);
+        ops.SetAssistTypes([(AssistType.Department, true)]);
+        await _db.Context.SaveChangesAsync();
+        _db.DetachAll();
+
+        var category = await SeedCategoryAsync(months: 12);
+        var dto = await _service.CreateAssetAsync(_accountSet.Id, new SaveFixedAssetRequest
+        {
+            Code = "01-001",
+            CategoryId = category.Id,
+            Name = "联想笔记本",
+            StartDate = new DateOnly(2025, 11, 5),
+            OriginValue = 12000m,
+            DeptAssistItemIds = [deptA.Id, deptB.Id],
+            DeptAssistItemId = Guid.NewGuid(), // 多选优先，忽略旧单值字段
+            ExpenseAllocations =
+            [
+                new SaveFixedAssetExpenseAllocationRequest { DeptAssistItemId = deptA.Id, Percent = 60m, ExpenseAccountId = adminExpense.Id },
+                new SaveFixedAssetExpenseAllocationRequest { DeptAssistItemId = deptB.Id, Percent = 40m, ExpenseAccountId = opsExpense.Id },
+            ],
+        });
+        _db.DetachAll();
+
+        Assert.Equal("总经办；人力资源部", dto.Dept);
+        Assert.Equal(deptA.Id, dto.DeptAssistItemId);
+        Assert.Equal(2, dto.ExpenseAllocations.Count);
+        Assert.Equal(60m, dto.ExpenseAllocations.First().Percent);
+
+        await _service.DepreciatePeriodAsync(_accountSet.Id, 202601);
+        var info = await _service.GenerateDepreciationVoucherAsync(
+            _accountSet.Id, new GenerateDepreciationVoucherRequest { Period = 202601 });
+        _db.DetachAll();
+
+        var voucher = await _db.Context.Vouchers.Include(v => v.Entries).ThenInclude(e => e.Assists)
+            .SingleAsync(v => v.Id == info.VoucherId);
+        var adminEntry = voucher.Entries.Single(e => e.AccountId == adminExpense.Id);
+        Assert.Equal(600m, adminEntry.Debit);
+        Assert.Equal("2026-01 计提折旧（总经办）", adminEntry.Summary);
+        Assert.Equal(deptA.Id, adminEntry.Assists.Single().AssistItemId);
+        var opsEntry = voucher.Entries.Single(e => e.AccountId == opsExpense.Id);
+        Assert.Equal(400m, opsEntry.Debit);
+        Assert.Equal("2026-01 计提折旧（人力资源部）", opsEntry.Summary);
+        Assert.Equal(deptB.Id, opsEntry.Assists.Single().AssistItemId);
+        Assert.Contains(voucher.Entries, e =>
+            e.AccountId == _accumulatedAccount.Id && e.Debit == 0m && e.Credit == 1000m);
+    }
+
+    [Fact]
+    public async Task ExpenseAllocations_InvalidTotal_ThrowsWithoutSavingAsset()
+    {
+        var category = await SeedCategoryAsync(months: 12);
+
+        var ex = await Assert.ThrowsAsync<FixedAssetException>(() => _service.CreateAssetAsync(_accountSet.Id, new SaveFixedAssetRequest
+        {
+            Code = "01-001",
+            CategoryId = category.Id,
+            Name = "联想笔记本",
+            StartDate = new DateOnly(2025, 11, 5),
+            OriginValue = 12000m,
+            ExpenseAllocations =
+            [
+                new SaveFixedAssetExpenseAllocationRequest { Percent = 60m, ExpenseAccountId = _expenseAccount.Id },
+                new SaveFixedAssetExpenseAllocationRequest { Percent = 30m, ExpenseAccountId = _expenseAccount.Id },
+            ],
+        }));
+
+        Assert.Contains("合计为 100", ex.Message);
+        _db.DetachAll();
+        Assert.Empty(await _db.Context.FixedAssets.ToListAsync());
+    }
+
+    [Fact]
+    public async Task DepreciatePeriod_ChargeInCurrentPeriod_StartMonthDepreciates()
+    {
+        // 录入时选择「录入当期是否折旧」为是：2026-01-15 起用，2026-01 即计提（12000 ÷ 12 = 1000）。
+        var category = await SeedCategoryAsync(months: 12);
+        var asset = await _service.CreateAssetAsync(_accountSet.Id, new SaveFixedAssetRequest
+        {
+            Code = "01-001",
+            CategoryId = category.Id,
+            Name = "联想笔记本",
+            Dept = "行政部",
+            StartDate = new DateOnly(2026, 1, 15),
+            OriginValue = 12000m,
+            ChargeInCurrentPeriod = true,
+        });
+        _db.DetachAll();
+
+        var first = await _service.DepreciatePeriodAsync(_accountSet.Id, 202601);
+
+        Assert.Equal(1, first.DepreciatedCount);
+        Assert.Empty(first.Skipped);
+        var stored = await LoadAssetAsync(asset.Id);
+        Assert.True(stored.ChargeInCurrentPeriod);
+        Assert.Equal(1000m, stored.AccumulatedDepreciation);
+        Assert.Equal(202601, stored.LastDepreciatedPeriod);
+    }
+
+    [Fact]
+    public async Task UpdateAsset_WithoutChargeFlag_KeepsChargeInCurrentPeriod()
+    {
+        // 编辑旧请求不提交该字段时保留原值，避免把「录入当期是否折旧」悄悄重置为否。
+        var category = await SeedCategoryAsync(months: 12);
+        var asset = await _service.CreateAssetAsync(_accountSet.Id, new SaveFixedAssetRequest
+        {
+            Code = "01-001",
+            CategoryId = category.Id,
+            Name = "联想笔记本",
+            Dept = "行政部",
+            StartDate = new DateOnly(2026, 1, 15),
+            OriginValue = 12000m,
+            ChargeInCurrentPeriod = true,
+        });
+        _db.DetachAll();
+
+        await _service.UpdateAssetAsync(_accountSet.Id, asset.Id, new SaveFixedAssetRequest
+        {
+            Code = "01-001",
+            CategoryId = category.Id,
+            Name = "联想笔记本",
+            Dept = "行政部",
+            StartDate = new DateOnly(2026, 1, 15),
+            OriginValue = 12000m,
+        });
+
+        var stored = await LoadAssetAsync(asset.Id);
+        Assert.True(stored.ChargeInCurrentPeriod);
     }
 
     [Fact]

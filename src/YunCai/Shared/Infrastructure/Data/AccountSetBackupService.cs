@@ -69,6 +69,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             "uninvoiced_doc_lines",
             "salary_bills",
             "fixed_assets",
+            "asset_card_attachments",
+            "fixed_asset_expense_allocations",
             "fixed_asset_changes",
             "fixed_asset_change_orders",
             "asset_inventories",
@@ -260,7 +262,11 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                         foreach (var name in first)
                         {
                             var value = row.ValueKind == JsonValueKind.Object && row.TryGetProperty(name, out var v) ? v : (JsonElement?)null;
-                            insert.Parameters.AddWithValue($"p{i}", ToDbValue(value));
+                            var columnType = columns.FirstOrDefault(column => column.Name == name).Type;
+                            object parameter = columnType == "bytea" && value is { ValueKind: JsonValueKind.String } binary
+                                ? binary.GetBytesFromBase64()
+                                : ToDbValue(value);
+                            insert.Parameters.AddWithValue($"p{i}", parameter);
                             i++;
                         }
 
@@ -410,7 +416,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 : 0;
 
         /// <summary>JSON 值 → 数据库参数（null 之外一律转文本，靠显式 cast 落到目标类型）。</summary>
-        private static object? ToDbValue(JsonElement? element)
+        private static object ToDbValue(JsonElement? element)
         {
             if (element is not { } value || value.ValueKind == JsonValueKind.Null)
             {

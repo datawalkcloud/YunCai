@@ -798,7 +798,6 @@ namespace YunCai.Modules.FixedAssets.Application
             public Dictionary<Guid, FaOpening> OpeningAnchors = new();
             public Dictionary<Guid, DocEffect> DocEffects = new();
             public HashSet<Guid> Disposed = new();
-            public HashSet<Guid> NewFixed = new();
         }
 
         private async Task<CalculationContext> BuildCalculationContextAsync(Guid accountSetId, int period, CancellationToken ct)
@@ -888,13 +887,6 @@ namespace YunCai.Modules.FixedAssets.Application
                 }
             }
 
-            context.NewFixed = ids.Where(id =>
-            {
-                var version = context.Versions.GetValueOrDefault(id);
-                return version is not null && version.Attr == FixedAssetAttr.Fixed
-                       && (!context.OpeningAnchors.ContainsKey(id) || context.Cards[id].StartDate.Year * 100 + context.Cards[id].StartDate.Month == period)
-                       && !context.PriorMonths.ContainsKey(id) && version.FirstPeriod == period;
-            }).ToHashSet();
             return context;
         }
 
@@ -905,10 +897,13 @@ namespace YunCai.Modules.FixedAssets.Application
                 .Where(o => o.AccountSetId == accountSetId && o.Active).Select(o => o.AssetId);
             var lastMonth = _store.Query<FaMonth>().AsNoTracking()
                 .Where(m => m.AccountSetId == accountSetId && m.Active && m.Period == prior).Select(m => m.AssetId);
-            var purchases = _store.Query<FaMovement>().AsNoTracking()
-                .Where(m => m.AccountSetId == accountSetId && m.Period == period
-                            && (m.Kind == FaMovementKind.Purchase || m.Kind == FaMovementKind.Gain))
-                .Select(m => m.AssetId);
+            var purchases = from movement in _store.Query<FaMovement>().AsNoTracking()
+                            join line in _store.Query<FaDocumentLine>().AsNoTracking() on movement.DocumentLineId equals line.Id
+                            join document in _store.Query<FaDocument>().AsNoTracking() on line.DocumentId equals document.Id
+                            where movement.AccountSetId == accountSetId && line.AccountSetId == accountSetId
+                                && document.AccountSetId == accountSetId && document.Status == FaDocumentStatus.Applied
+                                && movement.Period == period && (movement.Kind == FaMovementKind.Purchase || movement.Kind == FaMovementKind.Gain)
+                            select movement.AssetId;
             // 以前期间已处置（含盘亏处置）转出的卡片不再进入本期应处理范围。
             var disposedBefore = _store.Query<FaDocumentLine>().AsNoTracking()
                 .Where(l => l.AccountSetId == accountSetId && l.AssetId != null)
@@ -943,13 +938,18 @@ namespace YunCai.Modules.FixedAssets.Application
             }
 
             var workload = context.Workloads.GetValueOrDefault(assetId);
+            // 新增当期（无上月结存且非期初承接卡）计提基数按本期原值变动计入成本，供当期起提的卡片使用；
+            // 起提期间统一由 FirstPeriod 控制：固定资产默认次月，录入时选择当期折旧或无形资产/待摊新增当期的
+            // 首个计提期间为录入当期。
+            var chargeCost = prior is null && !context.OpeningAnchors.ContainsKey(assetId)
+                ? effect.CostChange : opening.Cost;
             var input = new FaChargeInput(
                 version.Attr, version.Method, version.Algorithm, version.FirstPeriod, period,
-                version.Months, version.Residual, opening.Cost, opening.Accum, opening.Impair,
+                version.Months, version.Residual, chargeCost, opening.Accum, opening.Impair,
                 opening.UsedMonths, version.SegmentUsedMonths, version.TotalQty, opening.UsedQty,
                 version.SegmentUsedQty, workload?.Quantity, version.ServiceYearStart,
                 version.YearOpenBookValue, version.Paused, context.Disposed.Contains(assetId),
-                context.NewFixed.Contains(assetId), version.BaseAmount);
+                false, version.BaseAmount);
             var result = FaDepreciationCalculator.Calculate(input);
             var allocations = context.Allocations.GetValueOrDefault(version.Id) ?? [];
             var expenses = new List<FaV2ExpenseLineDto>();

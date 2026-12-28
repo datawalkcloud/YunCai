@@ -243,6 +243,42 @@ namespace YunCai.Modules.FixedAssets.Infrastructure
             return list;
         }
 
+        public async Task<IReadOnlyList<FixedAssetExpenseAllocation>> GetExpenseAllocationsAsync(
+            Guid accountSetId, Guid? assetId = null, CancellationToken cancellationToken = default)
+        {
+            var query = _context.FixedAssetExpenseAllocations.AsNoTracking()
+                .Where(a => a.AccountSetId == accountSetId);
+            if (assetId is { } aid)
+            {
+                query = query.Where(a => a.AssetId == aid);
+            }
+
+            return await query.OrderBy(a => a.AssetId).ThenBy(a => a.LineNo).ToListAsync(cancellationToken);
+        }
+
+        public async Task<IReadOnlyList<FixedAssetExpenseAllocation>> GetExpenseAllocationsForUpdateAsync(
+            Guid accountSetId, Guid? assetId = null, CancellationToken cancellationToken = default)
+        {
+            var query = _context.FixedAssetExpenseAllocations
+                .Where(a => a.AccountSetId == accountSetId);
+            if (assetId is { } aid)
+            {
+                query = query.Where(a => a.AssetId == aid);
+            }
+
+            return await query.OrderBy(a => a.AssetId).ThenBy(a => a.LineNo).ToListAsync(cancellationToken);
+        }
+
+        public async Task AddExpenseAllocationsAsync(IEnumerable<FixedAssetExpenseAllocation> allocations, CancellationToken cancellationToken = default)
+        {
+            await _context.FixedAssetExpenseAllocations.AddRangeAsync(allocations, cancellationToken);
+        }
+
+        public void RemoveExpenseAllocations(IEnumerable<FixedAssetExpenseAllocation> allocations)
+        {
+            _context.FixedAssetExpenseAllocations.RemoveRange(allocations);
+        }
+
         public Task ExecuteInTransactionAsync(Func<Task> action, CancellationToken cancellationToken = default)
             => ExecuteInTransactionAsync<object>(async () =>
             {

@@ -98,6 +98,20 @@ export interface AccountsetsAccountSetIdReportsBalanceSheetPdfGetRequest {
     month?: number;
 }
 
+export interface AccountsetsAccountSetIdReportsBankJournalExportGetRequest {
+    accountSetId: string;
+    startDate?: Date;
+    endDate?: Date;
+    accountId?: string;
+}
+
+export interface AccountsetsAccountSetIdReportsBankJournalGetRequest {
+    accountSetId: string;
+    startDate?: Date;
+    endDate?: Date;
+    accountId?: string;
+}
+
 export interface AccountsetsAccountSetIdReportsCashFlowAssistGetRequest {
     accountSetId: string;
     year?: number;
@@ -149,10 +163,18 @@ export interface AccountsetsAccountSetIdReportsCashFlowWorkpaperGetRequest {
     month?: number;
 }
 
+export interface AccountsetsAccountSetIdReportsCashJournalExportGetRequest {
+    accountSetId: string;
+    startDate?: Date;
+    endDate?: Date;
+    accountId?: string;
+}
+
 export interface AccountsetsAccountSetIdReportsCashJournalGetRequest {
     accountSetId: string;
     startDate?: Date;
     endDate?: Date;
+    accountId?: string;
 }
 
 export interface AccountsetsAccountSetIdReportsDepartmentIncomeGetRequest {
@@ -341,6 +363,60 @@ export interface ReportsApiInterface {
     /**
      */
     accountsetsAccountSetIdReportsBalanceSheetPdfGet(requestParameters: AccountsetsAccountSetIdReportsBalanceSheetPdfGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdReportsBankJournalExportGet without sending the request
+     * @param {string} accountSetId 
+     * @param {Date} [startDate] 
+     * @param {Date} [endDate] 
+     * @param {string} [accountId] 
+     * @throws {RequiredError}
+     * @memberof ReportsApiInterface
+     */
+    accountsetsAccountSetIdReportsBankJournalExportGetRequestOpts(requestParameters: AccountsetsAccountSetIdReportsBankJournalExportGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {Date} [startDate] 
+     * @param {Date} [endDate] 
+     * @param {string} [accountId] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ReportsApiInterface
+     */
+    accountsetsAccountSetIdReportsBankJournalExportGetRaw(requestParameters: AccountsetsAccountSetIdReportsBankJournalExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdReportsBankJournalExportGet(requestParameters: AccountsetsAccountSetIdReportsBankJournalExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdReportsBankJournalGet without sending the request
+     * @param {string} accountSetId 
+     * @param {Date} [startDate] 
+     * @param {Date} [endDate] 
+     * @param {string} [accountId] 
+     * @throws {RequiredError}
+     * @memberof ReportsApiInterface
+     */
+    accountsetsAccountSetIdReportsBankJournalGetRequestOpts(requestParameters: AccountsetsAccountSetIdReportsBankJournalGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {Date} [startDate] 
+     * @param {Date} [endDate] 
+     * @param {string} [accountId] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ReportsApiInterface
+     */
+    accountsetsAccountSetIdReportsBankJournalGetRaw(requestParameters: AccountsetsAccountSetIdReportsBankJournalGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CashJournalDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdReportsBankJournalGet(requestParameters: AccountsetsAccountSetIdReportsBankJournalGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<CashJournalDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdReportsCashFlowAssistGet without sending the request
@@ -562,10 +638,38 @@ export interface ReportsApiInterface {
     accountsetsAccountSetIdReportsCashFlowWorkpaperGet(requestParameters: AccountsetsAccountSetIdReportsCashFlowWorkpaperGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<CashFlowWorkpaperDto>;
 
     /**
+     * Creates request options for accountsetsAccountSetIdReportsCashJournalExportGet without sending the request
+     * @param {string} accountSetId 
+     * @param {Date} [startDate] 
+     * @param {Date} [endDate] 
+     * @param {string} [accountId] 
+     * @throws {RequiredError}
+     * @memberof ReportsApiInterface
+     */
+    accountsetsAccountSetIdReportsCashJournalExportGetRequestOpts(requestParameters: AccountsetsAccountSetIdReportsCashJournalExportGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {Date} [startDate] 
+     * @param {Date} [endDate] 
+     * @param {string} [accountId] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ReportsApiInterface
+     */
+    accountsetsAccountSetIdReportsCashJournalExportGetRaw(requestParameters: AccountsetsAccountSetIdReportsCashJournalExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>>;
+
+    /**
+     */
+    accountsetsAccountSetIdReportsCashJournalExportGet(requestParameters: AccountsetsAccountSetIdReportsCashJournalExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
      * Creates request options for accountsetsAccountSetIdReportsCashJournalGet without sending the request
      * @param {string} accountSetId 
      * @param {Date} [startDate] 
      * @param {Date} [endDate] 
+     * @param {string} [accountId] 
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
      */
@@ -576,6 +680,7 @@ export interface ReportsApiInterface {
      * @param {string} accountSetId 
      * @param {Date} [startDate] 
      * @param {Date} [endDate] 
+     * @param {string} [accountId] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
@@ -1125,6 +1230,115 @@ export class ReportsApi extends runtime.BaseAPI implements ReportsApiInterface {
     }
 
     /**
+     * Creates request options for accountsetsAccountSetIdReportsBankJournalExportGet without sending the request
+     */
+    async accountsetsAccountSetIdReportsBankJournalExportGetRequestOpts(requestParameters: AccountsetsAccountSetIdReportsBankJournalExportGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdReportsBankJournalExportGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['startDate'] != null) {
+            queryParameters['startDate'] = (requestParameters['startDate'] as any).toISOString().substring(0,10);
+        }
+
+        if (requestParameters['endDate'] != null) {
+            queryParameters['endDate'] = (requestParameters['endDate'] as any).toISOString().substring(0,10);
+        }
+
+        if (requestParameters['accountId'] != null) {
+            queryParameters['accountId'] = requestParameters['accountId'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/Reports/bank-journal/export`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdReportsBankJournalExportGetRaw(requestParameters: AccountsetsAccountSetIdReportsBankJournalExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdReportsBankJournalExportGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdReportsBankJournalExportGet(requestParameters: AccountsetsAccountSetIdReportsBankJournalExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdReportsBankJournalExportGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdReportsBankJournalGet without sending the request
+     */
+    async accountsetsAccountSetIdReportsBankJournalGetRequestOpts(requestParameters: AccountsetsAccountSetIdReportsBankJournalGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdReportsBankJournalGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['startDate'] != null) {
+            queryParameters['startDate'] = (requestParameters['startDate'] as any).toISOString().substring(0,10);
+        }
+
+        if (requestParameters['endDate'] != null) {
+            queryParameters['endDate'] = (requestParameters['endDate'] as any).toISOString().substring(0,10);
+        }
+
+        if (requestParameters['accountId'] != null) {
+            queryParameters['accountId'] = requestParameters['accountId'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/Reports/bank-journal`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdReportsBankJournalGetRaw(requestParameters: AccountsetsAccountSetIdReportsBankJournalGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CashJournalDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdReportsBankJournalGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => CashJournalDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdReportsBankJournalGet(requestParameters: AccountsetsAccountSetIdReportsBankJournalGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<CashJournalDto> {
+        const response = await this.accountsetsAccountSetIdReportsBankJournalGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
      * Creates request options for accountsetsAccountSetIdReportsCashFlowAssistGet without sending the request
      */
     async accountsetsAccountSetIdReportsCashFlowAssistGetRequestOpts(requestParameters: AccountsetsAccountSetIdReportsCashFlowAssistGetRequest): Promise<runtime.RequestOpts> {
@@ -1578,6 +1792,60 @@ export class ReportsApi extends runtime.BaseAPI implements ReportsApiInterface {
     }
 
     /**
+     * Creates request options for accountsetsAccountSetIdReportsCashJournalExportGet without sending the request
+     */
+    async accountsetsAccountSetIdReportsCashJournalExportGetRequestOpts(requestParameters: AccountsetsAccountSetIdReportsCashJournalExportGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdReportsCashJournalExportGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['startDate'] != null) {
+            queryParameters['startDate'] = (requestParameters['startDate'] as any).toISOString().substring(0,10);
+        }
+
+        if (requestParameters['endDate'] != null) {
+            queryParameters['endDate'] = (requestParameters['endDate'] as any).toISOString().substring(0,10);
+        }
+
+        if (requestParameters['accountId'] != null) {
+            queryParameters['accountId'] = requestParameters['accountId'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/Reports/cash-journal/export`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdReportsCashJournalExportGetRaw(requestParameters: AccountsetsAccountSetIdReportsCashJournalExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.accountsetsAccountSetIdReportsCashJournalExportGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdReportsCashJournalExportGet(requestParameters: AccountsetsAccountSetIdReportsCashJournalExportGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.accountsetsAccountSetIdReportsCashJournalExportGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
      * Creates request options for accountsetsAccountSetIdReportsCashJournalGet without sending the request
      */
     async accountsetsAccountSetIdReportsCashJournalGetRequestOpts(requestParameters: AccountsetsAccountSetIdReportsCashJournalGetRequest): Promise<runtime.RequestOpts> {
@@ -1596,6 +1864,10 @@ export class ReportsApi extends runtime.BaseAPI implements ReportsApiInterface {
 
         if (requestParameters['endDate'] != null) {
             queryParameters['endDate'] = (requestParameters['endDate'] as any).toISOString().substring(0,10);
+        }
+
+        if (requestParameters['accountId'] != null) {
+            queryParameters['accountId'] = requestParameters['accountId'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};

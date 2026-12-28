@@ -34,6 +34,13 @@ Name | Type
 `workload` | number
 `deptAssistItemId` | string
 `projectAssistItemId` | string
+`acquisitionMethod` | number
+`acquisitionMethodText` | string
+`vendorAssistItemId` | string
+`remark` | string
+`recordedAt` | Date
+`chargeInCurrentPeriod` | boolean
+`expenseAllocations` | [Array&lt;FixedAssetExpenseAllocationDto&gt;](FixedAssetExpenseAllocationDto.md)
 
 ## Example
 
@@ -70,6 +77,13 @@ const example = {
   "workload": null,
   "deptAssistItemId": null,
   "projectAssistItemId": null,
+  "acquisitionMethod": null,
+  "acquisitionMethodText": null,
+  "vendorAssistItemId": null,
+  "remark": null,
+  "recordedAt": null,
+  "chargeInCurrentPeriod": null,
+  "expenseAllocations": null,
 } satisfies FixedAssetDto
 
 console.log(example)

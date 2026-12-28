@@ -23,7 +23,7 @@ namespace YunCai.Modules.FixedAssets.Application
     /// 折旧口径：卡片级参数（方法 / 月数 / 残值率 / 工作量）覆盖类别默认；
     /// 平均年限法月折旧额 = 应折旧总额 ÷ 月数；工作量法按本期工作量计提（须先录入本期工作量）；
     /// 双倍余额递减 / 年数总和按服务年度口径（见 <see cref="DepreciationMethod"/> 注释）；
-    /// 当月起用次月计提（起用日无例外）；累计折旧以应折旧总额封顶；停用 / 清理停止计提。
+    /// 默认为当月起用次月计提（起用日无例外），录入时选择「录入当期是否折旧」为是则起用当月即计提；累计折旧以应折旧总额封顶；停用 / 清理停止计提。
     /// 所有写入口先校验会计期间格式（yyyyMM 且月份 1-12）与结账状态。
     /// </summary>
     public sealed class FixedAssetService
@@ -248,6 +248,9 @@ namespace YunCai.Modules.FixedAssets.Application
                 .Where(c => c.Kind == FixedAssetChangeKind.OriginValueAdjust)
                 .ToList();
             var latestPeriod = depreciationChanges.Count == 0 ? 0 : depreciationChanges.Max(c => c.Period);
+            var expenseAllocations = (await _assetRepository.GetExpenseAllocationsAsync(accountSetId, cancellationToken: cancellationToken))
+                .GroupBy(x => x.AssetId)
+                .ToDictionary(g => g.Key, g => g.ToList());
             return assets
                 .Where(a => period is not { } asOf || PeriodOf(a.StartDate) <= asOf)
                 .OrderBy(a => a.Code)
@@ -339,6 +342,21 @@ namespace YunCai.Modules.FixedAssets.Application
                         ResidualRate = profile.ResidualRate,
                         TotalWorkload = profile.TotalWorkload,
                         Workload = a.Workload,
+                        AcquisitionMethod = a.AcquisitionMethod,
+                        VendorAssistItemId = a.VendorAssistItemId,
+                        Remark = a.Remark,
+                        RecordedAt = a.RecordedAt,
+                        ChargeInCurrentPeriod = a.ChargeInCurrentPeriod,
+                        ExpenseAllocations = expenseAllocations.TryGetValue(a.Id, out var rows)
+                            ? rows.Select(row => new FixedAssetExpenseAllocationDto
+                            {
+                                Id = row.Id,
+                                LineNo = row.LineNo,
+                                DeptAssistItemId = row.DeptAssistItemId,
+                                Percent = row.Percent,
+                                ExpenseAccountId = row.ExpenseAccountId,
+                            }).ToList()
+                            : [],
                     };
                 })
                 .ToList();
@@ -393,13 +411,15 @@ namespace YunCai.Modules.FixedAssets.Application
                     request.StartDate,
                     request.OriginValue,
                     isInitial);
+                // 使用部门：多选部门档案时按档案名称拼接 Dept；未传 DeptAssistItemIds 时沿用旧字段。
+                var (resolvedDept, resolvedDeptAssistId) = await ResolveDepartmentsAsync(accountSetId, request, cancellationToken);
                 // 实物字段与折旧覆盖统一走 Update 落卡（Create 只承载基础要素）。
                 asset.Update(
                     code,
                     request.CategoryId,
                     request.Name,
                     request.Model,
-                    request.Dept,
+                    resolvedDept,
                     request.StartDate,
                     request.OriginValue,
                     request.Location,
@@ -409,8 +429,10 @@ namespace YunCai.Modules.FixedAssets.Application
                     request.MonthsOverride,
                     request.ResidualRateOverride,
                     request.TotalWorkload,
-                    request.DeptAssistItemId,
+                    resolvedDeptAssistId,
                     request.ProjectAssistItemId);
+                // 录入当期是否折旧：未传按否（沿用起用当月不计提、次月起提的默认口径）。
+                asset.SetChargeInCurrentPeriod(request.ChargeInCurrentPeriod ?? false);
                 var effectiveMethod = request.MethodOverride ?? category.Method;
                 if (effectiveMethod == DepreciationMethod.Workload && request.TotalWorkload is not > 0m)
                 {
@@ -421,6 +443,9 @@ namespace YunCai.Modules.FixedAssets.Application
                 {
                     asset.AdjustAccumulatedDepreciation(initial, asset.DepreciableBase(asset.ProfileFor(category).ResidualRate));
                 }
+
+                // 新建直接写入取得方式明细（无保留 / 清空开关）。
+                await ApplyAcquisitionDetailsAsync(asset, request, cancellationToken);
             }
             catch (ArgumentException ex)
             {
@@ -428,6 +453,11 @@ namespace YunCai.Modules.FixedAssets.Application
             }
 
             await _assetRepository.AddAssetAsync(asset, cancellationToken);
+            if (request.ExpenseAllocations is { } allocations)
+            {
+                await ReplaceExpenseAllocationsAsync(accountSetId, asset.Id, allocations, cancellationToken);
+            }
+
             await _assetRepository.AddChangeAsync(
                 new FixedAssetChange(
                     Guid.NewGuid(),
@@ -471,6 +501,7 @@ namespace YunCai.Modules.FixedAssets.Application
             var beforeOrigin = asset.OriginValue;
             var beforeCategoryId = asset.CategoryId;
             var beforeStartDate = asset.StartDate;
+            var (resolvedDept, resolvedDeptAssistId) = await ResolveDepartmentsAsync(accountSetId, request, cancellationToken);
             try
             {
                 asset.Update(
@@ -478,7 +509,7 @@ namespace YunCai.Modules.FixedAssets.Application
                     request.CategoryId,
                     request.Name,
                     request.Model,
-                    request.Dept,
+                    resolvedDept,
                     request.StartDate,
                     request.OriginValue,
                     request.Location,
@@ -488,12 +519,29 @@ namespace YunCai.Modules.FixedAssets.Application
                     request.MonthsOverride,
                     request.ResidualRateOverride,
                     request.TotalWorkload,
-                    request.DeptAssistItemId,
+                    resolvedDeptAssistId,
                     request.ProjectAssistItemId);
+                // 编辑省略该字段时保留原值，避免旧请求把「录入当期是否折旧」重置为否。
+                if (request.ChargeInCurrentPeriod is { } chargeInCurrent)
+                {
+                    asset.SetChargeInCurrentPeriod(chargeInCurrent);
+                }
             }
             catch (ArgumentException ex)
             {
                 throw new FixedAssetException(ex.Message);
+            }
+
+            // 编辑兼容旧请求：未显式提交取得方式明细（UpdateAcquisitionDetails=false）时保留已有值。
+            if (request.UpdateAcquisitionDetails)
+            {
+                await ApplyAcquisitionDetailsAsync(asset, request, cancellationToken);
+            }
+
+            // 未提交分摊（null）时保留原值；空列表表示清空分摊。
+            if (request.ExpenseAllocations is { } allocations)
+            {
+                await ReplaceExpenseAllocationsAsync(accountSetId, asset.Id, allocations, cancellationToken);
             }
 
             // 期初卡片在初始化阶段允许直接修正期初累计折旧；一旦已计提折旧，必须走变动单留痕。
@@ -575,6 +623,12 @@ namespace YunCai.Modules.FixedAssets.Application
             if (changes.Count > 0)
             {
                 _assetRepository.RemoveChanges(changes);
+            }
+
+            var allocations = await _assetRepository.GetExpenseAllocationsForUpdateAsync(accountSetId, id, cancellationToken);
+            if (allocations.Count > 0)
+            {
+                _assetRepository.RemoveExpenseAllocations(allocations);
             }
 
             _assetRepository.RemoveAsset(asset);
@@ -704,6 +758,16 @@ namespace YunCai.Modules.FixedAssets.Application
             }
 
             await _assetRepository.AddAssetAsync(copy, cancellationToken);
+            // 复制卡片时一并承接折旧费用分摊行（使用部门 / 比例 / 费用科目）。
+            var sourceAllocations = await _assetRepository.GetExpenseAllocationsAsync(accountSetId, id, cancellationToken);
+            if (sourceAllocations.Count > 0)
+            {
+                await _assetRepository.AddExpenseAllocationsAsync(
+                    sourceAllocations.Select(row => new FixedAssetExpenseAllocation(
+                        Guid.NewGuid(), accountSetId, copy.Id, row.LineNo, row.DeptAssistItemId, row.Percent, row.ExpenseAccountId)),
+                    cancellationToken);
+            }
+
             await _assetRepository.SaveChangesAsync(cancellationToken);
             return (await GetAssetsAsync(accountSetId, cancellationToken)).First(a => a.Id == copy.Id);
         }
@@ -793,7 +857,7 @@ namespace YunCai.Modules.FixedAssets.Application
 
         /// <summary>按期间批量计提折旧：对使用中的资产按卡片生效折旧方法逐张计算并计提，逐条留痕；
         /// 工作量法资产须先录入本期工作量（否则跳过并提示）；已结账期间整批拒绝；
-        /// 计提与留痕同一事务，任一失败整体回滚。未到起用次月 / 已提足的资产跳过并给出原因。</summary>
+        /// 计提与留痕同一事务，任一失败整体回滚。未到起提期间（默认起用次月，录入当期选择折旧的为起用当月）/ 已提足的资产跳过并给出原因。</summary>
         public async Task<DepreciatePeriodResultDto> DepreciatePeriodAsync(Guid accountSetId, int period, CancellationToken cancellationToken = default)
         {
             ValidatePeriod(period, "计提期间");
@@ -1343,18 +1407,21 @@ namespace YunCai.Modules.FixedAssets.Application
 
             var assets = (await _assetRepository.GetAssetsAsync(accountSetId, cancellationToken)).ToDictionary(a => a.Id, a => a);
             var categories = (await _assetRepository.GetCategoriesAsync(accountSetId, cancellationToken)).ToDictionary(c => c.Id, c => c);
-            var debits = new Dictionary<(Guid AccountId, Guid? AssistItemId), (decimal Amount, string Summary)>();
+            var expenseAllocations = (await _assetRepository.GetExpenseAllocationsAsync(accountSetId, cancellationToken: cancellationToken))
+                .GroupBy(x => x.AssetId)
+                .ToDictionary(g => g.Key, g => g.OrderBy(x => x.LineNo).ToList());
+            var debits = new Dictionary<(Guid AccountId, Guid? AssistItemId), (decimal Amount, string Summary, AssistType? AssistType)>();
             var credits = new Dictionary<Guid, decimal>();
             IReadOnlyList<FixedAssetChange> allChanges = dimension is 4 or 5
                 ? await _assetRepository.GetChangesAsync(accountSetId, cancellationToken: cancellationToken)
                 : [];
-            // 归集维度对应的辅助档案（末级启用），一次取回复用。
-            IReadOnlyList<(Guid Id, string Name)> assistItems = dimension switch
-            {
-                4 => await _assetRepository.GetAssistItemsAsync(accountSetId, (int)AssistType.Department, cancellationToken),
-                5 => await _assetRepository.GetAssistItemsAsync(accountSetId, (int)AssistType.Project, cancellationToken),
-                _ => [],
-            };
+            // 归集维度与按部门分摊用到的辅助档案（末级启用），一次取回复用。
+            IReadOnlyList<(Guid Id, string Name)> deptAssistItems = dimension == 4 || expenseAllocations.Count > 0
+                ? await _assetRepository.GetAssistItemsAsync(accountSetId, (int)AssistType.Department, cancellationToken)
+                : [];
+            IReadOnlyList<(Guid Id, string Name)> projectAssistItems = dimension == 5
+                ? await _assetRepository.GetAssistItemsAsync(accountSetId, (int)AssistType.Project, cancellationToken)
+                : [];
 
             foreach (var change in pending)
             {
@@ -1369,32 +1436,60 @@ namespace YunCai.Modules.FixedAssets.Application
                                ?? throw new FixedAssetException($"资产「{asset.Code}」所属类别已删除，无法生成凭证。");
 
                 var (debitId, creditId) = ResolveDepreciationPair(category, resolved, accountsById);
-                if (dimension is 4 or 5 && category.Attr == FixedAssetAttr.Fixed)
+                if (expenseAllocations.TryGetValue(asset.Id, out var assetAllocations) && assetAllocations.Count > 0)
                 {
+                    // 按使用部门分摊：计提额按分摊比例拆分到各费用科目；费用科目启用部门辅助核算时挂对应部门档案。
+                    var shares = FaDepreciationCalculator.Allocate(change.Amount, assetAllocations.Select(row => row.Percent).ToList());
+                    for (var i = 0; i < assetAllocations.Count; i++)
+                    {
+                        var row = assetAllocations[i];
+                        if (!accountsById.TryGetValue(row.ExpenseAccountId, out var rowAccount))
+                        {
+                            throw new FixedAssetException($"资产「{asset.Code}」的折旧费用分摊科目已删除，请修改卡片后再生成凭证。");
+                        }
+
+                        var deptId = row.DeptAssistItemId is { } candidateId && candidateId != Guid.Empty
+                            && rowAccount.AssistTypes.Any(s => s.Type == AssistType.Department)
+                            && deptAssistItems.Any(item => item.Id == candidateId)
+                            ? candidateId
+                            : (Guid?)null;
+                        var deptName = deptId is { } attachedDept ? deptAssistItems.First(item => item.Id == attachedDept).Name : null;
+                        var summary = string.IsNullOrEmpty(deptName)
+                            ? $"{FormatPeriod(period)} 计提折旧"
+                            : $"{FormatPeriod(period)} 计提折旧（{deptName}）";
+                        var key = (row.ExpenseAccountId, deptId);
+                        var (amount, existingSummary, _) = debits.TryGetValue(key, out var current) ? current : (0m, summary, null);
+                        debits[key] = (amount + shares[i], existingSummary, deptId is null ? null : AssistType.Department);
+                    }
+                }
+                else if (dimension is 4 or 5 && category.Attr == FixedAssetAttr.Fixed)
+                {
+                    var dimAssistType = dimension == 4 ? AssistType.Department : AssistType.Project;
+                    var dimAssistItems = dimension == 4 ? deptAssistItems : projectAssistItems;
                     // 按生效期间回溯费用归属：期间内最早一笔「之后的部门调拨」的变动前部门即本期归属；项目无调拨类变动取当前值。
                     var dimItemId = dimension == 4 ? asset.DeptAssistItemId : asset.ProjectAssistItemId;
                     var dimName = dimension == 4 ? DeptAtPeriod(asset, allChanges, period) : null;
                     if (string.IsNullOrEmpty(dimName))
                     {
-                        dimName = assistItems.FirstOrDefault(i => i.Id == dimItemId).Name;
+                        dimName = dimAssistItems.FirstOrDefault(i => i.Id == dimItemId).Name;
                     }
 
                     var debitAccount = accountsById[debitId];
                     var attachAssist = dimItemId is { } itemId && itemId != Guid.Empty
-                        && debitAccount.AssistTypes.Any(s => s.Type == (dimension == 4 ? AssistType.Department : AssistType.Project))
-                        && assistItems.Any(i => i.Id == itemId);
+                        && debitAccount.AssistTypes.Any(s => s.Type == dimAssistType)
+                        && dimAssistItems.Any(i => i.Id == itemId);
                     var summary = string.IsNullOrEmpty(dimName)
                         ? $"{FormatPeriod(period)} 计提折旧"
                         : $"{FormatPeriod(period)} 计提折旧（{dimName}）";
                     var key = (debitId, attachAssist ? dimItemId : null);
-                    var (amount, existing) = debits.TryGetValue(key, out var current) ? current : (0m, summary);
-                    debits[key] = (amount + change.Amount, existing);
+                    var (amount, existingSummary, existingType) = debits.TryGetValue(key, out var current) ? current : (0m, summary, (AssistType?)null);
+                    debits[key] = (amount + change.Amount, existingSummary, attachAssist ? dimAssistType : existingType);
                 }
                 else
                 {
                     var summary = $"{FormatPeriod(period)} 计提折旧";
-                    var (amount, existing) = debits.TryGetValue((debitId, null), out var current) ? current : (0m, summary);
-                    debits[(debitId, null)] = (amount + change.Amount, existing);
+                    var (amount, existingSummary, existingType) = debits.TryGetValue((debitId, null), out var current) ? current : (0m, summary, (AssistType?)null);
+                    debits[(debitId, null)] = (amount + change.Amount, existingSummary, existingType);
                 }
 
                 Accumulate(credits, creditId, change.Amount);
@@ -1417,7 +1512,7 @@ namespace YunCai.Modules.FixedAssets.Application
                     Assists = key.AssistItemId is { } assistItemId
                         ? [new VoucherEntryAssistRequest
                         {
-                            Type = dimension == 5 ? AssistType.Project : AssistType.Department,
+                            Type = value.AssistType ?? (dimension == 5 ? AssistType.Project : AssistType.Department),
                             ItemId = assistItemId,
                         }]
                         : [],
@@ -2660,6 +2755,127 @@ namespace YunCai.Modules.FixedAssets.Application
                 Processed = l.Processed,
             }).ToList(),
         };
+
+        /// <summary>写入取得方式明细：枚举与备注长度由实体校验，供应商须命中本账套启用的末级供应商档案
+        /// （GetAssistItemsAsync 只返回末级且启用项）。校验失败抛业务异常，卡片不落库。</summary>
+        private async Task ApplyAcquisitionDetailsAsync(FixedAsset asset, SaveFixedAssetRequest request, CancellationToken cancellationToken)
+        {
+            if (request.AcquisitionMethod is { } rawMethod && rawMethod is not (0 or 1 or 2 or 3 or 4 or 5))
+            {
+                throw new FixedAssetException("取得方式无效，应为 1 购入 / 2 自行建造 / 3 投资者投入 / 4 接受捐赠 / 5 其他。");
+            }
+
+            var method = request.AcquisitionMethod is 0 ? null : request.AcquisitionMethod;
+            try
+            {
+                asset.SetAcquisitionDetails(method, request.VendorAssistItemId, request.Remark);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new FixedAssetException(ex.Message);
+            }
+
+            if (asset.VendorAssistItemId is { } vendorId)
+            {
+                var vendors = await _assetRepository.GetAssistItemsAsync(asset.AccountSetId, (int)AssistType.Vendor, cancellationToken);
+                if (!vendors.Any(v => v.Id == vendorId))
+                {
+                    throw new FixedAssetException("所选供应商不在本账套启用的供应商档案中，请重新选择。");
+                }
+            }
+        }
+
+        /// <summary>解析使用部门：提交 DeptAssistItemIds 时校验部门档案并按名称以「；」拼接 Dept，
+        /// 首项作为主部门档案；未提交（null）时沿用旧字段 Dept / DeptAssistItemId。</summary>
+        private async Task<(string? Dept, Guid? DeptAssistItemId)> ResolveDepartmentsAsync(
+            Guid accountSetId, SaveFixedAssetRequest request, CancellationToken cancellationToken)
+        {
+            if (request.DeptAssistItemIds is not { } ids)
+            {
+                return (request.Dept, request.DeptAssistItemId);
+            }
+
+            var distinct = ids.Where(id => id != Guid.Empty).Distinct().ToList();
+            if (distinct.Count == 0)
+            {
+                return (null, null);
+            }
+
+            var departments = (await _assetRepository.GetAssistItemsAsync(accountSetId, (int)AssistType.Department, cancellationToken))
+                .ToDictionary(item => item.Id, item => item.Name);
+            var names = new List<string>(distinct.Count);
+            foreach (var id in distinct)
+            {
+                if (!departments.TryGetValue(id, out var name))
+                {
+                    throw new FixedAssetException("使用部门无效：须为本账套启用的末级部门档案。");
+                }
+
+                names.Add(name);
+            }
+
+            var joined = string.Join("；", names);
+            if (joined.Length > FixedAsset.MaxTextLength)
+            {
+                throw new FixedAssetException($"所选使用部门名称合计不能超过 {FixedAsset.MaxTextLength} 个字符，请减少选择。");
+            }
+
+            return (joined, distinct[0]);
+        }
+
+        /// <summary>校验并替换资产折旧（摊销）费用分摊行：比例逐行大于 0 且合计 100，费用科目须为启用末级借方科目，
+        /// 使用部门须为本账套启用末级部门档案；rows 为空表示清空分摊。</summary>
+        private async Task ReplaceExpenseAllocationsAsync(
+            Guid accountSetId,
+            Guid assetId,
+            IReadOnlyList<SaveFixedAssetExpenseAllocationRequest> rows,
+            CancellationToken cancellationToken)
+        {
+            var existing = await _assetRepository.GetExpenseAllocationsForUpdateAsync(accountSetId, assetId, cancellationToken);
+            if (rows.Count == 0)
+            {
+                if (existing.Count > 0)
+                {
+                    _assetRepository.RemoveExpenseAllocations(existing);
+                }
+
+                return;
+            }
+
+            if (rows.Any(row => row.Percent <= 0m || row.Percent > 100m) || rows.Sum(row => row.Percent) != 100m)
+            {
+                throw new FixedAssetException("折旧费用分摊比例须大于 0 且合计为 100。");
+            }
+
+            var accountsById = await LoadAccountsByIdAsync(accountSetId, cancellationToken);
+            foreach (var row in rows)
+            {
+                if (!accountsById.TryGetValue(row.ExpenseAccountId, out var account) || !account.IsLeaf || !account.IsEnabled
+                    || account.Direction != BalanceDirection.Debit)
+                {
+                    throw new FixedAssetException("折旧费用分摊科目须为本账套启用的末级借方科目。");
+                }
+            }
+
+            var deptIds = (await _assetRepository.GetAssistItemsAsync(accountSetId, (int)AssistType.Department, cancellationToken))
+                .Select(item => item.Id).ToHashSet();
+            foreach (var row in rows)
+            {
+                if (row.DeptAssistItemId is { } deptId && deptId != Guid.Empty && !deptIds.Contains(deptId))
+                {
+                    throw new FixedAssetException("折旧费用分摊的使用部门无效：须为本账套启用的末级部门档案。");
+                }
+            }
+
+            var replacements = rows.Select((row, index) => new FixedAssetExpenseAllocation(
+                Guid.NewGuid(), accountSetId, assetId, index + 1, row.DeptAssistItemId, row.Percent, row.ExpenseAccountId)).ToList();
+            if (existing.Count > 0)
+            {
+                _assetRepository.RemoveExpenseAllocations(existing);
+            }
+
+            await _assetRepository.AddExpenseAllocationsAsync(replacements, cancellationToken);
+        }
 
         private static FixedAssetCategory BuildCategory(Guid accountSetId, SaveFixedAssetCategoryRequest request)
         {

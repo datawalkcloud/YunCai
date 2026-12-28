@@ -15,6 +15,8 @@
 
 import * as runtime from '../runtime';
 import type {
+  FaV2AcquireAssetRequest,
+  FaV2AcquiredAssetDto,
   FaV2CardDto,
   FaV2CardListDto,
   FaV2CreateDocumentRequest,
@@ -61,6 +63,10 @@ import type {
   FaV2WorkloadsDto,
 } from '../models/index';
 import {
+    FaV2AcquireAssetRequestFromJSON,
+    FaV2AcquireAssetRequestToJSON,
+    FaV2AcquiredAssetDtoFromJSON,
+    FaV2AcquiredAssetDtoToJSON,
     FaV2CardDtoFromJSON,
     FaV2CardDtoToJSON,
     FaV2CardListDtoFromJSON,
@@ -165,6 +171,11 @@ export interface AccountsetsAccountSetIdFixedassetsV2CardsGetRequest {
     attr?: number;
     page?: number;
     pageSize?: number;
+}
+
+export interface AccountsetsAccountSetIdFixedassetsV2CardsPostRequest {
+    accountSetId: string;
+    faV2AcquireAssetRequest: FaV2AcquireAssetRequest;
 }
 
 export interface AccountsetsAccountSetIdFixedassetsV2DocumentsDocumentIdApplyPostRequest {
@@ -444,6 +455,29 @@ export interface FixedAssetsV2ApiInterface {
     /**
      */
     accountsetsAccountSetIdFixedassetsV2CardsGet(requestParameters: AccountsetsAccountSetIdFixedassetsV2CardsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FaV2CardListDto>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsV2CardsPost without sending the request
+     * @param {string} accountSetId 
+     * @param {FaV2AcquireAssetRequest} faV2AcquireAssetRequest 
+     * @throws {RequiredError}
+     * @memberof FixedAssetsV2ApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsV2CardsPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsV2CardsPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {FaV2AcquireAssetRequest} faV2AcquireAssetRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FixedAssetsV2ApiInterface
+     */
+    accountsetsAccountSetIdFixedassetsV2CardsPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsV2CardsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<FaV2AcquiredAssetDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdFixedassetsV2CardsPost(requestParameters: AccountsetsAccountSetIdFixedassetsV2CardsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FaV2AcquiredAssetDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdFixedassetsV2DocumentsDocumentIdApplyPost without sending the request
@@ -1491,6 +1525,59 @@ export class FixedAssetsV2Api extends runtime.BaseAPI implements FixedAssetsV2Ap
      */
     async accountsetsAccountSetIdFixedassetsV2CardsGet(requestParameters: AccountsetsAccountSetIdFixedassetsV2CardsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FaV2CardListDto> {
         const response = await this.accountsetsAccountSetIdFixedassetsV2CardsGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdFixedassetsV2CardsPost without sending the request
+     */
+    async accountsetsAccountSetIdFixedassetsV2CardsPostRequestOpts(requestParameters: AccountsetsAccountSetIdFixedassetsV2CardsPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdFixedassetsV2CardsPost().'
+            );
+        }
+
+        if (requestParameters['faV2AcquireAssetRequest'] == null) {
+            throw new runtime.RequiredError(
+                'faV2AcquireAssetRequest',
+                'Required parameter "faV2AcquireAssetRequest" was null or undefined when calling accountsetsAccountSetIdFixedassetsV2CardsPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/fixedassets/v2/cards`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: FaV2AcquireAssetRequestToJSON(requestParameters['faV2AcquireAssetRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsV2CardsPostRaw(requestParameters: AccountsetsAccountSetIdFixedassetsV2CardsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<FaV2AcquiredAssetDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdFixedassetsV2CardsPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => FaV2AcquiredAssetDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdFixedassetsV2CardsPost(requestParameters: AccountsetsAccountSetIdFixedassetsV2CardsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FaV2AcquiredAssetDto> {
+        const response = await this.accountsetsAccountSetIdFixedassetsV2CardsPostRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

@@ -14675,6 +14675,64 @@ namespace YunCai.Migrations
                     b.ToTable("expense_bills", (string)null);
                 });
 
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.AssetCardAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_hash");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("file_name");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("AccountSetId", "AssetId", "DeletedAt");
+
+                    b.ToTable("asset_card_attachments", (string)null);
+                });
+
             modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.AssetInventory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -16529,6 +16587,10 @@ namespace YunCai.Migrations
                         .HasColumnType("date")
                         .HasColumnName("acquired_date");
 
+                    b.Property<int?>("AcquisitionMethod")
+                        .HasColumnType("integer")
+                        .HasColumnName("acquisition_method");
+
                     b.Property<DateOnly?>("BookDate")
                         .HasColumnType("date")
                         .HasColumnName("book_date");
@@ -16536,6 +16598,10 @@ namespace YunCai.Migrations
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("uuid")
                         .HasColumnName("category_id");
+
+                    b.Property<bool>("ChargeInCurrentPeriod")
+                        .HasColumnType("boolean")
+                        .HasColumnName("charge_in_current_period");
 
                     b.Property<DateOnly?>("ClearedDate")
                         .HasColumnType("date")
@@ -16626,6 +16692,15 @@ namespace YunCai.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("project_assist_item_id");
 
+                    b.Property<DateTime?>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("Remark")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("remark");
+
                     b.Property<decimal?>("ResidualRateOverride")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("residual_rate_override");
@@ -16651,6 +16726,10 @@ namespace YunCai.Migrations
                     b.Property<decimal?>("TotalWorkload")
                         .HasColumnType("numeric(18,4)")
                         .HasColumnName("total_workload");
+
+                    b.Property<Guid?>("VendorAssistItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vendor_assist_item_id");
 
                     b.Property<decimal>("Workload")
                         .ValueGeneratedOnAdd()
@@ -16848,6 +16927,49 @@ namespace YunCai.Migrations
                     b.HasIndex("AccountSetId", "EffectivePeriod");
 
                     b.ToTable("fixed_asset_change_orders", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FixedAssetExpenseAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("DeptAssistItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dept_assist_item_id");
+
+                    b.Property<Guid>("ExpenseAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("expense_account_id");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_no");
+
+                    b.Property<decimal>("Percent")
+                        .HasColumnType("numeric(7,2)")
+                        .HasColumnName("percent");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("AccountSetId", "AssetId");
+
+                    b.ToTable("fixed_asset_expense_allocations", (string)null);
                 });
 
             modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FixedAssetVoucherSetting", b =>
@@ -18996,6 +19118,15 @@ namespace YunCai.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.AssetCardAttachment", b =>
+                {
+                    b.HasOne("YunCai.Modules.FixedAssets.Domain.FixedAsset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.AssetInventory", b =>
                 {
                     b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
@@ -19205,6 +19336,15 @@ namespace YunCai.Migrations
                         .WithMany()
                         .HasForeignKey("AccountSetId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FixedAssetExpenseAllocation", b =>
+                {
+                    b.HasOne("YunCai.Modules.FixedAssets.Domain.FixedAsset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

@@ -276,7 +276,8 @@ namespace YunCai.Modules.FixedAssets.Application
                         ParseDecimalRequired(row, rowNo, "原值") ?? 0m,
                         ParseDecimalRequired(row, rowNo, "期初累计折旧", "累计折旧") ?? 0m,
                         ParseDecimalRequired(row, rowNo, "减值准备") ?? 0m,
-                        ParseDecimalRequired(row, rowNo, "当年已提") ?? 0m,
+                        // 当年已提留空表示缺失（区别于 0），由预检标待补、核对时要求补填。
+                        ParseDecimalRequired(row, rowNo, "当年已提"),
                         ParseInt(row, rowNo, "已提月数", "已计提月数") ?? 0,
                         ParseDecimalRequired(row, rowNo, "已用工作量") ?? 0m,
                         ParseInt(row, rowNo, "预计总月数", "总月数"),

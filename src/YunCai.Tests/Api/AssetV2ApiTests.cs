@@ -91,17 +91,18 @@ public sealed class AssetV2ApiTests : IDisposable
         return await client.SendAsync(request);
     }
 
-    private object Card(string code, decimal origin = 10000m, bool carried = false) => new
+    private object Card(string code, decimal origin = 10000m, string? startDate = null,
+        decimal? ytdCharge = 0m, decimal accumulated = 0m) => new
     {
         code,
         name = "测试设备",
         categoryId = _categoryId.ToString(),
-        startDate = carried ? $"{_startPeriod / 100 - 1}-12-01" : $"{_startPeriod / 100}-01-01",
+        startDate = startDate ?? $"{_startPeriod / 100 - 1}-12-01",
         originValue = origin,
-        accumulated = 0m,
+        accumulated,
         impairment = 0m,
-        ytdCharge = 0m,
-        usedMonths = 0,
+        ytdCharge,
+        usedMonths = accumulated == origin ? 60 : 0,
         totalMonths = 60,
         residualRate = 0m,
         method = 1,
@@ -115,7 +116,7 @@ public sealed class AssetV2ApiTests : IDisposable
         new { accountId = _impairAccountId.ToString(), role = 3, assistKey = "" },
     ];
 
-    private async Task<(JsonElement Preview, Guid BatchId, long Revision, string SourceToken)> SaveOpeningDraftAsync(bool carried = false)
+    private async Task<(JsonElement Preview, Guid BatchId, long Revision, string SourceToken)> SaveOpeningDraftAsync(decimal accumulated = 0m)
     {
         var preview = await ReadOkAsync(await SendAsync(_client, HttpMethod.Get, $"{Base}/openings/preview"));
         var draft = await ReadOkAsync(await SendAsync(_client, HttpMethod.Put, $"{Base}/openings/draft", new
@@ -124,20 +125,176 @@ public sealed class AssetV2ApiTests : IDisposable
             expectedRevision = 0L,
             sourceToken = preview.GetProperty("sourceToken").GetString(),
             mappings = Mapping(),
-            cards = new[] { Card("FA-V2-001", carried: carried) },
+            cards = new[] { Card("FA-V2-001", accumulated: accumulated) },
             noAssets = false,
         }, "test-draft-key"));
         return (preview, draft.GetProperty("batchId").GetGuid(), draft.GetProperty("revision").GetInt64(),
             preview.GetProperty("sourceToken").GetString()!);
     }
 
-    private async Task<JsonElement> ActivateWithOneCardAsync(string key = "test-activate-key")
+    private async Task<JsonElement> ActivateWithOneCardAsync(string key = "test-activate-key", decimal accumulated = 0m)
     {
-        var (_, batchId, revision, sourceToken) = await SaveOpeningDraftAsync();
+        var (_, batchId, revision, sourceToken) = await SaveOpeningDraftAsync(accumulated);
         return await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/openings/activate", new
         {
             batchId, revision, sourceToken, noAssets = false,
         }, key));
+    }
+
+    [Fact]
+    public async Task DailyAcquisition_ValidV2Request_CreatesCardAndPostingSourceOnce()
+    {
+        await ActivateWithOneCardAsync();
+        Guid vendorId;
+        using (var db = _factory.NewContext())
+        {
+            var vendor = AssistItem.Create(_accountSetId, AssistType.Vendor, "V001", "测试供应商");
+            db.AssistItems.Add(vendor);
+            db.SaveChanges();
+            vendorId = vendor.Id;
+        }
+        var request = new
+        {
+            categoryId = _categoryId,
+            name = "测试新设备",
+            startDate = $"{_startPeriod / 100}-01-18",
+            originValue = 2400m,
+            counterAccountId = _clearingAccountId,
+            accumAccountId = _accumAccountId,
+            expenseAccountId = _expenseAccountId,
+            disposalAccountId = _clearingAccountId,
+            vendorAssistItemId = vendorId,
+            acquisitionMethod = 1,
+            remark = "验收入库",
+        };
+        var created = await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/cards", request, "daily-acquisition"));
+        var repeated = await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/cards", request, "daily-acquisition"));
+        var assetId = created.GetProperty("assetId").GetGuid();
+        Assert.Equal(assetId, repeated.GetProperty("assetId").GetGuid());
+        var card = await ReadOkAsync(await SendAsync(_client, HttpMethod.Get, $"{Base}/cards/{assetId}?period={_startPeriod}"));
+        Assert.Equal(2400m, card.GetProperty("originValue").GetDecimal());
+        using (var db = _factory.NewContext())
+        {
+            var asset = db.FixedAssets.Single(item => item.Id == assetId);
+            Assert.Equal(vendorId, asset.VendorAssistItemId);
+            Assert.Equal("验收入库", asset.Remark);
+            Assert.NotNull(asset.RecordedAt);
+            Assert.Single(db.FaDocuments.Where(doc => doc.Kind == FaDocumentKind.Purchase));
+            Assert.Empty(db.Vouchers);
+        }
+        var preview = await ReadOkAsync(await SendAsync(_client, HttpMethod.Get, $"{Base}/periods/{_startPeriod}/preview"));
+        var line = preview.GetProperty("lines").EnumerateArray().Single(item => item.GetProperty("assetId").GetGuid() == assetId);
+        Assert.Equal(2400m, line.GetProperty("closingCost").GetDecimal());
+        Assert.Equal(0m, line.GetProperty("charge").GetDecimal());
+        var disposal = await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/documents", new
+        {
+            kind = 8,
+            way = "处置",
+            docDate = $"{_startPeriod / 100}-01-20",
+            period = _startPeriod,
+            reason = "测试处置默认科目",
+            lines = new[] { new { assetId, costDelta = -2400m } },
+        }, "daily-disposal-default"));
+        using (var db = _factory.NewContext())
+        {
+            var disposalId = disposal.GetProperty("id").GetGuid();
+            Assert.Equal(_clearingAccountId, db.FaDocumentLines.Single(row => row.DocumentId == disposalId).CounterAccountId);
+        }
+        await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/periods/{_startPeriod}/confirm", new
+        {
+            period = _startPeriod,
+            inputRevision = preview.GetProperty("inputRevision").GetInt64(),
+        }, "daily-calc"));
+        var postings = await ReadOkAsync(await SendAsync(_client, HttpMethod.Get, $"{Base}/postings/preview?period={_startPeriod}"));
+        Assert.Contains(postings.GetProperty("sources").EnumerateArray(), source =>
+            source.GetProperty("assetId").GetGuid() == assetId
+            && source.GetProperty("accountId").GetGuid() == _clearingAccountId
+            && source.GetProperty("side").GetInt32() == 2
+            && source.GetProperty("amount").GetDecimal() == 2400m);
+    }
+
+    [Fact]
+    public async Task DailyAcquisition_ChargeInCurrentPeriod_ChargesInStartMonth()
+    {
+        await ActivateWithOneCardAsync();
+        // 固定资产显式选择「录入当期是否折旧 = 是」：2400 ÷ 60 = 40，录入当期即计提。
+        var fixedRequest = new
+        {
+            categoryId = _categoryId,
+            name = "当期计提设备",
+            startDate = $"{_startPeriod / 100}-01-18",
+            originValue = 2400m,
+            counterAccountId = _clearingAccountId,
+            accumAccountId = _accumAccountId,
+            expenseAccountId = _expenseAccountId,
+            disposalAccountId = _clearingAccountId,
+            chargeInCurrentPeriod = true,
+        };
+        var created = await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/cards", fixedRequest, "daily-acquisition-current"));
+        var assetId = created.GetProperty("assetId").GetGuid();
+        var preview = await ReadOkAsync(await SendAsync(_client, HttpMethod.Get, $"{Base}/periods/{_startPeriod}/preview"));
+        var line = preview.GetProperty("lines").EnumerateArray().Single(item => item.GetProperty("assetId").GetGuid() == assetId);
+        Assert.Equal(40m, line.GetProperty("charge").GetDecimal());
+
+        // 未显式指定时按资产属性取默认：无形资产当期开始摊销。
+        Guid intangibleCategoryId;
+        using (var db = _factory.NewContext())
+        {
+            var category = FixedAssetCategory.Create(_accountSetId, "02", "软件著作权",
+                DepreciationMethod.StraightLine, FixedAssetAttr.Intangible, _costAccountId, 24, 0m);
+            db.FixedAssetCategories.Add(category);
+            db.SaveChanges();
+            intangibleCategoryId = category.Id;
+        }
+        var intangible = await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/cards", new
+        {
+            categoryId = intangibleCategoryId,
+            name = "测试软件",
+            startDate = $"{_startPeriod / 100}-01-18",
+            originValue = 1200m,
+            counterAccountId = _clearingAccountId,
+            costAccountId = _costAccountId,
+            accumAccountId = _accumAccountId,
+            expenseAccountId = _expenseAccountId,
+        }, "daily-acquisition-intangible"));
+        var intangibleId = intangible.GetProperty("assetId").GetGuid();
+        var afterIntangible = await ReadOkAsync(await SendAsync(_client, HttpMethod.Get, $"{Base}/periods/{_startPeriod}/preview"));
+        var intangibleLine = afterIntangible.GetProperty("lines").EnumerateArray()
+            .Single(item => item.GetProperty("assetId").GetGuid() == intangibleId);
+        Assert.Equal(50m, intangibleLine.GetProperty("charge").GetDecimal());
+    }
+
+    [Fact]
+    public async Task AssetAttachments_SameFileRetryAndWrongParent_ReturnOneFileAndIsolatedBytes()
+    {
+        await ActivateWithOneCardAsync();
+        Guid assetId;
+        using (var db = _factory.NewContext())
+            assetId = db.FixedAssets.Single().Id;
+        var root = $"/accountsets/{_accountSetId}/fixedassets/cards";
+        var url = $"{root}/{assetId}/attachments";
+        var bytes = new byte[] { 1, 5, 9 };
+
+        async Task<JsonElement> UploadAsync()
+        {
+            using var request = new MultipartFormDataContent();
+            request.Add(new ByteArrayContent(bytes), "file", "receipt.pdf");
+            return await ReadOkAsync(await _client.PostAsync(url, request));
+        }
+
+        var uploaded = await UploadAsync();
+        var repeated = await UploadAsync();
+        var attachmentId = uploaded.GetProperty("id").GetGuid();
+        Assert.Equal(attachmentId, repeated.GetProperty("id").GetGuid());
+        var list = await ReadOkAsync(await _client.GetAsync(url));
+        Assert.Equal(1, list.GetArrayLength());
+        var wrongAsset = await _client.GetAsync($"{root}/{Guid.NewGuid()}/attachments/{attachmentId}");
+        Assert.Equal(HttpStatusCode.NotFound, wrongAsset.StatusCode);
+        var file = await _client.GetAsync($"{url}/{attachmentId}");
+        Assert.Equal("attachment", file.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal(bytes, await file.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"{url}/{attachmentId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"{url}/{attachmentId}")).StatusCode);
     }
 
     [Fact]
@@ -160,7 +317,7 @@ public sealed class AssetV2ApiTests : IDisposable
             {
                 Card("FA-IMP-001"),
                 new { code = "FA-IMP-002", name = "缺资料", categoryId = _categoryId.ToString(),
-                      startDate = $"{_startPeriod / 100}-01-01", originValue = 100m, accumulated = 0m,
+                      startDate = $"{_startPeriod / 100 - 1}-12-01", originValue = 100m, accumulated = 0m,
                       totalMonths = (int?)null, debitAccountId = (string?)null },
             },
         }));
@@ -173,7 +330,7 @@ public sealed class AssetV2ApiTests : IDisposable
             Assert.Empty(db.Vouchers);
         }
 
-        var (_, batchId, revision, sourceToken) = await SaveOpeningDraftAsync(carried: true);
+        var (_, batchId, revision, sourceToken) = await SaveOpeningDraftAsync();
         using (var db = _factory.NewContext())
         {
             Assert.Empty(db.FixedAssets);
@@ -498,7 +655,7 @@ public sealed class AssetV2ApiTests : IDisposable
             new
             {
                 code = "FA-GL-001", name = "期初设备", categoryId = _categoryId.ToString(),
-                startDate = $"{_startPeriod / 100}-01-01", originValue = 19200m, accumulated = 4680m,
+                startDate = $"{_startPeriod / 100 - 1}-12-01", originValue = 19200m, accumulated = 4680m,
                 impairment = 0m, ytdCharge = 0m, usedMonths = 0, totalMonths = 60,
                 residualRate = 0m, method = 1, debitAccountId = _expenseAccountId.ToString(),
             },
@@ -740,7 +897,7 @@ public sealed class AssetV2ApiTests : IDisposable
             new
             {
                 code = "FA-MIX-002", name = "软件资产", categoryId = intangibleCategoryId.ToString(),
-                startDate = $"{_startPeriod / 100}-01-01", originValue = 50000m, accumulated = 0m,
+                startDate = $"{_startPeriod / 100 - 1}-12-01", originValue = 50000m, accumulated = 0m,
                 impairment = 0m, ytdCharge = 0m, usedMonths = 0, totalMonths = 120,
                 residualRate = 0m, method = 1, debitAccountId = _expenseAccountId.ToString(),
             },
@@ -954,7 +1111,7 @@ public sealed class AssetV2ApiTests : IDisposable
                 ["资产编号"] = "FA-XLSX-002",
                 ["资产名称"] = "Excel 导入设备",
                 ["类别编码"] = "01",
-                ["开始使用日期"] = $"{_startPeriod / 100}-01-01",
+                ["开始使用日期"] = $"{_startPeriod / 100 - 1}-12-01",
                 ["原值"] = 20000m,
                 ["期初累计折旧"] = 1000m,
                 ["减值准备"] = 0m,
@@ -973,7 +1130,7 @@ public sealed class AssetV2ApiTests : IDisposable
                 ["资产编号"] = "FA-XLSX-003",
                 ["资产名称"] = "类别不存在",
                 ["类别编码"] = "ZZ",
-                ["开始使用日期"] = $"{_startPeriod / 100}-01-01",
+                ["开始使用日期"] = $"{_startPeriod / 100 - 1}-12-01",
                 ["原值"] = 100m,
                 ["期初累计折旧"] = 0m,
                 ["减值准备"] = 0m,
@@ -1006,6 +1163,15 @@ public sealed class AssetV2ApiTests : IDisposable
         Assert.Equal(_categoryId, importCards[0].GetProperty("categoryId").GetGuid());
         Assert.Equal(_expenseAccountId, importCards[0].GetProperty("debitAccountId").GetGuid());
         Assert.Equal(5m, importCards[0].GetProperty("residualRate").GetDecimal());
+
+        // 年中回导时，Excel 空白须保留为待补，明确的 0 仍可导入。
+        rows[0]["当年已提"] = null;
+        using var midyearWorkbook = new MemoryStream();
+        MiniExcel.SaveAs(midyearWorkbook, new Dictionary<string, object> { ["期初资产"] = rows },
+            excelType: ExcelType.XLSX);
+        var midyearImport = await UploadOpeningExcelAsync(midyearWorkbook.ToArray(), null, _startPeriod + 6);
+        Assert.Equal("待补", midyearImport.GetProperty("rows")[0].GetProperty("action").GetString());
+        Assert.Equal(JsonValueKind.Null, midyearImport.GetProperty("cards")[0].GetProperty("ytdCharge").ValueKind);
     }
 
     [Fact]
@@ -1159,9 +1325,9 @@ public sealed class AssetV2ApiTests : IDisposable
             period = _startPeriod,
             inputRevision = confirmPreview.GetProperty("inputRevision").GetInt64(),
         }, "doc-period-confirm-key"));
-        Assert.Equal(0m, confirm.GetProperty("totalCharge").GetDecimal());
+        Assert.Equal(166.67m, confirm.GetProperty("totalCharge").GetDecimal());
 
-        // 仅单据来源也应有成对分录：原值调整借贷各 500；已冲销减值单不再产生来源。
+        // 旧卡首月计提 166.67，原值调整另记借贷各 500，已冲销减值单退出制证来源。
         var postings = await ReadOkAsync(await SendAsync(_client, HttpMethod.Get, $"{Base}/postings/preview?period={_startPeriod}"));
         var sources = postings.GetProperty("sources").EnumerateArray().ToList();
         Assert.Contains(sources, s => s.GetProperty("accountId").GetGuid() == _costAccountId
@@ -1169,12 +1335,11 @@ public sealed class AssetV2ApiTests : IDisposable
         Assert.Contains(sources, s => s.GetProperty("accountId").GetGuid() == _expenseAccountId
             && s.GetProperty("side").GetInt32() == 2 && s.GetProperty("amount").GetDecimal() == 500m);
         Assert.DoesNotContain(sources, s => s.GetProperty("amount").GetDecimal() == 300m);
-        Assert.Equal(500m, postings.GetProperty("totalDebit").GetDecimal());
+        Assert.Equal(666.67m, postings.GetProperty("totalDebit").GetDecimal());
         Assert.Equal(postings.GetProperty("totalDebit").GetDecimal(), postings.GetProperty("totalCredit").GetDecimal());
 
         var rec = await ReadOkAsync(await SendAsync(_client, HttpMethod.Get, $"{Base}/periods/{_startPeriod}/reconciliation"));
-        // 只剩原值调整 +500 未制证（已冲销的减值单不再计入）。
-        Assert.Equal(500m, rec.GetProperty("unpostedAmount").GetDecimal());
+        Assert.Equal(666.67m, rec.GetProperty("unpostedAmount").GetDecimal());
 
         var generated = await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/postings/generate", new
         {
@@ -1201,7 +1366,14 @@ public sealed class AssetV2ApiTests : IDisposable
     [Fact]
     public async Task DisposalDocument_TransfersOutInMonthCheck_PostsBalancedVoucher()
     {
-        await ActivateWithOneCardAsync();
+        // 已提足的期初资产，处置转出原值及累计折旧。
+        await SetOpeningAsync(_accumAccountId, 10000m);
+        using (var db = _factory.NewContext())
+        {
+            db.Accounts.Single(a => a.Code == "400101").SetOpeningBalance(0m);
+            db.SaveChanges();
+        }
+        await ActivateWithOneCardAsync(accumulated: 10000m);
         Guid assetId;
         using (var db = _factory.NewContext())
         {
@@ -1221,7 +1393,7 @@ public sealed class AssetV2ApiTests : IDisposable
                 {
                     assetId,
                     costDelta = -10000m,
-                    accumDelta = 0m,
+                    accumDelta = -10000m,
                     impairDelta = 0m,
                     counterAccountId = _clearingAccountId.ToString(),
                 },
@@ -1239,6 +1411,7 @@ public sealed class AssetV2ApiTests : IDisposable
             .Single(l => l.GetProperty("assetId").GetGuid() == assetId);
         Assert.Equal(10000m, line.GetProperty("outCost").GetDecimal());
         Assert.Equal(0m, line.GetProperty("closingCost").GetDecimal());
+        Assert.Equal(0m, line.GetProperty("closingAccum").GetDecimal());
         Assert.Equal(0m, line.GetProperty("charge").GetDecimal());
 
         var confirm = await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/periods/{_startPeriod}/confirm", new
@@ -1250,11 +1423,11 @@ public sealed class AssetV2ApiTests : IDisposable
         var rec = await ReadOkAsync(await SendAsync(_client, HttpMethod.Get, $"{Base}/periods/{_startPeriod}/reconciliation"));
         Assert.Equal(10000m, rec.GetProperty("outCost").GetDecimal());
         Assert.Equal(0m, rec.GetProperty("closingCost").GetDecimal());
-        Assert.Equal(-10000m, rec.GetProperty("unpostedAmount").GetDecimal());
+        Assert.Equal(-20000m, rec.GetProperty("unpostedAmount").GetDecimal());
 
         var postings = await ReadOkAsync(await SendAsync(_client, HttpMethod.Get, $"{Base}/postings/preview?period={_startPeriod}"));
         Assert.Equal(postings.GetProperty("totalDebit").GetDecimal(), postings.GetProperty("totalCredit").GetDecimal());
-        Assert.Equal(10000m, postings.GetProperty("totalDebit").GetDecimal());
+        Assert.Equal(20000m, postings.GetProperty("totalDebit").GetDecimal());
         var generated = await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/postings/generate", new
         {
             period = _startPeriod,
@@ -1654,7 +1827,8 @@ public sealed class AssetV2ApiTests : IDisposable
         Assert.Empty(check.FixedAssets);
     }
 
-    private async Task<(Guid BatchId, long Revision, string SourceToken)> SaveDraftAtPeriodAsync(int startPeriod, string key)
+    private async Task<(Guid BatchId, long Revision, string SourceToken)> SaveDraftAtPeriodAsync(
+        int startPeriod, string key, object[]? cards = null)
     {
         // 与 SaveDraftWithAsync 相同，但允许指定期初期间（用于选未来期间的场景）。
         var preview = await ReadOkAsync(await SendAsync(_client, HttpMethod.Get, $"{Base}/openings/preview?startPeriod={startPeriod}"));
@@ -1664,11 +1838,49 @@ public sealed class AssetV2ApiTests : IDisposable
             expectedRevision = 0L,
             sourceToken = preview.GetProperty("sourceToken").GetString(),
             mappings = Mapping(),
-            cards = new object[] { Card("FA-PERIOD-001") },
+            cards = cards ?? new[] { Card("FA-PERIOD-001") },
             noAssets = false,
         }, key));
         return (draft.GetProperty("batchId").GetGuid(), draft.GetProperty("revision").GetInt64(),
             preview.GetProperty("sourceToken").GetString()!);
+    }
+
+    [Fact]
+    public async Task OpeningCards_MidyearInitialization_RejectsCurrentMonthAndRequiresExplicitYearToDateCharge()
+    {
+        var july = _startPeriod / 100 * 100 + 7;
+        var sameMonth = Card("FA-JULY", startDate: $"{_startPeriod / 100}-07-01");
+        var missingCharge = Card("FA-MISSING-YTD", ytdCharge: null);
+        var explicitZero = Card("FA-ZERO-YTD");
+
+        var preview = await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/openings/import-preview", new
+        {
+            startPeriod = july,
+            rows = new[] { sameMonth, missingCharge, explicitZero },
+        }));
+        var rows = preview.GetProperty("rows");
+        Assert.Equal("异常", rows[0].GetProperty("action").GetString());
+        Assert.Contains("开始使用日期", rows[0].GetProperty("errors").GetRawText());
+        Assert.Equal("待补", rows[1].GetProperty("action").GetString());
+        Assert.Equal("新增", rows[2].GetProperty("action").GetString());
+        var validCards = preview.GetProperty("cards");
+        Assert.Equal(2, validCards.GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, validCards[0].GetProperty("ytdCharge").ValueKind);
+        Assert.Equal(0m, validCards[1].GetProperty("ytdCharge").GetDecimal());
+
+        // 草稿保留待补资料，正式核对必须识别同月卡和未填折旧。
+        var (batchId, revision, sourceToken) = await SaveDraftAtPeriodAsync(
+            july, "midyear-rules", [sameMonth, missingCharge]);
+        var validation = await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/openings/validate", new
+        {
+            batchId, revision, sourceToken,
+        }));
+        Assert.False(validation.GetProperty("ready").GetBoolean());
+        var errors = validation.GetProperty("rowErrors").EnumerateArray().ToList();
+        Assert.Contains(errors, error => error.GetProperty("row").GetInt32() == 1
+            && error.GetProperty("column").GetString() == "开始使用日期");
+        Assert.Contains(errors, error => error.GetProperty("row").GetInt32() == 2
+            && error.GetProperty("column").GetString() == "当年已提");
     }
 
     [Fact]

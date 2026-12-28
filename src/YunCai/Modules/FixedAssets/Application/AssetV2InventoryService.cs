@@ -529,7 +529,9 @@ namespace YunCai.Modules.FixedAssets.Application
             var (accumAccountId, impairAccountId) = await ResolveAccumImpairAccountsAsync(accountSetId, category, ct);
             var version = FaVersion.Create(accountSetId, card.Id, 1, null, startDate, inventory.Period,
                 category.Id, category.Attr, name, category.SubjectAccountId, Guid.NewGuid(), actor);
-            version.FillPolicy(DepreciationMethod.StraightLine, inventory.Period, category.Months, rate,
+            // 固定资产盘盈建卡当月不计提、次月起提；无形资产与长期待摊费用从建卡当期开始摊销。
+            var firstPeriod = category.Attr == FixedAssetAttr.Fixed ? NextPeriod(inventory.Period) : inventory.Period;
+            version.FillPolicy(DepreciationMethod.StraightLine, firstPeriod, category.Months, rate,
                 residual, Math.Max(0m, cost - residual), null, false);
             version.FillPhysical(request.TargetDeptId, request.TargetProjectId,
                 request.TargetLocation ?? line.Location, null,
@@ -667,6 +669,10 @@ namespace YunCai.Modules.FixedAssets.Application
 
         private static DateOnly PeriodEnd(int period)
             => new(period / 100, period % 100, DateTime.DaysInMonth(period / 100, period % 100));
+
+        /// <summary>下一会计期间（yyyyMM，12 月跨年到次年 1 月）。</summary>
+        private static int NextPeriod(int period)
+            => period % 100 == 12 ? (period / 100 + 1) * 100 + 1 : period + 1;
 
         private static FaV2InventoryDetailDto ToDetail(AssetInventory inventory)
             => new(inventory.Id, inventory.Title, inventory.Period, inventory.DeptFilter, inventory.LocationFilter,

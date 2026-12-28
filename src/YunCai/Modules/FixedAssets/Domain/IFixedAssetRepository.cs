@@ -65,6 +65,16 @@ namespace YunCai.Modules.FixedAssets.Domain
         /// <summary>按类别读取辅助核算档案（部门 / 项目归集解析用，只取末级且启用的）。</summary>
         Task<IReadOnlyList<(Guid Id, string Name)>> GetAssistItemsAsync(Guid accountSetId, int assistType, CancellationToken cancellationToken = default);
 
+        // —— 折旧（摊销）费用分摊 ——
+        Task<IReadOnlyList<FixedAssetExpenseAllocation>> GetExpenseAllocationsAsync(Guid accountSetId, Guid? assetId = null, CancellationToken cancellationToken = default);
+
+        /// <summary>跟踪查询分摊行（替换分摊前取回旧行删除时使用）。</summary>
+        Task<IReadOnlyList<FixedAssetExpenseAllocation>> GetExpenseAllocationsForUpdateAsync(Guid accountSetId, Guid? assetId = null, CancellationToken cancellationToken = default);
+
+        Task AddExpenseAllocationsAsync(IEnumerable<FixedAssetExpenseAllocation> allocations, CancellationToken cancellationToken = default);
+
+        void RemoveExpenseAllocations(IEnumerable<FixedAssetExpenseAllocation> allocations);
+
         /// <summary>在共享数据库事务内执行一段写入；已有事务时直接内联执行（防重复嵌套）。</summary>
         Task ExecuteInTransactionAsync(Func<Task> action, CancellationToken cancellationToken = default);
 

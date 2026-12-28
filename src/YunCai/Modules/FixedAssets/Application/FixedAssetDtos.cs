@@ -142,6 +142,66 @@ namespace YunCai.Modules.FixedAssets.Application
 
         /// <summary>核算项目辅助核算档案标识。</summary>
         public Guid? ProjectAssistItemId { get; init; }
+
+        /// <summary>取得方式（1 购入 / 2 自行建造 / 3 投资者投入 / 4 接受捐赠 / 5 其他），未录入为 null。</summary>
+        public int? AcquisitionMethod { get; init; }
+
+        public string? AcquisitionMethodText => AcquisitionMethodTextOf(AcquisitionMethod);
+
+        /// <summary>供应商辅助核算档案标识。</summary>
+        public Guid? VendorAssistItemId { get; init; }
+
+        /// <summary>备注。</summary>
+        public string? Remark { get; init; }
+
+        /// <summary>建卡时间（UTC，只读）；存量老卡片为 null。</summary>
+        public DateTime? RecordedAt { get; init; }
+
+        /// <summary>录入当期是否计提折旧（true = 起用当月即计提；false = 起用当月不计提、次月起提）。</summary>
+        public bool ChargeInCurrentPeriod { get; init; }
+
+        /// <summary>折旧（摊销）费用分摊行（按使用部门分摊费用科目）；未设置分摊时为空。</summary>
+        public IReadOnlyList<FixedAssetExpenseAllocationDto> ExpenseAllocations { get; init; } = [];
+
+        public static string? AcquisitionMethodTextOf(int? acquisitionMethod) => acquisitionMethod switch
+        {
+            1 => "购入",
+            2 => "自行建造",
+            3 => "投资者投入",
+            4 => "接受捐赠",
+            5 => "其他",
+            _ => null,
+        };
+    }
+
+    /// <summary>资产折旧（摊销）费用分摊行 DTO（列表 / 编辑回显用）。</summary>
+    public sealed class FixedAssetExpenseAllocationDto
+    {
+        public Guid Id { get; init; }
+
+        public int LineNo { get; init; }
+
+        /// <summary>使用部门辅助核算档案标识。</summary>
+        public Guid? DeptAssistItemId { get; init; }
+
+        /// <summary>分摊比例（百分数，全行合计 100）。</summary>
+        public decimal Percent { get; init; }
+
+        /// <summary>折旧（摊销）费用科目标识。</summary>
+        public Guid ExpenseAccountId { get; init; }
+    }
+
+    /// <summary>资产折旧费用分摊行请求（录入 / 修改卡片时提交）。</summary>
+    public sealed class SaveFixedAssetExpenseAllocationRequest
+    {
+        /// <summary>使用部门辅助核算档案标识（可空）。</summary>
+        public Guid? DeptAssistItemId { get; init; }
+
+        /// <summary>分摊比例（百分数，>0 且各行合计 100）。</summary>
+        public decimal Percent { get; init; }
+
+        /// <summary>折旧（摊销）费用科目标识（须为本账套启用的末级借方科目）。</summary>
+        public Guid ExpenseAccountId { get; init; }
     }
 
     /// <summary>新建 / 修改资产卡片请求。</summary>
@@ -171,6 +231,30 @@ namespace YunCai.Modules.FixedAssets.Application
 
         /// <summary>核算项目辅助核算档案（项目归集）。</summary>
         public Guid? ProjectAssistItemId { get; init; }
+
+        /// <summary>取得方式（1 购入 / 2 自行建造 / 3 投资者投入 / 4 接受捐赠 / 5 其他）；0 或未传按空处理。</summary>
+        public int? AcquisitionMethod { get; init; }
+
+        /// <summary>供应商辅助核算档案（须为本账套启用的末级供应商档案）。</summary>
+        public Guid? VendorAssistItemId { get; init; }
+
+        /// <summary>备注（最长 500 字符）。</summary>
+        public string? Remark { get; init; }
+
+        /// <summary>编辑时是否提交取得方式明细：默认 false，省略即保留已有值；
+        /// 显式置 true 才按本次请求写入（含清空）。新建不受此开关影响。</summary>
+        public bool UpdateAcquisitionDetails { get; init; }
+
+        /// <summary>录入当期是否计提折旧（是/否）；新建未传按否（起用当月不计提、次月起提），编辑省略保留原值。</summary>
+        public bool? ChargeInCurrentPeriod { get; init; }
+
+        /// <summary>使用部门（多选，部门辅助核算档案标识列表）。提供时按档案名称以「；」拼接写入 Dept，
+        /// 首项作为主部门档案；null 时沿用 Dept / DeptAssistItemId 旧字段，空列表表示清空。</summary>
+        public IReadOnlyList<Guid>? DeptAssistItemIds { get; init; }
+
+        /// <summary>折旧（摊销）费用分摊行：按使用部门把折旧费用分摊到费用科目，比例合计须为 100。
+        /// null 表示未提交（新建不设，编辑保留原值）；空列表表示清空分摊。</summary>
+        public IReadOnlyList<SaveFixedAssetExpenseAllocationRequest>? ExpenseAllocations { get; init; }
 
         public DateOnly StartDate { get; init; }
 

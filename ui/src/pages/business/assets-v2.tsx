@@ -4,6 +4,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router"
+import { Alert, Collapse, DatePicker, Input, InputNumber, Segmented, Select, Steps, Tag } from "antd"
+import dayjs from "dayjs"
 import { faV2Api, faV2Date, faV2Error, faV2IdempotencyKey, faV2MonthEnd } from "@/api/fixed-assets-v2"
 import { AccountsApi, AssistItemsApi, FixedAssetsApi } from "@/apis-gen"
 import type {
@@ -27,7 +29,14 @@ import { usePermissions } from "@/accountSets/PermissionsContext"
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { setPath } from "@/accountSets/url-id"
 import { usePeriodStepper } from "./components/usePeriodStepper"
-import { Btn, CheckBox, Page, PeriodStepper, StateBar, Table, ToolRow, Toast } from "./components/ui"
+import { Btn, CheckBox, ExportBtn, LinkAction, Page, PeriodStepper, StateBar, Table, ToolRow, Toast } from "./components/ui"
+import { OpeningCardEditor } from "./components/OpeningCardEditor"
+import {
+    OPENING_METHODS,
+    calcOpeningCard,
+    emptyOpeningCard,
+    type OpeningCardDraft,
+} from "./components/openingCard"
 import { fmtAmount } from "@/lib/format"
 import { apiConfig } from "@/lib/api-client"
 import type { Col, Row } from "./components/ui"
@@ -167,9 +176,11 @@ export function AssetWorkbench({ legacyContent, tabs, activeTab, onTabChange }: 
                     {preview.workloads.map((item) => (
                         <label key={item.assetId} className="flex items-center gap-2">
                             <span>{item.label}</span>
-                            <input className="w-32 border p-1" type="number" min="0" step="any" disabled={busy || !has("assets.edit") || !!wb?.lastCalculatedAt}
-                                value={quantities[item.assetId] ?? item.quantity ?? ""}
-                                onChange={(e) => setQuantities({ ...quantities, [item.assetId]: e.target.value })} />
+                            <InputNumber className="w-32" min={0} step="any" disabled={busy || !has("assets.edit") || !!wb?.lastCalculatedAt}
+                                value={quantities[item.assetId] === undefined
+                                    ? item.quantity ?? null
+                                    : quantities[item.assetId] === "" ? null : Number(quantities[item.assetId])}
+                                onChange={(v) => setQuantities({ ...quantities, [item.assetId]: v == null ? "" : String(v) })} />
                             <span>{item.unit}</span>
                         </label>
                     ))}
@@ -228,26 +239,6 @@ export function AssetWorkbench({ legacyContent, tabs, activeTab, onTabChange }: 
     )
 }
 
-/** 卡片费用分摊行：按百分比拆分借方科目，合计需为 100。 */
-type OpeningAllocationDraft = {
-    debitAccountId: string; percent: number; deptId: string | null; projectId: string | null;
-}
-
-type OpeningCardDraft = {
-    code: string; name: string; categoryId: string; startDate: string; originValue: number;
-    accumulated: number; impairment: number; ytdCharge: number; usedMonths: number;
-    totalMonths: number | null; residualRate: number | null; method: number; debitAccountId: string | null;
-    usedQty: number; totalQty: number | null; allocations: OpeningAllocationDraft[];
-    location?: string | null; manager?: string | null; occupant?: string | null;
-    deptId?: string | null; projectId?: string | null; sourceRef?: string | null; excelRow?: number;
-}
-
-const emptyCard = (): OpeningCardDraft => ({
-    code: "", name: "", categoryId: "", startDate: "", originValue: 0, accumulated: 0,
-    impairment: 0, ytdCharge: 0, usedMonths: 0, totalMonths: null, residualRate: null,
-    method: 1, debitAccountId: null, usedQty: 0, totalQty: null, allocations: [],
-})
-
 function toDateText(value: Date | string | null | undefined): string {
     if (!value) return ""
     if (typeof value === "string") {
@@ -263,7 +254,7 @@ function fromCardInput(card: FaV2OpeningCardInput): OpeningCardDraft {
         code: card.code ?? "", name: card.name ?? "", categoryId: card.categoryId ?? "",
         startDate: toDateText(card.startDate), originValue: Number(card.originValue ?? 0),
         accumulated: Number(card.accumulated ?? 0), impairment: Number(card.impairment ?? 0),
-        ytdCharge: Number(card.ytdCharge ?? 0), usedMonths: Number(card.usedMonths ?? 0),
+        ytdCharge: card.ytdCharge == null ? null : Number(card.ytdCharge), usedMonths: Number(card.usedMonths ?? 0),
         totalMonths: card.totalMonths ?? null, residualRate: card.residualRate ?? null,
         method: card.method ?? 1, debitAccountId: card.debitAccountId ?? null,
         usedQty: Number(card.usedQty ?? 0), totalQty: card.totalQty ?? null,
@@ -287,13 +278,6 @@ const OPENING_ROLE_LABELS: Record<number, string> = {
     7: "长期待摊费用",
 }
 
-const OPENING_METHODS: Array<{ value: number; label: string }> = [
-    { value: 1, label: "平均年限法" },
-    { value: 2, label: "工作量法" },
-    { value: 3, label: "双倍余额递减法" },
-    { value: 4, label: "年数总和法" },
-]
-
 function periodToMonth(period: number): string {
     if (!period) return ""
     return `${Math.floor(period / 100)}-${String(period % 100).padStart(2, "0")}`
@@ -307,20 +291,19 @@ function monthToPeriod(value: string): number | null {
     return Number(m[1]) * 100 + month
 }
 
-function calcCard(card: OpeningCardDraft) {
-    const origin = Number(card.originValue) || 0
-    const accum = Number(card.accumulated) || 0
-    const impair = Number(card.impairment) || 0
-    const rate = card.residualRate ?? 0
-    const residual = Math.round((origin * rate / 100) * 100) / 100
-    const remainingBase = Math.max(0, origin - accum - impair - residual)
-    const total = card.totalMonths ?? 0
-    const used = Number(card.usedMonths) || 0
-    const remainingMonths = Math.max(0, total - used)
-    const firstMonth = total > 0 && used < total && remainingMonths > 0
-        ? Math.min(Math.round((remainingBase / remainingMonths) * 100) / 100, remainingBase)
-        : 0
-    return { residual, remainingBase, remainingMonths, firstMonth }
+function validDateText(value: Date | string | null | undefined): string | null {
+    const text = toDateText(value)
+    return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text)) ? text : null
+}
+
+/** 粘贴明细的第 11 列「当年已提」，含义与导入模板一致：留空为待补，填 0 为确无计提，非法值必须报错。 */
+function parsePastedYtd(text: string): { value: number | null; error: string | null } {
+    if (text === "") return { value: null, error: null }
+    const value = Number(text)
+    if (!/^\d+(?:\.\d+)?$/.test(text) || !Number.isFinite(value)) {
+        return { value: null, error: "「当年已提」须填写有效的非负金额" }
+    }
+    return { value, error: null }
 }
 
 async function downloadOpeningFile(url: string, token: string | null, fallbackName: string): Promise<string | null> {
@@ -351,6 +334,69 @@ function proposalLabel(p: FaV2GlProposalDto): string {
     return p.assistLabels && p.assistLabels !== p.accountLabel ? `${p.accountLabel} / ${p.assistLabels}` : p.accountLabel
 }
 
+/** 空值占位。 */
+function Dash() {
+    return <span className="text-(--muted-foreground)">—</span>
+}
+
+/** 概览条里的指标格：标签在上、数值在下。 */
+function StatTile({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div className="min-w-0 rounded-lg border border-(--border) bg-(--muted) px-3 py-2">
+            <div className="text-xs text-(--muted-foreground)">{label}</div>
+            <div className="mt-1 truncate text-[15px] font-semibold leading-6 tabular-nums text-(--foreground)">{children}</div>
+        </div>
+    )
+}
+
+/** 核对结论里的只读指标（配合 <dl> 使用）。 */
+function SummaryItem({ label, value }: { label: string; value: ReactNode }) {
+    return (
+        <div>
+            <dt className="text-xs text-(--muted-foreground)">{label}</dt>
+            <dd className="mt-1 font-semibold tabular-nums text-(--foreground)">{value}</dd>
+        </div>
+    )
+}
+
+/** 批量修改项：标签 + 控件 + 应用按钮 + 影响行数提示。 */
+function BatchField({ label, children, action, hint }: { label: string; children: ReactNode; action: ReactNode; hint: ReactNode }) {
+    return (
+        <div className="flex min-w-0 items-center gap-2">
+            <span className="w-[72px] shrink-0 text-xs text-(--muted-foreground)">{label}</span>
+            {children}
+            {action}
+            <span className="min-w-0 truncate text-xs text-(--muted-foreground)">{hint}</span>
+        </div>
+    )
+}
+
+/** 期初卡片表格内的紧凑数字输入格；清空即 null（如「当年已提」留空待补）。 */
+function CellNumber({ value, onChange, disabled, placeholder, min, max, precision }: {
+    value: number | null
+    onChange: (value: number | null) => void
+    disabled?: boolean
+    placeholder?: string
+    min?: number
+    max?: number
+    precision?: number
+}) {
+    return (
+        <InputNumber
+            className="w-full"
+            size="small"
+            controls={false}
+            disabled={disabled}
+            value={value}
+            min={min}
+            max={max}
+            precision={precision}
+            placeholder={placeholder}
+            onChange={(v) => onChange(v == null ? null : Number(v))}
+        />
+    )
+}
+
 /** 资产期初：设置期间和科目，录入卡片，核对后启用。 */
 export function AssetOpening({ tabs, activeTab, onTabChange }: {
     tabs: string[]
@@ -364,6 +410,8 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
     const [noAssets, setNoAssets] = useState(false)
     const [preview, setPreview] = useState<FaV2OpeningPreviewDto | null>(null)
     const [cards, replaceCards] = useState<OpeningCardDraft[]>([])
+    /** 抽屉里正在编辑的卡片：index 为 null 表示新增手工卡片，整体为 null 表示抽屉关闭。 */
+    const [editing, setEditing] = useState<{ index: number | null } | null>(null)
     const [dirty, setDirty] = useState(false)
     function markEdited() {
         setDirty(true)
@@ -528,7 +576,8 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
             originValue: Number(card.originValue) || 0,
             accumulated: Number(card.accumulated) || 0,
             impairment: Number(card.impairment) || 0,
-            ytdCharge: Number(card.ytdCharge) || 0,
+            // 空值必须序列化回 null，不能回落为 0，否则「待补」会被当成「确无计提」。
+            ytdCharge: card.ytdCharge == null ? null : Number(card.ytdCharge),
             usedMonths: Number(card.usedMonths) || 0,
             usedQty: Number(card.usedQty) || 0,
             totalQty: card.totalQty == null ? null : Number(card.totalQty),
@@ -557,31 +606,6 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
 
     function allocationSum(card: OpeningCardDraft): number {
         return card.allocations.reduce((sum, a) => sum + (Number(a.percent) || 0), 0)
-    }
-
-    function updateAllocation(index: number, ai: number, key: keyof OpeningAllocationDraft, value: unknown) {
-        setCards((prev) => prev.map((c, i) => {
-            if (i !== index) return c
-            const allocations = c.allocations.map((a, j) => j === ai ? { ...a, [key]: value } : a)
-            return { ...c, allocations }
-        }))
-        setValidate(null); setGlPreview(null)
-    }
-
-    function addAllocation(index: number) {
-        setCards((prev) => prev.map((c, i) => i === index
-            ? { ...c, allocations: [...c.allocations, { debitAccountId: "", percent: 0, deptId: null, projectId: null }] }
-            : c))
-        setValidate(null); setGlPreview(null)
-    }
-
-    function removeAllocation(index: number, ai: number) {
-        setCards((prev) => prev.map((c, i) => {
-            if (i !== index) return c
-            const allocations = c.allocations.filter((_, j) => j !== ai)
-            return { ...c, allocations }
-        }))
-        setValidate(null); setGlPreview(null)
     }
 
     async function persistDraft() {
@@ -696,18 +720,30 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
             const lower = text.toLowerCase()
             return accounts.find((a) => a.id === text || (a.code ?? "").toLowerCase() === lower || a.name === text)?.id ?? text
         }
-        const rows: OpeningCardDraft[] = importText.split(/\r?\n/).filter((l) => l.trim()).map((line, i) => {
+        const issues: string[] = []
+        const rows: OpeningCardDraft[] = []
+        importText.split(/\r?\n/).filter((l) => l.trim()).forEach((line, i) => {
+            const row = i + 1
             const [code = "", name = "", categoryText = "", startDate = "", originValue = "0", accumulated = "0",
-                totalMonths = "", residualRate = "", usedMonths = "0", debitText = ""] = line.split(",").map((s) => s.trim())
-            return {
-                ...emptyCard(), code, name, categoryId: resolveCategory(categoryText), startDate,
+                totalMonths = "", residualRate = "", usedMonths = "0", debitText = "", ytdText = "", ...extra] =
+                line.split(",").map((s) => s.trim())
+            const ytd = parsePastedYtd(ytdText)
+            if (ytd.error) issues.push(`第 ${row} 行 ${ytd.error}`)
+            if (extra.length > 0) issues.push(`第 ${row} 行超出「当年已提」列，多出的 ${extra.length} 列无法识别`)
+            rows.push({
+                ...emptyOpeningCard(), code, name, categoryId: resolveCategory(categoryText), startDate,
                 originValue: Number(originValue), accumulated: Number(accumulated),
                 totalMonths: totalMonths ? Number(totalMonths) : null,
                 residualRate: residualRate ? Number(residualRate) : null,
                 usedMonths: Number(usedMonths), debitAccountId: debitText ? resolveAccount(debitText) : null,
-                impairment: 0, ytdCharge: 0, method: 1, excelRow: i + 1,
-            }
+                impairment: 0, ytdCharge: ytd.value, method: 1, excelRow: row,
+            })
         })
+        // 非法值不得当作留空提交，先给用户逐行错误再终止预检。
+        if (issues.length > 0) {
+            setError(`粘贴内容有误，未提交预检：${issues.slice(0, 5).join("；")}${issues.length > 5 ? ` 等共 ${issues.length} 处` : ""}`)
+            return
+        }
         setBusy(true); setError(null)
         try {
             const res = await api.accountsetsAccountSetIdFixedassetsV2OpeningsImportPreviewPost({
@@ -715,7 +751,7 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
                 faV2ImportPreviewRequest: {
                     batchId,
                     expectedRevision: revision,
-                    startPeriod: preview?.startPeriod ?? 0,
+                    startPeriod: preview?.startPeriod ?? startPeriodInput,
                     rows: rows.map(toCardInput),
                 },
             })
@@ -861,6 +897,14 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
         setSelectedRowKeys([]); setValidate(null); setGlPreview(null)
     }
 
+    /** 编辑抽屉点「确定」：新增追加一行，编辑原位替换；都算改动了草稿。 */
+    function applyEditorCard(next: OpeningCardDraft) {
+        const index = editing?.index ?? null
+        if (index == null) setCards((prev) => [...prev, next])
+        else setCards((prev) => prev.map((c, i) => (i === index ? next : c)))
+        setEditing(null)
+    }
+
     function isFieldEmpty(card: OpeningCardDraft, field: "totalMonths" | "residualRate" | "debitAccountId") {
         if (field === "totalMonths") return card.totalMonths == null
         if (field === "residualRate") return card.residualRate == null
@@ -928,92 +972,180 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
         } },
     ]
 
-    function dimensions(row: OpeningAllocationDraft | OpeningCardDraft, idx: number, ai?: number) {
-        return (["deptId", "projectId"] as const).map((key) => {
-            const label = key === "deptId" ? "部门" : "项目"
-            const items = assistItems.filter((a) => a.type === (key === "deptId" ? 4 : 5))
-            return <select key={key} disabled={readOnly} aria-label={label} className="w-24 border p-1 text-xs"
-                value={row[key] ?? ""} onChange={(e) => ai == null ? updateCard(idx, key, e.target.value || null)
-                    : updateAllocation(idx, ai, key, e.target.value || null)}>
-                <option value="">{label}</option>
-                {row[key] && !items.some((a) => a.id === row[key]) && <option value={row[key]!}>待核对{label}</option>}
-                {items.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}
-            </select>
-        })
+    // 开始使用日期不得晚于期初截止日（启用月上月末）；截止日缺失或格式异常时不设上限，避免误锁输入。
+    const startDateMax = preview?.startPeriod === startPeriodInput ? validDateText(preview?.asOfDate) : null
+    const startMonth = startPeriodInput % 100
+    const midStartNote = baseStartPeriod != null && startPeriodInput > baseStartPeriod
+    const ytdHint = startMonth >= 2
+        ? "累计折旧和当年已提均截至启用月上月底。当年已提为本年度已计提的金额，确无计提请填 0。"
+        : startMonth === 1
+            ? "累计折旧截至上年末，当年已提可留空或填 0。"
+            : "累计折旧和当年已提均截至启用月上月底。"
+
+    function downloadTemplate() {
+        const err = downloadOpeningFile(`/api/accountsets/${accountSetId}/fixedassets/v2/openings/template`, token, "资产初始化导入模板.xlsx")
+        void err.then((msg) => { if (msg) toast.notify(msg, "error") })
     }
 
-    const cardCols: Col[] = [
-        { title: "使用部门 / 项目", key: "dimensions", width: "205px", render: (r: Row) => dimensions(cards[Number(r.__rowKey)], Number(r.__rowKey)) },
-        { title: "资产编号", key: "code", width: "120px", render: (r: Row) => <input disabled={readOnly} className="w-full border p-1 text-xs disabled:bg-slate-100" value={String(r.code ?? "")} onChange={(e) => updateCard(Number(r.__rowKey), "code", e.target.value)} /> },
-        { title: "名称", key: "name", width: "150px", render: (r: Row) => <input disabled={readOnly} className="w-full border p-1 text-xs disabled:bg-slate-100" value={String(r.name ?? "")} onChange={(e) => updateCard(Number(r.__rowKey), "name", e.target.value)} /> },
-        { title: "资产类别", key: "categoryId", width: "190px", render: (r: Row) => (
-            <select disabled={readOnly} className="w-full border p-1 text-xs disabled:bg-slate-100" value={String(r.categoryId ?? "")} onChange={(e) => updateCard(Number(r.__rowKey), "categoryId", e.target.value)}>
-                <option value="">请选择类别</option>
-                {categories.map((c) => <option key={c.id} value={c.id ?? ""}>{c.code} {c.name}</option>)}
-            </select>
-        ) },
-        { title: "开始使用日", key: "startDate", width: "140px", render: (r: Row) => <input type="date" disabled={readOnly} className="w-full border p-1 text-xs disabled:bg-slate-100" value={String(r.startDate ?? "")} onChange={(e) => updateCard(Number(r.__rowKey), "startDate", e.target.value)} /> },
-        { title: "原值", key: "originValue", align: "right", width: "110px", render: (r: Row) => <input type="number" disabled={readOnly} className="w-full border p-1 text-right text-xs disabled:bg-slate-100" value={Number(r.originValue ?? 0)} onChange={(e) => updateCard(Number(r.__rowKey), "originValue", Number(e.target.value))} /> },
-        { title: "期初累计", key: "accumulated", align: "right", width: "110px", render: (r: Row) => <input type="number" disabled={readOnly} className="w-full border p-1 text-right text-xs disabled:bg-slate-100" value={Number(r.accumulated ?? 0)} onChange={(e) => updateCard(Number(r.__rowKey), "accumulated", Number(e.target.value))} /> },
-        { title: "减值准备", key: "impairment", align: "right", width: "100px", render: (r: Row) => <input type="number" disabled={readOnly} className="w-full border p-1 text-right text-xs disabled:bg-slate-100" value={Number(r.impairment ?? 0)} onChange={(e) => updateCard(Number(r.__rowKey), "impairment", Number(e.target.value))} /> },
-        { title: "当年已提", key: "ytdCharge", align: "right", width: "100px", render: (r: Row) => <input type="number" disabled={readOnly} className="w-full border p-1 text-right text-xs disabled:bg-slate-100" value={Number(r.ytdCharge ?? 0)} onChange={(e) => updateCard(Number(r.__rowKey), "ytdCharge", Number(e.target.value))} /> },
-        { title: "总月数", key: "totalMonths", align: "right", width: "90px", render: (r: Row) => <input type="number" disabled={readOnly} className="w-full border p-1 text-right text-xs disabled:bg-slate-100" value={r.totalMonths == null ? "" : Number(r.totalMonths)} onChange={(e) => updateCard(Number(r.__rowKey), "totalMonths", e.target.value ? Number(e.target.value) : null)} /> },
-        { title: "残值率%", key: "residualRate", align: "right", width: "90px", render: (r: Row) => <input type="number" disabled={readOnly} className="w-full border p-1 text-right text-xs disabled:bg-slate-100" value={r.residualRate == null ? "" : Number(r.residualRate)} onChange={(e) => updateCard(Number(r.__rowKey), "residualRate", e.target.value ? Number(e.target.value) : null)} /> },
-        { title: "已提月数", key: "usedMonths", align: "right", width: "90px", render: (r: Row) => <input type="number" disabled={readOnly} className="w-full border p-1 text-right text-xs disabled:bg-slate-100" value={Number(r.usedMonths ?? 0)} onChange={(e) => updateCard(Number(r.__rowKey), "usedMonths", Number(e.target.value))} /> },
-        { title: "工作量总量", key: "totalQty", align: "right", width: "100px", render: (r: Row) => <input type="number" disabled={readOnly} placeholder="工作量法" className="w-full border p-1 text-right text-xs disabled:bg-slate-100" value={r.totalQty == null ? "" : Number(r.totalQty)} onChange={(e) => updateCard(Number(r.__rowKey), "totalQty", e.target.value ? Number(e.target.value) : null)} /> },
-        { title: "已用量", key: "usedQty", align: "right", width: "90px", render: (r: Row) => <input type="number" disabled={readOnly} placeholder="工作量法" className="w-full border p-1 text-right text-xs disabled:bg-slate-100" value={Number(r.usedQty ?? 0)} onChange={(e) => updateCard(Number(r.__rowKey), "usedQty", Number(e.target.value))} /> },
-        { title: "折旧方法", key: "method", width: "135px", render: (r: Row) => (
-            <select disabled={readOnly} className="w-full border p-1 text-xs disabled:bg-slate-100" value={String(Number(r.method ?? 1))} onChange={(e) => updateCard(Number(r.__rowKey), "method", Number(e.target.value))}>
-                {OPENING_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-            </select>
-        ) },
-        { title: "折旧对应科目", key: "debitAccountId", width: "190px", render: (r: Row) => {
-            const card = r as unknown as OpeningCardDraft
-            if (card.allocations.length > 0) return <span className="text-xs text-slate-500">由费用分摊决定（主科目留空）</span>
-            return (
-                <select disabled={readOnly} className="w-full border p-1 text-xs disabled:bg-slate-100" value={String(r.debitAccountId ?? "")} onChange={(e) => updateCard(Number(r.__rowKey), "debitAccountId", e.target.value || null)}>
-                    <option value="">请选择科目</option>
-                    {accounts.map((a) => <option key={a.id} value={a.id ?? ""}>{a.code} {a.name}</option>)}
-                </select>
-            )
-        } },
-        { title: "费用分摊", key: "allocations", width: "260px", render: (r: Row) => {
-            const idx = Number(r.__rowKey)
-            const card = r as unknown as OpeningCardDraft
-            const sum = allocationSum(card)
-            const balanced = Math.abs(sum - 100) <= 0.01
-            if (readOnly && card.allocations.length === 0) return <span className="text-xs text-slate-400">—</span>
-            return (
-                <div className="space-y-1 text-xs">
-                    {card.allocations.length > 0 && (
-                        <div className={balanced ? "text-emerald-700" : "font-medium text-red-600"}>合计 {sum}%{balanced ? "" : "（须为 100）"}</div>
-                    )}
-                    {card.allocations.map((a, ai) => (
-                        <div key={ai} className="flex flex-wrap items-center gap-1">
-                            <select disabled={readOnly} className="min-w-0 flex-1 border p-1 text-xs disabled:bg-slate-100" value={a.debitAccountId}
-                                onChange={(e) => updateAllocation(idx, ai, "debitAccountId", e.target.value)}>
-                                <option value="">选择借方科目</option>
-                                {accounts.map((ac) => <option key={ac.id} value={ac.id ?? ""}>{ac.code} {ac.name}</option>)}
-                            </select>
-                            <input type="number" disabled={readOnly} className="w-14 border p-1 text-right text-xs disabled:bg-slate-100" value={a.percent}
-                                onChange={(e) => updateAllocation(idx, ai, "percent", Number(e.target.value))} />
-                            <span className="text-slate-400">%</span>
-                            {!readOnly && <Btn variant="link" onClick={() => removeAllocation(idx, ai)}>删</Btn>}
-                            {dimensions(a, idx, ai)}
-                        </div>
-                    ))}
-                    {!readOnly && <Btn variant="link" onClick={() => addAllocation(idx)}>+ 添加分摊</Btn>}
-                </div>
-            )
-        } },
-        { title: "残值", key: "residual", align: "right", width: "95px", render: (r: Row) => fmtAmount(calcCard(r as unknown as OpeningCardDraft).residual) },
-        { title: "剩余可提额", key: "remainingBase", align: "right", width: "110px", render: (r: Row) => fmtAmount(calcCard(r as unknown as OpeningCardDraft).remainingBase) },
-        { title: "剩余月数", key: "remainingMonths", align: "right", width: "90px", render: (r: Row) => String(calcCard(r as unknown as OpeningCardDraft).remainingMonths) },
-        { title: "首月试算", key: "firstMonth", align: "right", width: "105px", render: (r: Row) => fmtAmount(calcCard(r as unknown as OpeningCardDraft).firstMonth) },
-        { title: "操作", key: "op", width: "70px", render: (r: Row) => readOnly ? <span className="text-xs text-slate-400">只读</span> : <Btn variant="link" onClick={() => removeCard(Number(r.__rowKey))}>删除</Btn> },
-    ]
+    function exportCards() {
+        const query = batchId ? `?batchId=${batchId}` : ""
+        const err = downloadOpeningFile(`/api/accountsets/${accountSetId}/fixedassets/v2/openings/export${query}`, token, "资产期初卡片.xlsx")
+        void err.then((msg) => { if (msg) toast.notify(msg, "error") })
+    }
 
-    const midStartNote = baseStartPeriod != null && startPeriodInput > baseStartPeriod
+    const categoryLabel = (id: string) => {
+        if (!id) return ""
+        const item = categories.find((c) => c.id === id)
+        return item ? [item.code, item.name].filter(Boolean).join(" ") : "待核对"
+    }
+    const accountLabel = (id: string | null | undefined) => {
+        if (!id) return ""
+        const item = accounts.find((a) => a.id === id)
+        return item ? [item.code, item.name].filter(Boolean).join(" ") : "待核对"
+    }
+    const assistLabel = (type: number, id: string | null | undefined) => {
+        if (!id) return ""
+        const item = assistItems.find((a) => a.type === type && a.id === id)
+        return item ? [item.code, item.name].filter(Boolean).join(" ") : "待核对"
+    }
+    const methodLabel = (value: unknown) => OPENING_METHODS.find((m) => m.value === Number(value))?.label ?? "—"
+    const dimsText = (card: OpeningCardDraft) => [assistLabel(4, card.deptId), assistLabel(5, card.projectId)].filter(Boolean).join(" / ")
+    const allocationText = (card: OpeningCardDraft) => card.allocations.map((a) => {
+        const dims = [assistLabel(4, a.deptId), assistLabel(5, a.projectId)].filter(Boolean).join("/")
+        return `${accountLabel(a.debitAccountId) || "待指定"} ${Number(a.percent) || 0}%${dims ? `（${dims}）` : ""}`
+    }).join("；")
+
+    const accountOptions = useMemo(
+        () => accounts.flatMap((a) => (a.id ? [{ value: a.id, label: [a.code, a.name].filter(Boolean).join(" ") }] : [])),
+        [accounts],
+    )
+    /** 当前值不在档案里时补一条占位项，避免下拉直接露出原始 GUID。 */
+    const accountOptionsFor = (current: string | null | undefined) => {
+        if (!current || accountOptions.some((o) => o.value === current)) return accountOptions
+        return [...accountOptions, { value: current, label: "待核对（未匹配到科目）" }]
+    }
+    const totals = useMemo(() => cards.reduce(
+        (sum, c) => ({
+            origin: sum.origin + (Number(c.originValue) || 0),
+            accum: sum.accum + (Number(c.accumulated) || 0),
+            impair: sum.impair + (Number(c.impairment) || 0),
+        }),
+        { origin: 0, accum: 0, impair: 0 },
+    ), [cards])
+    const hasWorkload = cards.some((c) => Number(c.method) === 2)
+
+    const cardCols: Col[] = [
+        {
+            title: "使用部门 / 项目", key: "dimensions", width: "150px",
+            render: (r: Row) => {
+                const text = dimsText(r as unknown as OpeningCardDraft)
+                return text ? <span className="text-[13px]">{text}</span> : <Dash />
+            },
+        },
+        { title: "资产编号", key: "code", width: "120px", render: (r: Row) => (r.code ? <span className="tabular-nums">{String(r.code)}</span> : <Dash />) },
+        { title: "资产名称", key: "name", width: "150px", render: (r: Row) => (r.name ? String(r.name) : <span className="text-(--warn-text)">待补</span>) },
+        { title: "资产类别", key: "categoryId", width: "160px", render: (r: Row) => {
+            const text = categoryLabel(String(r.categoryId ?? ""))
+            return text || <Dash />
+        } },
+        { title: "开始使用日", key: "startDate", width: "112px", render: (r: Row) => (r.startDate ? <span className="tabular-nums">{String(r.startDate)}</span> : <Dash />) },
+
+        { title: "原值", key: "originValue", group: "期初金额（元）", align: "right", width: "104px", render: (r: Row) => <span className="tabular-nums">{fmtAmount(Number(r.originValue ?? 0), true)}</span> },
+        {
+            title: "期初累计", key: "accumulated", group: "期初金额（元）", align: "right", width: "116px",
+            render: (r: Row) => (readOnly
+                ? <span className="tabular-nums">{fmtAmount(Number(r.accumulated ?? 0), true)}</span>
+                : <CellNumber value={Number(r.accumulated ?? 0)} min={0} onChange={(v) => updateCard(Number(r.__rowKey), "accumulated", v ?? 0)} />),
+        },
+        { title: "减值准备", key: "impairment", group: "期初金额（元）", align: "right", width: "100px", render: (r: Row) => <span className="tabular-nums">{fmtAmount(Number(r.impairment ?? 0), true)}</span> },
+        {
+            title: "当年已提", key: "ytdCharge", group: "期初金额（元）", align: "right", width: "108px",
+            render: (r: Row) => {
+                if (readOnly) {
+                    return r.ytdCharge == null
+                        ? <span className="text-(--warn-text)">待补</span>
+                        : <span className="tabular-nums">{fmtAmount(Number(r.ytdCharge), true)}</span>
+                }
+                return (
+                    <CellNumber
+                        value={r.ytdCharge == null ? null : Number(r.ytdCharge)}
+                        min={0}
+                        placeholder="留空待补"
+                        onChange={(v) => updateCard(Number(r.__rowKey), "ytdCharge", v)}
+                    />
+                )
+            },
+        },
+
+        { title: "折旧方法", key: "method", group: "折旧政策", width: "116px", render: (r: Row) => methodLabel(r.method) },
+        {
+            title: "总月数", key: "totalMonths", group: "折旧政策", align: "right", width: "88px",
+            render: (r: Row) => (readOnly
+                ? (r.totalMonths == null ? <Dash /> : String(Number(r.totalMonths)))
+                : <CellNumber value={r.totalMonths == null ? null : Number(r.totalMonths)} min={1} precision={0}
+                    onChange={(v) => updateCard(Number(r.__rowKey), "totalMonths", v == null ? null : Math.round(v))} />),
+        },
+        {
+            title: "残值率%", key: "residualRate", group: "折旧政策", align: "right", width: "88px",
+            render: (r: Row) => (readOnly
+                ? (r.residualRate == null ? <Dash /> : String(Number(r.residualRate)))
+                : <CellNumber value={r.residualRate == null ? null : Number(r.residualRate)} min={0} max={100}
+                    onChange={(v) => updateCard(Number(r.__rowKey), "residualRate", v)} />),
+        },
+        { title: "已提月数", key: "usedMonths", group: "折旧政策", align: "right", width: "88px", render: (r: Row) => String(Number(r.usedMonths ?? 0)) },
+        ...(hasWorkload ? ([
+            { title: "总工作量", key: "totalQty", group: "折旧政策", align: "right", width: "90px", render: (r: Row) => (r.totalQty == null ? <Dash /> : String(Number(r.totalQty))) },
+            { title: "已用量", key: "usedQty", group: "折旧政策", align: "right", width: "90px", render: (r: Row) => String(Number(r.usedQty ?? 0)) },
+        ] as Col[]) : []),
+        {
+            title: "折旧对应科目", key: "debitAccountId", group: "折旧政策", width: "190px",
+            render: (r: Row) => {
+                const card = r as unknown as OpeningCardDraft
+                if (card.allocations.length > 0) return <span className="text-xs text-(--muted-foreground)">由费用分摊决定</span>
+                const current = r.debitAccountId as string | null | undefined
+                if (readOnly) return accountLabel(current) || <span className="text-(--warn-text)">待指定</span>
+                return (
+                    <Select
+                        className="w-full"
+                        size="small"
+                        allowClear
+                        showSearch={{ optionFilterProp: "label" }}
+                        placeholder="待指定"
+                        popupMatchSelectWidth={false}
+                        value={current ?? undefined}
+                        options={accountOptionsFor(current)}
+                        onChange={(v) => updateCard(Number(r.__rowKey), "debitAccountId", v ?? null)}
+                    />
+                )
+            },
+        },
+        {
+            title: "费用分摊", key: "allocations", group: "折旧政策", width: "220px",
+            render: (r: Row) => {
+                const text = allocationText(r as unknown as OpeningCardDraft)
+                return text ? <span className="text-xs leading-5">{text}</span> : <Dash />
+            },
+        },
+
+        { title: "残值", key: "residual", group: "试算（只读）", align: "right", width: "96px", render: (r: Row) => <span className="tabular-nums">{fmtAmount(calcOpeningCard(r as unknown as OpeningCardDraft).residual, true)}</span> },
+        { title: "剩余可提额", key: "remainingBase", group: "试算（只读）", align: "right", width: "104px", render: (r: Row) => <span className="tabular-nums">{fmtAmount(calcOpeningCard(r as unknown as OpeningCardDraft).remainingBase, true)}</span> },
+        { title: "剩余月数", key: "remainingMonths", group: "试算（只读）", align: "right", width: "88px", render: (r: Row) => String(calcOpeningCard(r as unknown as OpeningCardDraft).remainingMonths) },
+        { title: "首月试算", key: "firstMonth", group: "试算（只读）", align: "right", width: "100px", render: (r: Row) => <span className="tabular-nums">{fmtAmount(calcOpeningCard(r as unknown as OpeningCardDraft).firstMonth, true)}</span> },
+
+        {
+            title: "操作", key: "op", width: "110px",
+            render: (r: Row) => {
+                const index = Number(r.__rowKey)
+                if (readOnly) return <LinkAction onClick={() => setEditing({ index })}>查看</LinkAction>
+                return (
+                    <div className="flex items-center">
+                        <LinkAction onClick={() => setEditing({ index })}>编辑</LinkAction>
+                        <LinkAction danger onClick={() => removeCard(index)}>删除</LinkAction>
+                    </div>
+                )
+            },
+        },
+    ]
 
     return (
         <Page tabs={tabs} active={activeTab} onTabChange={(index) => {
@@ -1022,74 +1154,134 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
         }}>
             <StateBar loading={busy} error={error} />
             {toast.node}
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm text-slate-600">启用月以前已在用的资产在这里录入，原值和累计折旧需与总账核对。</span>
-                {!readOnly && (noAssets
-                    ? <Btn disabled={busy} onClick={() => { markEdited(); setNoAssets(false); setNoAssetsConfirmed(false); setStep(1) }}>返回录入卡片</Btn>
-                    : <Btn disabled={busy || cards.length > 0} onClick={() => { markEdited(); setNoAssets(true); setStep(3) }}>无期初资产</Btn>)}
-            </div>
-            <div className="mb-3 flex flex-wrap items-center gap-4 rounded border border-slate-200 p-2 text-xs">
-                <label className="flex items-center gap-2">资产启用月
-                    <input type="month" disabled={readOnly} className="border p-1 text-xs disabled:bg-slate-100" value={periodToMonth(startPeriodInput)} onChange={(e) => changeStartPeriod(e.target.value)} />
-                </label>
-                <span>账套启用月：{baseStartPeriod != null ? periodToMonth(baseStartPeriod) : "—"}</span>
-                <span>截止日：{preview ? toDateText(preview.asOfDate) : "—"}</span>
-                {midStartNote && <span className="font-medium text-amber-700">中途启用：只读取得截至上月末余额，禁止反写建账期初。</span>}
-            </div>
-            {confirmed && (
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded border border-emerald-300 bg-emerald-50 p-2 text-xs text-emerald-900">
-                    <span>期初已确认启用（{preview?.cardCount ?? 0} 张卡片），当前为只读核对详情；不支持保存草稿或反写科目期初。</span>
-                    <div className="flex gap-2">
-                        <Btn disabled={busy || !has("assets.export")} onClick={() => {
-                            const query = batchId ? `?batchId=${batchId}` : ""
-                            const err = downloadOpeningFile(`/api/accountsets/${accountSetId}/fixedassets/v2/openings/export${query}`, token, "资产期初卡片.xlsx")
-                            void err.then((msg) => { if (msg) toast.notify(msg, "error") })
-                        }}>导出期初卡片</Btn>
-                        <Btn disabled={busy || !has("assets.reverse") || !batchId} onClick={() => void reopen()}>撤销启用</Btn>
+
+            <section className="mb-4 rounded-xl border border-(--border) p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <h2 className="text-[15px] font-semibold text-(--foreground)">资产期初初始化</h2>
+                        <p className="mt-1 text-[13px] leading-5 text-(--muted-foreground)">启用月以前已在用的资产在这里录入。启用月起开始使用的资产走日常新增。</p>
                     </div>
+                    {!readOnly && (noAssets
+                        ? <Btn disabled={busy} onClick={() => { markEdited(); setNoAssets(false); setNoAssetsConfirmed(false); setStep(1) }}>返回录入卡片</Btn>
+                        : <Btn disabled={busy || cards.length > 0} title={cards.length > 0 ? "已有期初卡片时不能按无期初资产启用" : undefined}
+                            onClick={() => { markEdited(); setNoAssets(true); setStep(3) }}>无期初资产</Btn>)}
                 </div>
+                <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+                    <StatTile label="资产启用月">
+                        <DatePicker
+                            picker="month"
+                            variant="borderless"
+                            allowClear={false}
+                            disabled={readOnly || busy}
+                            value={startPeriodInput ? dayjs(`${periodToMonth(startPeriodInput)}-01`) : null}
+                            format="YYYY-MM"
+                            placeholder="选择启用月"
+                            style={{ padding: 0, width: "100%" }}
+                            onChange={(value) => { if (value) changeStartPeriod(value.format("YYYY-MM")) }}
+                        />
+                    </StatTile>
+                    <StatTile label="账套启用月">{baseStartPeriod != null ? periodToMonth(baseStartPeriod) : "—"}</StatTile>
+                    <StatTile label="期初截止日">{preview ? toDateText(preview.asOfDate) : "—"}</StatTile>
+                    <StatTile label="期初卡片">{cards.length} 张</StatTile>
+                    <StatTile label="原值合计">{fmtAmount(totals.origin, true)}</StatTile>
+                    <StatTile label="累计折旧合计">{fmtAmount(totals.accum, true)}</StatTile>
+                    <StatTile label="减值准备合计">{fmtAmount(totals.impair, true)}</StatTile>
+                </div>
+                {midStartNote && (
+                    <Alert className="mt-3" type="warning" showIcon title="中途启用"
+                        description="只读取得截至上月末余额，禁止反写建账期初。" />
+                )}
+            </section>
+
+            {confirmed && (
+                <Alert
+                    className="mb-3"
+                    type="success"
+                    showIcon
+                    title={`期初已确认启用（${preview?.cardCount ?? 0} 张卡片）`}
+                    description="当前为只读核对详情；不支持保存草稿或反写科目期初。"
+                    action={
+                        <div className="flex gap-2">
+                            <ExportBtn disabled={busy || !has("assets.export")} onClick={exportCards}>导出期初卡片</ExportBtn>
+                            <Btn disabled={busy || !has("assets.reverse") || !batchId} onClick={() => void reopen()}>撤销启用</Btn>
+                        </div>
+                    }
+                />
             )}
             {preview?.batchId && !confirmed && (
-                <div className="mb-3 flex items-center justify-between rounded border border-blue-200 bg-blue-50 p-2 text-xs text-blue-900">
-                    <span>检测到已保存的期初草稿（{preview.cardCount} 张卡片），已回填可继续编辑。</span>
-                    <Btn onClick={() => setStep(1)}>继续编辑草稿</Btn>
-                </div>
+                <Alert
+                    className="mb-3"
+                    type="info"
+                    showIcon
+                    title={`检测到已保存的期初草稿（${preview.cardCount} 张卡片），已回填可继续编辑。`}
+                    action={<Btn onClick={() => setStep(1)}>继续编辑草稿</Btn>}
+                />
             )}
-            <div className="mb-4 flex flex-wrap gap-2 text-sm">
-                {["期间与科目", "期初卡片", "核对与启用"].map((s, i) => (
-                    <button key={s} disabled={busy || (noAssets && i === 1)} onClick={() => setStep(noAssets && i === 2 ? 3 : i)} className={`rounded border px-3 py-1 ${Math.min(step, 2) === i ? "border-(--brand) bg-(--brand) text-white" : "border-slate-200"}`}>{s}</button>
-                ))}
-            </div>
+
+            <Steps
+                className="mb-4 max-w-3xl"
+                size="small"
+                current={Math.min(step, 2)}
+                onChange={(index) => {
+                    if (busy) return
+                    setStep(noAssets && index === 2 ? 3 : index)
+                }}
+                items={[
+                    { title: "期间与科目" },
+                    { title: "期初卡片", disabled: noAssets },
+                    { title: "核对与启用" },
+                ]}
+            />
+
             {dirty && step >= 2 && !readOnly && (
-                <div className="mb-3 flex items-center gap-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs">
-                    卡片、期间或科目已变更，请先保存再核对。
-                    <Btn disabled={busy} onClick={() => void saveDraft()}>保存并重新核对</Btn>
-                </div>
+                <Alert className="mb-3" type="warning" showIcon title="卡片、期间或科目已变更，请先保存再核对。"
+                    action={<Btn disabled={busy} onClick={() => void saveDraft()}>保存并重新核对</Btn>} />
             )}
+
             {step === 0 && (
-                <div className="space-y-3">
-                    <ToolRow left={<Btn variant="primary" disabled={busy || readOnly} onClick={() => void fetchPreview({ startPeriod: startPeriodInput || undefined, mappings: mappingsFrom(roleAccounts), syncCards: false })}>从总账获取期初</Btn>}
-                        right={<Btn onClick={() => setStep(noAssets ? 3 : 1)}>{noAssets ? "核对与启用" : "下一步：期初卡片"}</Btn>} />
-                    <div className="rounded border border-slate-200 p-3">
-                        <div className="mb-2 text-xs font-medium text-slate-600">控制科目映射（按账套实际末级科目选择；修改后立即重算差额；所选为默认科目，额外类别原值科目由后端自动补齐，不覆盖你的选择）</div>
-                        <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+                <div className="space-y-4">
+                    <ToolRow left={
+                        <Btn variant="primary" disabled={busy || readOnly}
+                            onClick={() => void fetchPreview({ startPeriod: startPeriodInput || undefined, mappings: mappingsFrom(roleAccounts), syncCards: false })}>
+                            从总账获取期初
+                        </Btn>
+                    } right={<Btn onClick={() => setStep(noAssets ? 3 : 1)}>{noAssets ? "核对与启用" : "下一步：期初卡片"}</Btn>} />
+                    <section className="rounded-xl border border-(--border)">
+                        <header className="border-b border-(--border) px-4 py-3">
+                            <h3 className="text-sm font-semibold text-(--foreground)">控制科目映射</h3>
+                            <p className="mt-1 text-xs leading-5 text-(--muted-foreground)">按账套实际末级科目选择；修改后立即重算差额。所选为默认科目，额外类别原值科目由后端自动补齐，不覆盖你的选择。</p>
+                        </header>
+                        <div className="grid gap-x-6 gap-y-3 px-4 py-3 md:grid-cols-2 2xl:grid-cols-3">
                             {[1, 2, 3, 4, 5, 6, 7].map((role) => (
-                                <label key={role} className="flex items-center gap-2 text-xs">
-                                    <span className="w-32 shrink-0 text-slate-500">{OPENING_ROLE_LABELS[role]}</span>
-                                    <select disabled={readOnly} className="min-w-0 flex-1 border p-1 text-xs disabled:bg-slate-100" value={roleAccounts[role] ?? ""} onChange={(e) => changeMapping(role, e.target.value)}>
-                                        <option value="">未映射</option>
-                                        {accounts.map((a) => <option key={a.id} value={a.id ?? ""}>{a.code} {a.name}</option>)}
-                                    </select>
-                                </label>
+                                <div key={role} className="grid grid-cols-[104px_minmax(0,1fr)] items-center gap-2 text-[13px]">
+                                    <span className="text-(--muted-foreground)">{OPENING_ROLE_LABELS[role]}</span>
+                                    <Select
+                                        className="w-full"
+                                        disabled={readOnly}
+                                        allowClear
+                                        showSearch={{ optionFilterProp: "label" }}
+                                        placeholder="未映射"
+                                        value={roleAccounts[role] || undefined}
+                                        options={accountOptionsFor(roleAccounts[role])}
+                                        onChange={(value) => changeMapping(role, value ?? "")}
+                                    />
+                                </div>
                             ))}
                         </div>
-                    </div>
-                    <Table cols={cols} rows={(preview?.lines ?? []) as unknown as Row[]} empty="暂无总账取数结果" />
-                    <div className="text-xs text-slate-500">只读获取：不修改总账、不自动建卡、不生成凭证。{preview?.canWriteGl ? "当前仍处建账阶段（与账套同月启用且未记账），可由卡片生成科目期初建议。" : "当前账套已记账或非建账阶段，不支持从资产端反写科目期初。"}</div>
+                    </section>
+                    <section>
+                        <h3 className="mb-2 text-sm font-semibold text-(--foreground)">总账余额与卡片比对</h3>
+                        <Table cols={cols} rows={(preview?.lines ?? []) as unknown as Row[]} empty="暂无总账取数结果" />
+                    </section>
+                    <p className="text-xs leading-5 text-(--muted-foreground)">只读获取：不修改总账、不自动建卡、不生成凭证。{preview?.canWriteGl ? "当前仍处建账阶段（与账套同月启用且未记账），可由卡片生成科目期初建议。" : "当前账套已记账或非建账阶段，不支持从资产端反写科目期初。"}</p>
                     {preview && preview.anomalies.length > 0 && (
-                        <div className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-                            取数异常 {preview.anomalies.length} 项：{preview.anomalies.slice(0, 5).map((e) => `第 ${e.row} 行 ${e.message}`).join("；")}
-                        </div>
+                        <Alert type="warning" showIcon title={`取数异常 ${preview.anomalies.length} 项`}
+                            description={
+                                <ul className="space-y-0.5">
+                                    {preview.anomalies.slice(0, 5).map((e, i) => <li key={i}>第 {e.row} 行 {e.message}</li>)}
+                                    {preview.anomalies.length > 5 && <li>仅显示前 5 项，共 {preview.anomalies.length} 项</li>}
+                                </ul>
+                            } />
                     )}
                 </div>
             )}
@@ -1097,16 +1289,9 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
                 <div className="space-y-3">
                     <ToolRow left={
                         <div className="flex flex-wrap gap-2">
-                            <Btn disabled={readOnly} onClick={() => setCards([...cards, emptyCard()])}>手工录卡</Btn>
-                            <Btn disabled={busy || !has("assets.import")} onClick={() => {
-                                const err = downloadOpeningFile(`/api/accountsets/${accountSetId}/fixedassets/v2/openings/template`, token, "资产初始化导入模板.xlsx")
-                                void err.then((msg) => { if (msg) toast.notify(msg, "error") })
-                            }}>下载导入模板</Btn>
-                            <Btn disabled={busy || !has("assets.export")} onClick={() => {
-                                const query = batchId ? `?batchId=${batchId}` : ""
-                                const err = downloadOpeningFile(`/api/accountsets/${accountSetId}/fixedassets/v2/openings/export${query}`, token, "资产期初卡片.xlsx")
-                                void err.then((msg) => { if (msg) toast.notify(msg, "error") })
-                            }}>导出当前草稿</Btn>
+                            <Btn disabled={readOnly} onClick={() => setEditing({ index: null })}>手工录卡</Btn>
+                            <ExportBtn disabled={busy || !has("assets.import")} onClick={downloadTemplate}>下载导入模板</ExportBtn>
+                            <ExportBtn disabled={busy || !has("assets.export")} onClick={exportCards}>导出当前草稿</ExportBtn>
                             <Btn disabled={busy || readOnly || !has("assets.import")} onClick={() => fileInputRef.current?.click()}>导入 Excel</Btn>
                             <input ref={fileInputRef} type="file" accept=".xlsx" className="hidden"
                                 onChange={(e) => {
@@ -1115,108 +1300,188 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
                                     e.target.value = ""
                                 }} />
                         </div>
-                    } right={<Btn disabled={busy} onClick={() => dirty ? void saveDraft() : setStep(2)}>下一步：核对与试算</Btn>} />
-                    {!readOnly && (
-                    <div className="rounded border border-slate-200 p-2 text-xs">
-                        <div className="mb-2 flex flex-wrap items-center gap-2">
-                            <CheckBox label="仅补未填项（不覆盖已有值）" checked={onlyFillEmpty} onChange={setOnlyFillEmpty} />
-                            <span className="text-slate-500">已勾选 {selectedIndexes.length} 行</span>
-                            <input type="number" className="w-24 border p-1 text-xs" placeholder="总月数" value={batchMonths} onChange={(e) => setBatchMonths(e.target.value)} />
-                            <Btn disabled={busy || selectedIndexes.length === 0} onClick={() => applyBatch("totalMonths")}>批量设总月数</Btn>
-                            <span className="text-slate-500">{batchImpactText("totalMonths")}</span>
-                            <input type="number" className="w-24 border p-1 text-xs" placeholder="残值率%" value={batchResidual} onChange={(e) => setBatchResidual(e.target.value)} />
-                            <Btn disabled={busy || selectedIndexes.length === 0} onClick={() => applyBatch("residualRate")}>批量设残值率</Btn>
-                            <span className="text-slate-500">{batchImpactText("residualRate")}</span>
-                            <select className="w-48 border p-1 text-xs" value={batchDebit} onChange={(e) => setBatchDebit(e.target.value)}>
-                                <option value="">选择折旧对应科目</option>
-                                {accounts.map((a) => <option key={a.id} value={a.id ?? ""}>{a.code} {a.name}</option>)}
-                            </select>
-                            <Btn disabled={busy || selectedIndexes.length === 0} onClick={() => applyBatch("debitAccountId")}>批量设对应科目</Btn>
-                            <span className="text-slate-500">{batchImpactText("debitAccountId")}</span>
-                        </div>
-                        <div className="text-slate-500">Excel 支持编码或名称匹配类别/科目；导出文件可直接修改后回导。计算列（残值、剩余可提额、剩余月数、首月试算）只读展示。</div>
-                    </div>
+                    } right={<Btn disabled={busy} onClick={() => (dirty ? void saveDraft() : setStep(2))}>下一步：核对与试算</Btn>} />
+                    {!readOnly && cards.length > 0 && (
+                        <section className="rounded-xl border border-(--border) p-3">
+                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <span className="text-[13px] font-medium text-(--foreground)">批量修改</span>
+                                    <CheckBox label="仅补未填项（不覆盖已有值）" checked={onlyFillEmpty} onChange={setOnlyFillEmpty} />
+                                </div>
+                                <span className="text-xs text-(--muted-foreground)">已勾选 <span className="font-medium text-(--brand)">{selectedIndexes.length}</span> 行</span>
+                            </div>
+                            <div className="grid gap-x-6 gap-y-2 xl:grid-cols-3">
+                                <BatchField label="预计总月数" hint={batchImpactText("totalMonths")}
+                                    action={<Btn size="small" disabled={busy || selectedIndexes.length === 0} onClick={() => applyBatch("totalMonths")}>批量设置</Btn>}>
+                                    <InputNumber size="small" className="w-24" min={1} precision={0} placeholder="月数"
+                                        value={batchMonths === "" ? null : Number(batchMonths)}
+                                        onChange={(v) => setBatchMonths(v == null ? "" : String(v))} />
+                                </BatchField>
+                                <BatchField label="净残值率" hint={batchImpactText("residualRate")}
+                                    action={<Btn size="small" disabled={busy || selectedIndexes.length === 0} onClick={() => applyBatch("residualRate")}>批量设置</Btn>}>
+                                    <InputNumber size="small" className="w-24" min={0} max={100} precision={2} placeholder="%"
+                                        value={batchResidual === "" ? null : Number(batchResidual)}
+                                        onChange={(v) => setBatchResidual(v == null ? "" : String(v))} />
+                                </BatchField>
+                                <BatchField label="对应科目" hint={batchImpactText("debitAccountId")}
+                                    action={<Btn size="small" disabled={busy || selectedIndexes.length === 0} onClick={() => applyBatch("debitAccountId")}>批量设置</Btn>}>
+                                    <Select size="small" className="w-44" allowClear showSearch={{ optionFilterProp: "label" }} placeholder="选择折旧对应科目"
+                                        popupMatchSelectWidth={false}
+                                        value={batchDebit || undefined}
+                                        options={accountOptions}
+                                        onChange={(v) => setBatchDebit(v ?? "")} />
+                                </BatchField>
+                            </div>
+                        </section>
                     )}
+                    <div className="space-y-1 rounded-lg bg-(--muted) px-3 py-2 text-xs leading-5 text-(--muted-foreground)">
+                        <div>Excel 支持编码或名称匹配类别/科目；导出文件可直接修改后回导。计算列（残值、剩余可提额、剩余月数、首月试算）只读展示。</div>
+                        <div>{ytdHint}</div>
+                    </div>
                     {importResult && (
-                        <div className="rounded border border-slate-200 p-2 text-xs">
-                            新增/变更 {importResult.added} · 相同 {importResult.unchanged} · 冲突 {importResult.conflicted} · 待补 {importResult.incomplete} · 异常 {importResult.errors.length}
-                            {importResult.rows.some((r) => r.action !== "相同" && r.action !== "新增") && (
-                                <div className="mt-1 space-y-0.5 text-slate-600">
+                        <Alert
+                            type={importResult.errors.length > 0 || importResult.conflicted > 0 ? "warning" : "info"}
+                            showIcon
+                            title={`导入预检：新增/变更 ${importResult.added} · 相同 ${importResult.unchanged} · 冲突 ${importResult.conflicted} · 待补 ${importResult.incomplete} · 异常 ${importResult.errors.length}`}
+                            description={importResult.rows.some((r) => r.action !== "相同" && r.action !== "新增") ? (
+                                <div className="space-y-0.5">
                                     {importResult.rows.filter((r) => r.action !== "相同" && r.action !== "新增").slice(0, 10).map((r) => (
                                         <div key={`${r.row}-${r.code}`}>第 {r.row} 行 {r.code}：{r.action}{r.message ? `（${r.message}）` : ""}</div>
                                     ))}
                                 </div>
-                            )}
+                            ) : undefined}
+                        />
+                    )}
+                    <Table
+                        selectable={!readOnly && cards.length > 0}
+                        selectedRowKeys={selectedRowKeys}
+                        onSelectedRowsChange={setSelectedRowKeys}
+                        cols={cardCols}
+                        rows={cards.map((c, i) => ({ ...c, __rowKey: String(i) }))}
+                        empty="尚未录入期初卡片，可手工录卡或导入 Excel 明细"
+                    />
+                    {!readOnly && (
+                        <Collapse
+                            size="small"
+                            items={[{
+                                key: "paste",
+                                label: "粘贴逗号分隔明细预检（可选）",
+                                children: (
+                                    <div className="space-y-2">
+                                        <p className="text-xs leading-5 text-(--muted-foreground)">每行一张卡片，按顺序填写：资产编号,名称,类别编码或名称,开始使用日期,原值,期初累计,总月数,残值率,已提月数,折旧对应科目编码或名称[,当年已提]</p>
+                                        <Input.TextArea rows={3} value={importText} onChange={(e) => setImportText(e.target.value)}
+                                            placeholder="资产编号,名称,类别编码或名称,开始使用日期,原值,期初累计,总月数,残值率,已提月数,折旧对应科目" />
+                                        <div className="flex justify-end">
+                                            <Btn onClick={() => void runTextImportPreview()} disabled={!has("assets.import") || !importText.trim() || busy}>解析粘贴内容</Btn>
+                                        </div>
+                                    </div>
+                                ),
+                            }]}
+                        />
+                    )}
+                    {!readOnly && (
+                        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-(--border) pt-3">
+                            <Btn disabled={busy} onClick={() => void saveDraft(false)}>保存草稿</Btn>
+                            <Btn variant="primary" disabled={busy} onClick={() => void saveDraft()}>保存并进入核对</Btn>
                         </div>
                     )}
-                    <Table selectable selectedRowKeys={selectedRowKeys} onSelectedRowsChange={setSelectedRowKeys}
-                        cols={cardCols} rows={cards.map((c, i) => ({ ...c, __rowKey: String(i) }))} empty="尚未录入期初卡片" />
-                    {!readOnly && (
-                        <details className="rounded border border-slate-200 p-2 text-xs">
-                            <summary className="cursor-pointer text-slate-600">可选：粘贴逗号分隔明细预检（资产编号,名称,类别编码或名称,开始使用日期,原值,期初累计,总月数,残值率,已提月数,折旧对应科目编码或名称）</summary>
-                            <textarea value={importText} onChange={(e) => setImportText(e.target.value)} rows={3}
-                                className="mt-2 w-full rounded border border-slate-300 p-2 text-xs" />
-                            <Btn className="mt-2" onClick={() => void runTextImportPreview()} disabled={!has("assets.import") || !importText.trim() || busy}>解析粘贴内容</Btn>
-                        </details>
-                    )}
-                    {!readOnly && (
-                        <ToolRow right={<div className="flex gap-2"><Btn disabled={busy} onClick={() => void saveDraft(false)}>保存草稿</Btn><Btn variant="primary" disabled={busy} onClick={() => void saveDraft()}>保存并进入核对</Btn></div>} />
+                    {editing && (
+                        <OpeningCardEditor
+                            key={editing.index ?? "new"}
+                            card={editing.index == null ? emptyOpeningCard() : cards[editing.index] ?? emptyOpeningCard()}
+                            isNew={editing.index == null}
+                            categories={categories}
+                            accounts={accounts}
+                            assistItems={assistItems}
+                            readOnly={readOnly}
+                            startDateMax={startDateMax}
+                            ytdHint={ytdHint}
+                            onClose={() => setEditing(null)}
+                            onSave={applyEditorCard}
+                        />
                     )}
                 </div>
             )}
             {step === 2 && (
                 <div className="space-y-3">
-                    <ToolRow left={<div className="flex gap-2">
+                    <ToolRow left={<div className="flex flex-wrap gap-2">
                         <Btn onClick={() => void runValidate()} disabled={busy || dirty || !batchId}>逐项核对与首月试算</Btn>
                         <Btn onClick={() => void runGlPreview()} disabled={busy || dirty || !batchId || !preview?.canWriteGl || readOnly}>生成科目期初建议</Btn>
-                    </div>} right={readOnly ? <span className="self-center text-xs text-emerald-700">{confirmed ? "已确认启用 · 只读核对，如需修改请撤销启用" : "当前没有资产期初配置权限"}</span> : null} />
+                    </div>} right={readOnly ? <span className="self-center text-xs text-(--success)">{confirmed ? "已确认启用 · 只读核对，如需修改请撤销启用" : "当前没有资产期初配置权限"}</span> : null} />
                     <Table cols={cols} rows={(validate?.lines ?? preview?.lines ?? []) as unknown as Row[]} empty="暂无核对明细" />
-                    {cards.some((c) => c.method === 2) && <div className="text-xs text-amber-800">工作量法待月末录入实际工作量后计算，未计入首月预计金额。</div>}
+                    {cards.some((c) => Number(c.method) === 2) && (
+                        <Alert type="info" showIcon title="工作量法待月末录入实际工作量后计算，未计入首月预计金额。" />
+                    )}
                     {validate && (
-                        <div className={`rounded border p-3 text-sm ${validate.ready ? "border-emerald-300 bg-emerald-50" : "border-red-300 bg-red-50"}`}>
-                            核对结论：{validate.ready ? "通过" : "未通过"} · 差额 {fmtAmount(validate.differenceTotal)} ·
-                            全账套试算 借 {fmtAmount(validate.trialDebit)} / 贷 {fmtAmount(validate.trialCredit)} ·
-                            首月预计折旧 {fmtAmount(validate.firstMonthCharge)}
-                            {validate.rowErrors.map((e, i) => <div key={i} className="mt-1">· 第 {e.row} 行 {e.column}：{e.message}</div>)}
-                        </div>
+                        <section className={`rounded-xl border p-4 ${validate.ready ? "border-(--success-border) bg-(--success-soft)" : "border-(--danger-border) bg-(--tone-red-soft)"}`}>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="text-sm font-semibold text-(--foreground)">核对结论</h3>
+                                <Tag color={validate.ready ? "success" : "error"}>{validate.ready ? "通过 · 可启用" : "未通过 · 需处理"}</Tag>
+                            </div>
+                            <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+                                <SummaryItem label="差额合计" value={fmtAmount(validate.differenceTotal, true)} />
+                                <SummaryItem label="全账套试算" value={`借 ${fmtAmount(validate.trialDebit, true)} / 贷 ${fmtAmount(validate.trialCredit, true)}`} />
+                                <SummaryItem label="首月预计折旧" value={fmtAmount(validate.firstMonthCharge, true)} />
+                            </dl>
+                            {validate.rowErrors.length > 0 && (
+                                <ul className="mt-3 space-y-1 border-t border-(--border) pt-2 text-xs text-(--danger)">
+                                    {validate.rowErrors.map((e, i) => <li key={i}>第 {e.row} 行 {e.column}：{e.message}</li>)}
+                                </ul>
+                            )}
+                        </section>
                     )}
                     {glPreview && (
-                        <div className="space-y-2">
+                        <section className="space-y-3 rounded-xl border border-(--border) p-4">
+                            <header className="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                    <h3 className="text-sm font-semibold text-(--foreground)">科目期初建议</h3>
+                                    <p className="mt-1 text-xs leading-5 text-(--muted-foreground)">仅预览，不写入总账；确认后才写入空白科目期初，不生成凭证，也不启用资产。</p>
+                                </div>
+                                <span className="text-xs text-(--muted-foreground)">全账套试算：借 {fmtAmount(glPreview.trialDebit, true)} / 贷 {fmtAmount(glPreview.trialCredit, true)}（差额 {fmtAmount(glPreview.trialDifference, true)}）</span>
+                            </header>
                             <Table cols={[
                                 { title: "目标科目", key: "label", render: (r: Row) => proposalLabel(r as unknown as FaV2GlProposalDto) },
-                                { title: "现有余额", key: "current", align: "right", render: (r: Row) => fmtAmount(Number(r.currentAmount ?? 0)) },
-                                { title: "目标余额", key: "target", align: "right", render: (r: Row) => fmtAmount(Number(r.targetAmount ?? 0)) },
-                                { title: "动作", key: "action", render: (r: Row) => String(r.action ?? "") },
+                                { title: "现有余额", key: "current", align: "right", render: (r: Row) => fmtAmount(Number(r.currentAmount ?? 0), true) },
+                                { title: "目标余额", key: "target", align: "right", render: (r: Row) => fmtAmount(Number(r.targetAmount ?? 0), true) },
+                                { title: "动作", key: "action", width: "140px", render: (r: Row) => {
+                                    const action = String(r.action ?? "")
+                                    return <Tag color={action === "可写入" ? "success" : action === "已一致" ? "default" : "error"}>{action}</Tag>
+                                } },
                             ]} rows={glPreview.proposals as unknown as Row[]} empty="无可建议写入的空白科目" />
-                            <div className="flex gap-2">
+                            <div className="flex justify-end">
                                 <Btn variant="primary" disabled={busy || !has("accounts.edit") || dirty || readOnly || !glPreview.proposals.length || glPreview.proposals.some((p) => p.action !== "可写入") || glPreview.trialDifference !== 0}
                                     onClick={() => void runGlApply()}>确认写入科目期初</Btn>
-                                <span className="self-center text-xs text-slate-500">全账套试算：借 {fmtAmount(glPreview.trialDebit)} / 贷 {fmtAmount(glPreview.trialCredit)}（差额 {fmtAmount(glPreview.trialDifference)}）</span>
                             </div>
-                        </div>
+                        </section>
                     )}
                 </div>
             )}
             {(step === 3 || (step === 2 && !readOnly)) && (
-                <div className="space-y-3">
+                <div className="mt-4 space-y-3 border-t border-(--border) pt-4">
                     {noAssets ? (
-                        <div className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                            <div className="font-medium">无期初资产启用</div>
-                            <div className="mt-1 text-xs">将检查总账相关资产科目（固定资产、累计折旧、无形资产、累计摊销、长期待摊、减值准备）余额及在账卡片；任一非零会被拒绝。首月购入走日常新增。</div>
-                            {cards.length > 0 && <div className="mt-2 text-xs font-medium text-red-700">当前草稿仍有 {cards.length} 张卡片，不能按无期初资产启用。</div>}
-                            <div className="mt-2">
-                                <CheckBox label="我已核对总账与资产卡片，确认无期初资产" checked={noAssetsConfirmed} onChange={setNoAssetsConfirmed} />
-                            </div>
-                        </div>
+                        <Alert
+                            type="warning"
+                            showIcon
+                            title="无期初资产启用"
+                            description={
+                                <div className="space-y-2 text-[13px] leading-5">
+                                    <p>将检查总账相关资产科目（固定资产、累计折旧、无形资产、累计摊销、长期待摊、减值准备）余额及在账卡片；任一非零会被拒绝。首月购入走日常新增。</p>
+                                    {cards.length > 0 && <p className="font-medium text-(--danger)">当前草稿仍有 {cards.length} 张卡片，不能按无期初资产启用。</p>}
+                                    <CheckBox label="我已核对总账与资产卡片，确认无期初资产" checked={readOnly || noAssetsConfirmed}
+                                        onChange={readOnly ? undefined : setNoAssetsConfirmed} />
+                                </div>
+                            }
+                        />
                     ) : (
-                        <p className="mt-3 text-xs text-slate-600">启用后锁定期初数据。</p>
+                        <p className="text-xs text-(--muted-foreground)">启用后锁定期初数据，确认前请确保逐项核对已通过。</p>
                     )}
-                    <ToolRow left={<div className="flex gap-2">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
                         {!readOnly && !batchId && <Btn disabled={busy} onClick={() => void saveDraft()}>保存草稿</Btn>}
-                    </div>} right={<div className="flex gap-2">
-                        {!readOnly && <Btn variant="primary" disabled={busy || dirty || !batchId || (noAssets ? !noAssetsConfirmed || cards.length > 0 : !validate?.ready)}
-                            onClick={() => void activate()}>确认启用</Btn>}
-                    </div>} />
+                        {!readOnly && (
+                            <Btn variant="primary" disabled={busy || dirty || !batchId || (noAssets ? !noAssetsConfirmed || cards.length > 0 : !validate?.ready)}
+                                onClick={() => void activate()}>确认启用</Btn>
+                        )}
+                    </div>
                 </div>
             )}
         </Page>
@@ -1283,14 +1548,23 @@ export function AssetDocuments() {
             <StateBar loading={state.loading || busy} error={state.error} />
             {toast.node}
             {state.error && <div className="mb-3"><Btn onClick={state.retry}>重试</Btn></div>}
-            <div className="mb-4 flex flex-wrap items-end gap-2 rounded border border-slate-200 p-3 text-xs">
-                <label>类型<select className="ml-1 border p-1" value={kind} onChange={(e) => setKind(e.target.value)}>
-                    <option value="2">购入</option><option value="3">调拨</option><option value="4">价值调整</option>
-                    <option value="5">估计变更</option><option value="8">处置</option><option value="11">更正</option>
-                </select></label>
-                <label>卡片ID<input className="ml-1 w-64 border p-1" value={assetId} onChange={(e) => setAssetId(e.target.value)} placeholder="资产卡片 ID" /></label>
-                <label>原值差额<input className="ml-1 w-28 border p-1 text-right" type="number" value={costDelta} onChange={(e) => setCostDelta(e.target.value)} /></label>
-                <label>原因<input className="ml-1 w-48 border p-1" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+            <div className="mb-4 flex flex-wrap items-center gap-3 rounded border border-slate-200 p-3 text-xs">
+                <label className="flex items-center gap-1">类型
+                    <Select className="w-32" value={kind} onChange={setKind} options={[
+                        { value: "2", label: "购入" }, { value: "3", label: "调拨" }, { value: "4", label: "价值调整" },
+                        { value: "5", label: "估计变更" }, { value: "8", label: "处置" }, { value: "11", label: "更正" },
+                    ]} />
+                </label>
+                <label className="flex items-center gap-1">卡片ID
+                    <Input className="w-64" value={assetId} onChange={(e) => setAssetId(e.target.value)} placeholder="资产卡片 ID" />
+                </label>
+                <label className="flex items-center gap-1">原值差额
+                    <InputNumber className="w-32" value={costDelta === "" ? null : Number(costDelta)}
+                        onChange={(v) => setCostDelta(v == null ? "" : String(v))} />
+                </label>
+                <label className="flex items-center gap-1">原因
+                    <Input className="w-48" value={reason} onChange={(e) => setReason(e.target.value)} />
+                </label>
                 <Btn variant="primary" disabled={busy} onClick={() => void create()}>发起单据</Btn>
             </div>
             <Table cols={[
@@ -1593,10 +1867,16 @@ export function AssetInventory() {
             <StateBar loading={list.loading || busy} error={list.error} />
             {toast.node}
             {list.error && <div className="mb-3"><Btn onClick={list.retry}>重试</Btn></div>}
-            <div className="mb-4 flex flex-wrap items-end gap-2 rounded border border-slate-200 p-3 text-xs">
-                <label>盘点单标题<input className="ml-1 w-52 border p-1" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="如：年度固定资产盘点" /></label>
-                <label>部门筛选<input className="ml-1 w-32 border p-1" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} /></label>
-                <label>地点筛选<input className="ml-1 w-32 border p-1" value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} /></label>
+            <div className="mb-4 flex flex-wrap items-center gap-3 rounded border border-slate-200 p-3 text-xs">
+                <label className="flex items-center gap-1">盘点单标题
+                    <Input className="w-52" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="如：年度固定资产盘点" />
+                </label>
+                <label className="flex items-center gap-1">部门筛选
+                    <Input className="w-32" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} />
+                </label>
+                <label className="flex items-center gap-1">地点筛选
+                    <Input className="w-32" value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} />
+                </label>
                 <Btn variant="primary" disabled={busy} onClick={() => void createInventory()}>新建盘点并冻结清单</Btn>
                 <span className="self-center text-slate-500">期间 {periodKey}，冻结后卡片版本变化将要求复盘</span>
             </div>
@@ -1622,10 +1902,16 @@ export function AssetInventory() {
                         {editing && <Btn variant="primary" disabled={busy} onClick={() => void completeInventory()}>完成盘点</Btn>}
                     </div>
                     {editing && (
-                        <div className="flex flex-wrap items-end gap-2 rounded border border-slate-200 p-3 text-xs">
-                            <label>盘盈名称<input className="ml-1 w-40 border p-1" value={gainName} onChange={(e) => setGainName(e.target.value)} /></label>
-                            <label>资产编号<input className="ml-1 w-32 border p-1" value={gainCode} onChange={(e) => setGainCode(e.target.value)} /></label>
-                            <label>地点<input className="ml-1 w-28 border p-1" value={gainLocation} onChange={(e) => setGainLocation(e.target.value)} /></label>
+                        <div className="flex flex-wrap items-center gap-3 rounded border border-slate-200 p-3 text-xs">
+                            <label className="flex items-center gap-1">盘盈名称
+                                <Input className="w-40" value={gainName} onChange={(e) => setGainName(e.target.value)} />
+                            </label>
+                            <label className="flex items-center gap-1">资产编号
+                                <Input className="w-32" value={gainCode} onChange={(e) => setGainCode(e.target.value)} />
+                            </label>
+                            <label className="flex items-center gap-1">地点
+                                <Input className="w-28" value={gainLocation} onChange={(e) => setGainLocation(e.target.value)} />
+                            </label>
                             <Btn disabled={busy} onClick={() => void addGainLine()}>登记盘盈候选</Btn>
                             <span className="self-center text-slate-500">盘盈候选不自动建卡，需经复核后在建卡处理中补充估值依据</span>
                         </div>
@@ -1641,17 +1927,18 @@ export function AssetInventory() {
                             const draft = physicalDraft(line)
                             return (
                                 <div className="flex flex-col gap-1">
-                                    <select className="border p-1 text-xs" disabled={!editing || line.processed} value={draft.result}
-                                        onChange={(e) => setPhysical((p) => ({ ...p, [line.id]: { ...draft, result: e.target.value } }))}>
-                                        <option value="2">正常</option>
-                                        <option value="3">盘亏</option>
-                                        {!line.assetId && <option value="4">盘盈</option>}
-                                    </select>
-                                    <input className="w-28 border p-1 text-xs" placeholder="实盘地点" disabled={!editing || line.processed} value={draft.actualLocation}
+                                    <Select size="small" className="w-28" disabled={!editing || line.processed} value={draft.result}
+                                        onChange={(v) => setPhysical((p) => ({ ...p, [line.id]: { ...draft, result: v } }))}
+                                        options={[
+                                            { value: "2", label: "正常" },
+                                            { value: "3", label: "盘亏" },
+                                            ...(!line.assetId ? [{ value: "4", label: "盘盈" }] : []),
+                                        ]} />
+                                    <Input size="small" className="w-28" placeholder="实盘地点" disabled={!editing || line.processed} value={draft.actualLocation}
                                         onChange={(e) => setPhysical((p) => ({ ...p, [line.id]: { ...draft, actualLocation: e.target.value } }))} />
-                                    <input className="w-24 border p-1 text-xs" placeholder="使用人" disabled={!editing || line.processed} value={draft.actualOccupant}
+                                    <Input size="small" className="w-24" placeholder="使用人" disabled={!editing || line.processed} value={draft.actualOccupant}
                                         onChange={(e) => setPhysical((p) => ({ ...p, [line.id]: { ...draft, actualOccupant: e.target.value } }))} />
-                                    <input className="w-32 border p-1 text-xs" placeholder="备注" disabled={!editing || line.processed} value={draft.note}
+                                    <Input size="small" className="w-32" placeholder="备注" disabled={!editing || line.processed} value={draft.note}
                                         onChange={(e) => setPhysical((p) => ({ ...p, [line.id]: { ...draft, note: e.target.value } }))} />
                                     <Btn variant="link" disabled={busy || !editing || line.processed} onClick={() => void savePhysical(line)}>保存实盘</Btn>
                                 </div>
@@ -1667,13 +1954,14 @@ export function AssetInventory() {
                                         {line.decision != null ? ` · 复核：${line.decision === 2 ? "确认" : line.decision === 3 ? "驳回" : line.decision === 4 ? "要求复盘" : "待复核"}` : " · 未复核"}</span>
                                     {editing && !line.processed && (
                                         <>
-                                            <select className="border p-1 text-xs" value={reviewDraft.decision}
-                                                onChange={(e) => setReview((p) => ({ ...p, [line.id]: { ...reviewDraft, decision: e.target.value } }))}>
-                                                <option value="2">确认</option>
-                                                <option value="3">驳回</option>
-                                                <option value="4">要求复盘</option>
-                                            </select>
-                                            <input className="w-28 border p-1 text-xs" placeholder="复核理由" value={reviewDraft.reason}
+                                            <Select size="small" className="w-28" value={reviewDraft.decision}
+                                                onChange={(v) => setReview((p) => ({ ...p, [line.id]: { ...reviewDraft, decision: v } }))}
+                                                options={[
+                                                    { value: "2", label: "确认" },
+                                                    { value: "3", label: "驳回" },
+                                                    { value: "4", label: "要求复盘" },
+                                                ]} />
+                                            <Input size="small" className="w-28" placeholder="复核理由" value={reviewDraft.reason}
                                                 onChange={(e) => setReview((p) => ({ ...p, [line.id]: { ...reviewDraft, reason: e.target.value } }))} />
                                             <Btn variant="link" disabled={busy} onClick={() => void submitReview(line)}>提交复核</Btn>
                                         </>
@@ -1687,13 +1975,17 @@ export function AssetInventory() {
                             const defaultMode = line.assetId ? (line.result === 3 ? "loss" : "confirm") : "gain"
                             return (
                                 <div className="flex flex-col gap-1">
-                                    <select className="border p-1 text-xs" value={handling[line.id] ?? defaultMode}
-                                        onChange={(e) => setHandling((p) => ({ ...p, [line.id]: e.target.value }))}>
-                                        <option value="confirm">确认核实</option>
-                                        {line.assetId && <option value="transfer">错位调拨</option>}
-                                        {line.assetId && <option value="loss">盘亏处置</option>}
-                                        {!line.assetId && <option value="gain">盘盈建卡</option>}
-                                    </select>
+                                    <Select size="small" className="w-28" value={handling[line.id] ?? defaultMode}
+                                        onChange={(v) => setHandling((p) => ({ ...p, [line.id]: v }))}
+                                        options={[
+                                            { value: "confirm", label: "确认核实" },
+                                            ...(line.assetId ? [
+                                                { value: "transfer", label: "错位调拨" },
+                                                { value: "loss", label: "盘亏处置" },
+                                            ] : [
+                                                { value: "gain", label: "盘盈建卡" },
+                                            ]),
+                                        ]} />
                                     <Btn variant="link" disabled={busy} onClick={() => void resolveLine(line)}>执行处理</Btn>
                                 </div>
                             )
@@ -1748,19 +2040,24 @@ export function AssetReports() {
         <Page header={<div className="flex items-center justify-between"><span className="font-semibold">资产报表</span><PeriodStepper {...stepper} /></div>}>
             <StateBar loading={state.loading} error={state.error} />
             {state.error && <div className="mb-3"><Btn onClick={state.retry}>重试</Btn></div>}
-            <div className="mb-4 flex flex-wrap gap-2">
-                {reportKinds.map((k) => (
-                    <button key={k.value} onClick={() => setKind(k.value)}
-                        className={`rounded border px-3 py-1 text-sm ${kind === k.value ? "border-(--brand) bg-(--brand) text-white" : "border-slate-200"}`}>
-                        {k.label}
-                    </button>
-                ))}
+            <div className="mb-4">
+                <Segmented value={kind} onChange={(v) => setKind(String(v))} options={reportKinds} />
             </div>
-            <div className="mb-4 flex flex-wrap items-end gap-2 rounded border border-slate-200 p-3 text-xs">
-                <label>起始期间<input className="ml-1 w-24 border p-1" value={fromInput} onChange={(e) => setFromInput(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="yyyyMM" /></label>
-                <label>结束期间<input className="ml-1 w-24 border p-1" value={toInput} onChange={(e) => setToInput(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="yyyyMM" /></label>
-                <label>部门<input className="ml-1 w-28 border p-1" value={deptInput} onChange={(e) => setDeptInput(e.target.value)} /></label>
-                <label>费用科目ID<input className="ml-1 w-64 border p-1" value={accountInput} onChange={(e) => setAccountInput(e.target.value)} /></label>
+            <div className="mb-4 flex flex-wrap items-center gap-3 rounded border border-slate-200 p-3 text-xs">
+                <label className="flex items-center gap-1">起始期间
+                    <Input className="w-28" value={fromInput} maxLength={6} placeholder="yyyyMM"
+                        onChange={(e) => setFromInput(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+                </label>
+                <label className="flex items-center gap-1">结束期间
+                    <Input className="w-28" value={toInput} maxLength={6} placeholder="yyyyMM"
+                        onChange={(e) => setToInput(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+                </label>
+                <label className="flex items-center gap-1">部门
+                    <Input className="w-32" value={deptInput} onChange={(e) => setDeptInput(e.target.value)} />
+                </label>
+                <label className="flex items-center gap-1">费用科目ID
+                    <Input className="w-64" value={accountInput} onChange={(e) => setAccountInput(e.target.value)} />
+                </label>
                 <Btn variant="primary" disabled={!fromInput || !toInput} onClick={() => setQuery({
                     from: Number(fromInput), to: Number(toInput),
                     dept: deptInput.trim(), accountId: accountInput.trim(),

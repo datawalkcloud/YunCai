@@ -8,6 +8,9 @@ Name | Type
 ------------ | -------------
 `date` | string
 `voucherNo` | string
+`voucherId` | string
+`accountCode` | string
+`accountName` | string
 `summary` | string
 `contraAccount` | string
 `income` | number
@@ -22,6 +25,9 @@ import type { CashJournalRowDto } from ''
 const example = {
   "date": null,
   "voucherNo": null,
+  "voucherId": null,
+  "accountCode": null,
+  "accountName": null,
   "summary": null,
   "contraAccount": null,
   "income": null,

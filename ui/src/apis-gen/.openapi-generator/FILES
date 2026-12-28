@@ -1,4 +1,3 @@
-.openapi-generator-ignore
 apis/AccountSetCopyApi.ts
 apis/AccountSetPeriodApi.ts
 apis/AccountSetsApi.ts
@@ -8,6 +7,7 @@ apis/AdminInsightsApi.ts
 apis/AdminTicketsApi.ts
 apis/AnnouncementsApi.ts
 apis/ArchivesApi.ts
+apis/AssetCardAttachmentsApi.ts
 apis/AssistCategoriesApi.ts
 apis/AssistItemsApi.ts
 apis/AuditApi.ts
@@ -82,6 +82,8 @@ docs/ArchiveIdsRequest.md
 docs/ArchiveItemDto.md
 docs/ArchiveUsageDto.md
 docs/ArchivesApi.md
+docs/AssetCardAttachmentDto.md
+docs/AssetCardAttachmentsApi.md
 docs/AssetChangeLedgerRowDto.md
 docs/AssetInventoryDto.md
 docs/AssetInventoryLineDto.md
@@ -159,6 +161,7 @@ docs/CashFlowSupplementDto.md
 docs/CashFlowSupplementLineDto.md
 docs/CashFlowWorkpaperDto.md
 docs/CashFlowWorkpaperRowDto.md
+docs/CashJournalAccountDto.md
 docs/CashJournalDto.md
 docs/CashJournalRowDto.md
 docs/ChangeBillStatusRequest.md
@@ -239,6 +242,8 @@ docs/ExpensesApi.md
 docs/ExploreRequest.md
 docs/ExportVouchersRequest.md
 docs/FaV2AccountMapping.md
+docs/FaV2AcquireAssetRequest.md
+docs/FaV2AcquiredAssetDto.md
 docs/FaV2BalanceLineDto.md
 docs/FaV2CardDto.md
 docs/FaV2CardListDto.md
@@ -308,6 +313,7 @@ docs/FixedAssetChangeDto.md
 docs/FixedAssetChangeOrderDto.md
 docs/FixedAssetCheckRowDto.md
 docs/FixedAssetDto.md
+docs/FixedAssetExpenseAllocationDto.md
 docs/FixedAssetImportFailureDto.md
 docs/FixedAssetImportResultDto.md
 docs/FixedAssetSummaryRowDto.md
@@ -482,6 +488,7 @@ docs/SaveEmployeeInsuranceRequest.md
 docs/SaveEmployeeRequest.md
 docs/SaveExpenseBillRequest.md
 docs/SaveFixedAssetCategoryRequest.md
+docs/SaveFixedAssetExpenseAllocationRequest.md
 docs/SaveFixedAssetRequest.md
 docs/SaveFixedAssetVoucherSettingRequest.md
 docs/SaveInsuranceRequest.md
@@ -651,6 +658,7 @@ models/ArchiveCategoryDto.ts
 models/ArchiveIdsRequest.ts
 models/ArchiveItemDto.ts
 models/ArchiveUsageDto.ts
+models/AssetCardAttachmentDto.ts
 models/AssetChangeLedgerRowDto.ts
 models/AssetInventoryDto.ts
 models/AssetInventoryLineDto.ts
@@ -721,6 +729,7 @@ models/CashFlowSupplementDto.ts
 models/CashFlowSupplementLineDto.ts
 models/CashFlowWorkpaperDto.ts
 models/CashFlowWorkpaperRowDto.ts
+models/CashJournalAccountDto.ts
 models/CashJournalDto.ts
 models/CashJournalRowDto.ts
 models/ChangeBillStatusRequest.ts
@@ -794,6 +803,8 @@ models/ExpenseVoucherResultDto.ts
 models/ExploreRequest.ts
 models/ExportVouchersRequest.ts
 models/FaV2AccountMapping.ts
+models/FaV2AcquireAssetRequest.ts
+models/FaV2AcquiredAssetDto.ts
 models/FaV2BalanceLineDto.ts
 models/FaV2CardDto.ts
 models/FaV2CardListDto.ts
@@ -863,6 +874,7 @@ models/FixedAssetChangeDto.ts
 models/FixedAssetChangeOrderDto.ts
 models/FixedAssetCheckRowDto.ts
 models/FixedAssetDto.ts
+models/FixedAssetExpenseAllocationDto.ts
 models/FixedAssetImportFailureDto.ts
 models/FixedAssetImportResultDto.ts
 models/FixedAssetSummaryRowDto.ts
@@ -1023,6 +1035,7 @@ models/SaveEmployeeInsuranceRequest.ts
 models/SaveEmployeeRequest.ts
 models/SaveExpenseBillRequest.ts
 models/SaveFixedAssetCategoryRequest.ts
+models/SaveFixedAssetExpenseAllocationRequest.ts
 models/SaveFixedAssetRequest.ts
 models/SaveFixedAssetVoucherSettingRequest.ts
 models/SaveInsuranceRequest.ts

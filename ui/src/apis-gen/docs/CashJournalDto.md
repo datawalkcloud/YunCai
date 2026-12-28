@@ -9,7 +9,12 @@ Name | Type
 `startDate` | string
 `endDate` | string
 `periodText` | string
+`accountId` | string
 `openingBalance` | number
+`totalIncome` | number
+`totalExpense` | number
+`closingBalance` | number
+`accounts` | [Array&lt;CashJournalAccountDto&gt;](CashJournalAccountDto.md)
 `rows` | [Array&lt;CashJournalRowDto&gt;](CashJournalRowDto.md)
 
 ## Example
@@ -22,7 +27,12 @@ const example = {
   "startDate": null,
   "endDate": null,
   "periodText": null,
+  "accountId": null,
   "openingBalance": null,
+  "totalIncome": null,
+  "totalExpense": null,
+  "closingBalance": null,
+  "accounts": null,
   "rows": null,
 } satisfies CashJournalDto
 

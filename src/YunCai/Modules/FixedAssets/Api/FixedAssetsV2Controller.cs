@@ -27,6 +27,7 @@ namespace YunCai.Modules.FixedAssets.Api
         private readonly AssetV2PeriodService _periods;
         private readonly AssetV2InventoryService _inventories;
         private readonly AssetV2ReportService _reports;
+        private readonly AssetV2AcquisitionService _acquisitions;
         private readonly IAssetV2Store _store;
         private readonly IAccountSetMemberRepository _members;
 
@@ -36,6 +37,7 @@ namespace YunCai.Modules.FixedAssets.Api
             AssetV2PeriodService periods,
             AssetV2InventoryService inventories,
             AssetV2ReportService reports,
+            AssetV2AcquisitionService acquisitions,
             IAssetV2Store store,
             IAccountSetMemberRepository members)
         {
@@ -44,6 +46,7 @@ namespace YunCai.Modules.FixedAssets.Api
             _periods = periods;
             _inventories = inventories;
             _reports = reports;
+            _acquisitions = acquisitions;
             _store = store;
             _members = members;
         }
@@ -82,6 +85,17 @@ namespace YunCai.Modules.FixedAssets.Api
         [ProducesResponseType(typeof(FaV2CardDto), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetCard(Guid accountSetId, Guid cardId, [FromQuery] int period, CancellationToken ct)
             => await ExecuteAsync(() => _periods.GetCardAsync(accountSetId, cardId, period, ct));
+
+        /// <summary>日常新增（购入建卡）：单事务原子建卡 + 已生效购入单据 + 需制证流水。幂等经 Idempotency-Key。</summary>
+        [HttpPost("cards")]
+        [RequirePermission("assets.edit")]
+        [ProducesResponseType(typeof(FaV2AcquiredAssetDto), StatusCodes.Status200OK)]
+        public async Task<IActionResult> AcquireCard(Guid accountSetId, [FromBody] FaV2AcquireAssetRequest request, CancellationToken ct)
+        {
+            var denied = await DemandAllAsync(accountSetId, ct, "assets.edit", "accounts.view");
+            if (denied is not null) return denied;
+            return await ExecuteAsync(() => _acquisitions.AcquireAsync(accountSetId, request, ActorId, IdempotencyKey, ct));
+        }
 
         // —— 期初向导 ——
 

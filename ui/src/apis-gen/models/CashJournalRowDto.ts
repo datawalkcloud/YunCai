@@ -36,6 +36,24 @@ export interface CashJournalRowDto {
      * @type {string}
      * @memberof CashJournalRowDto
      */
+    voucherId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof CashJournalRowDto
+     */
+    accountCode?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CashJournalRowDto
+     */
+    accountName?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CashJournalRowDto
+     */
     summary?: string;
     /**
      * 
@@ -76,6 +94,9 @@ export function CashJournalRowDtoFromJSONTyped(json: any, ignoreDiscriminator: b
         
         'date': json['date'] == null ? undefined : json['date'],
         'voucherNo': json['voucherNo'] == null ? undefined : json['voucherNo'],
+        'voucherId': json['voucherId'] == null ? undefined : json['voucherId'],
+        'accountCode': json['accountCode'] == null ? undefined : json['accountCode'],
+        'accountName': json['accountName'] == null ? undefined : json['accountName'],
         'summary': json['summary'] == null ? undefined : json['summary'],
         'contraAccount': json['contraAccount'] == null ? undefined : json['contraAccount'],
         'income': json['income'] == null ? undefined : json['income'],
@@ -96,6 +117,9 @@ export function CashJournalRowDtoToJSONTyped(value?: CashJournalRowDto | null, i
         
         'date': value['date'],
         'voucherNo': value['voucherNo'],
+        'voucherId': value['voucherId'],
+        'accountCode': value['accountCode'],
+        'accountName': value['accountName'],
         'summary': value['summary'],
         'contraAccount': value['contraAccount'],
         'income': value['income'],

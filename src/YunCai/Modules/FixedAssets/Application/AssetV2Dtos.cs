@@ -49,7 +49,7 @@ namespace YunCai.Modules.FixedAssets.Application
         decimal OriginValue,
         decimal Accumulated,
         decimal Impairment = 0m,
-        decimal YtdCharge = 0m,
+        decimal? YtdCharge = null,
         int UsedMonths = 0,
         decimal UsedQty = 0m,
         int? TotalMonths = null,

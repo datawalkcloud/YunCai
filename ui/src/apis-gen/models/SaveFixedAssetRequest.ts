@@ -13,6 +13,14 @@
  */
 
 import { mapValues } from '../runtime';
+import type { SaveFixedAssetExpenseAllocationRequest } from './SaveFixedAssetExpenseAllocationRequest';
+import {
+    SaveFixedAssetExpenseAllocationRequestFromJSON,
+    SaveFixedAssetExpenseAllocationRequestFromJSONTyped,
+    SaveFixedAssetExpenseAllocationRequestToJSON,
+    SaveFixedAssetExpenseAllocationRequestToJSONTyped,
+} from './SaveFixedAssetExpenseAllocationRequest';
+
 /**
  * 
  * @export
@@ -79,6 +87,48 @@ export interface SaveFixedAssetRequest {
      * @memberof SaveFixedAssetRequest
      */
     projectAssistItemId?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof SaveFixedAssetRequest
+     */
+    acquisitionMethod?: number | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveFixedAssetRequest
+     */
+    vendorAssistItemId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveFixedAssetRequest
+     */
+    remark?: string | null;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof SaveFixedAssetRequest
+     */
+    updateAcquisitionDetails?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof SaveFixedAssetRequest
+     */
+    chargeInCurrentPeriod?: boolean | null;
+    /**
+     * 
+     * @type {Array<string>}
+     * @memberof SaveFixedAssetRequest
+     */
+    deptAssistItemIds?: Array<string> | null;
+    /**
+     * 
+     * @type {Array<SaveFixedAssetExpenseAllocationRequest>}
+     * @memberof SaveFixedAssetRequest
+     */
+    expenseAllocations?: Array<SaveFixedAssetExpenseAllocationRequest> | null;
     /**
      * 
      * @type {Date}
@@ -156,6 +206,13 @@ export function SaveFixedAssetRequestFromJSONTyped(json: any, ignoreDiscriminato
         'occupant': json['occupant'] == null ? undefined : json['occupant'],
         'deptAssistItemId': json['deptAssistItemId'] == null ? undefined : json['deptAssistItemId'],
         'projectAssistItemId': json['projectAssistItemId'] == null ? undefined : json['projectAssistItemId'],
+        'acquisitionMethod': json['acquisitionMethod'] == null ? undefined : json['acquisitionMethod'],
+        'vendorAssistItemId': json['vendorAssistItemId'] == null ? undefined : json['vendorAssistItemId'],
+        'remark': json['remark'] == null ? undefined : json['remark'],
+        'updateAcquisitionDetails': json['updateAcquisitionDetails'] == null ? undefined : json['updateAcquisitionDetails'],
+        'chargeInCurrentPeriod': json['chargeInCurrentPeriod'] == null ? undefined : json['chargeInCurrentPeriod'],
+        'deptAssistItemIds': json['deptAssistItemIds'] == null ? undefined : json['deptAssistItemIds'],
+        'expenseAllocations': json['expenseAllocations'] == null ? undefined : ((json['expenseAllocations'] as Array<any>).map(SaveFixedAssetExpenseAllocationRequestFromJSON)),
         'startDate': json['startDate'] == null ? undefined : (new Date(json['startDate'])),
         'originValue': json['originValue'] == null ? undefined : json['originValue'],
         'initialAccumulatedDepreciation': json['initialAccumulatedDepreciation'] == null ? undefined : json['initialAccumulatedDepreciation'],
@@ -188,6 +245,13 @@ export function SaveFixedAssetRequestToJSONTyped(value?: SaveFixedAssetRequest |
         'occupant': value['occupant'],
         'deptAssistItemId': value['deptAssistItemId'],
         'projectAssistItemId': value['projectAssistItemId'],
+        'acquisitionMethod': value['acquisitionMethod'],
+        'vendorAssistItemId': value['vendorAssistItemId'],
+        'remark': value['remark'],
+        'updateAcquisitionDetails': value['updateAcquisitionDetails'],
+        'chargeInCurrentPeriod': value['chargeInCurrentPeriod'],
+        'deptAssistItemIds': value['deptAssistItemIds'],
+        'expenseAllocations': value['expenseAllocations'] == null ? undefined : ((value['expenseAllocations'] as Array<any>).map(SaveFixedAssetExpenseAllocationRequestToJSON)),
         'startDate': value['startDate'] == null ? value['startDate'] : value['startDate'].toISOString().substring(0,10),
         'originValue': value['originValue'],
         'initialAccumulatedDepreciation': value['initialAccumulatedDepreciation'],

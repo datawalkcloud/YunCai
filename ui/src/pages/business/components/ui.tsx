@@ -225,16 +225,16 @@ export function PeriodStepper({
     return (
         // 期间名称用 span 展示（不是按钮），避免被当成可点击动作；两侧箭头才是按钮
         <span className="inline-flex items-center overflow-hidden rounded-md border border-(--brand)">
-            <button
-                type="button"
+            <Button
+                type="text"
+                shape="square"
                 aria-label="上一期"
-                style={{ height: h, width: h }}
-                className="flex items-center justify-center bg-(--brand-fill) text-white disabled:cursor-not-allowed disabled:text-white/45"
+                style={{ height: h, width: h, color: "#fff", background: "var(--brand-fill)" }}
+                className="!rounded-none !p-0 hover:!bg-(--brand-fill) disabled:!cursor-not-allowed disabled:!text-white/45"
                 disabled={!onPrev}
+                icon={<ChevronLeftIcon />}
                 onClick={onPrev}
-            >
-                <ChevronLeftIcon />
-            </button>
+            />
             <span
                 style={{ height: h }}
                 className="relative inline-flex items-center bg-(--brand-fill) px-3 text-[13px] font-medium tabular-nums text-white"
@@ -277,16 +277,16 @@ export function PeriodStepper({
                     />
                 )}
             </span>
-            <button
-                type="button"
+            <Button
+                type="text"
+                shape="square"
                 aria-label="下一期"
-                style={{ height: h, width: h }}
-                className="flex items-center justify-center bg-(--brand-fill) text-white disabled:cursor-not-allowed disabled:text-white/45"
+                style={{ height: h, width: h, color: "#fff", background: "var(--brand-fill)" }}
+                className="!rounded-none !p-0 hover:!bg-(--brand-fill) disabled:!cursor-not-allowed disabled:!text-white/45"
                 disabled={!onNext}
+                icon={<ChevronRightIcon />}
                 onClick={onNext}
-            >
-                <ChevronRightIcon />
-            </button>
+            />
         </span>
     );
 }

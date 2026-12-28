@@ -9,6 +9,7 @@ export * from './AdminInsightsApi';
 export * from './AdminTicketsApi';
 export * from './AnnouncementsApi';
 export * from './ArchivesApi';
+export * from './AssetCardAttachmentsApi';
 export * from './AssistCategoriesApi';
 export * from './AssistItemsApi';
 export * from './AuditApi';

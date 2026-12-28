@@ -8,10 +8,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, matchPath, useLocation, useNavigate, useSearchParams } from "react-router";
 import { fromUrlId, setPath } from "@/accountSets/url-id";
-import { faV2Api } from "@/api/fixed-assets-v2";
+import { faV2Api, faV2IdempotencyKey } from "@/api/fixed-assets-v2";
 import { usePermissions } from "@/accountSets/PermissionsContext";
 import { AssetOpening, AssetWorkbench } from "./assets-v2";
-import { DatePicker, Dropdown, Form, Input, InputNumber, Table as AntTable, Select as AntSelect } from "antd";
+import { AssetCardEditor, type AssetCardFormValues } from "./components/AssetCardEditor";
+import { useAssetCardEditorData } from "./components/useAssetCardEditorData";
+import { Dropdown, Form, Input, InputNumber, Table as AntTable, Select as AntSelect } from "antd";
 import { ChevronDownIcon } from "tdesign-icons-react";
 import dayjs from "dayjs";
 
@@ -27,6 +29,7 @@ import {
     Dialog,
     EmptyTip,
     HintBox,
+    LinkAction,
     Page,
     Pager,
     PeriodStepper,
@@ -827,7 +830,13 @@ export function AssetManage() {
     const [initDialog, setInitDialog] = useState(false);
     const [showAdd, setShowAdd] = useState(false);
     const [addInitial, setAddInitial] = useState(false);
-    const [addForm] = Form.useForm();
+    const [addForm] = Form.useForm<AssetCardFormValues>();
+    const [addError, setAddError] = useState<string | null>(null);
+    const [cardFiles, setCardFiles] = useState<File[]>([]);
+    const [savedAttachments, setSavedAttachments] = useState<{ id: string; fileName: string }[]>([]);
+    const [savedCardId, setSavedCardId] = useState<string | null>(null);
+    const acquisitionKey = useRef("");
+    const editorData = useAssetCardEditorData(showAdd, accountSetId, token, period.period);
     const [toast, setToast] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     /** 显示所有信息：把部门、累计折旧、状态、清理日期等完整字段一并展开。 */
@@ -903,61 +912,195 @@ export function AssetManage() {
     const [workloadRow, setWorkloadRow] = useState<FixedAssetDto | null>(null);
     const [labelBusy, setLabelBusy] = useState(false);
 
-    const createAsset = async () => {
-        if (!token || !accountSetId || busy) {
-            return;
-        }
-        const v = await addForm.validateFields().catch(() => null);
-        if (!v) {
-            return;
-        }
+    function closeCardEditor() {
+        setShowAdd(false);
+        setAddInitial(false);
+        setEditingCard(null);
+        setCardFiles([]);
+        setSavedCardId(null);
+        setSavedAttachments([]);
+    }
+
+    function attachmentUrl(assetId: string) {
+        return `${assetBase(accountSetId)}/cards/${assetId}/attachments`;
+    }
+
+    async function attachmentRequest(assetId: string, suffix = "", init?: RequestInit) {
+        const response = await fetch(attachmentUrl(assetId) + suffix, {
+            ...init,
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) throw { response };
+        return response;
+    }
+
+    useEffect(() => {
+        const id = editingCard?.id;
+        if (!showAdd || !id || !accountSetId || !token) return;
+        const controller = new AbortController();
+        void fetch(`${assetBase(accountSetId)}/cards/${id}/attachments`, {
+            signal: controller.signal,
+            headers: { Authorization: `Bearer ${token}` },
+        }).then(async (response) => {
+            if (!response.ok) throw { response };
+            const attachments: { id: string; fileName: string }[] = await response.json();
+            if (!controller.signal.aborted) setSavedAttachments(attachments);
+        }).catch(async (error: unknown) => {
+            if (controller.signal.aborted) return;
+            const message = await apiErrorMessage(error, "加载资产附件失败");
+            if (!controller.signal.aborted) setAddError(message);
+        });
+        return () => controller.abort();
+    }, [showAdd, editingCard?.id, accountSetId, token]);
+
+    async function manageCardAttachment(id: string, remove = false) {
+        const assetId = savedCardId ?? editingCard?.id;
+        if (!assetId || !token || busy) return;
+        setAddError(null);
         setBusy(true);
         try {
+            const response = await attachmentRequest(assetId, `/${id}`, { method: remove ? "DELETE" : "GET" });
+            if (remove) {
+                setSavedAttachments((items) => items.filter((item) => item.id !== id));
+            } else {
+                const url = URL.createObjectURL(await response.blob());
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = savedAttachments.find((item) => item.id === id)?.fileName ?? "资产附件";
+                link.click();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
+        } catch (error) {
+            setAddError(await apiErrorMessage(error, remove ? "删除附件失败" : "下载附件失败"));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    const createAsset = async (v: AssetCardFormValues) => {
+        if (!token || !accountSetId || busy || editorData.blocked) {
+            return;
+        }
+        setAddError(null);
+        setBusy(true);
+        const attachmentOnly = !!(editorData.v2 && editingCard?.id);
+        let assetId = savedCardId ?? (attachmentOnly ? editingCard?.id ?? null : null);
+        try {
             const api = new FixedAssetsApi(apiConfig(token));
-            const num = (x: unknown): number | null => (x === "" || x === null || x === undefined ? null : Number(x));
             // 编辑期：仅期初卡片且用户实际改动了「期初累计折旧」才提交，避免历史期间回算值误触发调整。
+            const recordedAccum = v.initialAccumulatedDepreciation ?? 0;
             const initialAccum = editingCard
-                ? editingCard.isInitial && Number(v.initialAccumulatedDepreciation) !== Number(editingCard.accumulatedDepreciation ?? 0)
-                    ? Number(v.initialAccumulatedDepreciation)
+                ? editingCard.isInitial && recordedAccum !== (editingCard.accumulatedDepreciation ?? 0)
+                    ? recordedAccum
                     : null
-                : Number(v.initialAccumulatedDepreciation) || 0;
+                : recordedAccum;
             const body = {
                 saveFixedAssetRequest: {
-                    name: String(v.name).trim(),
+                    name: v.name.trim(),
                     categoryId: v.categoryId,
-                    model: String(v.model ?? "").trim() || null,
-                    dept: String(v.dept ?? "").trim() || null,
-                    location: String(v.location ?? "").trim() || null,
-                    manager: String(v.manager ?? "").trim() || null,
-                    occupant: String(v.occupant ?? "").trim() || null,
+                    model: v.model?.trim() || null,
+                    dept: v.dept?.trim() || null,
+                    location: v.location?.trim() || null,
+                    manager: v.manager?.trim() || null,
+                    occupant: v.occupant?.trim() || null,
                     startDate: new Date(v.startDate.format("YYYY-MM-DD")),
-                    originValue: Number(v.originValue) || 0,
+                    originValue: v.originValue,
                     initialAccumulatedDepreciation: initialAccum,
-                    methodOverride: num(v.methodOverride),
-                    monthsOverride: num(v.monthsOverride),
-                    residualRateOverride: num(v.residualRateOverride),
-                    totalWorkload: num(v.totalWorkload),
-                    // 编辑弹窗不展示编号字段，必须原样带回，否则后端按空编号校验 400。
-                    code: editingCard?.code ?? "",
+                    methodOverride: v.methodOverride ?? null,
+                    monthsOverride: v.monthsOverride ?? null,
+                    residualRateOverride: v.residualRateOverride ?? null,
+                    totalWorkload: v.totalWorkload ?? null,
+                    chargeInCurrentPeriod: v.chargeInCurrentPeriod ?? null,
+                    deptAssistItemIds: v.deptAssistItemIds?.length ? v.deptAssistItemIds : null,
+                    expenseAllocations: v.allocations?.length
+                        ? v.allocations.map((row) => ({
+                            deptAssistItemId: row.deptId ?? null,
+                            percent: row.percent ?? 0,
+                            expenseAccountId: row.debitAccountId,
+                        }))
+                        : null,
+                    code: editingCard ? editingCard.code ?? "" : v.code?.trim() ?? "",
+                    acquisitionMethod: v.acquisitionMethod ?? (editingCard ? null : 1),
+                    vendorAssistItemId: v.vendorAssistItemId ?? null,
+                    remark: v.remark?.trim() || null,
+                    updateAcquisitionDetails: true,
                 },
             };
-            if (editingCard?.id) {
-                await api.accountsetsAccountSetIdFixedassetsAssetsIdPut({ accountSetId, id: editingCard.id, ...body });
-                setToast("资产卡片已更新。");
-            } else if (addInitial) {
-                await api.accountsetsAccountSetIdFixedassetsInitialAssetsPost({ accountSetId, ...body });
-                setToast("期初资产卡片已增加，请核对科目期初。");
-            } else {
-                await api.accountsetsAccountSetIdFixedassetsAssetsPost({ accountSetId, ...body });
-                setToast("资产卡片已增加，未生成取得凭证；请核对总账后按需入账。");
+            if (!assetId) {
+                if (editingCard?.id) {
+                    await api.accountsetsAccountSetIdFixedassetsAssetsIdPut({ accountSetId, id: editingCard.id, ...body });
+                    assetId = editingCard.id;
+                } else if (addInitial) {
+                    const card = await api.accountsetsAccountSetIdFixedassetsInitialAssetsPost({ accountSetId, ...body });
+                    assetId = card.id ?? null;
+                } else if (editorData.v2) {
+                    const {
+                        startDate, initialAccumulatedDepreciation: _initial, updateAcquisitionDetails: _update,
+                        deptAssistItemIds: _deptIds, expenseAllocations: _expenseAllocations, ...card
+                    } = body.saveFixedAssetRequest;
+                    const deptNames = (v.deptAssistItemIds ?? [])
+                        .map((id) => editorData.departmentOptions.find((item) => item.value === id)?.label)
+                        .filter((label): label is string => !!label)
+                        .map((label) => {
+                            const space = label.indexOf(" ");
+                            return space > 0 ? label.slice(space + 1) : label;
+                        });
+                    const response = await fetch(`${assetBase(accountSetId)}/v2/cards`, {
+                        method: "POST",
+                        headers: {
+                            Authorization: `Bearer ${token}`,
+                            "Content-Type": "application/json",
+                            "Idempotency-Key": acquisitionKey.current,
+                        },
+                        body: JSON.stringify({
+                            ...card,
+                            startDate: startDate.toISOString().slice(0, 10),
+                            counterAccountId: v.counterAccountId,
+                            costAccountId: v.costAccountId,
+                            accumAccountId: v.accumAccountId,
+                            expenseAccountId: v.allocations?.length ? null : v.expenseAccountId,
+                            disposalAccountId: v.disposalAccountId,
+                            deptAssistItemId: v.deptAssistItemIds?.[0],
+                            projectAssistItemId: v.projectAssistItemId,
+                            dept: deptNames.length ? deptNames.join("；") : card.dept,
+                            allocations: v.allocations?.length
+                                ? v.allocations.map((row) => ({
+                                    debitAccountId: row.debitAccountId,
+                                    percent: row.percent ?? 0,
+                                    deptId: row.deptId ?? null,
+                                    projectId: row.projectId ?? null,
+                                }))
+                                : undefined,
+                        }),
+                    });
+                    if (!response.ok) throw { response };
+                    const created: { assetId: string } = await response.json();
+                    assetId = created.assetId;
+                } else {
+                    const card = await api.accountsetsAccountSetIdFixedassetsAssetsPost({ accountSetId, ...body });
+                    assetId = card.id ?? null;
+                }
+                if (!assetId) throw new Error("保存已返回，未能取得卡片编号，请刷新资产列表核对。");
+                setSavedCardId(assetId);
             }
-            setShowAdd(false);
-            setAddInitial(false);
-            setEditingCard(null);
+            for (const file of cardFiles) {
+                const upload = new FormData();
+                upload.append("file", file);
+                const response = await attachmentRequest(assetId, "", { method: "POST", body: upload });
+                const attachment: { id: string; fileName: string } = await response.json();
+                setSavedAttachments((items) => items.some((item) => item.id === attachment.id) ? items : [...items, attachment]);
+                setCardFiles((items) => items.filter((item) => item !== file));
+            }
+            setToast(attachmentOnly ? "附件已上传。" : editingCard ? "资产卡片已更新。"
+                : addInitial ? "期初资产卡片已增加，请核对科目期初。"
+                    : editorData.v2 ? "资产卡片已新增，取得单据已登记，请在凭证中心办理。"
+                        : "资产卡片已增加，请按实际情况核对取得凭证。");
+            closeCardEditor();
             addForm.resetFields();
             await data.reload();
         } catch (e) {
-            setToast(await apiErrorMessage(e, editingCard ? "更新资产失败" : "增加资产失败"));
+            const message = await apiErrorMessage(e, assetId ? "附件上传失败" : editingCard ? "更新资产失败" : "增加资产失败");
+            setAddError(assetId ? `资产卡片已保存。${message}` : message);
         } finally {
             setBusy(false);
         }
@@ -965,6 +1108,8 @@ export function AssetManage() {
 
     /** 打开编辑卡片弹窗：回填现有卡片全部可编辑字段。 */
     const openEdit = (a: FixedAssetDto) => {
+        addForm.resetFields();
+        setAddError(null);
         setEditingCard(a);
         setAddInitial(false);
         addForm.setFieldsValue({
@@ -975,13 +1120,16 @@ export function AssetManage() {
             location: a.location ?? "",
             manager: a.manager ?? "",
             occupant: a.occupant ?? "",
-            startDate: a.startDate ? dayjs(toDateInput(a.startDate)) : null,
+            startDate: a.startDate ? dayjs(toDateInput(a.startDate)) : undefined,
             originValue: a.originValue ?? 0,
             initialAccumulatedDepreciation: a.accumulatedDepreciation ?? 0,
             methodOverride: a.method ?? null,
             monthsOverride: a.months ?? null,
             residualRateOverride: a.residualRate ?? null,
             totalWorkload: a.totalWorkload ?? null,
+            acquisitionMethod: a.acquisitionMethod ?? null,
+            vendorAssistItemId: a.vendorAssistItemId ?? null,
+            remark: a.remark ?? "",
         });
         setShowAdd(true);
     };
@@ -1183,14 +1331,17 @@ export function AssetManage() {
         setSelected(checked ? new Set(data.assets.map((a) => a.id ?? "").filter(Boolean)) : new Set());
 
     const openAdd = (initial: boolean) => {
+        setAddError(null);
         setAddInitial(initial);
         setEditingCard(null);
         addForm.resetFields();
+        addForm.setFieldsValue({ acquisitionMethod: 1, initialAccumulatedDepreciation: 0, chargeInCurrentPeriod: false });
+        acquisitionKey.current = faV2IdempotencyKey("fa-acquire");
         setShowAdd(true);
     };
 
     const addAssetBtn = (initial: boolean) => (
-        <Btn variant="primary" onClick={() => openAdd(initial)}>增加资产</Btn>
+        <Btn variant="primary" onClick={() => openAdd(initial)}>{initial ? "增加期初资产" : "新增资产"}</Btn>
     );
 
     const importExportBtns = (
@@ -1230,9 +1381,7 @@ export function AssetManage() {
                             <Btn dropdown onClick={() => setVoucherSettingOpen(true)} title="配置折旧 / 摊销 / 清理凭证科目">
                                 折旧凭证设置
                             </Btn>
-                            <span className="cursor-pointer" onClick={() => void data.reload()} title="刷新">
-                                <RefreshIcon />
-                            </span>
+                            <RefreshIcon onClick={() => void data.reload()} />
                         </>
                     }
                 />
@@ -1275,18 +1424,8 @@ export function AssetManage() {
                             net: fmtAmount(a.netValue ?? (a.originValue ?? 0) - (a.accumulatedDepreciation ?? 0)),
                             ops: (
                                 <span className="flex gap-x-2">
-                                    <span
-                                        className="cursor-pointer text-[13px] text-(--brand) hover:underline"
-                                        onClick={() => openEdit(a)}
-                                    >
-                                        编辑
-                                    </span>
-                                    <span
-                                        className="cursor-pointer text-[13px] text-(--brand) hover:underline"
-                                        onClick={() => setDeleting(a)}
-                                    >
-                                        删除
-                                    </span>
+                                    <LinkAction onClick={() => openEdit(a)}>编辑</LinkAction>
+                                    <LinkAction onClick={() => setDeleting(a)}>删除</LinkAction>
                                 </span>
                             ),
                         }))}
@@ -1351,9 +1490,7 @@ export function AssetManage() {
                             <Btn onClick={() => setVoucherSettingOpen(true)} title="配置折旧 / 摊销 / 清理凭证科目">
                                 折旧凭证设置
                             </Btn>
-                            <span className="cursor-pointer" onClick={() => void loadChanges()} title="刷新">
-                                <RefreshIcon />
-                            </span>
+                            <RefreshIcon onClick={() => void loadChanges()} />
                         </>
                     }
                 />
@@ -1478,12 +1615,7 @@ export function AssetManage() {
                                         >
                                             生成凭证
                                         </Btn>
-                                        <span
-                                            className="cursor-pointer text-[13px] text-(--brand) hover:underline"
-                                            onClick={() => setVoucherSettingOpen(true)}
-                                        >
-                                            凭证设置
-                                        </span>
+                                        <LinkAction onClick={() => setVoucherSettingOpen(true)}>凭证设置</LinkAction>
                                         <HelpTip title="折旧凭证按资产属性汇总：固定资产走折旧费用与累计折旧，无形资产走摊销费用与累计摊销。" />
                                     </span>
                                 ),
@@ -1822,9 +1954,7 @@ function AssetChangeDialog(props: {
                                 </Btn>
                             </span>
                         </Dropdown>
-                        <span className="cursor-pointer" onClick={() => void data.reload()} title="刷新">
-                            <RefreshIcon />
-                        </span>
+                        <RefreshIcon onClick={() => void data.reload()} />
                     </>
                 }
             />
@@ -1892,46 +2022,24 @@ function AssetChangeDialog(props: {
                         net: fmtAmount(a.netValue ?? (a.originValue ?? 0) - (a.accumulatedDepreciation ?? 0)),
                         ops: (
                             <span className="flex flex-wrap gap-x-2 gap-y-0.5">
-                                <span
-                                    className="cursor-pointer text-[13px] text-(--brand) hover:underline"
-                                    onClick={() => openEdit(a)}
-                                >
-                                    编辑
-                                </span>
-                                <span
-                                    className="cursor-pointer text-[13px] text-(--brand) hover:underline"
+                                <LinkAction onClick={() => openEdit(a)}>编辑</LinkAction>
+                                <LinkAction
                                     onClick={() => setChangeOrder(a)}
                                     title="登记原值 / 累计折旧 / 部门 / 存放地点 / 使用人 / 使用年限 / 方法变更或停用启用"
                                 >
                                     变动
-                                </span>
+                                </LinkAction>
                                 {a.method === 2 && (
-                                    <span
-                                        className="cursor-pointer text-[13px] text-(--brand) hover:underline"
+                                    <LinkAction
                                         onClick={() => setWorkloadRow(a)}
                                         title="工作量法资产录入本期工作量"
                                     >
                                         工作量
-                                    </span>
+                                    </LinkAction>
                                 )}
-                                <span
-                                    className="cursor-pointer text-[13px] text-(--brand) hover:underline"
-                                    onClick={() => setCopyOpen({ preset: a })}
-                                >
-                                    复制
-                                </span>
-                                <span
-                                    className="cursor-pointer text-[13px] text-(--brand) hover:underline"
-                                    onClick={() => setClearing(a)}
-                                >
-                                    清理
-                                </span>
-                                <span
-                                    className="cursor-pointer text-[13px] text-(--brand) hover:underline"
-                                    onClick={() => setDeleting(a)}
-                                >
-                                    删除
-                                </span>
+                                <LinkAction onClick={() => setCopyOpen({ preset: a })}>复制</LinkAction>
+                                <LinkAction onClick={() => setClearing(a)}>清理</LinkAction>
+                                <LinkAction onClick={() => setDeleting(a)}>删除</LinkAction>
                             </span>
                         ),
                     }))}
@@ -2028,117 +2136,37 @@ function AssetChangeDialog(props: {
     );
 
     function renderAddDialog() {
-        const close = () => {
-            setShowAdd(false);
-            setAddInitial(false);
-            setEditingCard(null);
-        };
         return (
-            <Dialog
-                title={editingCard ? "编辑资产卡片" : addInitial ? "增加期初资产" : "增加资产"}
-                onClose={close}
-                footer={
-                    <div className="flex justify-center gap-3">
-                        <Btn variant={busy ? "disabled" : "primary"} onClick={() => void createAsset()}>
-                            保存
-                        </Btn>
-                        <Btn onClick={close}>取消</Btn>
-                    </div>
-                }
-            >
-                <HintBox className="mb-3">
-                    {addInitial ? "期初卡片只登记资产明细，请与科目期初核对。"
-                        : "保存只登记资产卡片，不会生成取得凭证；若尚未入账，请按实际取得方式制证，已入账请勿重复登记。"}
-                </HintBox>
-                <Form
-                    form={addForm}
-                    layout="horizontal"
-                    labelAlign="right"
-                    labelCol={{ style: { width: 110 } }}
-                    wrapperCol={{ style: { width: 240 } }}
-                    className="px-1 text-[13px] text-(--foreground)"
-                    initialValues={{ categoryId: "", name: "", model: "", dept: "", location: "", manager: "", occupant: "", startDate: null, originValue: "", initialAccumulatedDepreciation: "", methodOverride: null, monthsOverride: null, residualRateOverride: null, totalWorkload: null }}
-                >
-                    <Form.Item label="资产类别" name="categoryId" rules={[{ required: true, message: "请选择资产类别" }]}>
-                        <AntSelect
-                            options={[
-                                { value: "", label: "（请选择）" },
-                                ...(data.categories ?? []).map((c) => ({ value: c.id ?? "", label: `${c.code ?? ""} ${c.name ?? ""}` })),
-                            ]}
-                        />
-                    </Form.Item>
-                    <Form.Item label="资产名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写资产名称" }]}>
-                        <Input />
-                    </Form.Item>
-                    <Form.Item label="规格型号" name="model">
-                        <Input />
-                    </Form.Item>
-                    <Form.Item label="使用部门" name="dept">
-                        <Input />
-                    </Form.Item>
-                    <Form.Item label="存放地点" name="location">
-                        <Input placeholder="如：3楼财务室" />
-                    </Form.Item>
-                    <Form.Item label="管理员" name="manager">
-                        <Input />
-                    </Form.Item>
-                    <Form.Item label="使用人" name="occupant" tooltip="实际使用该资产的人，可与管理员不同">
-                        <Input />
-                    </Form.Item>
-                    <Form.Item label="开始使用日期" name="startDate" rules={[{ required: true, message: "请选择开始使用日期" }]}>
-                        <DatePicker className="w-full" placeholder="请选择" />
-                    </Form.Item>
-                    <Form.Item label="资产原值" name="originValue">
-                        <InputNumber className="w-full" min={0} controls={false} />
-                    </Form.Item>
-                    {(!editingCard || editingCard.isInitial) && (
-                        <Form.Item
-                            label="期初累计折旧"
-                            name="initialAccumulatedDepreciation"
-                            tooltip={editingCard ? "期初卡片可直接修正；已计提折旧后请改用「变动」登记。" : undefined}
-                        >
-                            <InputNumber className="w-full" min={0} controls={false} />
-                        </Form.Item>
-                    )}
-                    <Form.Item label="折旧方法" name="methodOverride" tooltip="留空则沿用资产类别的折旧方法">
-                        <AntSelect
-                            allowClear
-                            placeholder="（沿用类别）"
-                            options={Object.entries(METHOD_LABELS).map(([v, label]) => ({ value: Number(v), label }))}
-                        />
-                    </Form.Item>
-                    <Form.Item label="使用期间(月)" name="monthsOverride" tooltip="留空则沿用资产类别预计使用期间数">
-                        <InputNumber className="w-full" min={1} precision={0} controls={false} />
-                    </Form.Item>
-                    <Form.Item label="净残值率(%)" name="residualRateOverride" tooltip="留空则沿用资产类别净残值率">
-                        <InputNumber className="w-full" min={0} max={100} controls={false} />
-                    </Form.Item>
-                    <Form.Item
-                        noStyle
-                        shouldUpdate={(prev, cur) =>
-                            prev.methodOverride !== cur.methodOverride ||
-                            (cur.methodOverride === 2 ? prev.totalWorkload !== cur.totalWorkload : false)
-                        }
-                    >
-                        {({ getFieldValue }) =>
-                            getFieldValue("methodOverride") === 2 ? (
-                                <Form.Item label="预计工作量" name="totalWorkload" rules={[{ required: true, message: "工作量法须填写预计工作量总额" }]}>
-                                    <InputNumber className="w-full" min={0} controls={false} placeholder="如：行驶里程 / 机器工时" />
-                                </Form.Item>
-                            ) : null
-                        }
-                    </Form.Item>
-                    <Form.Item label=" " colon={false}>
-                        <span className="text-[12.5px] text-(--muted-foreground)">
-                            {editingCard
-                                ? editingCard.isInitial
-                                    ? "期初卡片可直接修改各要素；改原值会登记「原值调整」留痕，期初累计折旧仅在未计提折旧前可直接修正。"
-                                    : "改原值 / 累计折旧请用「变动」登记，留痕更清晰；此处主要维护名称、地点、管理员等卡片要素。"
-                                : "资产编号由系统按类别自动生成，可导入后统一调整。"}
-                        </span>
-                    </Form.Item>
-                </Form>
-            </Dialog>
+            <AssetCardEditor
+                form={addForm}
+                categories={data.categories}
+                methodLabels={METHOD_LABELS}
+                editingCard={editingCard}
+                initial={addInitial}
+                busy={busy}
+                error={addError ?? editorData.error ?? null}
+                v2={editorData.v2 && !addInitial && !editingCard}
+                contextLoading={editorData.blocked}
+                accountOptions={editorData.accountOptions}
+                vendorOptions={editorData.vendorOptions}
+                departmentOptions={editorData.departmentOptions}
+                projectOptions={editorData.projectOptions}
+                voucherSetting={editorData.voucherSetting}
+                recordedAt={editingCard?.recordedAt ?? null}
+                files={cardFiles}
+                onFilesChange={setCardFiles}
+                savedAttachments={savedAttachments}
+                onDownloadAttachment={(id) => void manageCardAttachment(id)}
+                onRemoveAttachment={(id) => void manageCardAttachment(id, true)}
+                attachmentRetryOnly={!!savedCardId}
+                viewOnly={editorData.v2 && !!editingCard}
+                notice={editorData.notice}
+                onSave={(values) => void createAsset(values)}
+                onClose={() => {
+                    if (savedCardId) void data.reload();
+                    closeCardEditor();
+                }}
+            />
         );
     }
 }
@@ -2251,9 +2279,7 @@ export function AssetDepreciation() {
                         <PrintBtn onClick={() => void printAssetSheet(token, accountSetId, `/depreciation-ledger/pdf?period=${period.period}`, setToast)} title="打印当期折旧摊销明细表（后端生成 PDF）">
                             打印
                         </PrintBtn>
-                        <span className="cursor-pointer" onClick={() => void reload()} title="刷新">
-                            <RefreshIcon />
-                        </span>
+                        <RefreshIcon onClick={() => void reload()} />
                     </>
                 }
             />
@@ -2377,9 +2403,7 @@ export function AssetSummary() {
                         <ExportBtn onClick={() => void exportSummary()} title="导出当前分组的资产汇总表为 .xlsx">
                             导出
                         </ExportBtn>
-                        <span className="cursor-pointer" onClick={() => void reload()} title="刷新">
-                            <RefreshIcon />
-                        </span>
+                        <RefreshIcon onClick={() => void reload()} />
                     </>
                 }
             />
@@ -2578,18 +2602,8 @@ export function AssetCategory() {
             width: "110px",
             render: (row: Row) => (
                 <span className="flex gap-2">
-                    <span
-                        className="cursor-pointer text-[13px] text-(--brand) hover:underline"
-                        onClick={() => setEditing(row.__cat as FixedAssetCategoryDto)}
-                    >
-                        编辑
-                    </span>
-                    <span
-                        className="cursor-pointer text-[13px] text-(--brand) hover:underline"
-                        onClick={() => setDeleting(row.__cat as FixedAssetCategoryDto)}
-                    >
-                        删除
-                    </span>
+                    <LinkAction onClick={() => setEditing(row.__cat as FixedAssetCategoryDto)}>编辑</LinkAction>
+                    <LinkAction onClick={() => setDeleting(row.__cat as FixedAssetCategoryDto)}>删除</LinkAction>
                 </span>
             ),
         },
@@ -2608,9 +2622,7 @@ export function AssetCategory() {
                         <ExportBtn onClick={() => void exportCategories()} title="导出资产类别为 .xlsx">
                             导出
                         </ExportBtn>
-                        <span className="cursor-pointer" onClick={() => void data.reload()} title="刷新">
-                            <RefreshIcon />
-                        </span>
+                        <RefreshIcon onClick={() => void data.reload()} />
                     </>
                 }
             />
@@ -2727,9 +2739,7 @@ export function AssetCheck() {
                             <ExportBtn onClick={() => void exportCheck()} title="导出资产核对总账为 .xlsx">
                                 导出
                             </ExportBtn>
-                            <span className="cursor-pointer" onClick={() => void reload()} title="刷新">
-                                <RefreshIcon />
-                            </span>
+                            <RefreshIcon onClick={() => void reload()} />
                         </>
                     }
                 />
@@ -2893,9 +2903,7 @@ export function AssetDepSummary() {
                         >
                             打印
                         </PrintBtn>
-                        <span className="cursor-pointer" onClick={() => void reload()} title="刷新">
-                            <RefreshIcon />
-                        </span>
+                        <RefreshIcon onClick={() => void reload()} />
                     </>
                 }
             />
@@ -3003,9 +3011,7 @@ export function AssetChangeLedgerPage() {
                         >
                             打印
                         </PrintBtn>
-                        <span className="cursor-pointer" onClick={() => void reload()} title="刷新">
-                            <RefreshIcon />
-                        </span>
+                        <RefreshIcon onClick={() => void reload()} />
                     </>
                 }
             />
@@ -3171,12 +3177,7 @@ export function AssetInventoryPage() {
                 <ToolRow
                     left={
                         <span className="flex items-center gap-3 text-[13px]">
-                            <span
-                                className="cursor-pointer text-(--brand) hover:underline"
-                                onClick={() => setDetail(null)}
-                            >
-                                ← 返回列表
-                            </span>
+                            <LinkAction onClick={() => setDetail(null)}>← 返回列表</LinkAction>
                             <span className="font-medium">{detail.title}</span>
                             <span className="text-(--muted-foreground)">{detail.period}</span>
                             <span className="text-(--muted-foreground)">{detail.statusText}</span>
@@ -3249,16 +3250,10 @@ export function AssetInventoryPage() {
                                 <span className="text-(--muted-foreground)">—</span>
                             ) : (
                                 <span className="flex gap-2">
-                                    <span className="cursor-pointer text-[13px] text-(--brand) hover:underline" onClick={() => void recordLine(l, 2)}>
-                                        正常
-                                    </span>
-                                    <span className="cursor-pointer text-[13px] text-(--brand) hover:underline" onClick={() => void recordLine(l, 3)}>
-                                        盘亏
-                                    </span>
+                                    <LinkAction onClick={() => void recordLine(l, 2)}>正常</LinkAction>
+                                    <LinkAction onClick={() => void recordLine(l, 3)}>盘亏</LinkAction>
                                     {l.assetId == null && (
-                                        <span className="cursor-pointer text-[13px] text-(--brand) hover:underline" onClick={() => void recordLine(l, 4)}>
-                                            盘盈确认
-                                        </span>
+                                        <LinkAction onClick={() => void recordLine(l, 4)}>盘盈确认</LinkAction>
                                     )}
                                 </span>
                             ),
@@ -3308,9 +3303,7 @@ export function AssetInventoryPage() {
                         <Btn variant="primary" onClick={() => setCreateOpen(true)}>
                             新建盘点
                         </Btn>
-                        <span className="cursor-pointer" onClick={() => void reload()} title="刷新">
-                            <RefreshIcon />
-                        </span>
+                        <RefreshIcon onClick={() => void reload()} />
                     </>
                 }
             />
@@ -3328,12 +3321,10 @@ export function AssetInventoryPage() {
                         created: s.createdAt ? new Date(s.createdAt).toLocaleString("zh-CN", { hour12: false }) : "",
                         ops: (
                             <span className="flex gap-2">
-                                <span className="cursor-pointer text-[13px] text-(--brand) hover:underline" onClick={() => void openDetail(s.id ?? "")}>
+                                <LinkAction onClick={() => void openDetail(s.id ?? "")}>
                                     {s.status === 2 ? "查看" : "进入盘点"}
-                                </span>
-                                <span className="cursor-pointer text-[13px] text-(--danger) hover:underline" onClick={() => void remove(s.id ?? "")}>
-                                    删除
-                                </span>
+                                </LinkAction>
+                                <LinkAction danger onClick={() => void remove(s.id ?? "")}>删除</LinkAction>
                             </span>
                         ),
                     }))}

@@ -54,6 +54,21 @@ namespace YunCai.Modules.FixedAssets.Application
                 request.Reason, request.ReversesId, request.ExternalRef, actor);
             await _store.AddAsync(doc, ct);
 
+            var disposalDefaults = new Dictionary<Guid, string>();
+            if (doc.Kind == FaDocumentKind.Disposal)
+            {
+                var defaultCardIds = request.Lines.Where(line => line.CounterAccountId is null)
+                    .Select(line => line.AssetId).Distinct().ToArray();
+                if (defaultCardIds.Length > 0)
+                {
+                    var versions = _store.Query<FaVersion>().AsNoTracking()
+                        .Where(version => version.AccountSetId == accountSetId && version.PolicyPeriod <= request.Period);
+                    disposalDefaults = await versions.Where(version => defaultCardIds.Contains(version.AssetId) &&
+                            !versions.Any(later => later.AssetId == version.AssetId && later.Seq > version.Seq))
+                        .ToDictionaryAsync(version => version.AssetId, version => version.Profile, ct);
+                }
+            }
+
             for (var i = 0; i < request.Lines.Count; i++)
             {
                 var lineInput = request.Lines[i];
@@ -64,7 +79,11 @@ namespace YunCai.Modules.FixedAssets.Application
                 var line = FaDocumentLine.Create(accountSetId, doc.Id, i + 1, request.Period, asset.Id, actor);
                 line.FillAmounts(lineInput.CostDelta, lineInput.AccumDelta, lineInput.ProceedsExTax,
                     lineInput.OutputTax, lineInput.Fee, lineInput.InputTax, lineInput.ImpairDelta);
-                line.FillTargets(lineInput.CounterAccountId, lineInput.TargetCategoryId,
+                var counter = lineInput.CounterAccountId;
+                if (counter is null && disposalDefaults.TryGetValue(asset.Id, out var profile) &&
+                    Guid.TryParse(TryGetString(ParseAfter(profile), "disposalAccountId"), out var configured))
+                    counter = configured;
+                line.FillTargets(counter, lineInput.TargetCategoryId,
                     lineInput.TargetDeptId, lineInput.TargetProjectId, lineInput.ExpectedSeq);
                 line.FillData(JsonSerializer.Serialize(new { asset.Code, asset.OriginValue, asset.AccumulatedDepreciation }),
                     lineInput.AfterJson ?? "{}");

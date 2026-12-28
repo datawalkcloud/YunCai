@@ -74,15 +74,9 @@ namespace YunCai.Modules.FixedAssets.Application
             var accountSet = await _store.FindAccountSetAsync(accountSetId, ct)
                              ?? throw new FaV2Exception("指定的账套不存在。", "ASSET_ACCOUNT_SET_NOT_FOUND", 404);
             var startKey = accountSet.StartPeriodKey();
-            var draft = await _store.Query<FaOpeningBatch>().AsNoTracking()
-                .Where(b => b.AccountSetId == accountSetId &&
-                    (b.State == FaOpeningBatchState.Confirmed || b.State == FaOpeningBatchState.Draft))
-                .OrderByDescending(b => b.State == FaOpeningBatchState.Confirmed).ThenByDescending(b => b.BatchNo)
-                .FirstOrDefaultAsync(ct);
+            var draft = await FindCurrentOpeningBatchAsync(accountSetId, ct);
             var confirmed = draft?.State == FaOpeningBatchState.Confirmed;
-            var startPeriod = confirmed ? draft!.StartPeriod : request.StartPeriod ?? draft?.StartPeriod ?? startKey;
-            if (startPeriod < startKey || startPeriod % 100 is < 1 or > 12 || startPeriod > 999912)
-                throw new FaV2Exception("资产启用月无效或早于账套启用月。", "ASSET_OPENING_PERIOD_INVALID");
+            var startPeriod = ResolveOpeningStartPeriod(startKey, request.StartPeriod, draft);
             var asOf = PreviousPeriod(startPeriod);
             var asOfDate = PeriodEndDate(asOf);
             var cards = draft is null ? [] : await LoadDraftCardsAsync(accountSetId, draft.Id, ct);
@@ -295,6 +289,11 @@ namespace YunCai.Modules.FixedAssets.Application
             var leafAccountIds = (await _store.Query<Account>().AsNoTracking()
                 .Where(a => a.AccountSetId == accountSetId && a.IsLeaf)
                 .Select(a => a.Id).ToListAsync(ct)).ToHashSet();
+            var accountSet = await _store.FindAccountSetAsync(accountSetId, ct)
+                             ?? throw new FaV2Exception("指定的账套不存在。", "ASSET_ACCOUNT_SET_NOT_FOUND", 404);
+            var batch = await FindCurrentOpeningBatchAsync(accountSetId, ct);
+            var startPeriod = ResolveOpeningStartPeriod(accountSet.StartPeriodKey(),
+                request.StartPeriod == 0 ? null : request.StartPeriod, batch);
 
             foreach (var row in request.Rows)
             {
@@ -309,10 +308,8 @@ namespace YunCai.Modules.FixedAssets.Application
                     rowErrors.Add(new FaV2RowError(rowNo, "资产编号", "文件内资产编号重复。", row.Code));
                 }
 
-                if (row.StartDate.Year < 1900)
-                {
-                    rowErrors.Add(new FaV2RowError(rowNo, "开始使用日期", "开始使用日期无效，请使用 yyyy-MM-dd。"));
-                }
+                ValidateOpeningCardPeriod(row, startPeriod, false,
+                    (column, message) => rowErrors.Add(new FaV2RowError(rowNo, column, message)));
 
                 if (row.CategoryId == Guid.Empty || !categoryIds.Contains(row.CategoryId))
                 {
@@ -338,6 +335,7 @@ namespace YunCai.Modules.FixedAssets.Application
                     rowErrors.Add(new FaV2RowError(rowNo, "折旧月数", "预计总月数必须大于零。"));
                 }
 
+                var missingYtd = startPeriod % 100 != 1 && row.YtdCharge is null;
                 string action;
                 if (rowErrors.Count > 0)
                 {
@@ -347,11 +345,11 @@ namespace YunCai.Modules.FixedAssets.Application
                 {
                     var missingPolicy = row.Method == (int)DepreciationMethod.Workload
                         ? row.TotalQty is null or <= 0 : row.TotalMonths is null;
-                    action = missingPolicy || Allocations(row).Count == 0 ? "待补" : "新增";
+                    action = missingPolicy || missingYtd || Allocations(row).Count == 0 ? "待补" : "新增";
                 }
                 else if (SameCard(current, row))
                 {
-                    action = "相同";
+                    action = missingYtd ? "待补" : "相同";
                 }
                 else if (current.OriginValue != row.OriginValue || current.Accumulated != row.Accumulated)
                 {
@@ -359,11 +357,13 @@ namespace YunCai.Modules.FixedAssets.Application
                 }
                 else
                 {
-                    action = "变更草稿";
+                    action = missingYtd ? "待补" : "变更草稿";
                 }
 
-                results.Add(new FaV2ImportRowResultDto(rowNo, row.Code, action,
-                    string.Join("；", rowErrors.Select(e => e.Message)), rowErrors));
+                var message = action == "待补" && missingYtd
+                    ? OpeningYtdRequiredMessage
+                    : string.Join("；", rowErrors.Select(e => e.Message));
+                results.Add(new FaV2ImportRowResultDto(rowNo, row.Code, action, message, rowErrors));
                 errors.AddRange(rowErrors);
                 if (rowErrors.Count == 0)
                 {
@@ -424,8 +424,7 @@ namespace YunCai.Modules.FixedAssets.Application
                 var before = rowErrors.Count;
                 if (string.IsNullOrWhiteSpace(card.Code) || !codes.Add(card.Code.Trim()) || string.IsNullOrWhiteSpace(card.Name))
                     Error("资产编号", "编号及名称不能为空，编号不可重复。");
-                if (card.StartDate.Year < 1900 || card.StartDate.Year * 100 + card.StartDate.Month > batch.StartPeriod)
-                    Error("开始使用日期", "日期无效或晚于启用月。");
+                ValidateOpeningCardPeriod(card, batch.StartPeriod, true, Error);
                 var months = card.TotalMonths ?? category.Months;
                 var rate = card.ResidualRate ?? category.ResidualRate;
                 var method = (DepreciationMethod)card.Method;
@@ -436,9 +435,8 @@ namespace YunCai.Modules.FixedAssets.Application
                 }
                 var residual = decimal.Round(card.OriginValue * rate / 100m, 2, MidpointRounding.AwayFromZero);
                 var remaining = card.OriginValue - card.Accumulated - card.Impairment - residual;
-                if (card.OriginValue < 0 || card.Accumulated < 0 || card.Impairment < 0 || remaining < 0 ||
-                    card.YtdCharge < 0 || card.YtdCharge > card.Accumulated || (batch.StartPeriod % 100 == 1 && card.YtdCharge != 0))
-                    Error("累计", "原值、累计、当年已提、减值及残值不一致。");
+                if (card.OriginValue < 0 || card.Accumulated < 0 || card.Impairment < 0 || remaining < 0)
+                    Error("累计", "原值、累计、减值及残值不一致。");
                 if (method == DepreciationMethod.Workload)
                 {
                     if (card.TotalQty is null or <= 0 || card.UsedQty < 0 || card.UsedQty > card.TotalQty ||
@@ -471,8 +469,7 @@ namespace YunCai.Modules.FixedAssets.Application
                     firstMonthCharge += FaDepreciationCalculator.Calculate(new FaChargeInput(
                         attr, method, 2, batch.StartPeriod, batch.StartPeriod, months, residual,
                         card.OriginValue, card.Accumulated, card.Impairment, card.UsedMonths, card.UsedMonths,
-                        card.TotalQty, card.UsedQty, 0, null, null, null, false, false,
-                        card.StartDate.Year * 100 + card.StartDate.Month == batch.StartPeriod, remaining)).Charge;
+                        card.TotalQty, card.UsedQty, 0, null, null, null, false, false, false, remaining)).Charge;
 
                 // 控制科目必须覆盖卡片实际存在的金额，避免没有映射的累计/减值被静默漏核对。
                 var required = attr switch
@@ -909,7 +906,7 @@ namespace YunCai.Modules.FixedAssets.Application
                             split.DebitAccountId, split.Percent, FaAllocationSource.Manual,
                             split.DeptId, split.ProjectId, createdBy: actor), ct);
                     await _store.AddAsync(FaOpening.Create(accountSetId, batch.Id, asset.Id, null, batch.AsOf,
-                        card.OriginValue, card.Accumulated, card.Impairment, card.YtdCharge,
+                        card.OriginValue, card.Accumulated, card.Impairment, card.YtdCharge ?? 0m,
                         card.UsedMonths, card.UsedQty, months - card.UsedMonths, policyVersion.Id,
                         card.SourceRef ?? card.Code, actor), ct);
                 }
@@ -1151,6 +1148,42 @@ namespace YunCai.Modules.FixedAssets.Application
             FixedAssetAttr.Intangible => 4,
             _ => 7,
         };
+
+        private Task<FaOpeningBatch?> FindCurrentOpeningBatchAsync(Guid accountSetId, CancellationToken ct)
+            => _store.Query<FaOpeningBatch>().AsNoTracking()
+                .Where(b => b.AccountSetId == accountSetId &&
+                    (b.State == FaOpeningBatchState.Confirmed || b.State == FaOpeningBatchState.Draft))
+                .OrderByDescending(b => b.State == FaOpeningBatchState.Confirmed).ThenByDescending(b => b.BatchNo)
+                .FirstOrDefaultAsync(ct);
+
+        private static int ResolveOpeningStartPeriod(int startKey, int? requested, FaOpeningBatch? batch)
+        {
+            var startPeriod = batch?.State == FaOpeningBatchState.Confirmed
+                ? batch.StartPeriod : requested ?? batch?.StartPeriod ?? startKey;
+            if (startPeriod < startKey || startPeriod % 100 is < 1 or > 12 || startPeriod > 999912)
+                throw new FaV2Exception("资产启用月无效或早于账套启用月。", "ASSET_OPENING_PERIOD_INVALID");
+            return startPeriod;
+        }
+
+        private const string OpeningYtdRequiredMessage = "请填写截至启用月上月底的当年已提额，确无发生请填写 0。";
+
+        private static void ValidateOpeningCardPeriod(
+            FaV2OpeningCardInput card, int startPeriod, bool missingYtdIsError, Action<string, string> report)
+        {
+            if (card.StartDate.Year < 1900)
+                report("开始使用日期", "开始使用日期无效，请使用 yyyy-MM-dd。");
+            else if (card.StartDate.Year * 100 + card.StartDate.Month >= startPeriod)
+                report("开始使用日期", "开始使用月须早于启用月；同月或以后开始使用的资产请通过日常新增处理。");
+
+            if (card.YtdCharge is null)
+            {
+                if (missingYtdIsError && startPeriod % 100 != 1)
+                    report("当年已提", OpeningYtdRequiredMessage);
+            }
+            else if (card.YtdCharge < 0 || card.YtdCharge > card.Accumulated ||
+                     (startPeriod % 100 == 1 && card.YtdCharge != 0))
+                report("当年已提", "当年已提无效：不得为负数或超过累计折旧（摊销）；启用月为 1 月时应为 0 或留空。");
+        }
 
         private static Dictionary<(int, Guid), decimal> OpeningAmounts(
             IEnumerable<FaV2OpeningCardInput> cards, Dictionary<Guid, FixedAssetCategory> categories,

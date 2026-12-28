@@ -6,6 +6,7 @@ All URIs are relative to *http://localhost:5271*
 |------------- | ------------- | -------------|
 | [**accountsetsAccountSetIdFixedassetsV2CardsCardIdGet**](FixedAssetsV2Api.md#accountsetsaccountsetidfixedassetsv2cardscardidget) | **GET** /accountsets/{accountSetId}/fixedassets/v2/cards/{cardId} |  |
 | [**accountsetsAccountSetIdFixedassetsV2CardsGet**](FixedAssetsV2Api.md#accountsetsaccountsetidfixedassetsv2cardsget) | **GET** /accountsets/{accountSetId}/fixedassets/v2/cards |  |
+| [**accountsetsAccountSetIdFixedassetsV2CardsPost**](FixedAssetsV2Api.md#accountsetsaccountsetidfixedassetsv2cardspost) | **POST** /accountsets/{accountSetId}/fixedassets/v2/cards |  |
 | [**accountsetsAccountSetIdFixedassetsV2DocumentsDocumentIdApplyPost**](FixedAssetsV2Api.md#accountsetsaccountsetidfixedassetsv2documentsdocumentidapplypost) | **POST** /accountsets/{accountSetId}/fixedassets/v2/documents/{documentId}/apply |  |
 | [**accountsetsAccountSetIdFixedassetsV2DocumentsDocumentIdReversePost**](FixedAssetsV2Api.md#accountsetsaccountsetidfixedassetsv2documentsdocumentidreversepost) | **POST** /accountsets/{accountSetId}/fixedassets/v2/documents/{documentId}/reverse |  |
 | [**accountsetsAccountSetIdFixedassetsV2DocumentsDocumentIdWithdrawPost**](FixedAssetsV2Api.md#accountsetsaccountsetidfixedassetsv2documentsdocumentidwithdrawpost) | **POST** /accountsets/{accountSetId}/fixedassets/v2/documents/{documentId}/withdraw |  |
@@ -190,6 +191,74 @@ No authorization required
 ### HTTP request headers
 
 - **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdFixedassetsV2CardsPost
+
+> FaV2AcquiredAssetDto accountsetsAccountSetIdFixedassetsV2CardsPost(accountSetId, faV2AcquireAssetRequest)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  FixedAssetsV2Api,
+} from '';
+import type { AccountsetsAccountSetIdFixedassetsV2CardsPostRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new FixedAssetsV2Api();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // FaV2AcquireAssetRequest
+    faV2AcquireAssetRequest: ...,
+  } satisfies AccountsetsAccountSetIdFixedassetsV2CardsPostRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdFixedassetsV2CardsPost(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **faV2AcquireAssetRequest** | [FaV2AcquireAssetRequest](FaV2AcquireAssetRequest.md) |  | |
+
+### Return type
+
+[**FaV2AcquiredAssetDto**](FaV2AcquiredAssetDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`, `text/json`, `application/*+json`
 - **Accept**: `text/plain`, `application/json`, `text/json`
 
 

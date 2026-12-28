@@ -16,6 +16,13 @@ Name | Type
 `occupant` | string
 `deptAssistItemId` | string
 `projectAssistItemId` | string
+`acquisitionMethod` | number
+`vendorAssistItemId` | string
+`remark` | string
+`updateAcquisitionDetails` | boolean
+`chargeInCurrentPeriod` | boolean
+`deptAssistItemIds` | Array&lt;string&gt;
+`expenseAllocations` | [Array&lt;SaveFixedAssetExpenseAllocationRequest&gt;](SaveFixedAssetExpenseAllocationRequest.md)
 `startDate` | Date
 `originValue` | number
 `initialAccumulatedDepreciation` | number
@@ -42,6 +49,13 @@ const example = {
   "occupant": null,
   "deptAssistItemId": null,
   "projectAssistItemId": null,
+  "acquisitionMethod": null,
+  "vendorAssistItemId": null,
+  "remark": null,
+  "updateAcquisitionDetails": null,
+  "chargeInCurrentPeriod": null,
+  "deptAssistItemIds": null,
+  "expenseAllocations": null,
   "startDate": null,
   "originValue": null,
   "initialAccumulatedDepreciation": null,

@@ -13,6 +13,14 @@
  */
 
 import { mapValues } from '../runtime';
+import type { FixedAssetExpenseAllocationDto } from './FixedAssetExpenseAllocationDto';
+import {
+    FixedAssetExpenseAllocationDtoFromJSON,
+    FixedAssetExpenseAllocationDtoFromJSONTyped,
+    FixedAssetExpenseAllocationDtoToJSON,
+    FixedAssetExpenseAllocationDtoToJSONTyped,
+} from './FixedAssetExpenseAllocationDto';
+
 /**
  * 
  * @export
@@ -187,6 +195,48 @@ export interface FixedAssetDto {
      * @memberof FixedAssetDto
      */
     projectAssistItemId?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof FixedAssetDto
+     */
+    acquisitionMethod?: number | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof FixedAssetDto
+     */
+    acquisitionMethodText?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof FixedAssetDto
+     */
+    vendorAssistItemId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof FixedAssetDto
+     */
+    remark?: string | null;
+    /**
+     * 
+     * @type {Date}
+     * @memberof FixedAssetDto
+     */
+    recordedAt?: Date | null;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof FixedAssetDto
+     */
+    chargeInCurrentPeriod?: boolean;
+    /**
+     * 
+     * @type {Array<FixedAssetExpenseAllocationDto>}
+     * @memberof FixedAssetDto
+     */
+    expenseAllocations?: Array<FixedAssetExpenseAllocationDto>;
 }
 
 /**
@@ -234,6 +284,13 @@ export function FixedAssetDtoFromJSONTyped(json: any, ignoreDiscriminator: boole
         'workload': json['workload'] == null ? undefined : json['workload'],
         'deptAssistItemId': json['deptAssistItemId'] == null ? undefined : json['deptAssistItemId'],
         'projectAssistItemId': json['projectAssistItemId'] == null ? undefined : json['projectAssistItemId'],
+        'acquisitionMethod': json['acquisitionMethod'] == null ? undefined : json['acquisitionMethod'],
+        'acquisitionMethodText': json['acquisitionMethodText'] == null ? undefined : json['acquisitionMethodText'],
+        'vendorAssistItemId': json['vendorAssistItemId'] == null ? undefined : json['vendorAssistItemId'],
+        'remark': json['remark'] == null ? undefined : json['remark'],
+        'recordedAt': json['recordedAt'] == null ? undefined : (new Date(json['recordedAt'])),
+        'chargeInCurrentPeriod': json['chargeInCurrentPeriod'] == null ? undefined : json['chargeInCurrentPeriod'],
+        'expenseAllocations': json['expenseAllocations'] == null ? undefined : ((json['expenseAllocations'] as Array<any>).map(FixedAssetExpenseAllocationDtoFromJSON)),
     };
 }
 
@@ -276,6 +333,13 @@ export function FixedAssetDtoToJSONTyped(value?: FixedAssetDto | null, ignoreDis
         'workload': value['workload'],
         'deptAssistItemId': value['deptAssistItemId'],
         'projectAssistItemId': value['projectAssistItemId'],
+        'acquisitionMethod': value['acquisitionMethod'],
+        'acquisitionMethodText': value['acquisitionMethodText'],
+        'vendorAssistItemId': value['vendorAssistItemId'],
+        'remark': value['remark'],
+        'recordedAt': value['recordedAt'] == null ? value['recordedAt'] : value['recordedAt'].toISOString(),
+        'chargeInCurrentPeriod': value['chargeInCurrentPeriod'],
+        'expenseAllocations': value['expenseAllocations'] == null ? undefined : ((value['expenseAllocations'] as Array<any>).map(FixedAssetExpenseAllocationDtoToJSON)),
     };
 }
 

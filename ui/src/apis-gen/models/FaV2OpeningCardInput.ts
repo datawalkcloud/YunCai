@@ -74,7 +74,7 @@ export interface FaV2OpeningCardInput {
      * @type {number}
      * @memberof FaV2OpeningCardInput
      */
-    ytdCharge?: number;
+    ytdCharge?: number | null;
     /**
      * 
      * @type {number}

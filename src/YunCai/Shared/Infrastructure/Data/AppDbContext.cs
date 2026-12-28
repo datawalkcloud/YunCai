@@ -106,6 +106,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
         public DbSet<FixedAssetChange> FixedAssetChanges { get; set; } = null!;
 
+        public DbSet<FixedAssetExpenseAllocation> FixedAssetExpenseAllocations { get; set; } = null!;
+
         public DbSet<FixedAssetChangeOrder> FixedAssetChangeOrders { get; set; } = null!;
 
         public DbSet<AssetInventory> AssetInventories { get; set; } = null!;
@@ -1181,6 +1183,11 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.Location).HasColumnName("location").HasMaxLength(FixedAsset.MaxTextLength);
                 entity.Property(e => e.Manager).HasColumnName("manager").HasMaxLength(FixedAsset.MaxTextLength);
                 entity.Property(e => e.Occupant).HasColumnName("occupant").HasMaxLength(FixedAsset.MaxTextLength);
+                entity.Property(e => e.AcquisitionMethod).HasColumnName("acquisition_method");
+                entity.Property(e => e.VendorAssistItemId).HasColumnName("vendor_assist_item_id");
+                entity.Property(e => e.Remark).HasColumnName("remark").HasMaxLength(500);
+                entity.Property(e => e.RecordedAt).HasColumnName("recorded_at");
+                entity.Property(e => e.ChargeInCurrentPeriod).HasColumnName("charge_in_current_period");
                 entity.Property(e => e.DeptAssistItemId).HasColumnName("dept_assist_item_id");
                 entity.Property(e => e.ProjectAssistItemId).HasColumnName("project_assist_item_id");
                 entity.Property(e => e.StartDate).HasColumnName("start_date").IsRequired();
@@ -1203,6 +1210,40 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                       .WithMany()
                       .HasForeignKey(e => e.AccountSetId)
                       .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<AssetCardAttachment>(entity =>
+            {
+                entity.ToTable("asset_card_attachments");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id");
+                entity.Property(e => e.AssetId).HasColumnName("asset_id");
+                entity.Property(e => e.FileName).HasColumnName("file_name").HasMaxLength(255);
+                entity.Property(e => e.ContentType).HasColumnName("content_type").HasMaxLength(120);
+                entity.Property(e => e.Size).HasColumnName("size");
+                entity.Property(e => e.ContentHash).HasColumnName("content_hash").HasMaxLength(64);
+                entity.Property(e => e.Content).HasColumnName("content");
+                entity.Property(e => e.UploadedAt).HasColumnName("uploaded_at");
+                entity.Property(e => e.DeletedAt).HasColumnName("deleted_at");
+                entity.HasIndex(e => new { e.AccountSetId, e.AssetId, e.DeletedAt });
+                entity.HasOne<FixedAsset>().WithMany().HasForeignKey(e => e.AssetId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<FixedAssetExpenseAllocation>(entity =>
+            {
+                entity.ToTable("fixed_asset_expense_allocations");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id").IsRequired();
+                entity.Property(e => e.AssetId).HasColumnName("asset_id").IsRequired();
+                entity.Property(e => e.LineNo).HasColumnName("line_no").IsRequired();
+                entity.Property(e => e.DeptAssistItemId).HasColumnName("dept_assist_item_id");
+                entity.Property(e => e.Percent).HasColumnName("percent").HasColumnType("numeric(7,2)").IsRequired();
+                entity.Property(e => e.ExpenseAccountId).HasColumnName("expense_account_id").IsRequired();
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+                entity.HasIndex(e => new { e.AccountSetId, e.AssetId });
+                entity.HasOne<FixedAsset>().WithMany().HasForeignKey(e => e.AssetId).OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<FixedAssetChange>(entity =>

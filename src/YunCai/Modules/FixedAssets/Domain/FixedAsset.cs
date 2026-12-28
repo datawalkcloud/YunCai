@@ -4,7 +4,8 @@ namespace YunCai.Modules.FixedAssets.Domain
     /// 固定资产卡片聚合根。登记资产原值、开始使用日期与所属类别，另可存放地点、责任人、使用人等实物字段，
     /// 以及卡片级折旧参数（方法 / 折旧月数 / 净残值率 / 预计总工作量），未覆盖时取类别默认值。
     /// 折旧按所选方法逐月计提（见 <see cref="DepreciationMethod"/> 注释），累计折旧不超过应折旧总额；
-    /// 当月起用次月计提（起用日不例外）；停用暂停计提、启用恢复；清理后终止计提且不可逆。
+    /// 默认为当月起用次月计提（起用日不例外），录入时选择「录入当期是否折旧」为是则起用当月即开始计提；
+    /// 停用暂停计提、启用恢复；清理后终止计提且不可逆。
     /// </summary>
     public class FixedAsset
     {
@@ -16,6 +17,9 @@ namespace YunCai.Modules.FixedAssets.Domain
 
         /// <summary>规格型号 / 部门最大长度。</summary>
         public const int MaxTextLength = 100;
+
+        /// <summary>备注最大长度。</summary>
+        public const int MaxRemarkLength = 500;
 
         private FixedAsset()
         {
@@ -43,6 +47,7 @@ namespace YunCai.Modules.FixedAssets.Domain
             OriginValue = originValue;
             AccumulatedDepreciation = 0m;
             Status = FixedAssetStatus.InUse;
+            RecordedAt = DateTime.UtcNow;
         }
 
         /// <summary>资产卡片标识。</summary>
@@ -122,6 +127,21 @@ namespace YunCai.Modules.FixedAssets.Domain
 
         /// <summary>入账日期。</summary>
         public DateOnly? BookDate { get; private set; }
+
+        /// <summary>取得方式（1 购入 / 2 自行建造 / 3 投资者投入 / 4 接受捐赠 / 5 其他），可为空。</summary>
+        public int? AcquisitionMethod { get; private set; }
+
+        /// <summary>供应商对应的「供应商」辅助核算档案，可为空。</summary>
+        public Guid? VendorAssistItemId { get; private set; }
+
+        /// <summary>备注，可为空。</summary>
+        public string? Remark { get; private set; }
+
+        /// <summary>建卡时间（UTC）；存量老卡片为 null。</summary>
+        public DateTime? RecordedAt { get; private set; }
+
+        /// <summary>录入当期是否计提折旧（true = 起用当月即计提；false = 起用当月不计提、次月起提）。</summary>
+        public bool ChargeInCurrentPeriod { get; private set; }
 
         /// <summary>已确认减值准备（贷方余额，单列不并入累计折旧）。</summary>
         public decimal Impairment { get; private set; }
@@ -417,6 +437,40 @@ namespace YunCai.Modules.FixedAssets.Domain
             ProjectAssistItemId = EmptyToNull(projectAssistItemId);
         }
 
+        /// <summary>录入取得方式、供应商与备注（基础元数据，允许显式清空）；
+        /// 取得方式限 1 购入 / 2 自行建造 / 3 投资者投入 / 4 接受捐赠 / 5 其他，备注超长拒绝，空串归一为 null。</summary>
+        public void SetAcquisitionDetails(int? acquisitionMethod, Guid? vendorAssistItemId, string? remark)
+        {
+            if (acquisitionMethod is { } method && method is < 1 or > 5)
+            {
+                throw new ArgumentException("取得方式无效，应为 1 购入 / 2 自行建造 / 3 投资者投入 / 4 接受捐赠 / 5 其他。");
+            }
+
+            var normalizedRemark = Normalize(remark);
+            if (normalizedRemark is { } text && text.Length > MaxRemarkLength)
+            {
+                throw new ArgumentException($"备注不能超过 {MaxRemarkLength} 个字符。", nameof(remark));
+            }
+
+            AcquisitionMethod = acquisitionMethod;
+            VendorAssistItemId = EmptyToNull(vendorAssistItemId);
+            Remark = normalizedRemark;
+            Revision++;
+        }
+
+        /// <summary>设置录入当期是否计提折旧（true = 起用当月即计提；false = 起用当月不计提、次月起提）。
+        /// 已开始计提的卡片不得再改口径。</summary>
+        public void SetChargeInCurrentPeriod(bool chargeInCurrentPeriod)
+        {
+            if (LastDepreciatedPeriod != 0 && ChargeInCurrentPeriod != chargeInCurrentPeriod)
+            {
+                throw new ArgumentException("资产已开始计提折旧，不能再修改录入当期是否折旧。");
+            }
+
+            ChargeInCurrentPeriod = chargeInCurrentPeriod;
+            Revision++;
+        }
+
         /// <summary>直接调整累计折旧（初始化录入 / 变更单），不得低于零或高于应折旧总额。</summary>
         public void AdjustAccumulatedDepreciation(decimal value, decimal depreciableBase)
         {
@@ -435,7 +489,8 @@ namespace YunCai.Modules.FixedAssets.Domain
 
         /// <summary>
         /// 计提某一期间的折旧。同一期间只能计提一次；期间必须晚于上次计提期间且不早于开始使用期间；
-        /// 起用当月一律不计提（次月起步）；清理 / 停用状态不再计提。返回本次计提金额。
+        /// 默认起用当月不计提（次月起步），录入时选择「录入当期是否折旧」为是则起用当月可计提；
+        /// 清理 / 停用状态不再计提。返回本次计提金额。
         /// </summary>
         public decimal Depreciate(int period, decimal monthlyAmount, decimal depreciableBase, DateOnly periodEndDate, decimal periodWorkload = 0m)
         {
@@ -465,9 +520,9 @@ namespace YunCai.Modules.FixedAssets.Domain
                 throw new InvalidOperationException("计提期间不能早于开始使用期间。");
             }
 
-            if (period == startPeriod)
+            if (period == startPeriod && !ChargeInCurrentPeriod)
             {
-                // 当月新增次月计提：起用当月不计提，起用日无论是否为 1 号。
+                // 当月新增次月计提：起用当月不计提，起用日无论是否为 1 号；录入当期选择折旧的卡片除外。
                 throw new InvalidOperationException($"资产 {StartDate:yyyy-MM} 起用，当月不计提折旧。");
             }
 
@@ -593,7 +648,7 @@ namespace YunCai.Modules.FixedAssets.Domain
                 return 0;
             }
 
-            var first = StartDate.Year * 100 + StartDate.Month + 1;
+            var first = StartDate.Year * 100 + StartDate.Month + (ChargeInCurrentPeriod ? 0 : 1);
             var y1 = first / 100;
             var m1 = first % 100;
             if (m1 > 12)
