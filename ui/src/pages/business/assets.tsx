@@ -1,14 +1,16 @@
 /**
- * 复刻区资产模块：
- * 资产管理（初始化/列表/变更记录/计提折旧四页签 + 期初确认弹窗 + 折旧凭证设置）、
+ * 资产模块页面。
+ * 资产列表、变更记录、月度折旧与凭证设置。
  * 折旧摊销明细表、资产汇总表（部门/类别双页签）、资产类别设置、资产核对总账，
  * 以及折旧凭证 / 变更凭证生成、资产导入导出与批量操作。
  * 视觉遵循全站云财蓝：主色 #273cf3、直角卡片、白卡 + slate 灰阶文字。
  */
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
-import { setPath } from "@/accountSets/url-id";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, matchPath, useLocation, useNavigate, useSearchParams } from "react-router";
+import { fromUrlId, setPath } from "@/accountSets/url-id";
+import { faV2Api } from "@/api/fixed-assets-v2";
 import { usePermissions } from "@/accountSets/PermissionsContext";
+import { AssetOpening, AssetWorkbench } from "./assets-v2";
 import { DatePicker, Dropdown, Form, Input, InputNumber, Table as AntTable, Select as AntSelect } from "antd";
 import { ChevronDownIcon } from "tdesign-icons-react";
 import dayjs from "dayjs";
@@ -236,14 +238,15 @@ function useFixedAssetData(period?: number) {
     const [initialAssets, setInitialAssets] = useState<FixedAssetDto[]>([]);
     const [check, setCheck] = useState<FixedAssetCheckRowDto[]>([]);
     const [loading, setLoading] = useState(false);
-    /** 首次成功加载完成；用于「是否已有资产卡片」判断，避免数据未回来时误判为空。 */
-    const [loaded, setLoaded] = useState(false);
+    const [loadedScope, setLoadedScope] = useState<{ accountSetId: string; period?: number; token: string | null }>();
+    const requestSequence = useRef(0);
     const [error, setError] = useState<string | null>(null);
 
     const reload = useCallback(async () => {
         if (!accountSetId) {
             return;
         }
+        const request = ++requestSequence.current;
         setLoading(true);
         const api = new FixedAssetsApi(apiConfig(token));
         try {
@@ -253,16 +256,18 @@ function useFixedAssetData(period?: number) {
                 api.accountsetsAccountSetIdFixedassetsInitialAssetsGet({ accountSetId, period }),
                 api.accountsetsAccountSetIdFixedassetsCheckGet({ accountSetId }),
             ]);
+            if (request !== requestSequence.current) return;
             setCategories(cats ?? []);
             setAssets(cards ?? []);
             setInitialAssets(initials ?? []);
             setCheck(chk ?? []);
+            setLoadedScope({ accountSetId, period, token });
             setError(null);
-            setLoaded(true);
         } catch (err) {
-            setError(await apiErrorMessage(err, "加载资产数据失败。"));
+            const message = await apiErrorMessage(err, "加载资产数据失败。");
+            if (request === requestSequence.current) setError(message);
         } finally {
-            setLoading(false);
+            if (request === requestSequence.current) setLoading(false);
         }
     }, [accountSetId, token, period]);
 
@@ -270,6 +275,7 @@ function useFixedAssetData(period?: number) {
         void reload();
     }, [reload]);
 
+    const loaded = loadedScope?.accountSetId === accountSetId && loadedScope.period === period && loadedScope.token === token;
     return { categories, assets, initialAssets, check, loading, loaded, error, reload };
 }
 
@@ -688,7 +694,25 @@ function CopyAssetDialog({
 
 /* ---------- 资产管理（四页签） ---------- */
 
-const ASSET_TABS = ["资产初始化", "资产列表", "变更记录及生成凭证", "计提折旧及生成凭证"];
+const ASSET_MANAGE_TABS = [
+    { value: "opening", label: "资产初始化" },
+    { value: 1, label: "资产列表" },
+    { value: 2, label: "资产变更" },
+    { value: 3, label: "折旧与凭证" },
+] as const;
+
+/** 只调整卡片口径与实物归属、后端拒绝生成凭证的变动类型；这些行不给「生成凭证」入口。 */
+const NO_VOUCHER_KINDS = new Set([
+    "部门调拨",
+    "存放地点调拨",
+    "使用人变更",
+    "使用年限变更",
+    "折旧方法变更",
+    "停用",
+    "启用",
+    "工作量调整",
+    "卡片要素调整",
+]);
 
 /** 变更记录列定义。 */
 const CHANGE_COLS: Col[] = [
@@ -701,13 +725,86 @@ const CHANGE_COLS: Col[] = [
     { key: "ops", title: "关联凭证", width: "150px" },
 ];
 
-export function AssetManage() {
-    const [tab, setTab] = useState(1);
+function AssetOpeningPrompt({ accountSetId, token, canEditAccounts }: {
+    accountSetId: string;
+    token: string;
+    canEditAccounts: boolean;
+}) {
+    const { pathname } = useLocation();
     const navigate = useNavigate();
+    const active = fromUrlId(matchPath("/:accountSetId/assets/manage", pathname)?.params.accountSetId) === accountSetId;
+    const sessionKey = `kuaiji.assets.openingPrompt.${accountSetId}`;
+    const [dismissed, setDismissed] = useState(false);
+    const [opening, setOpening] = useState<{ startPeriod: number; canWriteGl: boolean }>();
+
+    useEffect(() => {
+        if (!active || dismissed) return;
+        try {
+            if (sessionStorage.getItem(sessionKey)) return;
+        } catch {
+            // 无会话存储时，在本次页面打开期间记住关闭状态。
+        }
+
+        const controller = new AbortController();
+        void faV2Api(token).accountsetsAccountSetIdFixedassetsV2OpeningsPreviewGet(
+            { accountSetId }, { signal: controller.signal },
+        ).then((preview) => {
+            if (!controller.signal.aborted && !preview.confirmed && !preview.batchId) setOpening(preview);
+        }).catch(() => {
+            // 取数失败时仍可从资产列表手动打开资产期初。
+        });
+        return () => controller.abort();
+    }, [accountSetId, active, dismissed, sessionKey, token]);
+
+    function dismiss() {
+        setDismissed(true);
+        try {
+            sessionStorage.setItem(sessionKey, "1");
+        } catch {
+            // 组件状态已经记录关闭。
+        }
+    }
+
+    if (!active || dismissed || !opening) return null;
+    const month = `${Math.floor(opening.startPeriod / 100)}年${opening.startPeriod % 100}月`;
+    const goToGl = canEditAccounts && opening.canWriteGl;
+
+    return (
+        <Dialog title="需要录入资产期初吗？" onClose={dismiss} footer={
+            <div className="flex justify-end gap-2">
+                <Btn onClick={dismiss}>暂不处理</Btn>
+                <Btn variant="primary" onClick={() => {
+                    dismiss();
+                    navigate(setPath(accountSetId, goToGl ? "/settings/opening-balances?from=asset-opening" : "/assets/manage?tab=opening"));
+                }}>{goToGl ? "去设置科目期初" : "去资产初始化"}</Btn>
+            </div>
+        }>
+            <p>如果在 {month}（资产启用月）之前已有在用资产，请承接它们的原值和累计折旧。</p>
+            <p className="mt-2">{goToGl
+                ? "先核对或录入科目期初余额，再返回资产初始化，导入或录入资产卡片。"
+                : "进入资产初始化，按启用月核对总账余额，并导入或录入资产卡片。"}</p>
+        </Dialog>
+    );
+}
+
+export function AssetManage() {
+    const [searchParams] = useSearchParams();
+    const [tab, setTab] = useState<number | "opening">(() => searchParams.get("tab") === "opening" ? "opening" : 1);
     const { period, stepper } = usePeriodStepper();
     const data = useFixedAssetData(period.period);
     const { token, accountSetId } = useAccountContext();
     const { has } = usePermissions();
+    const canOpenInitialization = has("assets.configure") && has("accounts.view");
+    const availableTabs = canOpenInitialization ? ASSET_MANAGE_TABS : ASSET_MANAGE_TABS.slice(1);
+    const tabs = availableTabs.map(({ label }) => label);
+    const activeTab = Math.max(0, availableTabs.findIndex(({ value }) => value === tab));
+    function changeTab(index: number) {
+        const next = availableTabs[index];
+        if (!next) return;
+        if (tab === "opening" && next.value !== tab) void data.reload();
+        setTab(next.value);
+    }
+
     const [originCheck, setOriginCheck] = useState<{ period: number; shortfall: number | null } | null>(null);
     useEffect(() => {
         if (tab !== 3 || !token || !accountSetId) return;
@@ -728,8 +825,6 @@ export function AssetManage() {
     }, [tab, token, accountSetId, period.period]);
 
     const [initDialog, setInitDialog] = useState(false);
-    /** 进入「资产列表」且尚无任何资产卡片时自动弹出的期初确认（同账套同期间每会话只弹一次）。 */
-    const [autoInitPrompt, setAutoInitPrompt] = useState(false);
     const [showAdd, setShowAdd] = useState(false);
     const [addInitial, setAddInitial] = useState(false);
     const [addForm] = Form.useForm();
@@ -737,27 +832,6 @@ export function AssetManage() {
     const [busy, setBusy] = useState(false);
     /** 显示所有信息：把部门、累计折旧、状态、清理日期等完整字段一并展开。 */
     const [showAll, setShowAll] = useState(false);
-
-    // 首次进入「资产列表」且期初、日常卡片都为空时，自动提示确认是否存在期初资产。
-    // 同一账套同一期间只提示一次（sessionStorage 记住），关闭或去录入后不再重复弹。
-    useEffect(() => {
-        if (tab !== 1 || !accountSetId || !data.loaded) {
-            return;
-        }
-        if (data.assets.length > 0 || data.initialAssets.length > 0) {
-            return;
-        }
-        const key = `kuaiji.assetInitPrompted.${accountSetId}.${period.period}`;
-        try {
-            if (sessionStorage.getItem(key)) {
-                return;
-            }
-            sessionStorage.setItem(key, "1");
-        } catch {
-            /* 存储不可用时退化为组件内仅弹一次 */
-        }
-        setAutoInitPrompt(true);
-    }, [tab, accountSetId, data.loaded, data.assets.length, data.initialAssets.length, period.period]);
 
     // 勾选 / 批量 / 导入导出 / 复制 / 凭证设置
     const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -841,6 +915,12 @@ export function AssetManage() {
         try {
             const api = new FixedAssetsApi(apiConfig(token));
             const num = (x: unknown): number | null => (x === "" || x === null || x === undefined ? null : Number(x));
+            // 编辑期：仅期初卡片且用户实际改动了「期初累计折旧」才提交，避免历史期间回算值误触发调整。
+            const initialAccum = editingCard
+                ? editingCard.isInitial && Number(v.initialAccumulatedDepreciation) !== Number(editingCard.accumulatedDepreciation ?? 0)
+                    ? Number(v.initialAccumulatedDepreciation)
+                    : null
+                : Number(v.initialAccumulatedDepreciation) || 0;
             const body = {
                 saveFixedAssetRequest: {
                     name: String(v.name).trim(),
@@ -849,14 +929,16 @@ export function AssetManage() {
                     dept: String(v.dept ?? "").trim() || null,
                     location: String(v.location ?? "").trim() || null,
                     manager: String(v.manager ?? "").trim() || null,
+                    occupant: String(v.occupant ?? "").trim() || null,
                     startDate: new Date(v.startDate.format("YYYY-MM-DD")),
                     originValue: Number(v.originValue) || 0,
-                    initialAccumulatedDepreciation: Number(v.initialAccumulatedDepreciation) || 0,
+                    initialAccumulatedDepreciation: initialAccum,
                     methodOverride: num(v.methodOverride),
                     monthsOverride: num(v.monthsOverride),
                     residualRateOverride: num(v.residualRateOverride),
                     totalWorkload: num(v.totalWorkload),
-                    code: "",
+                    // 编辑弹窗不展示编号字段，必须原样带回，否则后端按空编号校验 400。
+                    code: editingCard?.code ?? "",
                 },
             };
             if (editingCard?.id) {
@@ -892,8 +974,10 @@ export function AssetManage() {
             dept: a.dept ?? "",
             location: a.location ?? "",
             manager: a.manager ?? "",
+            occupant: a.occupant ?? "",
             startDate: a.startDate ? dayjs(toDateInput(a.startDate)) : null,
             originValue: a.originValue ?? 0,
+            initialAccumulatedDepreciation: a.accumulatedDepreciation ?? 0,
             methodOverride: a.method ?? null,
             monthsOverride: a.months ?? null,
             residualRateOverride: a.residualRate ?? null,
@@ -1123,10 +1207,15 @@ export function AssetManage() {
         </>
     );
 
-    /* tab === 0 资产初始化 */
+    if (tab === "opening" && canOpenInitialization) {
+        return <AssetOpening tabs={tabs} activeTab={activeTab} onTabChange={changeTab} />;
+    }
+
+    /* 历史期初卡片页面保留，现行入口使用资产初始化页签。 */
     if (tab === 0)
         return (
-            <Page tabs={ASSET_TABS} active={0} onTabChange={setTab}>
+            <Page>
+                <ToolRow left={<Btn onClick={() => setTab(1)}>返回资产列表</Btn>} />
                 <ToolRow
                     left={<span className="text-[13px] text-(--muted-foreground)">资产启用期间：{periodLabel(period)}</span>}
                     right={
@@ -1155,6 +1244,9 @@ export function AssetManage() {
                             { key: "attr", title: "资产属性", width: "110px" },
                             { key: "name", title: "资产名称", width: "160px" },
                             { key: "model", title: "规格型号", width: "110px" },
+                            // 与「资产列表」口径一致：存放地点、使用人默认展示。
+                            { key: "location", title: "存放地点", width: "120px" },
+                            { key: "occupant", title: "使用人", width: "90px" },
                             { key: "date", title: "开始使用日期", width: "130px" },
                             ...(showAll
                                 ? ([
@@ -1165,6 +1257,7 @@ export function AssetManage() {
                             { key: "origin", title: "资产原值", align: "right" },
                             { key: "dep", title: "累计折旧", align: "right" },
                             { key: "net", title: "资产净值", align: "right" },
+                            { key: "ops", title: "操作", fixed: "right", width: "110px" },
                         ]}
                         rows={data.initialAssets.map((a) => ({
                             no: a.code,
@@ -1172,12 +1265,30 @@ export function AssetManage() {
                             attr: a.attrText,
                             name: a.name,
                             model: a.model,
+                            location: a.location ?? "",
+                            occupant: a.occupant ?? "",
                             date: toDateInput(a.startDate),
                             dept: a.dept ?? "",
                             status: a.statusText,
                             origin: fmtAmount(a.originValue),
                             dep: fmtAmount(a.accumulatedDepreciation),
                             net: fmtAmount(a.netValue ?? (a.originValue ?? 0) - (a.accumulatedDepreciation ?? 0)),
+                            ops: (
+                                <span className="flex gap-x-2">
+                                    <span
+                                        className="cursor-pointer text-[13px] text-(--brand) hover:underline"
+                                        onClick={() => openEdit(a)}
+                                    >
+                                        编辑
+                                    </span>
+                                    <span
+                                        className="cursor-pointer text-[13px] text-(--brand) hover:underline"
+                                        onClick={() => setDeleting(a)}
+                                    >
+                                        删除
+                                    </span>
+                                </span>
+                            ),
                         }))}
                         empty={<EmptyTip text="还没有期初资产，点击上方「增加资产」录入期初卡片。" />}
                     />
@@ -1202,6 +1313,15 @@ export function AssetManage() {
                     />
                 )}
                 {voucherSettingOpen && <AssetVoucherSettingDialog onClose={() => setVoucherSettingOpen(false)} />}
+                {deleting && (
+                    <ConfirmDialog
+                        title="删除资产"
+                        text={`确定删除期初资产「${deleting.name ?? ""}」吗？该资产的变更记录会一并删除，此操作不可恢复。`}
+                        busy={busy}
+                        onClose={() => setDeleting(null)}
+                        onConfirm={() => void doDelete()}
+                    />
+                )}
                 {importResult && <ImportResultDialog result={importResult} onClose={() => setImportResult(null)} />}
                 {importOpen && (
                     <ImportDialog
@@ -1223,7 +1343,7 @@ export function AssetManage() {
     /* tab === 2 变更记录及生成凭证 */
     if (tab === 2)
         return (
-            <Page tabs={ASSET_TABS} active={2} onTabChange={setTab}>
+            <Page tabs={tabs} active={activeTab} onTabChange={changeTab}>
                 <ToolRow
                     left={<PeriodStepper {...stepper} />}
                     right={
@@ -1250,7 +1370,7 @@ export function AssetManage() {
                             period: c.period,
                             ops: c.voucherText ? (
                                 <span className="text-(--brand)">{c.voucherText}</span>
-                            ) : c.kindText === "新增" ? (
+                            ) : c.kindText === "新增" || NO_VOUCHER_KINDS.has(c.kindText ?? "") ? (
                                 <span className="text-(--muted-foreground)">—</span>
                             ) : (
                                 <Btn onClick={() => setChangeVoucher(c)}>生成凭证</Btn>
@@ -1285,7 +1405,7 @@ export function AssetManage() {
             return start.getFullYear() * 100 + start.getMonth() + 1 === period.period;
         }).length;
         return (
-            <Page tabs={ASSET_TABS} active={3} onTabChange={setTab}>
+            <AssetWorkbench tabs={tabs} activeTab={activeTab} onTabChange={changeTab} legacyContent={<>
                 <div className="mx-4 mt-2 rounded-lg bg-(--brand-soft) px-4 py-2.5 text-[13px] leading-5 text-(--brand)">
                     计提折旧先生成当期明细，再由「生成凭证」汇总入账。资产卡片不会自动登记取得凭证；计提前请核对原值是否已入账。
                     <Link to={setPath(accountSetId, "/assets/check")} className="ml-2 text-(--brand) underline">资产核对总账</Link>
@@ -1373,10 +1493,10 @@ export function AssetManage() {
                     />
                 </div>
                 {voucherSettingOpen && <AssetVoucherSettingDialog onClose={() => setVoucherSettingOpen(false)} />}
-            {toast && <Toast text={toast} onClose={() => setToast(null)} />}
-        </Page>
-    );
-}
+                {toast && <Toast text={toast} onClose={() => setToast(null)} />}
+            </>} />
+        );
+    }
 
 /** 工作量法资产：录入本期工作量（计提折旧前填写）。 */
 function WorkloadDialog(props: {
@@ -1473,6 +1593,8 @@ function AssetChangeDialog(props: {
         { value: "1", label: "原值调整" },
         { value: "2", label: "累计折旧调整" },
         { value: "6", label: "部门调拨" },
+        { value: "13", label: "存放地点调拨" },
+        { value: "14", label: "使用人变更" },
         { value: "7", label: "使用年限调整" },
         { value: "8", label: "折旧方法调整" },
         ...(disabled ? [{ value: "10", label: "停用后启用" }] : [{ value: "9", label: "停止计提（停用）" }]),
@@ -1502,6 +1624,8 @@ function AssetChangeDialog(props: {
                     newMonths: Number(v.kind) === 7 ? num(v.value) : null,
                     newMethod: Number(v.kind) === 8 ? num(v.value) : null,
                     newDept: Number(v.kind) === 6 ? String(v.text ?? "").trim() || null : null,
+                    newLocation: Number(v.kind) === 13 ? String(v.text ?? "").trim() || null : null,
+                    newOccupant: Number(v.kind) === 14 ? String(v.text ?? "").trim() || null : null,
                     newTotalWorkload: Number(v.kind) === 8 ? num(v.totalWorkload) : null,
                 },
             });
@@ -1574,6 +1698,26 @@ function AssetChangeDialog(props: {
                         <Input className={FORM_CONTROL_W} placeholder="如 研发部" />
                     </Form.Item>
                 )}
+                {kind === "13" && (
+                    <Form.Item
+                        label="新存放地点"
+                        name="text"
+                        rules={[{ required: true, message: "必填" }]}
+                        extra={asset.location ? `当前：${asset.location}` : "当前为空"}
+                    >
+                        <Input className={FORM_CONTROL_W} placeholder="如 3楼财务室" />
+                    </Form.Item>
+                )}
+                {kind === "14" && (
+                    <Form.Item
+                        label="新使用人"
+                        name="text"
+                        rules={[{ required: true, message: "必填" }]}
+                        extra={asset.occupant ? `当前：${asset.occupant}` : "当前为空"}
+                    >
+                        <Input className={FORM_CONTROL_W} placeholder="如 李四" />
+                    </Form.Item>
+                )}
                 <Form.Item label="变动经办人" name="initiator">
                     <Input className={FORM_CONTROL_W} placeholder="选填" />
                 </Form.Item>
@@ -1608,6 +1752,9 @@ function AssetChangeDialog(props: {
         { key: "attr", title: "资产属性", width: "110px" },
         { key: "name", title: "资产名称", width: "160px" },
         { key: "model", title: "规格型号", width: "110px" },
+        // 存放地点、使用人是实物管理的基本字段，与导出列一致，默认展示（不依赖「显示所有信息」）。
+        { key: "location", title: "存放地点", width: "120px" },
+        { key: "occupant", title: "使用人", width: "90px" },
         { key: "date", title: "开始使用日期", width: "130px" },
         ...(showAll
             ? ([
@@ -1616,7 +1763,6 @@ function AssetChangeDialog(props: {
                   { key: "months", title: "使用期间", align: "right", width: "90px" },
                   { key: "residual", title: "净残值率", align: "right", width: "90px" },
                   { key: "accum", title: "累计折旧", align: "right" },
-                  { key: "location", title: "存放地点", width: "120px" },
                   { key: "manager", title: "管理员", width: "90px" },
                   { key: "status", title: "状态", width: "90px" },
                   { key: "cleared", title: "清理日期", width: "110px" },
@@ -1629,7 +1775,7 @@ function AssetChangeDialog(props: {
         { key: "ops", title: "操作", fixed: "right", width: "220px" },
     ];
     return (
-        <Page tabs={ASSET_TABS} active={1} onTabChange={setTab}>
+        <Page tabs={tabs} active={activeTab} onTabChange={changeTab}>
             <ToolRow
                 left={
                     <>
@@ -1736,7 +1882,8 @@ function AssetChangeDialog(props: {
                         residual: a.residualRate != null ? `${a.residualRate}%` : "",
                         accum: fmtAmount(a.accumulatedDepreciation),
                         location: a.location ?? "",
-                        manager: a.manager ?? "",
+            manager: a.manager ?? "",
+            occupant: a.occupant ?? "",
                         status: a.statusText,
                         cleared: toDateInput(a.clearedDate),
                         origin: fmtAmount(a.originValue),
@@ -1754,7 +1901,7 @@ function AssetChangeDialog(props: {
                                 <span
                                     className="cursor-pointer text-[13px] text-(--brand) hover:underline"
                                     onClick={() => setChangeOrder(a)}
-                                    title="登记原值 / 累计折旧 / 部门 / 使用年限 / 方法变更或停用启用"
+                                    title="登记原值 / 累计折旧 / 部门 / 存放地点 / 使用人 / 使用年限 / 方法变更或停用启用"
                                 >
                                     变动
                                 </span>
@@ -1792,23 +1939,12 @@ function AssetChangeDialog(props: {
                 />
             </div>
             <Pager total={data.assets.length} />
-            {autoInitPrompt && (
-                <InitDialog
-                    target="opening"
-                    onClose={() => setAutoInitPrompt(false)}
-                    onConfirm={() => {
-                        setAutoInitPrompt(false);
-                        if (accountSetId && has("accounts.view")) {
-                            // 对齐主流记账软件：前往「期初」页录入科目期初（资产类别）。
-                            navigate(setPath(accountSetId, "/settings/opening-balances"));
-                        } else {
-                            // 无科目期初权限时退回到资产初始化页签录入期初卡片。
-                            setTab(0);
-                            openAdd(true);
-                        }
-                    }}
-                />
-            )}
+            {accountSetId && token && data.loaded && !data.loading && !data.error
+                && data.assets.length === 0 && data.initialAssets.length === 0
+                && has("assets.configure") && has("accounts.view") && (
+                    <AssetOpeningPrompt key={accountSetId} accountSetId={accountSetId} token={token}
+                        canEditAccounts={has("accounts.edit")} />
+                )}
             {showAdd && renderAddDialog()}
             {copyOpen && (
                 <CopyAssetDialog
@@ -1921,7 +2057,7 @@ function AssetChangeDialog(props: {
                     labelCol={{ style: { width: 110 } }}
                     wrapperCol={{ style: { width: 240 } }}
                     className="px-1 text-[13px] text-(--foreground)"
-                    initialValues={{ categoryId: "", name: "", model: "", dept: "", location: "", manager: "", startDate: null, originValue: "", initialAccumulatedDepreciation: "", methodOverride: null, monthsOverride: null, residualRateOverride: null, totalWorkload: null }}
+                    initialValues={{ categoryId: "", name: "", model: "", dept: "", location: "", manager: "", occupant: "", startDate: null, originValue: "", initialAccumulatedDepreciation: "", methodOverride: null, monthsOverride: null, residualRateOverride: null, totalWorkload: null }}
                 >
                     <Form.Item label="资产类别" name="categoryId" rules={[{ required: true, message: "请选择资产类别" }]}>
                         <AntSelect
@@ -1946,14 +2082,21 @@ function AssetChangeDialog(props: {
                     <Form.Item label="管理员" name="manager">
                         <Input />
                     </Form.Item>
+                    <Form.Item label="使用人" name="occupant" tooltip="实际使用该资产的人，可与管理员不同">
+                        <Input />
+                    </Form.Item>
                     <Form.Item label="开始使用日期" name="startDate" rules={[{ required: true, message: "请选择开始使用日期" }]}>
                         <DatePicker className="w-full" placeholder="请选择" />
                     </Form.Item>
                     <Form.Item label="资产原值" name="originValue">
                         <InputNumber className="w-full" min={0} controls={false} />
                     </Form.Item>
-                    {!editingCard && (
-                        <Form.Item label="期初累计折旧" name="initialAccumulatedDepreciation">
+                    {(!editingCard || editingCard.isInitial) && (
+                        <Form.Item
+                            label="期初累计折旧"
+                            name="initialAccumulatedDepreciation"
+                            tooltip={editingCard ? "期初卡片可直接修正；已计提折旧后请改用「变动」登记。" : undefined}
+                        >
                             <InputNumber className="w-full" min={0} controls={false} />
                         </Form.Item>
                     )}
@@ -1988,7 +2131,9 @@ function AssetChangeDialog(props: {
                     <Form.Item label=" " colon={false}>
                         <span className="text-[12.5px] text-(--muted-foreground)">
                             {editingCard
-                                ? "改原值 / 累计折旧请用「变动」登记，留痕更清晰；此处主要维护名称、地点、管理员等卡片要素。"
+                                ? editingCard.isInitial
+                                    ? "期初卡片可直接修改各要素；改原值会登记「原值调整」留痕，期初累计折旧仅在未计提折旧前可直接修正。"
+                                    : "改原值 / 累计折旧请用「变动」登记，留痕更清晰；此处主要维护名称、地点、管理员等卡片要素。"
                                 : "资产编号由系统按类别自动生成，可导入后统一调整。"}
                         </span>
                     </Form.Item>
@@ -1998,15 +2143,13 @@ function AssetChangeDialog(props: {
     }
 }
 
-/** 资产模块公共「期初确认」弹窗；target=opening 时引导前往「期初」页，否则打开期初资产卡片。 */
+/** 历史期初卡片录入确认。 */
 function InitDialog({
     onClose,
     onConfirm,
-    target = "card",
 }: {
     onClose: () => void;
     onConfirm: () => void;
-    target?: "card" | "opening";
 }) {
     return (
         <Dialog
@@ -2026,7 +2169,7 @@ function InitDialog({
             <div className="text-center text-[13px] leading-6 text-(--foreground)">
                 请确定是否存在资产的期初数据？如有期初，请点击「去录入」
                 <br />
-                {target === "opening" ? "前往录入期初余额，否则请关闭~" : "前往录入期初资产卡片，否则请关闭~"}
+                确认后打开期初卡片录入表单。
             </div>
         </Dialog>
     );

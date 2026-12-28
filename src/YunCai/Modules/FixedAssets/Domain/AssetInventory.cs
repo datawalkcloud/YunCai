@@ -95,6 +95,47 @@ namespace YunCai.Modules.FixedAssets.Domain
         /// <summary>完成时间。</summary>
         public DateTime? FinishedAt { get; private set; }
 
+        /// <summary>冻结盘点清单时间。</summary>
+        public DateTime? FrozenAt { get; private set; }
+
+        /// <summary>乐观并发修订号。</summary>
+        public long Revision { get; private set; } = 1;
+
+        /// <summary>复核人。</summary>
+        public Guid? ReviewedBy { get; private set; }
+
+        /// <summary>复核时间。</summary>
+        public DateTime? ReviewedAt { get; private set; }
+
+        /// <summary>冻结清单（冻结后不可增删行）。</summary>
+        public void Freeze(Guid? reviewer = null)
+        {
+            FrozenAt = DateTime.UtcNow;
+            ReviewedBy = reviewer;
+            ReviewedAt = reviewer is null ? null : FrozenAt;
+            Revision++;
+        }
+
+        /// <summary>冻结实际盘点清单（不视为复核）。</summary>
+        public void FreezeSnapshot()
+        {
+            if (FrozenAt.HasValue)
+            {
+                return;
+            }
+
+            FrozenAt = DateTime.UtcNow;
+            Revision++;
+        }
+
+        /// <summary>记录复核（资产 v2 复核动作）。</summary>
+        public void MarkReviewed(Guid reviewer)
+        {
+            ReviewedBy = reviewer;
+            ReviewedAt = DateTime.UtcNow;
+            Revision++;
+        }
+
         /// <summary>盘点明细（只读视图）。</summary>
         public IReadOnlyList<AssetInventoryLine> Lines => _lines;
 
@@ -237,6 +278,46 @@ namespace YunCai.Modules.FixedAssets.Domain
         /// <summary>处理（建卡 / 清理）生成的变更记录标识。</summary>
         public Guid? ChangeId { get; private set; }
 
+        /// <summary>冻结时的卡片版本标识。</summary>
+        public Guid? FrozenVersionId { get; private set; }
+
+        /// <summary>实盘存放地点。</summary>
+        public string? ActualLocation { get; private set; }
+
+        /// <summary>实盘使用人。</summary>
+        public string? ActualOccupant { get; private set; }
+
+        /// <summary>复核结论。</summary>
+        public FaInventoryDecision? Decision { get; private set; }
+
+        /// <summary>差异依据（照片 / 单据引用）。</summary>
+        public string? EvidenceRef { get; private set; }
+
+        /// <summary>乐观并发修订号。</summary>
+        public long Revision { get; private set; } = 1;
+
+        /// <summary>记录冻结时的卡片版本标识（冻结前写入）。</summary>
+        public void FreezeVersion(Guid versionId)
+        {
+            FrozenVersionId = versionId;
+        }
+
+        /// <summary>登记实盘地点、使用人与依据。</summary>
+        public void RecordPhysical(string? actualLocation, string? actualOccupant, string? evidenceRef)
+        {
+            ActualLocation = actualLocation is null ? null : Normalize(actualLocation, 100, "实盘存放地点");
+            ActualOccupant = actualOccupant is null ? null : Normalize(actualOccupant, 100, "实盘使用人");
+            EvidenceRef = evidenceRef is null ? null : Normalize(evidenceRef, 200, "差异依据");
+            Revision++;
+        }
+
+        /// <summary>记录复核结论。</summary>
+        public void Review(FaInventoryDecision decision)
+        {
+            Decision = decision;
+            Revision++;
+        }
+
         /// <summary>该行是否已落定：正常 / 未盘按正常确认后 / 盘亏已清理 / 盘盈已建卡。</summary>
         public bool IsSettled => Result switch
         {
@@ -283,5 +364,16 @@ namespace YunCai.Modules.FixedAssets.Domain
 
         private static string? Normalize(string? value)
             => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+        private static string Normalize(string? value, int maxLength, string field)
+        {
+            var text = Normalize(value) ?? string.Empty;
+            if (text.Length > maxLength)
+            {
+                throw new ArgumentException($"{field}不能超过 {maxLength} 个字符。");
+            }
+
+            return text;
+        }
     }
 }

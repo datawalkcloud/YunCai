@@ -196,6 +196,16 @@ builder.Services.AddScoped<YunCai.Modules.Vouchers.Application.VoucherTemplateSe
 builder.Services.AddScoped<YunCai.Modules.Funds.Application.BillService>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.IAssetExcelExporter, YunCai.Modules.FixedAssets.Infrastructure.FixedAssetExportBuilder>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.FixedAssetService>();
+// 资产管理重构 v2：按模块全名注册接口实现与用例服务。
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.IAssetV2Store, YunCai.Modules.FixedAssets.Infrastructure.AssetV2Store>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Domain.IAssetV2LedgerPort, YunCai.Modules.FixedAssets.Infrastructure.AssetV2LedgerAdapter>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Domain.IAssetV2VoucherPort, YunCai.Modules.FixedAssets.Infrastructure.AssetV2VoucherAdapter>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Domain.IAssetPeriodGuard, YunCai.Modules.FixedAssets.Infrastructure.AssetV2PeriodGuard>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2OpeningService>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2DocumentService>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2PeriodService>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2InventoryService>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2ReportService>();
 builder.Services.AddScoped<YunCai.Modules.Expenses.Application.ExpenseService>();
         builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceService>();
         builder.Services.AddScoped<YunCai.Modules.Invoices.Application.RecognitionService>();

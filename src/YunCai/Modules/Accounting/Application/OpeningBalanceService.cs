@@ -52,8 +52,13 @@ namespace YunCai.Modules.Accounting.Application
         /// 辅助核算科目须按辅助明细行录入，服务端做维度/必填/重复/币别/并发版本/删除保护校验，
         /// 科目总额由明细汇总派生。保存后返回最新的期初余额表。
         /// </summary>
-        public async Task<OpeningBalancesDto> SaveAsync(Guid accountSetId, SaveOpeningBalancesRequest request, CancellationToken cancellationToken = default)
+        public Task<OpeningBalancesDto> SaveAsync(Guid accountSetId, SaveOpeningBalancesRequest request, CancellationToken cancellationToken = default)
+            => _accountRepository.ExecuteInTransactionAsync(
+                () => SaveLockedAsync(accountSetId, request, cancellationToken), cancellationToken);
+
+        private async Task<OpeningBalancesDto> SaveLockedAsync(Guid accountSetId, SaveOpeningBalancesRequest request, CancellationToken cancellationToken)
         {
+            await _accountRepository.LockOpeningAsync(accountSetId, cancellationToken);
             var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
                              ?? throw new OpeningBalanceException("指定的账套不存在。");
 
@@ -134,6 +139,8 @@ namespace YunCai.Modules.Accounting.Application
                 }
             }
 
+            if (await _accountRepository.HasProtectedOpeningChangesAsync(accountSetId, cancellationToken))
+                throw new OpeningBalanceException("资产期初已确认，不能直接修改受控科目。请先撤销资产启用或在开放月办理更正。");
             await _accountRepository.SaveChangesAsync(cancellationToken);
             return Build(accounts, lockAccum);
         }

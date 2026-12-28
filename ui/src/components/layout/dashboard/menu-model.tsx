@@ -124,9 +124,6 @@ const accountingGroups: MenuGroup[] = [
             { label: "资产管理", to: "assets/manage", icon: <ComponentGridIcon className={leafIcon} /> },
             { label: "折旧摊销明细表", to: "assets/depreciation", icon: <ChartBarIcon className={leafIcon} /> },
             { label: "资产汇总表", to: "assets/summary", icon: <TableIcon className={leafIcon} /> },
-            { label: "折旧汇总表", to: "assets/dep-summary", icon: <ChartBarIcon className={leafIcon} /> },
-            { label: "资产变动表", to: "assets/change-ledger", icon: <TableIcon className={leafIcon} /> },
-            { label: "资产盘点", to: "assets/inventory", icon: <TaskCheckedIcon className={leafIcon} /> },
             { label: "资产类别设置", to: "assets/category", icon: <TagIcon className={leafIcon} /> },
             { label: "资产核对总账", to: "assets/check", icon: <TaskCheckedIcon className={leafIcon} /> },
         ],
@@ -239,10 +236,26 @@ export const menuCategories: MenuCategory[] = [
 
 const allGroups: MenuGroup[] = menuCategories.flatMap((category) => category.groups);
 
+/** 已移出侧栏菜单的资产路径：保留原名供顶部页签取标题。 */
+const ASSET_ROUTE_TITLES: Record<string, string> = {
+    "assets/workbench": "月末工作台",
+    "assets/opening": "资产期初",
+    "assets/documents": "资产单据",
+    "assets/posting": "资产凭证",
+    "assets/dep-summary": "折旧汇总表",
+    "assets/change-ledger": "资产变动表",
+    "assets/inventory": "资产盘点",
+    "assets/reports": "资产报表",
+};
+
 /** 相对路径 → 菜单标题（首页单独处理，不在分组里）。顶部页签靠它取名。 */
 export const ROUTE_TITLES: Record<string, string> = (() => {
     // profile / tickets 不在侧栏菜单里（分别走头像菜单、顶栏反馈菜单进入），单独登记标题供壳层页头取用。
-    const map: Record<string, string> = { profile: "个人中心", "settings/tickets": "工单中心" };
+    const map: Record<string, string> = {
+        ...ASSET_ROUTE_TITLES,
+        profile: "个人中心",
+        "settings/tickets": "工单中心",
+    };
     for (const group of allGroups) {
         if (group.to) map[group.to] = group.label;
         for (const child of group.children ?? []) map[child.to] = child.label;

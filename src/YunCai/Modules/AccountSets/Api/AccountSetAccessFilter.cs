@@ -57,6 +57,7 @@ namespace YunCai.Modules.AccountSets.Api
             ["ExpensesController"] = "invoices",
             ["SalariesController"] = "salary",
             ["FixedAssetsController"] = "assets",
+            ["FixedAssetsV2Controller"] = "assets",
             ["TaxPortalController"] = "tax",
             ["TaxPortalBrowserSessionController"] = "tax",
             ["TaxLoginTicketController"] = "tax",

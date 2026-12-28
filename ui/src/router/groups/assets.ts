@@ -10,5 +10,11 @@ export {
     AssetCheck,
     AssetDepSummary,
     AssetChangeLedgerPage,
-    AssetInventoryPage,
 } from "@/pages/business/assets";
+export {
+    AssetWorkbench,
+    AssetDocuments,
+    AssetPosting,
+    AssetInventory,
+    AssetReports,
+} from "@/pages/business/assets-v2";

@@ -87,6 +87,12 @@ export interface FixedAssetDto {
     manager?: string | null;
     /**
      * 
+     * @type {string}
+     * @memberof FixedAssetDto
+     */
+    occupant?: string | null;
+    /**
+     * 
      * @type {Date}
      * @memberof FixedAssetDto
      */
@@ -211,6 +217,7 @@ export function FixedAssetDtoFromJSONTyped(json: any, ignoreDiscriminator: boole
         'dept': json['dept'] == null ? undefined : json['dept'],
         'location': json['location'] == null ? undefined : json['location'],
         'manager': json['manager'] == null ? undefined : json['manager'],
+        'occupant': json['occupant'] == null ? undefined : json['occupant'],
         'startDate': json['startDate'] == null ? undefined : (new Date(json['startDate'])),
         'originValue': json['originValue'] == null ? undefined : json['originValue'],
         'accumulatedDepreciation': json['accumulatedDepreciation'] == null ? undefined : json['accumulatedDepreciation'],
@@ -252,6 +259,7 @@ export function FixedAssetDtoToJSONTyped(value?: FixedAssetDto | null, ignoreDis
         'dept': value['dept'],
         'location': value['location'],
         'manager': value['manager'],
+        'occupant': value['occupant'],
         'startDate': value['startDate'] == null ? value['startDate'] : value['startDate'].toISOString().substring(0,10),
         'originValue': value['originValue'],
         'accumulatedDepreciation': value['accumulatedDepreciation'],

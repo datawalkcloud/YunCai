@@ -1,5 +1,6 @@
 using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.AccountSets.Domain;
+using YunCai.Modules.FixedAssets.Domain;
 using YunCai.SharedKernel.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,6 +30,26 @@ namespace YunCai.Modules.AccountSets.Infrastructure
             wiped["工资单"] = await _context.SalaryBills.Where(b => b.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["员工"] = await _context.Employees.Where(e => e.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["五险一金"] = await _context.InsuranceItems.Where(i => i.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
+            // 资产 v2：按反向依赖清除全部新表，避免组合外键与唯一约束产生孤儿。
+            wiped["资产v2命令回执"] = await DeleteFaAsync<FaCommand>(accountSetId, cancellationToken);
+            wiped["资产v2正式期初"] = await DeleteFaAsync<FaOpening>(accountSetId, cancellationToken);
+            wiped["资产v2期初余额"] = await DeleteFaAsync<FaOpeningBalance>(accountSetId, cancellationToken);
+            wiped["资产v2期初批次"] = await DeleteFaAsync<FaOpeningBatch>(accountSetId, cancellationToken);
+            wiped["资产v2凭证来源行"] = await DeleteFaAsync<FaPostingLine>(accountSetId, cancellationToken);
+            wiped["资产v2凭证关联"] = await DeleteFaAsync<FaPosting>(accountSetId, cancellationToken);
+            wiped["资产v2流水"] = await DeleteFaAsync<FaMovement>(accountSetId, cancellationToken);
+            wiped["资产v2分摊"] = await DeleteFaAsync<FaExpense>(accountSetId, cancellationToken);
+            wiped["资产v2月结存"] = await DeleteFaAsync<FaMonth>(accountSetId, cancellationToken);
+            wiped["资产v2计提批次"] = await DeleteFaAsync<FaRun>(accountSetId, cancellationToken);
+            wiped["资产v2期间"] = await DeleteFaAsync<FaPeriod>(accountSetId, cancellationToken);
+            wiped["资产v2工作量"] = await DeleteFaAsync<FaWorkload>(accountSetId, cancellationToken);
+            wiped["资产v2单据行"] = await DeleteFaAsync<FaDocumentLine>(accountSetId, cancellationToken);
+            wiped["资产v2单据"] = await DeleteFaAsync<FaDocument>(accountSetId, cancellationToken);
+            wiped["资产v2凭证模板"] = await DeleteFaAsync<FaRule>(accountSetId, cancellationToken);
+            wiped["资产v2分配"] = await DeleteFaAsync<FaAllocation>(accountSetId, cancellationToken);
+            wiped["资产v2版本"] = await DeleteFaAsync<FaVersion>(accountSetId, cancellationToken);
+            wiped["资产v2账簿"] = await DeleteFaAsync<FaBook>(accountSetId, cancellationToken);
+
             wiped["盘点明细"] = await _context.AssetInventoryLines.Where(l => l.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["资产盘点"] = await _context.AssetInventories.Where(i => i.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["资产变动单"] = await _context.FixedAssetChangeOrders.Where(o => o.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
@@ -75,7 +96,8 @@ namespace YunCai.Modules.AccountSets.Infrastructure
                 .Where(s => s.Id == accountSetId)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(a => a.CarriedPeriod, 0)
-                    .SetProperty(a => a.ClosedPeriod, 0), cancellationToken);
+                    .SetProperty(a => a.ClosedPeriod, 0)
+                    .SetProperty(a => a.OpeningWriteClosedAt, (DateTime?)null), cancellationToken);
         }
 
         /// <summary>
@@ -85,6 +107,26 @@ namespace YunCai.Modules.AccountSets.Infrastructure
         public async Task DeleteAccountSetAsync(Guid accountSetId, CancellationToken cancellationToken = default)
         {
             await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+            // 资产 v2 表对账套与凭证均为 Restrict，先于凭证按反向依赖清除。
+            await DeleteFaAsync<FaCommand>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaOpening>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaOpeningBalance>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaOpeningBatch>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaPostingLine>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaPosting>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaMovement>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaExpense>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaMonth>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaRun>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaPeriod>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaWorkload>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaDocumentLine>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaDocument>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaRule>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaAllocation>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaVersion>(accountSetId, cancellationToken);
+            await DeleteFaAsync<FaBook>(accountSetId, cancellationToken);
 
             // 凭证会级联删除分录、分录辅助核算与附件；分录辅助核算删掉后辅助档案才能删除。
             await _context.Vouchers.Where(v => v.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
@@ -144,5 +186,8 @@ namespace YunCai.Modules.AccountSets.Infrastructure
 
             await transaction.CommitAsync(cancellationToken);
         }
+
+        private async Task<int> DeleteFaAsync<T>(Guid accountSetId, CancellationToken cancellationToken) where T : FaEntity
+            => await _context.Set<T>().Where(e => e.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
     }
 }

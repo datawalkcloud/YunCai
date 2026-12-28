@@ -38,6 +38,7 @@ namespace YunCai.Modules.FixedAssets.Infrastructure
                 Field(html, "部门", asset.Dept);
                 Field(html, "存放地点", asset.Location);
                 Field(html, "责任人", asset.Manager);
+                Field(html, "使用人", asset.Occupant);
                 html.Append(QrImage(asset.Code, scanBaseUrl));
                 html.Append("</td>");
                 cell++;

@@ -380,6 +380,84 @@ public sealed class FixedAssetServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateAsset_InitialCard_RepairsOpeningDepreciation()
+    {
+        // 资产初始化页录错期初累计折旧时，期初卡片编辑应可直接修正（客户反馈「没有修改的地方」）。
+        var category = await SeedCategoryAsync();
+        var asset = await _service.CreateInitialAssetAsync(_accountSet.Id, new SaveFixedAssetRequest
+        {
+            Code = "01-001",
+            CategoryId = category.Id,
+            Name = "联想笔记本",
+            StartDate = new DateOnly(2025, 11, 5),
+            OriginValue = 12000m,
+            InitialAccumulatedDepreciation = 1000m,
+        });
+        _db.DetachAll();
+
+        var dto = await _service.UpdateAssetAsync(_accountSet.Id, asset.Id, new SaveFixedAssetRequest
+        {
+            Code = "01-001",
+            CategoryId = category.Id,
+            Name = "联想笔记本",
+            StartDate = new DateOnly(2025, 11, 5),
+            OriginValue = 12000m,
+            InitialAccumulatedDepreciation = 2000m,
+        });
+        _db.DetachAll();
+
+        Assert.Equal(2000m, dto!.AccumulatedDepreciation);
+        Assert.Equal(10000m, dto.NetValue);
+        // 直接修期初数不留「折旧」变更痕：变更表仍只有建卡「新增」一条。
+        Assert.Equal("新增", Assert.Single(await _service.GetChangesAsync(_accountSet.Id)).KindText);
+    }
+
+    [Fact]
+    public async Task UpdateAsset_InitialCard_AfterDepreciated_RejectsDepreciationEdit()
+    {
+        // 领域规则：期初卡片一旦已计提折旧，累计折旧必须走变动单留痕，不许直接改期初数。
+        var category = await SeedCategoryAsync();
+        var asset = await _service.CreateInitialAssetAsync(_accountSet.Id, new SaveFixedAssetRequest
+        {
+            Code = "01-001",
+            CategoryId = category.Id,
+            Name = "联想笔记本",
+            StartDate = new DateOnly(2025, 11, 5),
+            OriginValue = 12000m,
+            InitialAccumulatedDepreciation = 1000m,
+        });
+        await _assets.AddChangeAsync(new FixedAssetChange(
+            Guid.NewGuid(), _accountSet.Id, asset.Id,
+            FixedAssetChangeKind.Depreciation, "1000.00", "1900.00", 202612, 900m));
+        await _assets.SaveChangesAsync();
+        _db.DetachAll();
+
+        var ex = await Assert.ThrowsAsync<FixedAssetException>(
+            () => _service.UpdateAssetAsync(_accountSet.Id, asset.Id, new SaveFixedAssetRequest
+            {
+                Code = "01-001",
+                CategoryId = category.Id,
+                Name = "联想笔记本",
+                StartDate = new DateOnly(2025, 11, 5),
+                OriginValue = 12000m,
+                InitialAccumulatedDepreciation = 3000m,
+            }));
+        Assert.Contains("已计提折旧", ex.Message);
+
+        // 未改动折旧值的常规编辑（如仅改名）不受拦截。
+        var dto = await _service.UpdateAssetAsync(_accountSet.Id, asset.Id, new SaveFixedAssetRequest
+        {
+            Code = "01-001",
+            CategoryId = category.Id,
+            Name = "ThinkPad 笔记本",
+            StartDate = new DateOnly(2025, 11, 5),
+            OriginValue = 12000m,
+            InitialAccumulatedDepreciation = 1000m,
+        });
+        Assert.Equal("ThinkPad 笔记本", dto!.Name);
+    }
+
+    [Fact]
     public async Task UpdateAsset_CodeTakenByOtherAsset_ThrowsChineseHint()
     {
         var category = await SeedCategoryAsync();

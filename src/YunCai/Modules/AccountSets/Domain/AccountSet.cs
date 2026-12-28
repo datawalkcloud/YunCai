@@ -141,7 +141,8 @@ namespace YunCai.Modules.AccountSets.Domain
         public bool FundsModuleEnabled { get; private set; } = true;
 
         /// <summary>凭证是否需要审核后才能过账；关闭后制单即可直接过账。</summary>
-        public bool VoucherAuditRequired { get; private set; } = true;
+        /// <summary>是否要求凭证审核。审核功能未启用（保存即入账），统一为 false；字段为兼容保留。</summary>
+        public bool VoucherAuditRequired { get; private set; } = false;
 
         /// <summary>资产负债表辅助核算余额的取值范围。</summary>
         public BalanceAssistScope BalanceAssistScope { get; private set; } = BalanceAssistScope.All;
@@ -175,6 +176,12 @@ namespace YunCai.Modules.AccountSets.Domain
         /// 与 <see cref="ClosedPeriod"/> 构成「未结转 / 已结转未结账 / 已结账」三段状态，结账前必须先完成结转。
         /// </summary>
         public int CarriedPeriod { get; private set; }
+
+        /// <summary>
+        /// 首次结束建账阶段的持久标记（UTC）。资产端从卡片反写科目期初仅在此标记为空时可用；
+        /// 首次凭证过账、结转、结账或明确结束建账时在同一事务锁定，反操作不自动清空。
+        /// </summary>
+        public DateTime? OpeningWriteClosedAt { get; private set; }
 
         /// <summary>启用期间的显示文本，形如 2026-01。</summary>
         public string StartPeriodText() => $"{StartYear:D4}-{StartMonth:D2}";
@@ -489,6 +496,18 @@ namespace YunCai.Modules.AccountSets.Domain
             ClosedPeriod = 0;
         }
 
+        /// <summary>首次结束建账阶段，持久关闭资产端从卡片反写科目期初的资格（幂等）。</summary>
+        public void CloseOpeningWriteEligibility()
+        {
+            OpeningWriteClosedAt ??= DateTime.UtcNow;
+        }
+
+        /// <summary>仅账套重新初始化流程调用，重置建账反写资格。</summary>
+        public void ResetOpeningWriteEligibility()
+        {
+            OpeningWriteClosedAt = null;
+        }
+
         public void ClosePeriod(int year, int month)
         {
             var (nextYear, nextMonth) = NextPeriodToClose();
@@ -504,6 +523,7 @@ namespace YunCai.Modules.AccountSets.Domain
             }
 
             ClosedPeriod = year * 100 + month;
+            CloseOpeningWriteEligibility();
         }
 
         /// <summary>
@@ -570,6 +590,7 @@ namespace YunCai.Modules.AccountSets.Domain
             }
 
             CarriedPeriod = year * 100 + month;
+            CloseOpeningWriteEligibility();
         }
 
         /// <summary>撤销最近一次结转损益：结转进度退回一个月；退到启用期间之前则清零。调用方负责校验期间未结账。</summary>

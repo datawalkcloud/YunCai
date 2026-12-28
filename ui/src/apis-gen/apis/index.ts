@@ -24,6 +24,7 @@ export * from './CustomReportsApi';
 export * from './EntryCategoriesApi';
 export * from './ExpensesApi';
 export * from './FixedAssetsApi';
+export * from './FixedAssetsV2Api';
 export * from './FundReportsApi';
 export * from './InvitationsApi';
 export * from './InvoicesApi';

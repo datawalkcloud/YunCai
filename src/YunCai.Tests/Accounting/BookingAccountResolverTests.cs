@@ -136,6 +136,10 @@ public sealed class BookingAccountResolverTests
 
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
 
+        public Task LockOpeningAsync(Guid accountSetId, CancellationToken ct)
+            => Task.CompletedTask;
+        public Task<bool> HasProtectedOpeningChangesAsync(Guid accountSetId, CancellationToken ct)
+            => Task.FromResult(false);
         public Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken = default) => action();
     }
 }

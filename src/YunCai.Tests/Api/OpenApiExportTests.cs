@@ -36,6 +36,17 @@ public sealed class OpenApiExportTests : IDisposable
         Assert.True(preview.GetProperty("properties").TryGetProperty("entries", out _),
             "InvoiceVoucherPreviewDto 应含 entries 字段");
 
+        // 资产 v2：所有动作须声明 200 响应体，避免生成客户端把返回值当成 void 丢弃。
+        Assert.True(schemas.TryGetProperty("FaV2WorkbenchDto", out _),
+            "openapi 文档应暴露 FaV2WorkbenchDto");
+        Assert.True(schemas.TryGetProperty("FaV2DocumentListDto", out _),
+            "openapi 文档应暴露 FaV2DocumentListDto");
+        var paths = doc.RootElement.GetProperty("paths");
+        var workbench = paths.GetProperty("/accountsets/{accountSetId}/fixedassets/v2/workbench")
+            .GetProperty("get").GetProperty("responses").GetProperty("200");
+        Assert.True(workbench.TryGetProperty("content", out _),
+            "资产 v2 workbench 的 200 响应须声明 content，生成客户端才能解析响应体");
+
         // 落盘供生成器读取。
         var path = Path.Combine(AppContext.BaseDirectory, "openapi-dump.json");
         File.WriteAllText(path, json);

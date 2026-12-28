@@ -65,6 +65,27 @@ namespace YunCai.Modules.FixedAssets.Domain
         /// <summary>预计净残值率（百分比 0-100）。</summary>
         public decimal ResidualRate { get; private set; }
 
+        /// <summary>类别是否启用（已引用类别停用后仍保留历史显示）。</summary>
+        public bool Enabled { get; private set; } = true;
+
+        /// <summary>乐观并发修订号。</summary>
+        public long Revision { get; private set; } = 1;
+
+        /// <summary>类别默认政策快照（JSON），更改仅影响新卡。</summary>
+        public string? DefaultPolicy { get; private set; }
+
+        /// <summary>更新类别默认政策（不影响已建卡片）。</summary>
+        public void SetDefaultPolicy(string? policy, long expectedRevision)
+        {
+            if (expectedRevision != Revision)
+            {
+                throw new InvalidOperationException("类别已被其他人修改，请刷新后重试。");
+            }
+
+            DefaultPolicy = policy;
+            Revision++;
+        }
+
         /// <summary>新建资产类别，须归属于某一账套。</summary>
         public static FixedAssetCategory Create(
             Guid accountSetId,

@@ -48,6 +48,9 @@ namespace YunCai.Modules.Accounting.Domain
         /// <summary>删除科目（应用层需先校验非预置且无下级）。</summary>
         void Remove(Account account);
 
+        Task LockOpeningAsync(Guid accountSetId, CancellationToken ct);
+        Task<bool> HasProtectedOpeningChangesAsync(Guid accountSetId, CancellationToken ct);
+
         /// <summary>提交工作单元。</summary>
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

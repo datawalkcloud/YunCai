@@ -152,6 +152,10 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<DateTime?>("OpeningWriteClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opening_write_closed_at");
+
                     b.Property<int>("Standard")
                         .HasColumnType("integer")
                         .HasColumnName("standard");
@@ -14694,6 +14698,10 @@ namespace YunCai.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
 
+                    b.Property<DateTime?>("FrozenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("frozen_at");
+
                     b.Property<string>("Initiator")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -14714,6 +14722,20 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("remark");
 
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by");
+
+                    b.Property<long>("Revision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("revision");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer")
                         .HasColumnName("status");
@@ -14728,6 +14750,8 @@ namespace YunCai.Migrations
 
                     b.HasIndex("AccountSetId", "CreatedAt");
 
+                    b.HasIndex("AccountSetId", "Period", "Status");
+
                     b.ToTable("asset_inventories", (string)null);
                 });
 
@@ -14740,6 +14764,16 @@ namespace YunCai.Migrations
                     b.Property<Guid>("AccountSetId")
                         .HasColumnType("uuid")
                         .HasColumnName("account_set_id");
+
+                    b.Property<string>("ActualLocation")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("actual_location");
+
+                    b.Property<string>("ActualOccupant")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("actual_occupant");
 
                     b.Property<Guid?>("AssetId")
                         .HasColumnType("uuid")
@@ -14760,10 +14794,23 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("code");
 
+                    b.Property<int?>("Decision")
+                        .HasColumnType("integer")
+                        .HasColumnName("decision");
+
                     b.Property<string>("Dept")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("dept");
+
+                    b.Property<string>("EvidenceRef")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("evidence_ref");
+
+                    b.Property<Guid?>("FrozenVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("frozen_version_id");
 
                     b.Property<Guid>("InventoryId")
                         .HasColumnType("uuid")
@@ -14800,13 +14847,1668 @@ namespace YunCai.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("result");
 
+                    b.Property<long>("Revision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("revision");
+
                     b.HasKey("Id");
 
                     b.HasIndex("InventoryId");
 
                     b.HasIndex("AccountSetId", "InventoryId");
 
+                    b.HasIndex("AccountSetId", "InventoryId", "AssetId")
+                        .IsUnique();
+
                     b.ToTable("asset_inventory_lines", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DebitAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("debit_account_id");
+
+                    b.Property<Guid?>("DeptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dept_id");
+
+                    b.Property<string>("Labels")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("labels");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_no");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer")
+                        .HasColumnName("source");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("version_id");
+
+                    b.Property<decimal>("Weight")
+                        .HasColumnType("numeric(22,6)")
+                        .HasColumnName("weight");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("DebitAccountId", "VersionId");
+
+                    b.HasIndex("VersionId", "LineNo")
+                        .IsUnique();
+
+                    b.ToTable("fa_allocations", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaBook", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<DateTime?>("ActivatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("activated_at");
+
+                    b.Property<Guid?>("ActivatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("activated_by");
+
+                    b.Property<string>("BaselineRef")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("baseline_ref");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<int>("PolicySchema")
+                        .HasColumnType("integer")
+                        .HasColumnName("policy_schema");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<int>("StartPeriod")
+                        .HasColumnType("integer")
+                        .HasColumnName("start_period");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer")
+                        .HasColumnName("state");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId")
+                        .IsUnique();
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.ToTable("fa_books", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaCommand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("operation");
+
+                    b.Property<string>("PayloadDigest")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("payload_digest");
+
+                    b.Property<string>("RequestKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("request_key");
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resource_id");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("Operation", "RequestKey")
+                        .IsUnique();
+
+                    b.ToTable("fa_commands", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<DateTime?>("AppliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("applied_at");
+
+                    b.Property<Guid?>("AppliedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("applied_by");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("DocDate")
+                        .HasColumnType("date")
+                        .HasColumnName("doc_date");
+
+                    b.Property<string>("DocNo")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("doc_no");
+
+                    b.Property<string>("ExternalRef")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("external_ref");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("integer")
+                        .HasColumnName("period");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("ReversesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reverses_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<string>("Way")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("way");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocNo")
+                        .IsUnique();
+
+                    b.HasIndex("ReversesId")
+                        .IsUnique();
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("Period", "Status", "Kind");
+
+                    b.ToTable("fa_documents", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaDocumentLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<decimal>("AccumDelta")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("accum_delta");
+
+                    b.Property<bool>("ActiveResolution")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active_resolution");
+
+                    b.Property<string>("AfterData")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("after_data");
+
+                    b.Property<Guid?>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<string>("BeforeData")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("before_data");
+
+                    b.Property<decimal>("CostDelta")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("cost_delta");
+
+                    b.Property<Guid?>("CounterAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("counter_account_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<int?>("ExpectedSeq")
+                        .HasColumnType("integer")
+                        .HasColumnName("expected_seq");
+
+                    b.Property<decimal>("Fee")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("fee");
+
+                    b.Property<decimal>("ImpairDelta")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("impair_delta");
+
+                    b.Property<decimal>("InputTax")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("input_tax");
+
+                    b.Property<Guid?>("InventoryLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("inventory_line_id");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_no");
+
+                    b.Property<decimal>("OutputTax")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("output_tax");
+
+                    b.Property<int>("PolicyPeriod")
+                        .HasColumnType("integer")
+                        .HasColumnName("policy_period");
+
+                    b.Property<decimal>("ProceedsExTax")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("proceeds_ex_tax");
+
+                    b.Property<Guid?>("TargetCategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_category_id");
+
+                    b.Property<Guid?>("TargetDeptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_dept_id");
+
+                    b.Property<Guid?>("TargetProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_project_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InventoryLineId")
+                        .IsUnique();
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("DocumentId", "AssetId")
+                        .IsUnique();
+
+                    b.HasIndex("DocumentId", "LineNo")
+                        .IsUnique();
+
+                    b.ToTable("fa_document_lines", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaExpense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<Guid>("AllocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("allocation_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("ExtraCent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("extra_cent");
+
+                    b.Property<Guid>("MonthId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("month_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("AllocationId", "MonthId");
+
+                    b.HasIndex("MonthId", "AllocationId")
+                        .IsUnique();
+
+                    b.ToTable("fa_expenses", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaMonth", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<decimal>("AccumChange")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("accum_change");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<string>("Calc")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("calc");
+
+                    b.Property<decimal>("Charge")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("charge");
+
+                    b.Property<decimal>("ClosingAccum")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("closing_accum");
+
+                    b.Property<decimal>("ClosingCost")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("closing_cost");
+
+                    b.Property<decimal>("ClosingImpair")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("closing_impair");
+
+                    b.Property<decimal>("CostChange")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("cost_change");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<decimal>("ImpairChange")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("impair_change");
+
+                    b.Property<decimal>("OpeningAccum")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("opening_accum");
+
+                    b.Property<decimal>("OpeningCost")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("opening_cost");
+
+                    b.Property<decimal>("OpeningImpair")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("opening_impair");
+
+                    b.Property<decimal>("OutAccum")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("out_accum");
+
+                    b.Property<decimal>("OutCost")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("out_cost");
+
+                    b.Property<decimal>("OutImpair")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("out_impair");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("integer")
+                        .HasColumnName("period");
+
+                    b.Property<Guid>("PhysicalVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("physical_version_id");
+
+                    b.Property<Guid>("PolicyVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("policy_version_id");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<int>("UsedMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("used_months");
+
+                    b.Property<decimal>("UsedQty")
+                        .HasColumnType("numeric(22,6)")
+                        .HasColumnName("used_qty");
+
+                    b.Property<Guid?>("WorkloadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workload_id");
+
+                    b.Property<int?>("ZeroReason")
+                        .HasColumnType("integer")
+                        .HasColumnName("zero_reason");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("AccountSetId", "RunId");
+
+                    b.HasIndex("AssetId", "Period")
+                        .IsUnique()
+                        .HasFilter("\"active\" = true");
+
+                    b.HasIndex("RunId", "AssetId")
+                        .IsUnique();
+
+                    b.HasIndex("RunId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("Period", "Active", "AssetId");
+
+                    b.ToTable("fa_months", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<decimal>("AccumDelta")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("accum_delta");
+
+                    b.Property<Guid>("AfterVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("after_version_id");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<Guid?>("BeforeVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("before_version_id");
+
+                    b.Property<decimal>("CostDelta")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("cost_delta");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("details");
+
+                    b.Property<Guid?>("DocumentLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_line_id");
+
+                    b.Property<decimal>("ImpairDelta")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("impair_delta");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("MonthId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("month_id");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("integer")
+                        .HasColumnName("period");
+
+                    b.Property<bool>("RequiresPosting")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_posting");
+
+                    b.Property<Guid?>("ReversalOf")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reversal_of");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("integer")
+                        .HasColumnName("seq");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentLineId");
+
+                    b.HasIndex("MonthId");
+
+                    b.HasIndex("ReversalOf")
+                        .IsUnique();
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("AssetId", "Period", "Seq")
+                        .IsUnique();
+
+                    b.HasIndex("Period", "Kind", "AssetId");
+
+                    b.ToTable("fa_movements", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaOpening", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<decimal>("Accum")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("accum");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<int>("AsOf")
+                        .HasColumnType("integer")
+                        .HasColumnName("as_of");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<decimal>("Cost")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("cost");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<decimal>("Impairment")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("impairment");
+
+                    b.Property<int?>("RemainingMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("remaining_months");
+
+                    b.Property<Guid?>("SourceLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_line_id");
+
+                    b.Property<string>("SourceRef")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("source_ref");
+
+                    b.Property<int>("UsedMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("used_months");
+
+                    b.Property<decimal>("UsedQty")
+                        .HasColumnType("numeric(22,6)")
+                        .HasColumnName("used_qty");
+
+                    b.Property<Guid?>("VerifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("verified_by");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("version_id");
+
+                    b.Property<decimal>("YtdCharge")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("ytd_charge");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId")
+                        .IsUnique()
+                        .HasFilter("\"active\" = true");
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("BatchId", "AssetId")
+                        .IsUnique();
+
+                    b.ToTable("fa_openings", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaOpeningBalance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("AccountLabel")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("account_label");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<string>("AssistKey")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("assist_key");
+
+                    b.Property<string>("AssistLabels")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("assist_labels");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<decimal>("CardAmount")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("card_amount");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<decimal>("GlAmount")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("gl_amount");
+
+                    b.Property<decimal>("OpeningNet")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("opening_net");
+
+                    b.Property<decimal>("PostedCredit")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("posted_credit");
+
+                    b.Property<decimal>("PostedDebit")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("posted_debit");
+
+                    b.Property<int?>("ProposalAction")
+                        .HasColumnType("integer")
+                        .HasColumnName("proposal_action");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("integer")
+                        .HasColumnName("role");
+
+                    b.Property<int>("Scope")
+                        .HasColumnType("integer")
+                        .HasColumnName("scope");
+
+                    b.Property<decimal?>("TargetAmount")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("target_amount");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("BatchId", "AccountId", "Scope", "AssistKey")
+                        .IsUnique();
+
+                    b.ToTable("fa_opening_balances", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaOpeningBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<int>("AsOf")
+                        .HasColumnType("integer")
+                        .HasColumnName("as_of");
+
+                    b.Property<int>("BatchNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("batch_no");
+
+                    b.Property<int>("CardCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("card_count");
+
+                    b.Property<DateTime?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<Guid?>("ConfirmedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_by");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid?>("DraftDocId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("draft_doc_id");
+
+                    b.Property<DateTime?>("FetchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fetched_at");
+
+                    b.Property<long>("MappingRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("mapping_revision");
+
+                    b.Property<bool>("NoAssets")
+                        .HasColumnType("boolean")
+                        .HasColumnName("no_assets");
+
+                    b.Property<int>("Origin")
+                        .HasColumnType("integer")
+                        .HasColumnName("origin");
+
+                    b.Property<Guid?>("PreviousBatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("previous_batch_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTime?>("ReopenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reopened_at");
+
+                    b.Property<Guid?>("ReopenedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reopened_by");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("SourceToken")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("source_token");
+
+                    b.Property<int>("StartPeriod")
+                        .HasColumnType("integer")
+                        .HasColumnName("start_period");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer")
+                        .HasColumnName("state");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BatchNo")
+                        .IsUnique();
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("AccountSetId", "State")
+                        .IsUnique()
+                        .HasFilter("\"state\" IN (1, 2)");
+
+                    b.ToTable("fa_opening_batches", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaPeriod", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<string>("CheckTotals")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("check_totals");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<long>("InputRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("input_revision");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("integer")
+                        .HasColumnName("period");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTime?>("SealedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sealed_at");
+
+                    b.Property<Guid?>("SealedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sealed_by");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer")
+                        .HasColumnName("state");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Period")
+                        .IsUnique();
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.ToTable("fa_periods", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaPosting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("DetachReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("detach_reason");
+
+                    b.Property<DateTime?>("DetachedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("detached_at");
+
+                    b.Property<int>("Origin")
+                        .HasColumnType("integer")
+                        .HasColumnName("origin");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("integer")
+                        .HasColumnName("period");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid?>("VoucherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voucher_id");
+
+                    b.Property<string>("VoucherRef")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("voucher_ref");
+
+                    b.Property<string>("VoucherSnapshot")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("voucher_snapshot");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("Period", "Status");
+
+                    b.HasIndex("VoucherId", "Status");
+
+                    b.ToTable("fa_postings", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaPostingLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Dimensions")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("dimensions");
+
+                    b.Property<Guid?>("ExpenseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("expense_id");
+
+                    b.Property<Guid>("MovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("movement_id");
+
+                    b.Property<Guid>("PostingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("posting_id");
+
+                    b.Property<Guid?>("RuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rule_id");
+
+                    b.Property<int>("Side")
+                        .HasColumnType("integer")
+                        .HasColumnName("side");
+
+                    b.Property<int>("SourceSeq")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_seq");
+
+                    b.Property<int>("VoucherLineNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("voucher_line_no");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("MovementId", "SourceSeq")
+                        .IsUnique()
+                        .HasFilter("\"active\" = true");
+
+                    b.HasIndex("PostingId", "VoucherLineNo");
+
+                    b.ToTable("fa_posting_lines", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<int>("AccountSource")
+                        .HasColumnType("integer")
+                        .HasColumnName("account_source");
+
+                    b.Property<int>("AmountKey")
+                        .HasColumnType("integer")
+                        .HasColumnName("amount_key");
+
+                    b.Property<int>("AssistSource")
+                        .HasColumnType("integer")
+                        .HasColumnName("assist_source");
+
+                    b.Property<int>("Attr")
+                        .HasColumnType("integer")
+                        .HasColumnName("attr");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("EffectiveFrom")
+                        .HasColumnType("integer")
+                        .HasColumnName("effective_from");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_no");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<int>("RuleVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("rule_version");
+
+                    b.Property<int>("Scene")
+                        .HasColumnType("integer")
+                        .HasColumnName("scene");
+
+                    b.Property<int>("Side")
+                        .HasColumnType("integer")
+                        .HasColumnName("side");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("summary");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<string>("Way")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("way");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("CategoryId", "Attr", "Scene", "Way", "EffectiveFrom", "RuleVersion", "LineNo")
+                        .IsUnique();
+
+                    b.ToTable("fa_rules", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("ExpectedCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("expected_count");
+
+                    b.Property<long>("InputRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("input_revision");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("integer")
+                        .HasColumnName("period");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<int>("RunNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("run_no");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<decimal>("Total")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("total");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("void_reason");
+
+                    b.Property<DateTime?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("voided_at");
+
+                    b.Property<Guid?>("VoidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voided_by");
+
+                    b.Property<int>("ZeroCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("zero_count");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Period")
+                        .IsUnique()
+                        .HasFilter("\"status\" = 1");
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("AccountSetId", "PeriodId");
+
+                    b.HasIndex("Period", "RunNo")
+                        .IsUnique();
+
+                    b.ToTable("fa_runs", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<Guid?>("AccumAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("accum_account_id");
+
+                    b.Property<string>("AccumAssistKey")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("accum_assist_key");
+
+                    b.Property<int>("Algorithm")
+                        .HasColumnType("integer")
+                        .HasColumnName("algorithm");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<int>("Attr")
+                        .HasColumnType("integer")
+                        .HasColumnName("attr");
+
+                    b.Property<decimal>("BaseAmount")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("base_amount");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<Guid>("CostAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cost_account_id");
+
+                    b.Property<string>("CostAssistKey")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("cost_assist_key");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid?>("DeptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dept_id");
+
+                    b.Property<int?>("FirstPeriod")
+                        .HasColumnType("integer")
+                        .HasColumnName("first_period");
+
+                    b.Property<Guid?>("ImpairAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("impair_account_id");
+
+                    b.Property<string>("ImpairAssistKey")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("impair_assist_key");
+
+                    b.Property<string>("Labels")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("labels");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("location");
+
+                    b.Property<string>("Manager")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("manager");
+
+                    b.Property<int>("Method")
+                        .HasColumnType("integer")
+                        .HasColumnName("method");
+
+                    b.Property<int?>("Months")
+                        .HasColumnType("integer")
+                        .HasColumnName("months");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Occupant")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("occupant");
+
+                    b.Property<bool>("Paused")
+                        .HasColumnType("boolean")
+                        .HasColumnName("paused");
+
+                    b.Property<DateOnly>("PhysicalDate")
+                        .HasColumnType("date")
+                        .HasColumnName("physical_date");
+
+                    b.Property<int>("PhysicalState")
+                        .HasColumnType("integer")
+                        .HasColumnName("physical_state");
+
+                    b.Property<int>("PolicyPeriod")
+                        .HasColumnType("integer")
+                        .HasColumnName("policy_period");
+
+                    b.Property<Guid>("PolicySegmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("policy_segment_id");
+
+                    b.Property<string>("Profile")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("profile");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<decimal>("Residual")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("residual");
+
+                    b.Property<decimal>("ResidualRate")
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("residual_rate");
+
+                    b.Property<int>("SegmentUsedMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("segment_used_months");
+
+                    b.Property<decimal>("SegmentUsedQty")
+                        .HasColumnType("numeric(22,6)")
+                        .HasColumnName("segment_used_qty");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("integer")
+                        .HasColumnName("seq");
+
+                    b.Property<DateOnly?>("ServiceYearStart")
+                        .HasColumnType("date")
+                        .HasColumnName("service_year_start");
+
+                    b.Property<Guid?>("SourceLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_line_id");
+
+                    b.Property<decimal?>("TotalQty")
+                        .HasColumnType("numeric(22,6)")
+                        .HasColumnName("total_qty");
+
+                    b.Property<decimal?>("YearOpenBookValue")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("year_open_book_value");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("AssetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("AssetId", "Seq")
+                        .IsUnique();
+
+                    b.HasIndex("AssetId", "PhysicalDate", "Seq");
+
+                    b.HasIndex("AssetId", "PolicyPeriod", "Seq");
+
+                    b.ToTable("fa_versions", (string)null);
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaWorkload", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("integer")
+                        .HasColumnName("period");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("quantity");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("integer")
+                        .HasColumnName("seq");
+
+                    b.Property<Guid>("SourceLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_line_id");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("unit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountSetId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("AssetId", "Period")
+                        .IsUnique()
+                        .HasFilter("\"active\" = true");
+
+                    b.HasIndex("AssetId", "Period", "Seq")
+                        .IsUnique();
+
+                    b.ToTable("fa_workloads", (string)null);
                 });
 
             modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FixedAsset", b =>
@@ -14822,6 +16524,14 @@ namespace YunCai.Migrations
                     b.Property<decimal>("AccumulatedDepreciation")
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("accumulated_depreciation");
+
+                    b.Property<DateOnly?>("AcquiredDate")
+                        .HasColumnType("date")
+                        .HasColumnName("acquired_date");
+
+                    b.Property<DateOnly?>("BookDate")
+                        .HasColumnType("date")
+                        .HasColumnName("book_date");
 
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("uuid")
@@ -14845,6 +16555,12 @@ namespace YunCai.Migrations
                     b.Property<Guid?>("DeptAssistItemId")
                         .HasColumnType("uuid")
                         .HasColumnName("dept_assist_item_id");
+
+                    b.Property<decimal>("Impairment")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(20,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("impairment");
 
                     b.Property<bool>("IsInitial")
                         .ValueGeneratedOnAdd()
@@ -14885,9 +16601,26 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<string>("Occupant")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("occupant");
+
                     b.Property<decimal>("OriginValue")
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("origin_value");
+
+                    b.Property<bool>("PendingDisposal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("pending_disposal");
+
+                    b.Property<int>("PhysicalState")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("physical_state");
 
                     b.Property<Guid?>("ProjectAssistItemId")
                         .HasColumnType("uuid")
@@ -14897,6 +16630,12 @@ namespace YunCai.Migrations
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("residual_rate_override");
 
+                    b.Property<long>("Revision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("revision");
+
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("date")
                         .HasColumnName("start_date");
@@ -14904,6 +16643,10 @@ namespace YunCai.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer")
                         .HasColumnName("status");
+
+                    b.Property<Guid?>("TagId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tag_id");
 
                     b.Property<decimal?>("TotalWorkload")
                         .HasColumnType("numeric(18,4)")
@@ -14921,6 +16664,11 @@ namespace YunCai.Migrations
 
                     b.HasIndex("AccountSetId", "Code")
                         .IsUnique();
+
+                    b.HasIndex("AccountSetId", "TagId")
+                        .IsUnique();
+
+                    b.HasIndex("AccountSetId", "CategoryId", "Status", "Code");
 
                     b.ToTable("fixed_assets", (string)null);
                 });
@@ -14945,6 +16693,16 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("code");
 
+                    b.Property<string>("DefaultPolicy")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("default_policy");
+
+                    b.Property<bool>("Enabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("enabled");
+
                     b.Property<int>("Method")
                         .HasColumnType("integer")
                         .HasColumnName("method");
@@ -14962,6 +16720,12 @@ namespace YunCai.Migrations
                     b.Property<decimal>("ResidualRate")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("residual_rate");
+
+                    b.Property<long>("Revision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("revision");
 
                     b.Property<Guid>("SubjectAccountId")
                         .HasColumnType("uuid")
@@ -17239,6 +19003,182 @@ namespace YunCai.Migrations
                         .WithMany("Lines")
                         .HasForeignKey("InventoryId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaAllocation", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaBook", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaCommand", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaDocument", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaDocumentLine", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaExpense", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaMonth", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("YunCai.Modules.FixedAssets.Domain.FaRun", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId", "RunId")
+                        .HasPrincipalKey("AccountSetId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaMovement", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaOpening", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaOpeningBalance", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaOpeningBatch", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaPeriod", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaPosting", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaPostingLine", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaRule", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaRun", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("YunCai.Modules.FixedAssets.Domain.FaPeriod", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId", "PeriodId")
+                        .HasPrincipalKey("AccountSetId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaVersion", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.FixedAssets.Domain.FaWorkload", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

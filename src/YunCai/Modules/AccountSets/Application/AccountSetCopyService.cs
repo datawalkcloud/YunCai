@@ -4,7 +4,9 @@ using YunCai.Modules.AccountSets.Infrastructure;
 using YunCai.Modules.Auditing.Application;
 using YunCai.SharedKernel.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace YunCai.Modules.AccountSets.Application
 {
@@ -48,8 +50,12 @@ namespace YunCai.Modules.AccountSets.Application
             "vouchers", "voucher_entries", "voucher_entry_assists", "voucher_attachments", "journal_entries",
             "transfers", "bills", "bill_attachments", "invoices", "invoice_lines", "uninvoiced_docs",
             "uninvoiced_doc_lines", "salary_bills", "fixed_assets", "fixed_asset_changes", "fixed_asset_change_orders",
-            "asset_inventories", "asset_inventory_lines", "budgets", "budget_lines",
-            "archive_items", "expense_bills",
+            "asset_inventories", "asset_inventory_lines",
+            "fa_books", "fa_versions", "fa_allocations", "fa_rules", "fa_periods", "fa_runs",
+            "fa_months", "fa_expenses", "fa_documents", "fa_document_lines", "fa_workloads",
+            "fa_movements", "fa_postings", "fa_posting_lines", "fa_opening_batches",
+            "fa_opening_balances", "fa_openings", "fa_commands",
+            "budgets", "budget_lines", "archive_items", "expense_bills",
         };
 
         /// <summary>
@@ -98,7 +104,49 @@ namespace YunCai.Modules.AccountSets.Application
             ["fixed_asset_changes"] = [("asset_id", "fixed_assets"), ("voucher_id", "vouchers")],
             ["fixed_asset_change_orders"] = [("asset_id", "fixed_assets"), ("change_id", "fixed_asset_changes")],
             ["asset_inventories"] = [],
-            ["asset_inventory_lines"] = [("inventory_id", "asset_inventories"), ("asset_id", "fixed_assets"), ("change_id", "fixed_asset_changes")],
+            ["asset_inventory_lines"] = [("inventory_id", "asset_inventories"), ("asset_id", "fixed_assets"), ("change_id", "fixed_asset_changes"), ("frozen_version_id", "fa_versions")],
+            ["fa_books"] = [],
+            ["fa_versions"] = [
+                ("asset_id", "fixed_assets"), ("source_line_id", "fa_document_lines"),
+                ("category_id", "fixed_asset_categories"), ("dept_id", "assist_items"),
+                ("project_id", "assist_items"), ("cost_account_id", "accounts"),
+                ("accum_account_id", "accounts"), ("impair_account_id", "accounts"),
+            ],
+            ["fa_allocations"] = [
+                ("version_id", "fa_versions"), ("debit_account_id", "accounts"),
+                ("dept_id", "assist_items"), ("project_id", "assist_items"),
+            ],
+            ["fa_rules"] = [("category_id", "fixed_asset_categories"), ("account_id", "accounts")],
+            ["fa_runs"] = [("period_id", "fa_periods")],
+            ["fa_months"] = [
+                ("run_id", "fa_runs"), ("asset_id", "fixed_assets"),
+                ("physical_version_id", "fa_versions"), ("policy_version_id", "fa_versions"),
+                ("workload_id", "fa_workloads"),
+            ],
+            ["fa_documents"] = [("reverses_id", "fa_documents")],
+            ["fa_document_lines"] = [
+                ("document_id", "fa_documents"), ("asset_id", "fixed_assets"),
+                ("inventory_line_id", "asset_inventory_lines"), ("counter_account_id", "accounts"),
+                ("target_category_id", "fixed_asset_categories"), ("target_dept_id", "assist_items"),
+                ("target_project_id", "assist_items"),
+            ],
+            ["fa_workloads"] = [("asset_id", "fixed_assets"), ("source_line_id", "fa_document_lines")],
+            ["fa_movements"] = [
+                ("asset_id", "fixed_assets"), ("document_line_id", "fa_document_lines"),
+                ("month_id", "fa_months"), ("before_version_id", "fa_versions"),
+                ("after_version_id", "fa_versions"), ("reversal_of", "fa_movements"),
+            ],
+            ["fa_postings"] = [("voucher_id", "vouchers")],
+            ["fa_posting_lines"] = [
+                ("posting_id", "fa_postings"), ("movement_id", "fa_movements"),
+                ("expense_id", "fa_expenses"), ("rule_id", "fa_rules"), ("account_id", "accounts"),
+            ],
+            ["fa_opening_batches"] = [("draft_doc_id", "fa_documents"), ("previous_batch_id", "fa_opening_batches")],
+            ["fa_opening_balances"] = [("batch_id", "fa_opening_batches"), ("account_id", "accounts")],
+            ["fa_openings"] = [
+                ("batch_id", "fa_opening_batches"), ("asset_id", "fixed_assets"),
+                ("source_line_id", "fa_document_lines"), ("version_id", "fa_versions"),
+            ],
             ["budget_lines"] = [("budget_id", "budgets"), ("account_id", "accounts")],
             ["expense_bills"] = [("voucher_id", "vouchers")],
         };
@@ -110,6 +158,10 @@ namespace YunCai.Modules.AccountSets.Application
             "transfers", "bills", "bill_attachments", "invoices", "invoice_lines", "uninvoiced_docs",
             "uninvoiced_doc_lines", "salary_bills", "fixed_assets", "fixed_asset_changes", "fixed_asset_change_orders",
             "asset_inventories", "asset_inventory_lines", "archive_items",
+            "fa_books", "fa_versions", "fa_allocations", "fa_rules", "fa_periods", "fa_runs",
+            "fa_months", "fa_expenses", "fa_documents", "fa_document_lines", "fa_workloads",
+            "fa_movements", "fa_postings", "fa_posting_lines", "fa_opening_batches",
+            "fa_opening_balances", "fa_openings", "fa_commands",
             "expense_bills", "budgets", "budget_lines",
         };
 
@@ -154,19 +206,22 @@ namespace YunCai.Modules.AccountSets.Application
         private readonly IAccountSetMemberRepository _memberRepository;
         private readonly MemberService _memberService;
         private readonly OperationLogService _operationLogService;
+        private readonly ILogger<AccountSetCopyService> _logger;
 
         public AccountSetCopyService(
             AppDbContext context,
             IAccountSetRepository accountSetRepository,
             IAccountSetMemberRepository memberRepository,
             MemberService memberService,
-            OperationLogService operationLogService)
+            OperationLogService operationLogService,
+            ILogger<AccountSetCopyService> logger)
         {
             _context = context;
             _accountSetRepository = accountSetRepository;
             _memberRepository = memberRepository;
             _memberService = memberService;
             _operationLogService = operationLogService;
+            _logger = logger;
         }
 
         /// <summary>预览复制规模（走真库统计各表行数；内存库不适用）。</summary>
@@ -301,7 +356,10 @@ namespace YunCai.Modules.AccountSets.Application
             {
                 // 回滚事务后清掉已建的目标账套，避免留下空壳孤儿。
                 await CleanupTargetAsync(target.Id, cancellationToken);
-                throw new AccountSetCopyException($"复制账套失败，已回滚：{ex.Message}");
+                // 对外只给中文业务提示 + 追踪标识；数据库细节（SQL/列名/堆栈）只进受控日志。
+                var traceId = Guid.NewGuid().ToString("N")[..8];
+                _logger.LogError(ex, "账套复制失败并已回滚 traceId={TraceId} source={SourceId} target={TargetId}", traceId, sourceId, target.Id);
+                throw new AccountSetCopyException($"复制账套失败，已回滚。请稍后重试；若持续失败请联系管理员并提供追踪码 {traceId}。");
             }
 
             _context.ChangeTracker.Clear();
@@ -459,6 +517,18 @@ namespace YunCai.Modules.AccountSets.Application
                     }
                 }
 
+                // 资产 v2：复制账套不继承幂等请求键与源账套来源令牌，须在目标账套重新计算。
+                if (table == "fa_commands" && columns.Contains("request_key"))
+                {
+                    row["request_key"] = $"copy-{Guid.NewGuid():N}";
+                }
+
+                if (table == "fa_opening_batches" && columns.Contains("source_token"))
+                {
+                    row["source_token"] = DBNull.Value;
+                    row["fetched_at"] = DBNull.Value;
+                }
+
                 if (table == "account_opening_assist_lines")
                 {
                     Guid Remap(string source, Guid id) =>
@@ -510,13 +580,28 @@ namespace YunCai.Modules.AccountSets.Application
             var parameters = string.Join(", ", columns.Select((c, i) => $"@p{i}"));
             var sql = $"INSERT INTO \"{table}\" ({names}) VALUES ({parameters})";
 
+            // 按目标列的数据类型绑定参数：jsonb/json 列必须显式声明 NpgsqlDbType，
+            // 否则 AddWithValue 推断成 text，PostgreSQL 报 42804（text 无法隐式转 jsonb）导致含档案属性的复制失败。
+            var columnTypes = await GetColumnTypesAsync(conn, tx, table, cancellationToken);
+
             foreach (var row in ordered)
             {
                 await using var insert = new NpgsqlCommand(sql, conn, tx);
                 for (var i = 0; i < columns.Count; i++)
                 {
                     var value = row.TryGetValue(columns[i], out var v) ? v ?? DBNull.Value : DBNull.Value;
-                    insert.Parameters.AddWithValue($"p{i}", value);
+                    var dataType = columnTypes.GetValueOrDefault(columns[i]);
+                    if (value != DBNull.Value && dataType is "jsonb" or "json")
+                    {
+                        insert.Parameters.Add(new NpgsqlParameter($"p{i}", NpgsqlDbType.Jsonb)
+                        {
+                            Value = value is string s ? s : System.Text.Json.JsonSerializer.Serialize(value),
+                        });
+                    }
+                    else
+                    {
+                        insert.Parameters.AddWithValue($"p{i}", value);
+                    }
                 }
                 await insert.ExecuteNonQueryAsync(cancellationToken);
             }
@@ -618,6 +703,21 @@ namespace YunCai.Modules.AccountSets.Application
             while (await reader.ReadAsync(cancellationToken))
             {
                 result.Add(reader.GetString(0));
+            }
+            return result;
+        }
+
+        /// <summary>取目标表各列的数据类型（列名 → data_type），供按目标列类型绑定参数，避免 text→jsonb 这类隐式转换失败。</summary>
+        private static async Task<Dictionary<string, string>> GetColumnTypesAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string table, CancellationToken cancellationToken)
+        {
+            await using var cmd = new NpgsqlCommand(
+                "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = @t", conn, tx);
+            cmd.Parameters.AddWithValue("t", table);
+            var result = new Dictionary<string, string>(StringComparer.Ordinal);
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                result[reader.GetString(0)] = reader.GetString(1);
             }
             return result;
         }

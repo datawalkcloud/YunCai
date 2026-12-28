@@ -323,6 +323,75 @@ public sealed class FixedAssetP0Tests : IDisposable
     }
 
     [Fact]
+    public async Task ChangeOrder_LocationAndOccupantTransfer_KeepsOtherCardFields()
+    {
+        var category = await SeedCategoryAsync(months: 60);
+        var asset = await SeedAssetAsync(category.Id, "01-006", 120000m, new DateOnly(2025, 12, 5));
+
+        // 先补齐实物字段：存放地点 / 责任人 / 使用人。
+        await _service.UpdateAssetAsync(_accountSet.Id, asset.Id, new SaveFixedAssetRequest
+        {
+            Code = "01-006",
+            CategoryId = category.Id,
+            Name = "联想笔记本",
+            Dept = "行政部",
+            Location = "3楼财务室",
+            Manager = "张三",
+            Occupant = "李四",
+            StartDate = new DateOnly(2025, 12, 5),
+            OriginValue = 120000m,
+        });
+        _db.DetachAll();
+
+        // 存放地点调拨：只换地点，部门 / 责任人 / 使用人原样保留。
+        await _service.CreateChangeAsync(_accountSet.Id, new CreateAssetChangeRequest
+        {
+            AssetId = asset.Id,
+            Kind = FixedAssetChangeKind.LocationTransfer,
+            Period = 202602,
+            NewLocation = "5楼档案室",
+        });
+        _db.DetachAll();
+        var moved = await LoadAssetAsync(asset.Id);
+        Assert.Equal("5楼档案室", moved.Location);
+        Assert.Equal("行政部", moved.Dept);
+        Assert.Equal("张三", moved.Manager);
+        Assert.Equal("李四", moved.Occupant);
+
+        // 使用人变更：只换使用人，存放地点与责任人不受影响。
+        await _service.CreateChangeAsync(_accountSet.Id, new CreateAssetChangeRequest
+        {
+            AssetId = asset.Id,
+            Kind = FixedAssetChangeKind.OccupantChange,
+            Period = 202603,
+            NewOccupant = "王五",
+        });
+        _db.DetachAll();
+        var reassigned = await LoadAssetAsync(asset.Id);
+        Assert.Equal("王五", reassigned.Occupant);
+        Assert.Equal("5楼档案室", reassigned.Location);
+        Assert.Equal("张三", reassigned.Manager);
+
+        // 实物口径变动不参与折旧：未计提过则累计折旧仍为 0。
+        Assert.Equal(0m, reassigned.AccumulatedDepreciation);
+
+        // 变动单留痕：类型文本与快照齐全（按创建时间倒序）。
+        var orders = await _service.GetChangeOrdersAsync(_accountSet.Id, asset.Id);
+        Assert.Equal(2, orders.Count);
+        Assert.Equal("使用人变更", orders[0].KindText);
+        Assert.Contains("王五", orders[0].Snapshot);
+        Assert.Equal("存放地点调拨", orders[1].KindText);
+        Assert.Contains("5楼档案室", orders[1].Snapshot);
+
+        // 这两类变动只调整卡片口径，不产生账务凭证。
+        foreach (var order in orders)
+        {
+            await Assert.ThrowsAsync<FixedAssetException>(() => _service.GenerateChangeVoucherAsync(
+                _accountSet.Id, order.ChangeId, new GenerateChangeVoucherRequest()));
+        }
+    }
+
+    [Fact]
     public async Task ChangeOrder_MethodAndLifeChange_AffectNextDepreciation()
     {
         var category = await SeedCategoryAsync(months: 60);

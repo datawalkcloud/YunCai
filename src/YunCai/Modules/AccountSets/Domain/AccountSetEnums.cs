@@ -5,10 +5,10 @@ namespace YunCai.Modules.AccountSets.Domain
     /// </summary>
     public enum AccountingStandard
     {
-        /// <summary>企业会计准则（本系统预置沿用 2001 版《企业会计制度》编码体系：权益 3xxx、成本 4xxx、损益 5xxx/6xxx）。</summary>
+        /// <summary>企业会计准则（预置沿用 2001 版《企业会计制度》编码体系，见 PresetChart.Enterprise：实收资本 4001 等权益 4xxx、成本类与损益类编码详见预置表）。</summary>
         Enterprise = 1,
 
-        /// <summary>小企业会计准则。</summary>
+        /// <summary>小企业会计准则（见 PresetChart.SmallBusiness：实收资本 3001、本年利润 3103、生产成本 4001）。</summary>
         SmallBusiness = 2,
 
         /// <summary>民间非营利组织会计制度：净资产 3xxx、收入 4xxx、费用 5xxx。</summary>

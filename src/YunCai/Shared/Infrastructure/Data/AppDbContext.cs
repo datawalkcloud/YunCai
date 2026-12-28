@@ -24,7 +24,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace YunCai.SharedKernel.Infrastructure.Data
 {
-    public class AppDbContext : DbContext
+    public partial class AppDbContext : DbContext
     {
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
@@ -1174,6 +1174,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.Dept).HasColumnName("dept").HasMaxLength(FixedAsset.MaxTextLength);
                 entity.Property(e => e.Location).HasColumnName("location").HasMaxLength(FixedAsset.MaxTextLength);
                 entity.Property(e => e.Manager).HasColumnName("manager").HasMaxLength(FixedAsset.MaxTextLength);
+                entity.Property(e => e.Occupant).HasColumnName("occupant").HasMaxLength(FixedAsset.MaxTextLength);
                 entity.Property(e => e.DeptAssistItemId).HasColumnName("dept_assist_item_id");
                 entity.Property(e => e.ProjectAssistItemId).HasColumnName("project_assist_item_id");
                 entity.Property(e => e.StartDate).HasColumnName("start_date").IsRequired();
@@ -2008,6 +2009,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.HasIndex(e => new { e.AnnouncementId, e.UserId }).IsUnique();
                 entity.HasIndex(e => e.UserId);
             });
+
+            OnModelCreatingFaV2(modelBuilder);
         }
     }
 }

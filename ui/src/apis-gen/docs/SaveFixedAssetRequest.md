@@ -13,6 +13,7 @@ Name | Type
 `dept` | string
 `location` | string
 `manager` | string
+`occupant` | string
 `deptAssistItemId` | string
 `projectAssistItemId` | string
 `startDate` | Date
@@ -38,6 +39,7 @@ const example = {
   "dept": null,
   "location": null,
   "manager": null,
+  "occupant": null,
   "deptAssistItemId": null,
   "projectAssistItemId": null,
   "startDate": null,

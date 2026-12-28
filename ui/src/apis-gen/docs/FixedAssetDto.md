@@ -17,6 +17,7 @@ Name | Type
 `dept` | string
 `location` | string
 `manager` | string
+`occupant` | string
 `startDate` | Date
 `originValue` | number
 `accumulatedDepreciation` | number
@@ -52,6 +53,7 @@ const example = {
   "dept": null,
   "location": null,
   "manager": null,
+  "occupant": null,
   "startDate": null,
   "originValue": null,
   "accumulatedDepreciation": null,

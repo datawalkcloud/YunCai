@@ -244,7 +244,8 @@ namespace YunCai.Modules.AccountSets.Api
                 accountSet.UpdateFunctionParams(
                     request.AssetsModuleEnabled ?? accountSet.AssetsModuleEnabled,
                     request.FundsModuleEnabled ?? accountSet.FundsModuleEnabled,
-                    request.VoucherAuditRequired ?? accountSet.VoucherAuditRequired,
+                    // 审核功能未启用：旧客户端可能仍提交 voucherAuditRequired，一律忽略并按未启用（false）处理。
+                    false,
                     request.BalanceAssistScope ?? accountSet.BalanceAssistScope,
                     request.UnitDecimalPlaces ?? accountSet.UnitDecimalPlaces);
                 accountSet.UpdateTaxInfo(

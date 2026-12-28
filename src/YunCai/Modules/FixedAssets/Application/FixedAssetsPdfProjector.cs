@@ -17,20 +17,22 @@ namespace YunCai.Modules.FixedAssets.Application
         {
             var columns = new List<PrintColumn>
             {
-                new("资产编号", Width: "10%", Align: PdfAlign.Center),
-                new("资产类别", Width: "11%"),
-                new("资产属性", Width: "8%", Align: PdfAlign.Center),
-                new("资产名称", Width: "15%"),
-                new("规格型号", Width: "10%"),
+                new("资产编号", Width: "9%", Align: PdfAlign.Center),
+                new("资产类别", Width: "10%"),
+                new("资产属性", Width: "7%", Align: PdfAlign.Center),
+                new("资产名称", Width: "13%"),
+                new("规格型号", Width: "9%"),
+                new("存放地点", Width: "11%"),
+                new("使用人", Width: "7%"),
                 new("开始使用日期", Width: "10%", Align: PdfAlign.Center),
-                new("资产原值", Width: "12%", Align: PdfAlign.Right),
-                new("本期折旧", Width: "11%", Align: PdfAlign.Right),
-                new("资产净值", Width: "12%", Align: PdfAlign.Right),
+                new("资产原值", Width: "10%", Align: PdfAlign.Right),
+                new("本期折旧", Width: "7%", Align: PdfAlign.Right),
+                new("资产净值", Width: "8%", Align: PdfAlign.Right),
             };
 
             var rows = assets
                 .Select(a => new PrintRow(CellList(
-                    a.Code, a.CategoryName, a.AttrText, a.Name, a.Model, a.StartDate,
+                    a.Code, a.CategoryName, a.AttrText, a.Name, a.Model, a.Location, a.Occupant, a.StartDate,
                     a.OriginValue, a.CurrentPeriodDepreciation, a.NetValue)))
                 .ToList();
 
@@ -39,7 +41,7 @@ namespace YunCai.Modules.FixedAssets.Application
                 // 页面上合计挂在表格上方的统计条里，打印折成表尾合计行。
                 rows.Add(new PrintRow(
                 [
-                    new PrintCell("合计", ColSpan: 6, Css: PdfCss.Strong),
+                    new PrintCell("合计", ColSpan: 8, Css: PdfCss.Strong),
                     new(PdfText.AmountAlways(assets.Sum(a => a.OriginValue)), Align: PdfAlign.Right, Css: PdfCss.Strong),
                     new(PdfText.AmountAlways(assets.Sum(a => a.CurrentPeriodDepreciation)), Align: PdfAlign.Right, Css: PdfCss.Strong),
                     new(PdfText.AmountAlways(assets.Sum(a => a.NetValue)), Align: PdfAlign.Right, Css: PdfCss.Strong),
@@ -57,24 +59,27 @@ namespace YunCai.Modules.FixedAssets.Application
                 emptyText: "还没有资产卡片，请先在「资产初始化」录入期初资产。");
         }
 
-        /// <summary>资产初始化清单（资产初始化页签）：期初口径，列比资产清单少「资产属性」「本期折旧」、多「期初累计折旧」。</summary>
+        /// <summary>资产初始化清单（资产初始化页签）：期初口径，列比资产清单少「资产属性」「本期折旧」、多「期初累计折旧」；
+        /// 存放地点与使用人随期初卡片一并打印，便于建账时实物核对。</summary>
         public static PrintSheet InitialAssets(IReadOnlyList<FixedAssetDto> assets, PrintContext context, string? periodText = null)
         {
             var columns = new List<PrintColumn>
             {
-                new("资产编号", Width: "12%", Align: PdfAlign.Center),
-                new("资产类别", Width: "14%"),
-                new("资产名称", Width: "18%"),
-                new("规格型号", Width: "12%"),
-                new("开始使用日期", Width: "12%", Align: PdfAlign.Center),
-                new("资产原值", Width: "12%", Align: PdfAlign.Right),
-                new("期初累计折旧", Width: "10%", Align: PdfAlign.Right),
-                new("资产净值", Width: "10%", Align: PdfAlign.Right),
+                new("资产编号", Width: "9%", Align: PdfAlign.Center),
+                new("资产类别", Width: "11%"),
+                new("资产名称", Width: "14%"),
+                new("规格型号", Width: "9%"),
+                new("存放地点", Width: "11%"),
+                new("使用人", Width: "7%"),
+                new("开始使用日期", Width: "11%", Align: PdfAlign.Center),
+                new("资产原值", Width: "10%", Align: PdfAlign.Right),
+                new("期初累计折旧", Width: "9%", Align: PdfAlign.Right),
+                new("资产净值", Width: "9%", Align: PdfAlign.Right),
             };
 
             var rows = assets
                 .Select(a => new PrintRow(CellList(
-                    a.Code, a.CategoryName, a.Name, a.Model, a.StartDate,
+                    a.Code, a.CategoryName, a.Name, a.Model, a.Location, a.Occupant, a.StartDate,
                     a.OriginValue, a.AccumulatedDepreciation, a.NetValue)))
                 .ToList();
 

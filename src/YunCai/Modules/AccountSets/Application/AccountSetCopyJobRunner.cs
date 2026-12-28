@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using YunCai.Modules.AccountSets.Domain;
+using YunCai.SharedKernel.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace YunCai.Modules.AccountSets.Application
@@ -88,6 +90,16 @@ namespace YunCai.Modules.AccountSets.Application
             try
             {
                 await using var scope = _scopeFactory.CreateAsyncScope();
+                // 复制的业务表读写走 Npgsql 专有连接；非 PostgreSQL 数据库直接给出明确失败原因，
+                // 避免后台线程在 InvalidCastException 前先落库建了一半目标账套。
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                if (!db.Database.IsNpgsql())
+                {
+                    job.Fail("当前数据库不支持账套复制，需要 PostgreSQL 数据库。");
+                    _logger.LogWarning("[账套复制·后台] 作业「{Name}」被拒绝：数据库不是 PostgreSQL", job.Request.Name);
+                    return;
+                }
+
                 var service = scope.ServiceProvider.GetRequiredService<AccountSetCopyService>();
                 var progress = new Progress<CopyProgress>(job.Apply);
                 var result = await service.CopyAsync(job.SourceId, job.Request, job.UserId, job.Phone, job.DisplayName, progress, CancellationToken.None);

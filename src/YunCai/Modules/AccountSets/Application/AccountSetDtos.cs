@@ -138,7 +138,9 @@ namespace YunCai.Modules.AccountSets.Application
                 TaxLoginPasswordSet = accountSet.TaxLoginPasswordCipher is not null,
                 AssetsModuleEnabled = accountSet.AssetsModuleEnabled,
                 FundsModuleEnabled = accountSet.FundsModuleEnabled,
-                VoucherAuditRequired = accountSet.VoucherAuditRequired,
+                // 审核功能未启用：保存即入账，结账检查口径一致。字段为兼容保留，统一返回 false，
+                // 避免新建账套默认 true 却无审核动作的矛盾展示。
+                VoucherAuditRequired = false,
                 BalanceAssistScope = accountSet.BalanceAssistScope,
                 UnitDecimalPlaces = accountSet.UnitDecimalPlaces,
                 IsExportEnterprise = accountSet.IsExportEnterprise,

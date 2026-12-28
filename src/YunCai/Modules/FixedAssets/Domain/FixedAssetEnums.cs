@@ -84,6 +84,12 @@ namespace YunCai.Modules.FixedAssets.Domain
 
         /// <summary>卡片要素调整（类别 / 起用日等影响折旧口径的编辑留痕）。</summary>
         CardEdit = 12,
+
+        /// <summary>存放地点调拨（实物位置变更，不影响折旧口径）。</summary>
+        LocationTransfer = 13,
+
+        /// <summary>使用人变更（实际占用人变更，可与责任人不同）。</summary>
+        OccupantChange = 14,
     }
 
     /// <summary>资产变动单状态。变动单发起即生效（写变更记录并作用到卡片），

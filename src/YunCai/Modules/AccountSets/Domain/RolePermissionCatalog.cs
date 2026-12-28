@@ -50,7 +50,12 @@ namespace YunCai.Modules.AccountSets.Domain
                 Act("view", "查看"), Act("edit", "编辑"),
                 Sens("view_detail", "查看工资明细"), Sens("export", "导出工资")),
             Mod("assets", "资产", GroupBusiness,
-                Act("view", "查看"), Act("edit", "编辑")),
+                Act("view", "查看"), Act("edit", "编辑"), Act("configure", "配置与期初"),
+                Act("count", "盘点录入"), Act("review", "盘点复核"), Act("adjust", "价值调整"),
+                Act("calculate", "计提试算"), Act("post", "生成凭证"),
+                Act("import", "导入"), Act("export", "导出"), Act("print", "打印"),
+                Act("seal", "期间封存"),
+                Sens("reverse", "撤销"), Sens("unseal", "解封"), Sens("delete", "删除")),
             Mod("budget", "预算", GroupBusiness,
                 Act("view", "查看"), Act("edit", "编辑")),
             Mod("tax", "税务", GroupTax,
@@ -158,7 +163,9 @@ namespace YunCai.Modules.AccountSets.Domain
             {
                 var module = key[..dot];
                 var action = key[(dot + 1)..];
-                if (action is "edit" or "delete" or "unpost" or "import" or "export" or "print" or "close" or "reopen" or "unreverse" or "declare" or "pay" or "login" or "restore")
+                if (action is "edit" or "delete" or "unpost" or "import" or "export" or "print"
+                    or "close" or "reopen" or "unreverse" or "declare" or "pay" or "login" or "restore"
+                    or "configure" or "count" or "review" or "adjust" or "calculate" or "post" or "seal" or "unseal")
                 {
                     var viewKey = $"{module}.view";
                     if (AllKeys.Contains(viewKey))
@@ -295,6 +302,8 @@ namespace YunCai.Modules.AccountSets.Domain
                     : m.Key is "invoices" ? ["view", "edit"]
                     : m.Key is "funds" or "ledgers" or "reports" ? ["view", "export"]
                     : m.Key is "accounts" or "assist" ? ["view", "edit"]
+                    : m.Key == "assets" ? ["view", "edit", "configure", "count", "review", "adjust",
+                        "calculate", "post", "import", "export", "print"]
                     : m.Key is "archives" or "operationlog" ? ViewOf(m)
                     : null)),
                 // 工资专员：工资模块全部（含明细与导出敏感项），其余无。

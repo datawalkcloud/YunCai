@@ -112,6 +112,10 @@ public sealed class AssistItemServiceTests : IDisposable
             return await _inner.SaveChangesAsync(cancellationToken);
         }
 
+        public Task LockOpeningAsync(Guid accountSetId, CancellationToken ct)
+            => _inner.LockOpeningAsync(accountSetId, ct);
+        public Task<bool> HasProtectedOpeningChangesAsync(Guid accountSetId, CancellationToken ct)
+            => _inner.HasProtectedOpeningChangesAsync(accountSetId, ct);
         public Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken = default)
             => _inner.ExecuteInTransactionAsync(action, cancellationToken);
     }

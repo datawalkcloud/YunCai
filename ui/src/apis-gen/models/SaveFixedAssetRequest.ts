@@ -66,6 +66,12 @@ export interface SaveFixedAssetRequest {
      * @type {string}
      * @memberof SaveFixedAssetRequest
      */
+    occupant?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof SaveFixedAssetRequest
+     */
     deptAssistItemId?: string | null;
     /**
      * 
@@ -147,6 +153,7 @@ export function SaveFixedAssetRequestFromJSONTyped(json: any, ignoreDiscriminato
         'dept': json['dept'] == null ? undefined : json['dept'],
         'location': json['location'] == null ? undefined : json['location'],
         'manager': json['manager'] == null ? undefined : json['manager'],
+        'occupant': json['occupant'] == null ? undefined : json['occupant'],
         'deptAssistItemId': json['deptAssistItemId'] == null ? undefined : json['deptAssistItemId'],
         'projectAssistItemId': json['projectAssistItemId'] == null ? undefined : json['projectAssistItemId'],
         'startDate': json['startDate'] == null ? undefined : (new Date(json['startDate'])),
@@ -178,6 +185,7 @@ export function SaveFixedAssetRequestToJSONTyped(value?: SaveFixedAssetRequest |
         'dept': value['dept'],
         'location': value['location'],
         'manager': value['manager'],
+        'occupant': value['occupant'],
         'deptAssistItemId': value['deptAssistItemId'],
         'projectAssistItemId': value['projectAssistItemId'],
         'startDate': value['startDate'] == null ? value['startDate'] : value['startDate'].toISOString().substring(0,10),

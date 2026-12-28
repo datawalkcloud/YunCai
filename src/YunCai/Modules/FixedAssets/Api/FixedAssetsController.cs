@@ -17,6 +17,7 @@ namespace YunCai.Modules.FixedAssets.Api
     [ApiController]
     [Route("accountsets/{accountSetId:guid}/fixedassets")]
     [Authorize]
+    [LegacyAssetWriteGuard]
     public class FixedAssetsController : ControllerBase
     {
         private readonly FixedAssetService _assetService;
@@ -1100,6 +1101,7 @@ namespace YunCai.Modules.FixedAssets.Api
                  Dept = Get(row, "使用部门"),
                  Location = Get(row, "存放地点"),
                  Manager = Get(row, "责任人"),
+                 Occupant = Get(row, "使用人"),
                  StartDate = Get(row, "开始使用日期"),
                  OriginValue = Get(row, "资产原值"),
                  AccumulatedDepreciation = Get(row, "累计折旧"),

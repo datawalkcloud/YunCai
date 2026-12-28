@@ -26,6 +26,7 @@ namespace YunCai.Modules.FixedAssets.Application
 
         public int Months { get; init; }
 
+        /// <summary>净残值率，百分数 0–100（原值 10000 元时 5 表示残值 500 元，0.05 表示残值 5 元）。</summary>
         public decimal ResidualRate { get; init; }
 
         public string? Remark { get; init; }
@@ -63,6 +64,7 @@ namespace YunCai.Modules.FixedAssets.Application
 
         public int Months { get; init; }
 
+        /// <summary>净残值率，百分数 0–100（原值 10000 元时 5 表示残值 500 元，0.05 表示残值 5 元）。</summary>
         public decimal ResidualRate { get; init; }
     }
 
@@ -94,6 +96,9 @@ namespace YunCai.Modules.FixedAssets.Application
         /// <summary>资产责任人。</summary>
         public string? Manager { get; init; }
 
+        /// <summary>资产使用人。</summary>
+        public string? Occupant { get; init; }
+
         public DateOnly StartDate { get; init; }
 
         public decimal OriginValue { get; init; }
@@ -123,6 +128,7 @@ namespace YunCai.Modules.FixedAssets.Application
         public int Months { get; init; }
 
         /// <summary>卡片生效净残值率（%）。</summary>
+        /// <summary>净残值率，百分数 0–100（原值 10000 元时 5 表示残值 500 元，0.05 表示残值 5 元）。</summary>
         public decimal ResidualRate { get; init; }
 
         /// <summary>预计总工作量（工作量法）。</summary>
@@ -157,6 +163,9 @@ namespace YunCai.Modules.FixedAssets.Application
         /// <summary>资产责任人（实物字段）。</summary>
         public string? Manager { get; init; }
 
+        /// <summary>资产使用人（实物字段，可与责任人不同）。</summary>
+        public string? Occupant { get; init; }
+
         /// <summary>使用部门辅助核算档案（部门归集）。</summary>
         public Guid? DeptAssistItemId { get; init; }
 
@@ -167,7 +176,7 @@ namespace YunCai.Modules.FixedAssets.Application
 
         public decimal OriginValue { get; init; }
 
-        /// <summary>初始化累计折旧（仅新建时生效）。</summary>
+        /// <summary>初始化累计折旧：新建时直接落卡；编辑期初卡片且尚未计提折旧时可再次修正。</summary>
         public decimal? InitialAccumulatedDepreciation { get; init; }
 
         /// <summary>卡片级折旧方法覆盖（null = 取类别默认）。</summary>
@@ -177,6 +186,7 @@ namespace YunCai.Modules.FixedAssets.Application
         public int? MonthsOverride { get; init; }
 
         /// <summary>卡片级净残值率覆盖（%）。</summary>
+        /// <summary>卡片覆盖的净残值率，百分数 0–100；空为取类别默认。</summary>
         public decimal? ResidualRateOverride { get; init; }
 
         /// <summary>预计总工作量（工作量法必填）。</summary>
@@ -254,6 +264,8 @@ namespace YunCai.Modules.FixedAssets.Application
             FixedAssetChangeKind.AccumulatedDepreciationAdjust => "累计折旧调整",
             FixedAssetChangeKind.Clearing => "资产清理",
             FixedAssetChangeKind.DeptTransfer => "部门调拨",
+            FixedAssetChangeKind.LocationTransfer => "存放地点调拨",
+            FixedAssetChangeKind.OccupantChange => "使用人变更",
             FixedAssetChangeKind.ServiceLifeChange => "使用年限变更",
             FixedAssetChangeKind.MethodChange => "折旧方法变更",
             FixedAssetChangeKind.Disable => "停用",
@@ -530,6 +542,9 @@ namespace YunCai.Modules.FixedAssets.Application
         /// <summary>责任人（导入列，与导出一致）。</summary>
         public string? Manager { get; init; }
 
+        /// <summary>使用人（导入列，与导出一致）。</summary>
+        public string? Occupant { get; init; }
+
         public string? StartDate { get; init; }
 
         public string? OriginValue { get; init; }
@@ -563,7 +578,8 @@ namespace YunCai.Modules.FixedAssets.Application
 
         /// <summary>
         /// 变动类型（支持：1 原值变更 / 2 累计折旧调整 / 6 部门调拨 / 7 使用年限变更 /
-        /// 8 折旧方法变更 / 9 停用 / 10 启用；每月计提与清理走各自专用入口）。
+        /// 8 折旧方法变更 / 9 停用 / 10 启用 / 13 存放地点调拨 / 14 使用人变更；
+        /// 每月计提与清理走各自专用入口）。
         /// </summary>
         public FixedAssetChangeKind Kind { get; init; }
 
@@ -584,6 +600,12 @@ namespace YunCai.Modules.FixedAssets.Application
 
         /// <summary>部门调拨：新「部门」辅助核算档案（可选）。</summary>
         public Guid? NewDeptAssistItemId { get; init; }
+
+        /// <summary>存放地点调拨：新存放地点。</summary>
+        public string? NewLocation { get; init; }
+
+        /// <summary>使用人变更：新使用人。</summary>
+        public string? NewOccupant { get; init; }
 
         /// <summary>使用年限变更：新折旧月数。</summary>
         public int? NewMonths { get; init; }

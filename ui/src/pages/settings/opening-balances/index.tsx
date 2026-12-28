@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Alert, Button, Empty, Input, Modal, Spin, Table, Tabs } from "antd"
 import type { TableColumnsType } from "antd"
-import { useBeforeUnload, useBlocker } from "react-router"
+import { Link, useBeforeUnload, useBlocker, useSearchParams } from "react-router"
 import {
     AddIcon,
     CalculatorIcon,
@@ -17,6 +17,7 @@ import {
 import { useAuth } from "@/auth/AuthContext"
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet"
+import { setPath } from "@/accountSets/url-id"
 import {
     CurrenciesApi,
     ResponseError,
@@ -187,6 +188,11 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
     const dirty = Object.keys(assistDraft).some((id) => assistDraft[id] !== savedAssistDraft[id])
         || Object.keys(edits).length > 0 || Object.keys(qtyEdits).length > 0
         || Object.keys(foreignEdits).length > 0 || Object.keys(accumEdits).length > 0
+
+    /** 仅当由资产管理提示跳转进入（?from=asset-opening）且账套有效时，提供「返回资产初始化」入口。 */
+    const [searchParams] = useSearchParams()
+    const backToAssetVisible = searchParams.get("from") === "asset-opening" && !!accountSetId
+    const backToAssetDisabled = loading || saving || importing || dirty
 
     const navigation = useBlocker(dirty)
     useEffect(() => {
@@ -916,6 +922,18 @@ function OpeningBalancesEditor({ accountSetId }: { accountSetId: ReturnType<type
                             <Button icon={<CalculatorIcon />} onClick={() => setCheckMessage(trialInfo.text)}>试算平衡</Button>
                             <Button icon={<RefreshIcon className={loading ? "animate-spin" : ""} />} disabled={loading || saving || importing || (dirty && !retryAvailable)} onClick={reload}>刷新</Button>
                             {saving && <span className="text-[12.5px] text-(--muted-foreground)">自动保存中…</span>}
+                            {backToAssetVisible && accountSetId && (
+                                <div className="flex flex-wrap items-center justify-end gap-2">
+                                    <span className="text-[12.5px] text-(--muted-foreground)">录入资产原值、累计折旧等科目余额后，返回资产初始化核对卡片</span>
+                                    <Link aria-disabled={backToAssetDisabled || undefined}
+                                        tabIndex={backToAssetDisabled ? -1 : undefined}
+                                        title={backToAssetDisabled ? "数据加载、保存或导入期间暂不可返回" : undefined}
+                                        onClick={backToAssetDisabled ? (e) => e.preventDefault() : undefined}
+                                        className={cn("text-[12.5px] text-(--primary) hover:underline",
+                                            backToAssetDisabled && "pointer-events-none opacity-40")}
+                                        to={setPath(accountSetId, "/assets/manage?tab=opening")}>返回资产初始化</Link>
+                                </div>
+                            )}
                         </div>
                     </div>
                     <div className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-[12.5px]",

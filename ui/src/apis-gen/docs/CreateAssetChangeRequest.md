@@ -14,6 +14,8 @@ Name | Type
 `newAccumulatedDepreciation` | number
 `newDept` | string
 `newDeptAssistItemId` | string
+`newLocation` | string
+`newOccupant` | string
 `newMonths` | number
 `newMethod` | number
 `newTotalWorkload` | number
@@ -33,6 +35,8 @@ const example = {
   "newAccumulatedDepreciation": null,
   "newDept": null,
   "newDeptAssistItemId": null,
+  "newLocation": null,
+  "newOccupant": null,
   "newMonths": null,
   "newMethod": null,
   "newTotalWorkload": null,

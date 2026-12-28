@@ -224,5 +224,21 @@ internal sealed class LedgerHarness : IDisposable
         Context.SaveChanges();
     }
 
+    /// <summary>仅完成结转损益到指定月份（不结账）：结账类用例的前置步骤。注意取回跟踪实体再改，避免游离实例不落库。</summary>
+    public void CarryThrough(int year, int month)
+    {
+        var set = Context.AccountSets.Single(s => s.Id == AccountSet.Id);
+        var target = year * 100 + month;
+        var (y, m) = (set.StartYear, set.StartMonth);
+        while (y * 100 + m <= target)
+        {
+            set.MarkCarried(y, m);
+            (y, m) = m == 12 ? (y + 1, 1) : (y, m + 1);
+        }
+
+        Context.SaveChanges();
+        DetachAll();
+    }
+
     public void Dispose() => _db.Dispose();
 }

@@ -324,6 +324,7 @@ namespace YunCai.Modules.FixedAssets.Application
                         Dept = a.Dept,
                         Location = a.Location,
                         Manager = a.Manager,
+                        Occupant = a.Occupant,
                         DeptAssistItemId = a.DeptAssistItemId,
                         ProjectAssistItemId = a.ProjectAssistItemId,
                         StartDate = a.StartDate,
@@ -403,6 +404,7 @@ namespace YunCai.Modules.FixedAssets.Application
                     request.OriginValue,
                     request.Location,
                     request.Manager,
+                    request.Occupant,
                     request.MethodOverride,
                     request.MonthsOverride,
                     request.ResidualRateOverride,
@@ -481,6 +483,7 @@ namespace YunCai.Modules.FixedAssets.Application
                     request.OriginValue,
                     request.Location,
                     request.Manager,
+                    request.Occupant,
                     request.MethodOverride,
                     request.MonthsOverride,
                     request.ResidualRateOverride,
@@ -491,6 +494,32 @@ namespace YunCai.Modules.FixedAssets.Application
             catch (ArgumentException ex)
             {
                 throw new FixedAssetException(ex.Message);
+            }
+
+            // 期初卡片在初始化阶段允许直接修正期初累计折旧；一旦已计提折旧，必须走变动单留痕。
+            if (asset.IsInitial && request.InitialAccumulatedDepreciation is { } initialAccum
+                && initialAccum != asset.AccumulatedDepreciation)
+            {
+                var assetChanges = await _assetRepository.GetChangesAsync(accountSetId, asset.Id, cancellationToken);
+                if (assetChanges.Any(c => c.Kind == FixedAssetChangeKind.Depreciation))
+                {
+                    throw new FixedAssetException("该期初资产已计提折旧，累计折旧请通过「变动」登记调整。");
+                }
+
+                var categoryForBase = await _assetRepository.GetCategoryByIdAsync(accountSetId, asset.CategoryId, cancellationToken);
+                if (categoryForBase is not null)
+                {
+                    try
+                    {
+                        asset.AdjustAccumulatedDepreciation(
+                            initialAccum,
+                            asset.DepreciableBase(asset.ProfileFor(categoryForBase).ResidualRate));
+                    }
+                    catch (ArgumentException ex)
+                    {
+                        throw new FixedAssetException(ex.Message);
+                    }
+                }
             }
 
             if (beforeOrigin != asset.OriginValue)
@@ -1539,6 +1568,8 @@ namespace YunCai.Modules.FixedAssets.Application
                 }
 
                 case FixedAssetChangeKind.DeptTransfer:
+                case FixedAssetChangeKind.LocationTransfer:
+                case FixedAssetChangeKind.OccupantChange:
                 case FixedAssetChangeKind.ServiceLifeChange:
                 case FixedAssetChangeKind.MethodChange:
                 case FixedAssetChangeKind.Disable:
@@ -1591,6 +1622,8 @@ namespace YunCai.Modules.FixedAssets.Application
             }
 
             if (change.Kind is FixedAssetChangeKind.DeptTransfer
+                or FixedAssetChangeKind.LocationTransfer
+                or FixedAssetChangeKind.OccupantChange
                 or FixedAssetChangeKind.ServiceLifeChange
                 or FixedAssetChangeKind.MethodChange
                 or FixedAssetChangeKind.Disable
@@ -1791,7 +1824,7 @@ namespace YunCai.Modules.FixedAssets.Application
                     if (existing is null)
                     {
                         var asset = FixedAsset.Create(accountSetId, code, category.Id, row.Name ?? string.Empty, row.Model, row.Dept, startDate, origin);
-                        asset.Update(code, category.Id, row.Name ?? string.Empty, row.Model, row.Dept, startDate, origin, row.Location, row.Manager);
+                        asset.Update(code, category.Id, row.Name ?? string.Empty, row.Model, row.Dept, startDate, origin, row.Location, row.Manager, row.Occupant);
                         if (accumulated > 0m)
                         {
                             asset.AdjustAccumulatedDepreciation(accumulated, asset.DepreciableBase(category.ResidualRate));
@@ -1832,7 +1865,8 @@ namespace YunCai.Modules.FixedAssets.Application
                             startDate,
                             origin,
                             row.Location,
-                            row.Manager);
+                            row.Manager,
+                            row.Occupant);
                         var newBase = existing.DepreciableBase(existing.ProfileFor(category).ResidualRate);
                         existing.AdjustAccumulatedDepreciation(accumulated, newBase);
 
@@ -1936,9 +1970,10 @@ namespace YunCai.Modules.FixedAssets.Application
         // —— 资产变动单 ——
 
         /// <summary>
-        /// 发起资产变动单（部门调拨 / 原值变更 / 使用年限变更 / 折旧方法变更 / 停用 / 启用 / 累计折旧调整）：
+        /// 发起资产变动单（部门调拨 / 存放地点调拨 / 使用人变更 / 原值变更 / 使用年限变更 / 折旧方法变更 / 停用 / 启用 / 累计折旧调整）：
         /// 校验生效期间未结账后，作用到卡片、写一条变更记录并登记变动单，三者同一事务提交；
-        /// 停用后停止计提、启用恢复；调拨 / 方法 / 年限变动按生效期间影响未来期间口径。
+        /// 停用后停止计提、启用恢复；调拨 / 方法 / 年限变动按生效期间影响未来期间口径；
+        /// 存放地点与使用人属实物口径，只留痕、不参与折旧与凭证。
         /// </summary>
         public async Task<FixedAssetDto> CreateChangeAsync(Guid accountSetId, CreateAssetChangeRequest request, CancellationToken cancellationToken = default)
         {
@@ -1972,7 +2007,9 @@ namespace YunCai.Modules.FixedAssets.Application
                         }
 
                         var before = asset.OriginValue;
-                        asset.Update(asset.Code, asset.CategoryId, asset.Name, asset.Model, asset.Dept, asset.StartDate, newOrigin);
+                        // 只改原值，实物字段与卡片级折旧覆盖须原样保留（Update 未传即清空）。
+                        asset.Update(asset.Code, asset.CategoryId, asset.Name, asset.Model, asset.Dept, asset.StartDate, newOrigin,
+                            asset.Location, asset.Manager, asset.Occupant, asset.MethodOverride, asset.MonthsOverride, asset.ResidualRateOverride, asset.TotalWorkload);
                         snapshot["资产原值"] = (before.ToString("0.00"), newOrigin.ToString("0.00"));
                         change = new FixedAssetChange(changeId, accountSetId, asset.Id, request.Kind,
                             before.ToString("0.00"), newOrigin.ToString("0.00"), period, newOrigin - before);
@@ -1999,11 +2036,55 @@ namespace YunCai.Modules.FixedAssets.Application
                         var newDept = string.IsNullOrWhiteSpace(request.NewDept) ? null : request.NewDept.Trim();
                         var before = asset.Dept ?? "（空）";
                         asset.Update(asset.Code, asset.CategoryId, asset.Name, asset.Model, newDept, asset.StartDate, asset.OriginValue,
-                            asset.Location, asset.Manager, asset.MethodOverride, asset.MonthsOverride, asset.ResidualRateOverride, asset.TotalWorkload);
+                            asset.Location, asset.Manager, asset.Occupant, asset.MethodOverride, asset.MonthsOverride, asset.ResidualRateOverride, asset.TotalWorkload);
                         asset.SetAssistLinks(request.NewDeptAssistItemId, asset.ProjectAssistItemId);
                         snapshot["使用部门"] = (before, newDept ?? "（空）");
                         change = new FixedAssetChange(changeId, accountSetId, asset.Id, request.Kind,
                             before, newDept ?? "（空）", period);
+                        break;
+                    }
+
+                    case FixedAssetChangeKind.LocationTransfer:
+                    {
+                        if (request.NewLocation is null)
+                        {
+                            throw new FixedAssetException("请填写新的存放地点（清空请改用编辑卡片）。");
+                        }
+
+                        var newLocation = request.NewLocation.Trim();
+                        if (newLocation.Length == 0)
+                        {
+                            throw new FixedAssetException("请填写新的存放地点（清空请改用编辑卡片）。");
+                        }
+
+                        var before = asset.Location ?? "（空）";
+                        asset.Update(asset.Code, asset.CategoryId, asset.Name, asset.Model, asset.Dept, asset.StartDate, asset.OriginValue,
+                            newLocation, asset.Manager, asset.Occupant, asset.MethodOverride, asset.MonthsOverride, asset.ResidualRateOverride, asset.TotalWorkload);
+                        snapshot["存放地点"] = (before, newLocation);
+                        change = new FixedAssetChange(changeId, accountSetId, asset.Id, request.Kind,
+                            before, newLocation, period);
+                        break;
+                    }
+
+                    case FixedAssetChangeKind.OccupantChange:
+                    {
+                        if (request.NewOccupant is null)
+                        {
+                            throw new FixedAssetException("请填写新的使用人（清空请改用编辑卡片）。");
+                        }
+
+                        var newOccupant = request.NewOccupant.Trim();
+                        if (newOccupant.Length == 0)
+                        {
+                            throw new FixedAssetException("请填写新的使用人（清空请改用编辑卡片）。");
+                        }
+
+                        var before = asset.Occupant ?? "（空）";
+                        asset.Update(asset.Code, asset.CategoryId, asset.Name, asset.Model, asset.Dept, asset.StartDate, asset.OriginValue,
+                            asset.Location, asset.Manager, newOccupant, asset.MethodOverride, asset.MonthsOverride, asset.ResidualRateOverride, asset.TotalWorkload);
+                        snapshot["使用人"] = (before, newOccupant);
+                        change = new FixedAssetChange(changeId, accountSetId, asset.Id, request.Kind,
+                            before, newOccupant, period);
                         break;
                     }
 

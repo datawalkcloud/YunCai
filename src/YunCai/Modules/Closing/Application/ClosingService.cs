@@ -48,6 +48,7 @@ namespace YunCai.Modules.Closing.Application
         private readonly IFixedAssetRepository _fixedAssetRepository;
         private readonly ICurrencyRepository? _currencies;
         private readonly ICurrencyRateRepository? _currencyRates;
+        private readonly IAssetPeriodGuard? _assetPeriodGuard;
 
         public ClosingService(
             IAccountSetRepository accountSetRepository,
@@ -58,7 +59,8 @@ namespace YunCai.Modules.Closing.Application
             IJournalRepository journalRepository,
             IFixedAssetRepository fixedAssetRepository,
             ICurrencyRepository? currencies = null,
-            ICurrencyRateRepository? currencyRates = null)
+            ICurrencyRateRepository? currencyRates = null,
+            IAssetPeriodGuard? assetPeriodGuard = null)
         {
             _accountSetRepository = accountSetRepository;
             _accountRepository = accountRepository;
@@ -69,6 +71,25 @@ namespace YunCai.Modules.Closing.Application
             _fixedAssetRepository = fixedAssetRepository;
             _currencies = currencies;
             _currencyRates = currencyRates;
+            _assetPeriodGuard = assetPeriodGuard;
+        }
+
+        /// <summary>已启用资产账簿的账套，必须先完成资产期间封存，才允许总账结转/结账。</summary>
+        private async Task EnsureAssetPeriodSealedAsync(Guid accountSetId, int year, int month, CancellationToken cancellationToken)
+        {
+            if (_assetPeriodGuard is null)
+            {
+                return;
+            }
+
+            try
+            {
+                await _assetPeriodGuard.EnsurePeriodWritableAsync(accountSetId, year * 100 + month, cancellationToken);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new ClosingException(ex.Message);
+            }
         }
 
         /// <summary>获取账套的期末结转总体状态（含逐月状态卡片）。</summary>
@@ -644,6 +665,7 @@ namespace YunCai.Modules.Closing.Application
 
             var year = request.Year;
             var month = request.Month;
+            await EnsureAssetPeriodSealedAsync(accountSetId, year, month, cancellationToken);
             var key = PeriodKey(year, month);
             var monthEnd = MonthEnd(year, month);
 
@@ -1786,6 +1808,7 @@ namespace YunCai.Modules.Closing.Application
         {
             var accountSet = await LoadAccountSet(accountSetId, cancellationToken);
             ValidatePeriod(year, month);
+            await EnsureAssetPeriodSealedAsync(accountSetId, year, month, cancellationToken);
 
             var vouchers = await LoadLiveVouchers(accountSetId, cancellationToken);
             var accounts = await _accountRepository.GetAllAsync(accountSetId, cancellationToken);
@@ -1875,6 +1898,16 @@ namespace YunCai.Modules.Closing.Application
                 }
 
                 // 与单月结账共用同一份前置校验（无未过账凭证 + 期末损益归零）：批量绝不再绕过损益余额检查。
+                try
+                {
+                    await EnsureAssetPeriodSealedAsync(accountSetId, year, month, cancellationToken);
+                }
+                catch (ClosingException ex)
+                {
+                    blockedReason = ex.Message;
+                    break;
+                }
+
                 var block = PeriodCloseBlock(year, month, vouchers, accounts);
                 if (block is not null)
                 {
@@ -1942,6 +1975,16 @@ namespace YunCai.Modules.Closing.Application
                 if (key > latestKey)
                 {
                     break; // 已覆盖到最新有凭证的期间。
+                }
+
+                try
+                {
+                    await EnsureAssetPeriodSealedAsync(accountSetId, year, month, cancellationToken);
+                }
+                catch (ClosingException ex)
+                {
+                    blockedReason = ex.Message;
+                    break;
                 }
 
                 var pending = vouchers.Count(v => v.Date.Year == year && v.Date.Month == month && v.Status != VoucherStatus.Posted);
@@ -2096,7 +2139,8 @@ namespace YunCai.Modules.Closing.Application
         }
 
         /// <summary>
-        /// 结账前置校验（单月与批量共用同一份规则）：该期间须①无未过账凭证、②结转后期末损益科目余额归零。
+        /// 结账前置校验（单月与批量共用同一份规则）：该期间须①无未过账凭证、②结转后期末损益科目余额归零、
+        /// ③试算平衡（期初余额 + 已过账发生额净差为 0）。
         /// 返回阻断原因（不含句末标点，由调用方决定抛出或作为批量停止原因）；可结账时返回 null。
         /// ②用于兜住「结转标记账之后又补录 / 修改了影响损益的凭证」——自动推进不会重新结转已越过期间，
         /// 若不拦下会把少结转的错误状态真正写入结账水位。
@@ -2113,8 +2157,21 @@ namespace YunCai.Modules.Closing.Application
                 return $"{PeriodText(year, month)} 期间尚有 {pending} 张凭证未过账，请先保存入账";
             }
 
-            var posted = vouchers.Where(v => v.Status == VoucherStatus.Posted).ToList();
-            var balance = ComputeBalanceById(accounts, posted, MonthEnd(year, month));
+            var monthEnd = MonthEnd(year, month);
+            var posted = vouchers.Where(v => v.Status == VoucherStatus.Posted && v.Date <= monthEnd).ToList();
+
+            // ③ 试算平衡：期初余额 + 截至本期末的已过账发生额净差必须为 0（与期末检查同口径，提交时重算防绕过）。
+            var openingNetTotal = accounts
+                .Where(a => a.IsLeaf && a.OpeningBalance != 0m)
+                .Sum(a => a.Direction == BalanceDirection.Debit ? a.OpeningBalance : -a.OpeningBalance);
+            var postedNet = posted.Sum(v => v.Entries.Sum(e => e.Debit - e.Credit));
+            var trialNet = openingNetTotal + postedNet;
+            if (trialNet != 0m)
+            {
+                return $"{PeriodText(year, month)} 试算不平衡（差额 {trialNet:0.00}），请调整期初余额或凭证后重试，入口：「设置 - 期初」或凭证列表";
+            }
+
+            var balance = ComputeBalanceById(accounts, posted, monthEnd);
             var residualPnl = PnlBalances(accounts, balance);
             if (residualPnl.Count > 0)
             {

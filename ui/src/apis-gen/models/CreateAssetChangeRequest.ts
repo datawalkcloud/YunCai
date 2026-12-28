@@ -69,6 +69,18 @@ export interface CreateAssetChangeRequest {
     newDeptAssistItemId?: string | null;
     /**
      * 
+     * @type {string}
+     * @memberof CreateAssetChangeRequest
+     */
+    newLocation?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof CreateAssetChangeRequest
+     */
+    newOccupant?: string | null;
+    /**
+     * 
      * @type {number}
      * @memberof CreateAssetChangeRequest
      */
@@ -112,6 +124,8 @@ export function CreateAssetChangeRequestFromJSONTyped(json: any, ignoreDiscrimin
         'newAccumulatedDepreciation': json['newAccumulatedDepreciation'] == null ? undefined : json['newAccumulatedDepreciation'],
         'newDept': json['newDept'] == null ? undefined : json['newDept'],
         'newDeptAssistItemId': json['newDeptAssistItemId'] == null ? undefined : json['newDeptAssistItemId'],
+        'newLocation': json['newLocation'] == null ? undefined : json['newLocation'],
+        'newOccupant': json['newOccupant'] == null ? undefined : json['newOccupant'],
         'newMonths': json['newMonths'] == null ? undefined : json['newMonths'],
         'newMethod': json['newMethod'] == null ? undefined : json['newMethod'],
         'newTotalWorkload': json['newTotalWorkload'] == null ? undefined : json['newTotalWorkload'],
@@ -137,6 +151,8 @@ export function CreateAssetChangeRequestToJSONTyped(value?: CreateAssetChangeReq
         'newAccumulatedDepreciation': value['newAccumulatedDepreciation'],
         'newDept': value['newDept'],
         'newDeptAssistItemId': value['newDeptAssistItemId'],
+        'newLocation': value['newLocation'],
+        'newOccupant': value['newOccupant'],
         'newMonths': value['newMonths'],
         'newMethod': value['newMethod'],
         'newTotalWorkload': value['newTotalWorkload'],

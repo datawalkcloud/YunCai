@@ -1,7 +1,7 @@
 namespace YunCai.Modules.FixedAssets.Domain
 {
     /// <summary>
-    /// 固定资产卡片聚合根。登记资产原值、开始使用日期与所属类别，另可存放地点、责任人等实物字段，
+    /// 固定资产卡片聚合根。登记资产原值、开始使用日期与所属类别，另可存放地点、责任人、使用人等实物字段，
     /// 以及卡片级折旧参数（方法 / 折旧月数 / 净残值率 / 预计总工作量），未覆盖时取类别默认值。
     /// 折旧按所选方法逐月计提（见 <see cref="DepreciationMethod"/> 注释），累计折旧不超过应折旧总额；
     /// 当月起用次月计提（起用日不例外）；停用暂停计提、启用恢复；清理后终止计提且不可逆。
@@ -72,6 +72,9 @@ namespace YunCai.Modules.FixedAssets.Domain
         /// <summary>资产责任人，可为空。</summary>
         public string? Manager { get; private set; }
 
+        /// <summary>资产使用人，可为空（与责任人可不同：责任人管台账，使用人是实际占用者）。</summary>
+        public string? Occupant { get; private set; }
+
         /// <summary>使用部门对应的「部门」辅助核算档案，可为空；折旧凭证按部门归集时挂到分录上。</summary>
         public Guid? DeptAssistItemId { get; private set; }
 
@@ -113,6 +116,131 @@ namespace YunCai.Modules.FixedAssets.Domain
 
         /// <summary>累计已录入工作量（工作量法）。</summary>
         public decimal Workload { get; private set; }
+
+        /// <summary>取得日（区分于达到预定可使用日与入账日）。</summary>
+        public DateOnly? AcquiredDate { get; private set; }
+
+        /// <summary>入账日期。</summary>
+        public DateOnly? BookDate { get; private set; }
+
+        /// <summary>已确认减值准备（贷方余额，单列不并入累计折旧）。</summary>
+        public decimal Impairment { get; private set; }
+
+        /// <summary>实物使用状态（与会计暂停分列）。</summary>
+        public FaPhysicalState PhysicalState { get; private set; } = FaPhysicalState.InUse;
+
+        /// <summary>已标记待处置（处置月批次内完成转出）。</summary>
+        public bool PendingDisposal { get; private set; }
+
+        /// <summary>乐观并发修订号。</summary>
+        public long Revision { get; private set; } = 1;
+
+        /// <summary>不透明资产标签标识（复制账套时重发）。</summary>
+        public Guid? TagId { get; private set; }
+
+        /// <summary>标记待处置（等待期间可撤回）。</summary>
+        public void MarkPendingDisposal(bool pending)
+        {
+            PendingDisposal = pending;
+            Revision++;
+        }
+
+        /// <summary>设置标签标识。</summary>
+        public void SetTag(Guid? tagId)
+        {
+            TagId = tagId;
+            Revision++;
+        }
+
+        /// <summary>资产 v2 期初启用：按期初核对结果同步账面原值、累计折旧与减值。</summary>
+        public void SyncV2Balances(decimal originValue, decimal accumulated, decimal impairment)
+        {
+            if (originValue < 0m || accumulated < 0m || impairment < 0m || accumulated + impairment > originValue)
+            {
+                throw new ArgumentException("期初原值、累计折旧与减值不合法。");
+            }
+
+            OriginValue = originValue;
+            AccumulatedDepreciation = accumulated;
+            Impairment = impairment;
+            Revision++;
+        }
+
+        /// <summary>资产 v2 单据生效：按差额同步原值、累计折旧与减值，任何一项不得为负。</summary>
+        public void ApplyV2Delta(decimal costDelta, decimal accumDelta, decimal impairDelta)
+        {
+            if (costDelta == 0m && accumDelta == 0m && impairDelta == 0m)
+            {
+                return;
+            }
+
+            var cost = OriginValue + costDelta;
+            var accum = AccumulatedDepreciation + accumDelta;
+            var impair = Impairment + impairDelta;
+            if (cost < 0m)
+            {
+                throw new InvalidOperationException("资产原值不能为负。");
+            }
+
+            if (accum < 0m)
+            {
+                throw new InvalidOperationException("累计折旧不能为负。");
+            }
+
+            if (impair < 0m)
+            {
+                throw new InvalidOperationException("减值准备不能为负。");
+            }
+
+            if (cost < accum + impair)
+            {
+                throw new InvalidOperationException("资产原值不能小于累计折旧与减值之和。");
+            }
+
+            OriginValue = cost;
+            AccumulatedDepreciation = accum;
+            Impairment = impair;
+            Revision++;
+        }
+
+        /// <summary>资产 v2 实物信息变更（调拨 / 盘点纠错）。</summary>
+        public void SetV2Physical(string? dept, string? location, string? manager, string? occupant)
+        {
+            Dept = Normalize(dept);
+            Location = Normalize(location);
+            Manager = Normalize(manager);
+            Occupant = Normalize(occupant);
+            Revision++;
+        }
+
+        /// <summary>资产 v2 处置生效：卡片转已清理，实物状态转已处置。</summary>
+        public void DisposeV2(DateOnly date)
+        {
+            if (date < StartDate)
+            {
+                throw new ArgumentException("处置日期不得早于开始使用日期。");
+            }
+
+            Status = FixedAssetStatus.Cleared;
+            ClearedDate = date;
+            PhysicalState = FaPhysicalState.Disposed;
+            PendingDisposal = false;
+            Revision++;
+        }
+
+        /// <summary>资产 v2 处置冲销：恢复在账与使用中状态。</summary>
+        public void RestoreV2()
+        {
+            if (Status == FixedAssetStatus.Cleared)
+            {
+                Status = FixedAssetStatus.InUse;
+                ClearedDate = null;
+            }
+
+            PhysicalState = FaPhysicalState.InUse;
+            PendingDisposal = false;
+            Revision++;
+        }
 
         /// <summary>卡片生效折旧参数：卡片覆盖优先，未覆盖取类别默认。</summary>
         public readonly record struct DepreciationProfile(
@@ -235,6 +363,13 @@ namespace YunCai.Modules.FixedAssets.Domain
             };
         }
 
+        /// <summary>标记为期初承接卡（仅初始化启用流程调用）。</summary>
+        public void MarkAsInitial()
+        {
+            IsInitial = true;
+            Revision++;
+        }
+
         /// <summary>修改卡片要素（编号 / 类别 / 名称 / 型号 / 部门 / 起用日 / 原值，及实物与折旧覆盖字段）。
         /// 覆盖字段传 null 表示清空回落类别默认；<paramref name="totalWorkload"/> 传 null 同理由服务层按方法校验。</summary>
         public void Update(
@@ -247,6 +382,7 @@ namespace YunCai.Modules.FixedAssets.Domain
             decimal originValue,
             string? location = null,
             string? manager = null,
+            string? occupant = null,
             DepreciationMethod? methodOverride = null,
             int? monthsOverride = null,
             decimal? residualRateOverride = null,
@@ -263,6 +399,7 @@ namespace YunCai.Modules.FixedAssets.Domain
             Dept = Normalize(dept);
             Location = Normalize(location);
             Manager = Normalize(manager);
+            Occupant = Normalize(occupant);
             DeptAssistItemId = EmptyToNull(deptAssistItemId);
             ProjectAssistItemId = EmptyToNull(projectAssistItemId);
             StartDate = startDate;

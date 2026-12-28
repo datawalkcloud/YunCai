@@ -1,4 +1,5 @@
 using YunCai.Modules.Accounting.Domain;
+using YunCai.Modules.FixedAssets.Domain;
 using YunCai.SharedKernel.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -97,6 +98,29 @@ namespace YunCai.Modules.Accounting.Infrastructure
         public void Remove(Account account)
         {
             _context.Accounts.Remove(account);
+        }
+
+        public Task LockOpeningAsync(Guid accountSetId, CancellationToken ct)
+            => _context.LockOpeningAsync(accountSetId, ct);
+
+        public async Task<bool> HasProtectedOpeningChangesAsync(Guid accountSetId, CancellationToken ct)
+        {
+            // 期初表可能整表提交，只检查实际发生变化的余额和明细。
+            var changed = _context.ChangeTracker.Entries()
+                .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                .Select(e => e.Entity switch
+                {
+                    Account a when a.AccountSetId == accountSetId => a.Id,
+                    AccountOpeningAssistLine line => line.AccountId,
+                    AccountCurrency currency => currency.AccountId,
+                    _ => Guid.Empty,
+                }).Where(id => id != Guid.Empty).Distinct().ToList();
+            if (changed.Count == 0) return false;
+            return await (from line in _context.FaOpeningBalances
+                          join batch in _context.FaOpeningBatches on line.BatchId equals batch.Id
+                          where line.AccountSetId == accountSetId && batch.AccountSetId == accountSetId
+                              && batch.State == FaOpeningBatchState.Confirmed && changed.Contains(line.AccountId)
+                          select line.Id).AnyAsync(ct);
         }
 
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
