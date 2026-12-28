@@ -964,11 +964,15 @@ namespace YunCai.Modules.Vouchers.Application
             IReadOnlyCollection<Guid>? ids,
             CancellationToken cancellationToken = default)
         {
-            // 复用列表筛选，避免导出与列表口径不一致；直接取领域对象以便带出数量/单价与辅助档案编码。
+            // 复用列表筛选条件，保证导出的行集与列表一致；但装订顺序固定为「日期→字号→凭证号」升序，
+            // 不跟随列表页的排序方向，避免降序查看时导出明细倒排。
             var (vouchers, accountsById, assistItemsById) = await QueryVouchersAsync(accountSetId, query, cancellationToken);
-            var selected = ids is { Count: > 0 }
-                ? vouchers.Where(v => ids.Contains(v.Id))
-                : vouchers;
+            var selected = (ids is { Count: > 0 }
+                    ? vouchers.Where(v => ids.Contains(v.Id))
+                    : vouchers)
+                .OrderBy(v => v.Date)
+                .ThenBy(v => v.Word, StringComparer.Ordinal)
+                .ThenBy(v => v.Number);
 
             var rows = new List<VoucherExportRow>();
             foreach (var voucher in selected)

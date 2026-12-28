@@ -65,6 +65,12 @@ export interface VoucherEntryDto {
     accountName?: string;
     /**
      * 
+     * @type {string}
+     * @memberof VoucherEntryDto
+     */
+    accountPath?: string;
+    /**
+     * 
      * @type {number}
      * @memberof VoucherEntryDto
      */
@@ -142,6 +148,7 @@ export function VoucherEntryDtoFromJSONTyped(json: any, ignoreDiscriminator: boo
         'accountId': json['accountId'] == null ? undefined : json['accountId'],
         'accountCode': json['accountCode'] == null ? undefined : json['accountCode'],
         'accountName': json['accountName'] == null ? undefined : json['accountName'],
+        'accountPath': json['accountPath'] == null ? undefined : json['accountPath'],
         'debit': json['debit'] == null ? undefined : json['debit'],
         'credit': json['credit'] == null ? undefined : json['credit'],
         'quantity': json['quantity'] == null ? undefined : json['quantity'],
@@ -171,6 +178,7 @@ export function VoucherEntryDtoToJSONTyped(value?: VoucherEntryDto | null, ignor
         'accountId': value['accountId'],
         'accountCode': value['accountCode'],
         'accountName': value['accountName'],
+        'accountPath': value['accountPath'],
         'debit': value['debit'],
         'credit': value['credit'],
         'quantity': value['quantity'],

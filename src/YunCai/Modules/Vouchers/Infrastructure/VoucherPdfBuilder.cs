@@ -222,8 +222,15 @@ namespace YunCai.Modules.Vouchers.Infrastructure
             return sb.ToString();
         }
 
-        private static string AccountText(VoucherEntryDto entry, VoucherPdfOptions opt) =>
-            opt.ShowAccountCode ? $"{entry.AccountCode} {entry.AccountName}" : entry.AccountName;
+        /// <summary>
+        /// 会计科目格文本：默认打印「编码 + 层级全名」（如 <c>5602004 管理费用-办公费</c>），与凭证录入页口径一致，
+        /// 避免只印末级名称看不出归属；层级全名缺失时回退本级名称。<c>ShowAccountCode=false</c> 时只印名称。
+        /// </summary>
+        private static string AccountText(VoucherEntryDto entry, VoucherPdfOptions opt)
+        {
+            var name = string.IsNullOrWhiteSpace(entry.AccountPath) ? entry.AccountName : entry.AccountPath;
+            return opt.ShowAccountCode ? $"{entry.AccountCode} {name}" : name;
+        }
 
         /// <summary>数量核算分录在科目格内追加「数量 / 单价」小字（非数量分录留空，不改表列结构）。</summary>
         private static string QuantitySuffix(VoucherEntryDto? entry)

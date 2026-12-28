@@ -12,6 +12,7 @@ Name | Type
 `accountId` | string
 `accountCode` | string
 `accountName` | string
+`accountPath` | string
 `debit` | number
 `credit` | number
 `quantity` | number
@@ -35,6 +36,7 @@ const example = {
   "accountId": null,
   "accountCode": null,
   "accountName": null,
+  "accountPath": null,
   "debit": null,
   "credit": null,
   "quantity": null,

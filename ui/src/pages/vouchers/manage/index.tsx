@@ -131,7 +131,7 @@ const EMPTY_FILTERS: VoucherFilters = {
     numberFrom: null,
     numberTo: null,
     sortBy: "date",
-    sortDesc: false,
+    sortDesc: true,
 }
 
 /** 首屏默认落在本月：直接看当期凭证，也避免一进页就拉全量历史。 */
@@ -638,20 +638,22 @@ function buildVoucherColumns(x: VoucherColumnActions): TableColumnsType<VoucherR
         {
             key: "summary",
             title: "摘要",
-            ellipsis: true,
+            // 摘要允许换行：块级容器限宽强制折行，不被整表 max-content 撑成一长条。
+            width: 260,
             onCell: (row) => (row.isTotal ? { className: "font-medium" } : {}),
-            render: (_, row) => (row.isTotal ? "合计" : row.entry?.summary),
+            render: (_, row) =>
+                row.isTotal ? "合计" : <div className="max-w-[260px] break-words whitespace-normal">{row.entry?.summary}</div>,
         },
         {
             key: "account",
             title: "科目",
-            width: 200,
+            // 科目列不压缩、不换行：不设固定宽度，配合整表 max-content 横向滚动，保证层级全名一行显示完整。
             render: (_, row) => {
                 if (!row.isTotal) {
                     return (
-                        <span>
+                        <span className="whitespace-nowrap">
                             <span className="text-(--muted-foreground)">{row.entry?.accountCode} </span>
-                            {row.entry?.accountName}
+                            {row.entry?.accountPath || row.entry?.accountName}
                         </span>
                     )
                 }
@@ -1459,7 +1461,7 @@ export default function VoucherManagePage() {
                 v.preparer,
                 v.totalDebit != null ? fmtAmount(v.totalDebit, true) : "",
                 v.totalCredit != null ? fmtAmount(v.totalCredit, true) : "",
-                ...(v.entries ?? []).flatMap((e) => [e.summary, e.accountCode, e.accountName]),
+                ...(v.entries ?? []).flatMap((e) => [e.summary, e.accountCode, e.accountPath, e.accountName]),
             ]
                 .filter(Boolean)
                 .join(" ")
@@ -1848,6 +1850,8 @@ export default function VoucherManagePage() {
                     pagination={false}
                     loading={loading}
                     sticky
+                    // auto 布局配合 max-content：科目列不换行时按内容撑开、整表横向滚动；摘要列靠自身列宽折行。
+                    tableLayout="auto"
                     scroll={{ x: "max-content" }}
                     summary={() => (
                         <Table.Summary fixed>

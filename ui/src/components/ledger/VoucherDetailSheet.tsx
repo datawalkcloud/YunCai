@@ -30,7 +30,7 @@ const ENTRY_COLUMNS: ColumnsType<VoucherEntryDto> = [
         render: (_, entry) => (
             <>
                 <span className="text-(--muted-foreground)">{entry.accountCode} </span>
-                {entry.accountName}
+                {entry.accountPath || entry.accountName}
             </>
         ),
     },

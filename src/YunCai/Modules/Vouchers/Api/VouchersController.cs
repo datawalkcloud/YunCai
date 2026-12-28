@@ -279,7 +279,10 @@ namespace YunCai.Modules.Vouchers.Api
             }
         }
 
-        /// <summary>按选中 id 或查询条件取出待打印的凭证明细（保持传入顺序）。</summary>
+        /// <summary>
+        /// 按选中 id 或查询条件取出待打印的凭证明细。
+        /// 无论列表页当前按何种方向排序，装订顺序一律锁定为「日期→字号→凭证号」升序，避免凭证倒序打印。
+        /// </summary>
         private async Task<List<VoucherDetailDto>> LoadVouchersForPdfAsync(
             Guid accountSetId, VoucherPdfRequest request, CancellationToken cancellationToken)
         {
@@ -292,7 +295,7 @@ namespace YunCai.Modules.Vouchers.Api
                     if (detail is not null) result.Add(detail);
                 }
 
-                return result;
+                return BindingOrder(result);
             }
 
             var list = await _voucherService.ListAsync(accountSetId, request.Query ?? new VoucherQuery(), cancellationToken);
@@ -302,8 +305,15 @@ namespace YunCai.Modules.Vouchers.Api
                 if (detail is not null) result.Add(detail);
             }
 
-            return result;
+            return BindingOrder(result);
         }
+
+        /// <summary>装订顺序：按日期、凭证字、凭证号升序，与列表排序方向解耦。</summary>
+        private static List<VoucherDetailDto> BindingOrder(List<VoucherDetailDto> vouchers) =>
+            [.. vouchers
+                .OrderBy(v => v.Date)
+                .ThenBy(v => v.Word, StringComparer.Ordinal)
+                .ThenBy(v => v.Number)];
 
         private static VoucherPdfOptions ToPdfOptions(VoucherPdfRequest request) => new()
         {

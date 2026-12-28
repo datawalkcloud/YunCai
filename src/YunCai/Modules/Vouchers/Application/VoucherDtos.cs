@@ -64,7 +64,7 @@ namespace YunCai.Modules.Vouchers.Application
             ReversalOfVoucherId = voucher.ReversalOfVoucherId,
             Entries = voucher.Entries
                 .OrderBy(e => e.LineNumber)
-                .Select(e => VoucherEntryDto.FromDomain(e, accountsById.GetValueOrDefault(e.AccountId), assistItemsById))
+                .Select(e => VoucherEntryDto.FromDomain(e, accountsById.GetValueOrDefault(e.AccountId), accountsById, assistItemsById))
                 .ToList(),
         };
 
@@ -91,6 +91,12 @@ namespace YunCai.Modules.Vouchers.Application
 
         public string AccountName { get; init; } = null!;
 
+        /// <summary>
+        /// 科目层级全名「上级名称-本级名称」（如 管理费用-办公费），与凭证录入页 <c>accountLabel</c> 口径一致，
+        /// 供凭证打印展示；顶级科目或上级缺失时回退为本级名称，编码不叠入（由 <see cref="AccountCode"/> 单独给出）。
+        /// </summary>
+        public string AccountPath { get; init; } = null!;
+
         public decimal Debit { get; init; }
 
         public decimal Credit { get; init; }
@@ -110,7 +116,7 @@ namespace YunCai.Modules.Vouchers.Application
         /// <summary>该分录登记的辅助核算取值（未启用辅助核算时为空集合）。</summary>
         public IReadOnlyList<VoucherEntryAssistDto> Assists { get; init; } = [];
 
-        public static VoucherEntryDto FromDomain(VoucherEntry entry, Account? account, IReadOnlyDictionary<Guid, AssistItem> assistItemsById) => new()
+        public static VoucherEntryDto FromDomain(VoucherEntry entry, Account? account, IReadOnlyDictionary<Guid, Account> accountsById, IReadOnlyDictionary<Guid, AssistItem> assistItemsById) => new()
         {
             Id = entry.Id,
             LineNumber = entry.LineNumber,
@@ -118,6 +124,7 @@ namespace YunCai.Modules.Vouchers.Application
             AccountId = entry.AccountId,
             AccountCode = account?.Code ?? string.Empty,
             AccountName = account?.Name ?? string.Empty,
+            AccountPath = BuildAccountPath(account, accountsById),
             Debit = entry.Debit,
             Credit = entry.Credit,
             Quantity = entry.Quantity,
@@ -130,6 +137,32 @@ namespace YunCai.Modules.Vouchers.Application
                 .Select(a => VoucherEntryAssistDto.FromDomain(a, assistItemsById.GetValueOrDefault(a.AssistItemId)))
                 .ToList(),
         };
+
+        /// <summary>
+        /// 沿 <see cref="Account.ParentId"/> 上溯，把科目名拼成「上级名称-本级名称」层级全名（如 管理费用-办公费），
+        /// 分隔符与「本级名已含上级全名前缀则不叠加」的去重口径均与前端 <c>account-path.ts</c> 对齐，
+        /// 保证打印与录入页一致。字典里找不到上级（跨账套脏数据）或遇到编码环路时安全回退为本级名称。
+        /// </summary>
+        private static string BuildAccountPath(Account? account, IReadOnlyDictionary<Guid, Account> accountsById, HashSet<Guid>? visiting = null)
+        {
+            if (account is null) return string.Empty;
+            visiting ??= new HashSet<Guid>();
+
+            var own = (account.Name ?? string.Empty).Trim();
+            // 环路保护（Add 返回 false 表示已在链上访问过）或无有效上级：不再上溯，直接返回本级名称。
+            if (!visiting.Add(account.Id)
+                || account.ParentId is not { } parentId
+                || parentId == account.Id
+                || !accountsById.TryGetValue(parentId, out var parent))
+            {
+                return own;
+            }
+
+            var parentPath = BuildAccountPath(parent, accountsById, visiting);
+            return parentPath.Length > 0 && !own.StartsWith(parentPath + "-", StringComparison.Ordinal)
+                ? $"{parentPath}-{own}"
+                : own;
+        }
     }
 
     /// <summary>凭证分录的一条辅助核算取值（响应，含档案编码与名称，供凭证详情与打印展示）。</summary>
@@ -233,7 +266,7 @@ namespace YunCai.Modules.Vouchers.Application
             ReversalOfVoucherId = voucher.ReversalOfVoucherId,
             Entries = voucher.Entries
                 .OrderBy(e => e.LineNumber)
-                .Select(e => VoucherEntryDto.FromDomain(e, accountsById.GetValueOrDefault(e.AccountId), assistItemsById))
+                .Select(e => VoucherEntryDto.FromDomain(e, accountsById.GetValueOrDefault(e.AccountId), accountsById, assistItemsById))
                 .ToList(),
         };
     }
