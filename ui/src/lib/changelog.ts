@@ -25,6 +25,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.0",
+        date: "2026-12",
+        highlights: [
+            "新增固定资产期初初始化及卡片与总账核对，支持月末计提折旧、生成凭证与期间封存。",
+            "支持凭证整单红冲，自动关联原单并防止重复冲销。",
+            "接入报税浏览器助手，支持同步报税数据并查看同步状态。",
+            "支持在账套设置中切换会计准则，并自动补齐缺少的预置科目。",
+            "提供主站手动部署编译包。",
+        ],
+    },
+    {
         version: "1.8.10",
         date: "2026-12",
         highlights: [
