@@ -238,6 +238,8 @@ namespace YunCai.Modules.AccountSets.Domain
                 throw new ArgumentException("账套名称不能为空。");
             }
 
+            GuardNoIllegalChars(name, "账套名称");
+
             Name = name.Trim();
         }
 
@@ -257,6 +259,9 @@ namespace YunCai.Modules.AccountSets.Domain
             {
                 throw new ArgumentException("记账本位币不能为空。");
             }
+
+            GuardNoIllegalChars(companyName, "单位名称");
+            GuardNoIllegalChars(baseCurrency, "记账本位币");
 
             ValidateStandardChange(standard);
 
@@ -742,6 +747,10 @@ namespace YunCai.Modules.AccountSets.Domain
                 throw new ArgumentException("记账本位币不能为空。");
             }
 
+            GuardNoIllegalChars(name, "账套名称");
+            GuardNoIllegalChars(companyName, "单位名称");
+            GuardNoIllegalChars(baseCurrency, "记账本位币");
+
             if (startYear < 1900 || startYear > 9999)
             {
                 throw new ArgumentException("启用年份不合法。");
@@ -750,6 +759,36 @@ namespace YunCai.Modules.AccountSets.Domain
             if (startMonth < 1 || startMonth > 12)
             {
                 throw new ArgumentException("启用月份必须在 1 到 12 之间。");
+            }
+        }
+
+        /// <summary>
+        /// 拦截非法字符：控制字符（U+0000–U+001F、U+007F–U+009F）、
+        /// Unicode 替换符 U+FFFD（解码失败的标志）与孤立代理项（非法 UTF-16 码位）。
+        /// 这些是编码错乱落库的典型产物；正常中英文、数字与常用标点照常通过。
+        /// 空值交由各自的「不能为空」校验处理，此处只判非空文本中的坏码位。
+        /// </summary>
+        private static void GuardNoIllegalChars(string? value, string label)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return;
+            }
+
+            var text = value.Trim();
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                var illegal =
+                    (c >= '\u0000' && c <= '\u001F') ||
+                    (c >= '\u007F' && c <= '\u009F') ||
+                    c == '\uFFFD' ||
+                    (char.IsHighSurrogate(c) && (i + 1 >= text.Length || !char.IsLowSurrogate(text[i + 1]))) ||
+                    (char.IsLowSurrogate(c) && (i == 0 || !char.IsHighSurrogate(text[i - 1])));
+                if (illegal)
+                {
+                    throw new ArgumentException($"{label}包含非法字符，请检查后重新输入。");
+                }
             }
         }
     }
