@@ -147,7 +147,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
             ConfigureFa<FaOpeningBatch>(modelBuilder, "fa_opening_batches");
             modelBuilder.Entity<FaOpeningBatch>()
-                        .HasIndex(e => e.BatchNo).IsUnique();
+                        .HasIndex(e => new { e.AccountSetId, e.BatchNo }).IsUnique();
             modelBuilder.Entity<FaOpeningBatch>()
                         .HasIndex(e => new { e.AccountSetId, e.State })
                         .IsUnique().HasFilter("\"state\" IN (1, 2)");
@@ -180,11 +180,11 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
             ConfigureFa<FaRule>(modelBuilder, "fa_rules");
             modelBuilder.Entity<FaRule>()
-                        .HasIndex(e => new { e.CategoryId, e.Attr, e.Scene, e.Way, e.EffectiveFrom, e.RuleVersion, e.LineNo })
+                        .HasIndex(e => new { e.AccountSetId, e.CategoryId, e.Attr, e.Scene, e.Way, e.EffectiveFrom, e.RuleVersion, e.LineNo })
                         .IsUnique();
 
             ConfigureFa<FaDocument>(modelBuilder, "fa_documents");
-            modelBuilder.Entity<FaDocument>().HasIndex(e => e.DocNo).IsUnique();
+            modelBuilder.Entity<FaDocument>().HasIndex(e => new { e.AccountSetId, e.DocNo }).IsUnique();
             modelBuilder.Entity<FaDocument>().HasIndex(e => new { e.Period, e.Status, e.Kind });
             modelBuilder.Entity<FaDocument>().HasIndex(e => e.ReversesId).IsUnique();
 
@@ -212,11 +212,11 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             modelBuilder.Entity<FaMovement>().HasIndex(e => e.ReversalOf).IsUnique();
 
             ConfigureFa<FaPeriod>(modelBuilder, "fa_periods");
-            modelBuilder.Entity<FaPeriod>().HasIndex(e => e.Period).IsUnique();
+            modelBuilder.Entity<FaPeriod>().HasIndex(e => new { e.AccountSetId, e.Period }).IsUnique();
 
             ConfigureFa<FaRun>(modelBuilder, "fa_runs");
-            modelBuilder.Entity<FaRun>().HasIndex(e => new { e.Period, e.RunNo }).IsUnique();
-            modelBuilder.Entity<FaRun>().HasIndex(e => e.Period).IsUnique().HasFilter("\"status\" = 1");
+            modelBuilder.Entity<FaRun>().HasIndex(e => new { e.AccountSetId, e.Period, e.RunNo }).IsUnique();
+            modelBuilder.Entity<FaRun>().HasIndex(e => new { e.AccountSetId, e.Period }).IsUnique().HasFilter("\"status\" = 1");
             modelBuilder.Entity<FaRun>()
                         .HasOne<FaPeriod>()
                         .WithMany()
@@ -252,7 +252,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
             ConfigureFa<FaCommand>(modelBuilder, "fa_commands");
             modelBuilder.Entity<FaCommand>()
-                        .HasIndex(e => new { e.Operation, e.RequestKey }).IsUnique();
+                        .HasIndex(e => new { e.AccountSetId, e.Operation, e.RequestKey }).IsUnique();
 
             // —— 既有 7 张表的扩展列 ——
             modelBuilder.Entity<FixedAssetCategory>(entity =>

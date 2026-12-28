@@ -15055,7 +15055,7 @@ namespace YunCai.Migrations
                     b.HasIndex("AccountSetId", "Id")
                         .IsUnique();
 
-                    b.HasIndex("Operation", "RequestKey")
+                    b.HasIndex("AccountSetId", "Operation", "RequestKey")
                         .IsUnique();
 
                     b.ToTable("fa_commands", (string)null);
@@ -15144,10 +15144,10 @@ namespace YunCai.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DocNo")
+                    b.HasIndex("ReversesId")
                         .IsUnique();
 
-                    b.HasIndex("ReversesId")
+                    b.HasIndex("AccountSetId", "DocNo")
                         .IsUnique();
 
                     b.HasIndex("AccountSetId", "Id")
@@ -15841,7 +15841,7 @@ namespace YunCai.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BatchNo")
+                    b.HasIndex("AccountSetId", "BatchNo")
                         .IsUnique();
 
                     b.HasIndex("AccountSetId", "Id")
@@ -15910,10 +15910,10 @@ namespace YunCai.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Period")
+                    b.HasIndex("AccountSetId", "Id")
                         .IsUnique();
 
-                    b.HasIndex("AccountSetId", "Id")
+                    b.HasIndex("AccountSetId", "Period")
                         .IsUnique();
 
                     b.ToTable("fa_periods", (string)null);
@@ -16169,7 +16169,7 @@ namespace YunCai.Migrations
                     b.HasIndex("AccountSetId", "Id")
                         .IsUnique();
 
-                    b.HasIndex("CategoryId", "Attr", "Scene", "Way", "EffectiveFrom", "RuleVersion", "LineNo")
+                    b.HasIndex("AccountSetId", "CategoryId", "Attr", "Scene", "Way", "EffectiveFrom", "RuleVersion", "LineNo")
                         .IsUnique();
 
                     b.ToTable("fa_rules", (string)null);
@@ -16240,16 +16240,16 @@ namespace YunCai.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Period")
-                        .IsUnique()
-                        .HasFilter("\"status\" = 1");
-
                     b.HasIndex("AccountSetId", "Id")
                         .IsUnique();
 
+                    b.HasIndex("AccountSetId", "Period")
+                        .IsUnique()
+                        .HasFilter("\"status\" = 1");
+
                     b.HasIndex("AccountSetId", "PeriodId");
 
-                    b.HasIndex("Period", "RunNo")
+                    b.HasIndex("AccountSetId", "Period", "RunNo")
                         .IsUnique();
 
                     b.ToTable("fa_runs", (string)null);
