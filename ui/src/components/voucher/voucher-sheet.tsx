@@ -2520,6 +2520,7 @@ export default function VoucherSheet({
                                                 variant="borderless"
                                                 className="font-semibold"
                                                 value={r.summary}
+                                                maxLength={200}
                                                 onFocus={() => {
                                                     setActiveRow(idx ?? 0)
                                                     setFocusInfo({ rowKey: r.key, col: "summary" })

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { App } from "antd";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
     ArrowLeftIcon,
@@ -76,6 +77,7 @@ const CHANNELS: Channel[] = [
 ];
 
 export default function LoginPage() {
+  const { message } = App.useApp();
   const { login, loginByPhone, register, setPassword: setAccountPassword, needsPasswordSetup } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -193,8 +195,11 @@ export default function LoginPage() {
       const res = await sendSmsCode(phone.trim());
       setCountdown(res.retrySeconds > 0 ? res.retrySeconds : 60);
       setHint(res.message || "验证码已发送");
+      message.success(res.message || "验证码已发送");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "验证码发送失败，请重试");
+      const text = err instanceof Error ? err.message : "验证码发送失败，请重试";
+      setError(text);
+      message.error(text);
     } finally {
       setSendingCode(false);
     }

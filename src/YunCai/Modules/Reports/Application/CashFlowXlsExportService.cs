@@ -70,6 +70,8 @@ namespace YunCai.Modules.Reports.Application
                 {
                     "formula" => await _cashFlowFormulaService.GetPeriodAsync(accountSetId, year, month, cancellationToken),
                     "assist" => await _cashFlowService.GetAssistAsync(accountSetId, year, month, cancellationToken),
+                    // 旧调用方只使用 formula/assist/省略：未知值明确拒绝，避免静默回退让用户误拿口径不一致的表。
+                    not null when method != "" => throw new ReportException("导出口径 method 仅支持 formula（公式法）、assist（辅助核算法）或留空（按准则默认）。"),
                     _ => await _cashFlowService.GetPeriodAsync(accountSetId, year, month, cancellationToken),
                 };
                 period = dto.PeriodText ?? "";

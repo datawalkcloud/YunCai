@@ -661,7 +661,8 @@ export default function IncomeStatementPage() {
             <Table<StatementLine>
                 columns={columns}
                 dataSource={rows}
-                rowKey={(_, i) => String(i)}
+                // 行次 + 行名构成稳定键：报表行静态有序且行名唯一，避免依赖数组索引。
+                rowKey={(r) => `${r.line ?? "-"}|${r.label}`}
                 pagination={false}
                 scroll={{ x: 560 }}
                 onRow={(row) =>

@@ -141,7 +141,7 @@ export default function TicketsPage() {
                 onOk={handleCreate}
                 confirmLoading={creating}
                 okText="提交"
-                destroyOnClose
+                destroyOnHidden
             >
                 <div className="space-y-4 pt-2">
                     <div>

@@ -49,7 +49,7 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
                     </Button>
                 </div>
             }
-            destroyOnClose
+            destroyOnHidden
         >
             <div className="flex flex-col gap-3 py-1 sm:flex-row">
                 {SUPPORT_CHANNELS.map((channel) => (

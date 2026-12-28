@@ -276,7 +276,7 @@ export default function AdminTicketsPage() {
                 width={380}
                 open={drawerTicketId !== null}
                 onClose={() => setDrawerTicketId(null)}
-                destroyOnClose
+                destroyOnHidden
             >
                 {drawerTicketId && <RequesterPanel ticketId={drawerTicketId} />}
             </Drawer>

@@ -19,7 +19,7 @@ export type AttachmentDrawerProps = {
 
 export function AttachmentDrawer({ open, baseUrl, title, token, onClose, onChanged }: AttachmentDrawerProps) {
     return (
-        <Drawer open={open} onClose={onClose} width={520} title={title} destroyOnClose>
+        <Drawer open={open} onClose={onClose} width={520} title={title} destroyOnHidden>
             {open && baseUrl && <AttachmentPanel baseUrl={baseUrl} token={token} onChanged={onChanged} />}
         </Drawer>
     );
