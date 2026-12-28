@@ -9,14 +9,16 @@ export interface CertificateVoucher {
 type ListResult = { ok: true; rows: CertificateVoucher[] } | { ok: true; preview: true } |
   { ok: false; error: string }
 
-/** 仅序列化这一个函数，在浙江税局表格式证明列表内查询或预览。 */
+/** 仅序列化这一个自包含函数，在税局表格式证明列表内查询或预览；门户源由后台按登录会话解析后传入。 */
 export async function driveCertificateIssueList(input: {
   from: string
   to: string
+  origin: string
   voucher?: CertificateVoucher
 }): Promise<ListResult> {
-  if (location.origin !== 'https://etax.zhejiang.chinatax.gov.cn:8443' ||
-      location.pathname !== '/skzx/view/skzs/wszm') return { ok: false, error: '税局开具列表已离开。' }
+  const listPath = '/skzx/view/skzs/wszm'
+  if (!/^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(input.origin) ||
+      location.origin !== input.origin || location.pathname !== listPath) return { ok: false, error: '税局开具列表已离开。' }
 
   const headers = ['原凭证号', '税款所属期起', '税款所属期止', '入(退)库日期', '实缴(退)金额', '操作']
   const normalize = (value: string) => value.replace(/\s/g, '').replaceAll('（', '(').replaceAll('）', ')')
@@ -89,23 +91,70 @@ export async function driveCertificateIssueList(input: {
     return { ok: true, preview: true }
   }
 
-  const tabSelector = '[role="tab"],.el-tabs__item,.ant-tabs-tab,button'
-  const formDeadline = Date.now() + 6_000
-  while (!hasExpectedFilters() && Date.now() < formDeadline) await sleep(250)
-  const mode = exact('完税证明（表格式）', tabSelector)
-  if (!mode.length) return error('未找到税局的表格式完税证明页签。')
-  const dates = ['缴退款时间起', '缴退款时间止'].map((name) => {
-    const labels = exact(name, 'label,.el-form-item__label,.ant-form-item-label label')
-    if (labels.length !== 1) return undefined
-    const label = labels[0]
-    const associated = label instanceof HTMLLabelElement ? label.control : null
-    if (associated instanceof HTMLInputElement && visible(associated)) return associated
-    const inputs = label.closest('.el-form-item,.ant-form-item')?.querySelectorAll<HTMLInputElement>('input:not([type=hidden])')
-    return inputs?.length === 1 && visible(inputs[0]) ? inputs[0] : undefined
-  })
-  if (!dates[0] || !dates[1]) return error('无法识别缴退款起止日期，请核对税局页面。')
-  if (!hasExpectedFilters()) {
-    return error('税局开具条件与本企业、按缴退款日期、首次开具及非电子退税的口径不一致。')
+  const resolveDates = (): [HTMLInputElement, HTMLInputElement] | undefined => {
+    const found = ['缴退款时间起', '缴退款时间止'].map((name) => {
+      const labels = exact(name, 'label,.el-form-item__label,.ant-form-item-label label')
+      if (labels.length !== 1) return undefined
+      const label = labels[0]
+      const associated = label instanceof HTMLLabelElement ? label.control : null
+      if (associated instanceof HTMLInputElement && visible(associated)) return associated
+      const inputs = label.closest('.el-form-item,.ant-form-item')?.querySelectorAll<HTMLInputElement>('input:not([type=hidden])')
+      return inputs && inputs.length === 1 && visible(inputs[0]) ? inputs[0] : undefined
+    })
+    return found[0] && found[1] && found[0] !== found[1] ? [found[0]!, found[1]!] : undefined
+  }
+
+  const tabSelector = '[role="tab"],.el-tabs__item,.ant-tabs-tab,.ant-tabs-tab-btn,.t-tabs__nav-item'
+  const formatNames = new Set(['完税证明(表格式)', '税收完税证明(表格式)', '表格式'])
+  const documentNames = new Set(['完税证明(文书式)', '税收完税证明(文书式)', '文书式'])
+  const findTabs = (names: Set<string>) => {
+    const matches = Array.from(document.querySelectorAll<HTMLElement>(tabSelector + ',button'))
+      .filter((tab) => visible(tab) && names.has(normalize(tab.innerText)))
+    return matches.filter((tab) => !matches.some((parent) => parent !== tab && parent.contains(tab)))
+  }
+  const active = (tab: HTMLElement) => tab.matches(
+    '[aria-selected="true"],[data-state="active"],.is-active,.ant-tabs-tab-active,.t-is-active',
+  )
+  const sessionExpired = /(?:登录|会话)(?:已)?(?:失效|过期|超时)|请重新登录/
+  const deadline = Date.now() + 8_000
+  let selected = false
+  let foundFormat = false
+  let foundDocument = false
+  let dates: ReturnType<typeof resolveDates>
+  do {
+    if (location.origin !== input.origin || location.pathname !== listPath) return error('税局开具列表已离开。')
+    if (sessionExpired.test(normalize(document.body.innerText))) {
+      return error('税局会话已失效，请从电子税务局首页重新进入「开具税收完税证明」后再同步。')
+    }
+    const tabs = findTabs(formatNames)
+    if (tabs.length > 1) return error('税局有多个表格式完税证明页签，请在税局核对当前页面后重试。')
+    const [mode] = tabs
+    const documentTabs = findTabs(documentNames)
+    const documentActive = documentTabs.some(active) ||
+      Array.from(document.querySelectorAll<HTMLElement>('h1,h2,h3,[role="heading"]'))
+        .some((heading) => visible(heading) && documentNames.has(normalize(heading.innerText)))
+    foundFormat = !!mode
+    foundDocument = documentActive
+    const inactive = mode?.matches('[aria-selected="false"],[data-state="inactive"]')
+    const disabled = mode?.closest(':disabled,[aria-disabled="true"],.is-disabled,.t-is-disabled,.ant-tabs-tab-disabled')
+    const formatVisible = mode ? !inactive && !disabled && !documentActive : !documentTabs.length && !documentActive && !!getList()
+    if (formatVisible && hasExpectedFilters()) {
+      dates = resolveDates()
+      if (dates) break
+    }
+    if (mode?.matches(tabSelector) && !selected && !active(mode) && !disabled) {
+      mode.click()
+      selected = true
+    }
+    await sleep(250)
+  } while (Date.now() < deadline)
+
+  if (!dates) {
+    if (foundDocument) return error('税局当前显示文书式完税证明，请切换到表格式后再同步。')
+    if (foundFormat && !hasExpectedFilters()) {
+      return error('税局开具条件与本企业、按缴退款日期、首次开具及非电子退税的口径不一致。')
+    }
+    return error('未能确认税局的表格式完税证明查询表单，请在税局打开表格式页面后重试。')
   }
 
   const desired = [input.from, input.to]
@@ -137,7 +186,7 @@ export async function driveCertificateIssueList(input: {
     const deadline = Date.now() + 10_000
     do {
       await sleep(350)
-      if (location.pathname !== '/skzx/view/skzs/wszm') return error('查询期间税局页面已切换。')
+      if (location.origin !== input.origin || location.pathname !== listPath) return error('查询期间税局页面已切换。')
       const result = visibleVouchers()
       if (changed && initial && result?.wrapper === initial && !changedTable) continue
       if (!result || Array.from(document.querySelectorAll<HTMLElement>('.el-loading-mask,.ant-spin-spinning,[aria-busy="true"]')).some(visible)) continue

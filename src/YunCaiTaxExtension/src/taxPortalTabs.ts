@@ -1,23 +1,65 @@
-export const ZHEJIANG_ORIGIN = 'https://etax.zhejiang.chinatax.gov.cn:8443'
-export const ZHEJIANG_HOME = ZHEJIANG_ORIGIN + '/loginb/'
+export const PORTAL_HOME_PATH = '/loginb/'
 const temporaryIds = new Set<number>()
+// Chrome 匹配模式只支持前置子域通配符。发现后再校验用途、主机和端口。
+const officialTabPattern = 'https://*.chinatax.gov.cn/*'
+const hostPatterns: Record<'etax' | 'dppt', RegExp> = {
+  etax: /^etax(?:\.[a-z0-9]+)?\.chinatax\.gov\.cn$/,
+  dppt: /^dppt(?:\.[a-z0-9]+)?\.chinatax\.gov\.cn$/,
+}
+
+/**
+ * 解析并校验全国税局来源。仅接受 HTTPS、官方 etax/dppt 主机名、默认端口或 8443、
+ * 且不含用户名密码的地址；合法时返回该 origin，否则返回 undefined。
+ */
+export function taxPortalOrigin(raw?: string, kind: 'etax' | 'dppt' = 'etax'): string | undefined {
+  if (!raw) return undefined
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return undefined
+  }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return undefined
+  if (url.port !== '' && url.port !== '8443') return undefined
+  if (!hostPatterns[kind].test(url.hostname)) return undefined
+  return url.origin
+}
+
+export function taxPortalHome(origin: string): string {
+  return origin + PORTAL_HOME_PATH
+}
+
+/** 从官方税局域发现标签页；调用方仍须按 origin 二次校验后再注入。 */
+export function queryTaxPortalTabs(): Promise<chrome.tabs.Tab[]> {
+  return chrome.tabs.query({ url: officialTabPattern })
+}
 
 export function isTemporaryTaxTab(tabId: number): boolean {
   return temporaryIds.has(tabId)
 }
 
-export function portalPath(tab: chrome.tabs.Tab): string {
+export function portalPath(tab: chrome.tabs.Tab, origin: string): string {
   if (!tab.url) return ''
-  const url = new URL(tab.url)
-  return url.origin === ZHEJIANG_ORIGIN ? url.pathname : ''
+  try {
+    const url = new URL(tab.url)
+    return url.origin === origin ? url.pathname : ''
+  } catch {
+    return ''
+  }
 }
 
 export function pausePortal(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+export interface TaxPortalHome {
+  tabId: number
+  taxpayerNumber: string
+  origin: string
+}
+
 /** 只管理本次查询由插件打开的标签页。 */
-export class ZhejiangTemporaryTabs {
+export class TaxTemporaryTabs {
   private readonly ids = new Set<number>()
   private isolatedWindowId: number | undefined
 

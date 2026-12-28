@@ -8,14 +8,13 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
-import { Card, App, Button, Dropdown, Input, Modal, Radio, Table, Tooltip } from "antd";
+import { Card, App, Button, Dropdown, Input, Modal, Table, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
 import { ChevronDownIcon, FilterFilledIcon, HelpCircleIcon } from "tdesign-icons-react";
 import { useNavigate } from "react-router";
 
 import { useTaxPeriod } from "./tax-period";
 import { useAuth } from "@/auth/AuthContext";
-import { StatusPill } from "@/components/page/status-pill";
 import { downloadCsv } from "@/lib/tax-csv";
 import { formatAmount } from "@/lib/tax-format";
 import { fetchIitReport, type TaxIitReportRow } from "@/lib/tax-portal";
@@ -137,7 +136,7 @@ export function TaxIitReportPage() {
     const accountSetId = useCurrentAccountSetId() ?? "";
     const navigate = useNavigate();
     const { token } = useAuth();
-    const { message, modal } = App.useApp();
+    const { message } = App.useApp();
 
     const [rows, setRows] = useState<TaxIitReportRow[]>([]);
     const [summary, setSummary] = useState<{ personCount: number; totalIncome: number; totalRefundable: number } | null>(
@@ -149,11 +148,8 @@ export function TaxIitReportPage() {
     const [selected, setSelected] = useState<string[]>([]);
     const [nameKeyword, setNameKeyword] = useState("");
     const [idKeyword, setIdKeyword] = useState("");
-    const [generateOpen, setGenerateOpen] = useState(false);
-    const [source, setSource] = useState("salary");
     const [notesOpen, setNotesOpen] = useState(false);
 
-    const toTaxLogin = () => navigate(setPath(accountSetId, "/tax/login"));
     const toSalaryBills = () => navigate(setPath(accountSetId, "/salary/manage"));
 
     const reload = useCallback(async () => {
@@ -212,17 +208,6 @@ export function TaxIitReportPage() {
         ]);
         downloadCsv(`个税申报表_${period.period}.csv`, [header, ...body]);
         message.success(`已导出 ${target.length} 条${label}。`);
-    }
-
-    /** 正式申报与税款提交都在电子税务局完成，本页只负责按工资表把表算出来。 */
-    function openDeclare() {
-        modal.confirm({
-            title: "发送申报",
-            content: `将向电子税务局申报 ${period.year}年${period.month}月 综合所得（工资薪金）${rows.length} 人。申报由税局侧完成，当前需先登录电子税务局后在税局页面办理。`,
-            okText: "前往登录税局",
-            cancelText: "取消",
-            onOk: toTaxLogin,
-        });
     }
 
     const keywordFilter = (
@@ -366,22 +351,7 @@ export function TaxIitReportPage() {
                 </span>
 
                 <div className="ml-auto flex flex-wrap items-center gap-2">
-                    <Button onClick={() => setGenerateOpen(true)}>生成申报表</Button>
-                    <Tooltip title="按累计预扣法重算本期申报表">
-                        <Button disabled={rows.length === 0} onClick={() => void reload()}>
-                            税款计算
-                        </Button>
-                    </Tooltip>
-                    <Button
-                        onClick={() =>
-                            message.warning("手动导入个税申报表尚未接入，申报表数据来自本系统工资表。")
-                        }
-                    >
-                        导入
-                    </Button>
-                    <Tooltip title="手动导入税局申报表尚未接入：申报表由本系统工资表按累计预扣法算出。">
-                        <StatusPill tone="amber">未接入</StatusPill>
-                    </Tooltip>
+                    <Button loading={loading} onClick={() => void reload()}>从工资表生成</Button>
                     <Button onClick={() => exportCsv(visibleRows, "申报表记录")}>导出</Button>
                     <Dropdown
                         trigger={["click"]}
@@ -410,7 +380,7 @@ export function TaxIitReportPage() {
                                     setRows([]);
                                     setSummary(null);
                                     setSelected([]);
-                                    setHint("报表已清空，点「生成申报表」可从工资表重新取数。");
+                                    setHint("报表已清空，点「从工资表生成」可从工资表重新取数。");
                                 }
                                 if (key === "notes") setNotesOpen(true);
                             },
@@ -420,9 +390,6 @@ export function TaxIitReportPage() {
                             更多操作 <ChevronDownIcon className="text-[9px]" />
                         </Button>
                     </Dropdown>
-                    <Button type="primary" disabled={rows.length === 0} onClick={openDeclare}>
-                        申报
-                    </Button>
                 </div>
             </div>
 
@@ -469,48 +436,12 @@ export function TaxIitReportPage() {
                     locale={{
                         emptyText: (
                             <span className="block py-16 text-[13px] text-(--muted-foreground)">
-                                暂无申报表数据，点「生成申报表」从工资表取数
+                                暂无申报表数据，点「从工资表生成」从工资表取数
                             </span>
                         ),
                     }}
                 />
             </div>
-
-            <Modal
-                open={generateOpen}
-                title="生成申报表"
-                width={460}
-                okText="确定"
-                cancelText="取消"
-                onCancel={() => setGenerateOpen(false)}
-                onOk={() => {
-                    setGenerateOpen(false);
-                    void reload();
-                }}
-            >
-                <div className="flex gap-4 py-3">
-                    <span className="shrink-0 pt-0.5 text-[13px] text-(--muted-foreground)">选择：</span>
-                    <Radio.Group
-                        value={source}
-                        onChange={(event) => setSource(String(event.target.value))}
-                        style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}
-                    >
-                        <Radio value="salary">选择财务账套工资表数据</Radio>
-                        <Radio value="last" disabled>
-                            复制上期个税申报数据
-                        </Radio>
-                        <Radio value="zero" disabled>
-                            生成零工资申报表
-                        </Radio>
-                        <Radio value="manual" disabled>
-                            手动导入个税申报表
-                        </Radio>
-                    </Radio.Group>
-                </div>
-                <div className="text-[12px] leading-5 text-(--muted-foreground)">
-                    当前仅支持从本系统工资表生成，其余方式依赖电子税务局取数，接入后开放。
-                </div>
-            </Modal>
 
             <Modal open={notesOpen} title="填报说明" width={560} footer={null} onCancel={() => setNotesOpen(false)}>
                 <ul className="m-0 flex list-disc flex-col gap-2 pl-5 text-[13px] leading-6 text-(--foreground)">

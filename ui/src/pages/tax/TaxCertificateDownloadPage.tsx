@@ -1,18 +1,11 @@
-/**
- * 智能报税 · 税费缴纳（下载完税证明）。
- *
- * 页面结构与税局一致：按开具日期查询已开具的完税证明，勾选后打包下载。
- * 列表数据由服务器上的税局会话直连数字账户「证明信息查询」接口取回；登录态过期时弹窗补一次短信验证码，
- * 成功后自动重取。证明原文的下载仍在电子税务局办理，「下载」只做勾选校验。
- */
+import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
+import { TaxSyncStatus } from "./TaxSyncStatus";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
-import type { Key } from "react";
-import { Card, App, Button, DatePicker, InputNumber, Select, Table, Tooltip } from "antd";
+import { Card, Button, DatePicker, InputNumber, Select, Table } from "antd";
 import type { TableColumnsType } from "antd";
 import {
     ChevronLeftIcon,
-    LoginIcon,
     RefreshIcon,
     ChevronRightIcon,
     PreviousIcon,
@@ -22,12 +15,11 @@ import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
-import { StatusPill } from "@/components/page/status-pill";
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import type { TaxCertificateRow } from "@/lib/tax-portal";
 import { queryTaxCertificates } from "@/lib/tax-browser-queries";
+import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
 
-import { TaxLoginPrompt } from "./TaxLoginPrompt";
 import { setPath } from "@/accountSets/url-id";
 
 type CertificateRow = TaxCertificateRow;
@@ -55,23 +47,22 @@ export function TaxCertificateDownloadPage() {
     const accountSetId = useCurrentAccountSetId() ?? "";
     const queryAccount = useCurrentAccountSet();
     const navigate = useNavigate();
-    const { message } = App.useApp();
     const { token } = useAuth();
+    /** 同步完税证明依赖浏览器插件实时取数：未连接时先弹安装引导。 */
+    const gate = useTaxAssistantGate({ requiredCapability: "enterpriseQuery" });
 
     const [range, setRange] = useState<[Dayjs, Dayjs]>(() => [dayjs().startOf("year"), dayjs().startOf("day")]);
     const [rows, setRows] = useState<CertificateRow[]>([]);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const [querying, setQuerying] = useState(false);
-    const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
-    const [needLogin, setNeedLogin] = useState(false);
-    const [loginOpen, setLoginOpen] = useState(false);
     const [hint, setHint] = useState<string | null>(null);
 
+    const [syncedAt, setSyncedAt] = useState<string>();
     const requestId = useRef(0);
 
     const load = useCallback(
-        async (target: [Dayjs, Dayjs], opts: { promptLogin?: boolean } = {}) => {
+        async (target: [Dayjs, Dayjs], sync = false) => {
             if (!accountSetId) return;
             const id = ++requestId.current;
             setQuerying(true);
@@ -82,26 +73,18 @@ export function TaxCertificateDownloadPage() {
                     target[0].format("YYYY-MM-DD"),
                     target[1].format("YYYY-MM-DD"),
                     queryAccount,
+                    sync,
                 );
                 if (id !== requestId.current) return;
 
-                if (result.needLogin) {
-                    setRows([]);
-                    setNeedLogin(true);
-                    setHint(result.message ?? "税局登录状态已过期，请重新登录电子税务局。");
-                    if (opts.promptLogin) setLoginOpen(true);
-                    return;
-                }
-
                 const list = result.rows ?? [];
                 setRows(list);
-                setNeedLogin(false);
-                setHint(list.length === 0 ? result.message ?? "您所选的期间内查无数据。" : null);
+                setSyncedAt(result.fetchedAt);
+                setHint(result.message ?? null);
                 setPage(1);
-                setSelectedRowKeys([]);
             } catch (err) {
                 if (id !== requestId.current) return;
-                setRows([]);
+                if (!sync) setRows([]);
                 setHint(err instanceof Error && err.message ? err.message : "读取税局完税证明失败，请稍后重试。");
             } finally {
                 if (id === requestId.current) setQuerying(false);
@@ -111,9 +94,17 @@ export function TaxCertificateDownloadPage() {
     );
 
     // 起止日期是两个独立选择器，改日期不立刻取数，等用户点「查询」再跑一次。
+    const activeTab = useKeepAliveActive();
     useEffect(() => {
-        void load([dayjs().startOf("year"), dayjs().startOf("day")]);
-    }, [load]);
+        if (!activeTab) return;
+        void load(range);
+    }, [activeTab, load, range]);
+
+    /** 「同步完税证明」是插件实时动作：未连接时弹安装引导，不触发取数。 */
+    const handleSync = async () => {
+        if (!await gate.ensureConnected()) return;
+        await load(range, true);
+    };
 
     const total = rows.length;
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -121,14 +112,6 @@ export function TaxCertificateDownloadPage() {
     const paged = rows.slice((current - 1) * pageSize, current * pageSize);
     const from = total === 0 ? 0 : (current - 1) * pageSize + 1;
     const to = Math.min(current * pageSize, total);
-
-    function download() {
-        if (selectedRowKeys.length === 0) {
-            message.warning("请先勾选需要下载的完税证明。");
-            return;
-        }
-        message.info("已勾选完税证明；原文下载需在电子税务局「证明信息查询」中办理。");
-    }
 
     return (
         <Card>
@@ -157,32 +140,22 @@ export function TaxCertificateDownloadPage() {
                     type="primary"
                     autoInsertSpace={false}
                     loading={querying}
-                    onClick={() => void load(range, { promptLogin: true })}
+                    onClick={() => void handleSync()}
                 >
-                    查询
+                    同步完税证明
                 </Button>
                 <div className="ml-auto flex items-center gap-2">
-                    {needLogin && (
-                        <Button icon={<LoginIcon />} onClick={() => setLoginOpen(true)}>
-                            登录电子税务局
-                        </Button>
-                    )}
-                    <Button type="primary" autoInsertSpace={false} onClick={download}>
-                        下载
-                    </Button>
-                    <Tooltip title="证明原文下载尚未接入：需在电子税务局「证明信息查询」中办理，本系统只做查询与勾选。">
-                        <StatusPill tone="amber">未接入</StatusPill>
-                    </Tooltip>
+                    <Button onClick={() => navigate(setPath(accountSetId, "/tax/login"))}>前往电子税务局下载</Button>
                 </div>
             </div>
 
+            <TaxSyncStatus savedAt={syncedAt} message={rows.length ? hint : undefined} />
             <div>
                 <Table<CertificateRow>
                     columns={columns}
                     dataSource={paged}
                     rowKey="key"
                     tableLayout="fixed"
-                    rowSelection={{ selectedRowKeys, onChange: setSelectedRowKeys }}
                     loading={querying}
                     pagination={false}
                     locale={{
@@ -258,21 +231,12 @@ export function TaxCertificateDownloadPage() {
                         icon={<RefreshIcon />}
                         aria-label="刷新"
                         loading={querying}
-                        onClick={() => void load(range, { promptLogin: true })}
+                        onClick={() => void load(range)}
                     />
                 </div>
             </div>
 
-            <TaxLoginPrompt
-                open={loginOpen}
-                accountSetId={accountSetId}
-                reason={hint ?? undefined}
-                onClose={() => setLoginOpen(false)}
-                onSuccess={() => {
-                    setLoginOpen(false);
-                    void load(range);
-                }}
-            />
+            {gate.installModal}
         </Card>
     );
 }

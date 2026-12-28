@@ -16,7 +16,7 @@ import { ENTERPRISE_QUERY_MESSAGE, handleEnterpriseQuery, type EnterpriseQueryRe
 import { CERTIFICATE_ISSUE_MESSAGE, handleCertificateIssue, type CertificateIssueReply } from './certificateIssueBridge'
 import { INVOICE_FETCH_MESSAGE, LEGACY_INVOICE_FETCH_MESSAGE, handleInvoiceFetch, type InvoiceFetchReply } from './invoiceFetchBridge'
 import { restoreSiteBridge } from './restoreSiteBridge'
-import { isTemporaryTaxTab } from './zhejiangPortalTabs'
+import { isTemporaryTaxTab } from './taxPortalTabs'
 import { MESSAGE } from './types'
 import type { PollTask, SessionToken } from './apiClient'
 import {
@@ -180,7 +180,7 @@ chrome.runtime.onMessageExternal.addListener(
       const todoRequest = message as { taxpayerNumber?: unknown }
       void handleDeclarationTodos(todoRequest, sender)
         .then(sendResponse)
-        .catch(() => sendResponse({ ok: false, error: '无法读取浙江税局首页，请确认已登录并重新同步。' }))
+        .catch(() => sendResponse({ ok: false, error: '无法读取电子税务局首页，请确认已登录并重新同步。' }))
       return true
     }
     if (request.type === MESSAGE.start) {

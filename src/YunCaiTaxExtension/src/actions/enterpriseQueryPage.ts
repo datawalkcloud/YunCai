@@ -4,16 +4,17 @@ export type EnterprisePageResult =
   | { ok: true; rows: unknown[]; total: number; levyType?: string }
   | { ok: false; error: string; needsBusinessSession?: boolean }
 
-/** 由 Chrome 在税局同源首页执行。路径、方法和字段在此固定。 */
+/** 由 Chrome 在核对过的税局同源首页执行。origin 必填，路径、方法和字段在此固定。 */
 export async function queryEnterprisePage(
   taxpayerNumber: string,
   kind: EnterpriseQueryKind | 'taxKinds' | 'identity',
   from: string,
   to: string,
   page: number,
+  origin: string,
 ): Promise<EnterprisePageResult> {
   function sameTaxpayer(): boolean {
-    if (location.origin !== 'https://etax.zhejiang.chinatax.gov.cn:8443' ||
+    if (location.origin !== origin ||
         location.pathname !== '/loginb/' || !document.body ||
         !/^[0-9A-Z]{18}$/.test(taxpayerNumber)) return false
 
@@ -28,7 +29,7 @@ export async function queryEnterprisePage(
     return false
   }
 
-  if (!sameTaxpayer()) return { ok: false, error: '请核对已登录的浙江电子税务局纳税人与当前云财账套。' }
+  if (!sameTaxpayer()) return { ok: false, error: '请核对已登录的电子税务局纳税人与当前云财账套。' }
   if (kind === 'identity') return { ok: true, rows: [], total: 0 }
 
   const prefix = '/szc/szzh/sjswszzh/zhcx'

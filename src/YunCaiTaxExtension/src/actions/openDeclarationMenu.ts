@@ -1,11 +1,12 @@
-// 通过 Chrome executeScript 注入到已登录的浙江电子税务局后台标签页（https://etax.zhejiang.chinatax.gov.cn:8443/loginb/），
+// 通过 Chrome executeScript 注入到已登录的电子税务局后台标签页（核对过的 origin + /loginb/），
 // 沿现有公开导航依次点击：我要查询 → 一户式查询 → 申报信息查询。
 // 仅执行导航点击，不碰申报/缴款/身份验证等控件，不填表，不读取凭证或用户数据。
+// 该菜单是共用的数字账户入口：结果只报告导航是否触发，不回传业务 URL，调用方不得据此直接拼 URL 打开。
 // 完全自包含：所有常量与辅助函数均在函数体内，不依赖外部模块；总计最多等待 8 秒。
-export type DeclarationNavigation = 'opened' | 'unavailable' | 'not-portal' | { url: string }
+export type DeclarationNavigation = 'opened' | 'unavailable' | 'not-portal'
 
-export function openDeclarationMenu(): Promise<DeclarationNavigation> {
-  const PORTAL_ORIGIN = 'https://etax.zhejiang.chinatax.gov.cn:8443';
+export function openDeclarationMenu(portalOrigin: string): Promise<DeclarationNavigation> {
+  const PORTAL_ORIGIN = portalOrigin;
   const TOTAL_BUDGET_MS = 8000;
   const LEVEL1 = '我要查询';
   const LEVEL2 = '一户式查询';
@@ -113,12 +114,8 @@ export function openDeclarationMenu(): Promise<DeclarationNavigation> {
     if (!level3) return 'unavailable';
     if (!onPortal()) return 'not-portal';
 
-    const anchor = level3.closest<HTMLAnchorElement>('a[href]');
-    if (anchor) {
-      const url = new URL(anchor.href);
-      if (url.origin === PORTAL_ORIGIN && url.pathname.startsWith('/szzh/')) return { url: url.href };
-    }
-    // 菜单由前端事件导航时，只点一次准确匹配的业务入口。
+    // 无论菜单项是否为带 href 的链接，都只点一次准确匹配的业务入口，由税局自行完成数字账户初始化；
+    // 不读取、不回传 href，避免调用方拼 URL 直开业务页把加载完成误当成会话成功。
     clickOnce(level3);
     return 'opened';
   };

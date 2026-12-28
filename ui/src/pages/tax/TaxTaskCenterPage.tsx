@@ -1,11 +1,5 @@
-/**
- * 智能报税 · 任务中心。
- *
- * 台账来自后端 tax_tasks：服务器每向税局办一次事（查税费种、取申报记录、同步个税人员与专项附加扣除）
- * 就落一行，按提交时间区间倒序查询。个税取数跑在请求之外，先落「进行中」再回填结果，
- * 所以这里遇到进行中的任务会自动刷新。失败行的「解决建议」就是服务器当时从税局拿到的答复，
- * 排查取数问题先看这一列。
- */
+import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
+/** 浏览器插件查询及历史报税任务台账。 */
 import { useCallback, useEffect, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, Button, DatePicker, Table } from "antd";
@@ -108,17 +102,18 @@ export function TaxTaskCenterPage() {
         }
     }, [accountSetId, range, token]);
 
+    const activeTab = useKeepAliveActive();
     useEffect(() => {
-        void reload();
-    }, [reload]);
+        if (activeTab) void reload();
+    }, [activeTab, reload]);
 
     /** 个税取数跑在后台、结束时回填状态，所以区间里只要还有进行中的任务就每 5 秒静默刷一次。 */
     const hasRunning = rows.some((row) => row.status === "running");
     useEffect(() => {
-        if (!hasRunning) return;
+        if (!activeTab || !hasRunning) return;
         const timer = setInterval(() => void reload(true), 5000);
         return () => clearInterval(timer);
-    }, [hasRunning, reload]);
+    }, [activeTab, hasRunning, reload]);
 
     return (
         <Card>
@@ -167,7 +162,7 @@ export function TaxTaskCenterPage() {
                     }}
                 />
                 <div className="mt-2 text-[12px] text-(--muted-foreground)">
-                    此处记录浏览器插件的查询结果及服务器任务。申报和缴款结果请核对税局回执。
+                    此处记录浏览器插件的查询结果及历史报税任务。申报和缴款结果请核对税局回执。
                 </div>
             </div>
         </Card>

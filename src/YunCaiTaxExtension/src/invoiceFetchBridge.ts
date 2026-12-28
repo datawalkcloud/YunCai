@@ -1,9 +1,9 @@
-import { INVOICE_PORTAL_ORIGIN, INVOICE_QUERY_PATH, isInvoiceDate, parseInvoiceTable, type InvoiceRow, type InvoiceScope } from './actions/invoicePageRows'
+import { INVOICE_QUERY_PATH, isInvoiceDate, parseInvoiceTable, type InvoiceRow, type InvoiceScope } from './actions/invoicePageRows'
 import { driveInvoicePage } from './actions/invoicePageControls'
-import { resolveZhejiangTaxHome } from './declarationTodoBridge'
+import { resolveTaxHome } from './declarationTodoBridge'
 import { queryEnterprisePage } from './actions/enterpriseQueryPage'
 import { openInvoicePortal } from './actions/openInvoicePortal'
-import { pausePortal, portalPath, ZHEJIANG_HOME, ZhejiangTemporaryTabs } from './zhejiangPortalTabs'
+import { pausePortal, portalPath, TaxTemporaryTabs, taxPortalOrigin, type TaxPortalHome } from './taxPortalTabs'
 
 export const INVOICE_FETCH_MESSAGE = 'YUNCAI_INVOICE_DIRECT_FETCH_V3'
 export const LEGACY_INVOICE_FETCH_MESSAGE = 'YUNCAI_INVOICE_DIRECT_FETCH_V2'
@@ -22,7 +22,12 @@ interface Request {
   end?: unknown
   direction?: unknown
 }
-type InvoiceHome = { tabId: number; taxpayerNumber: string }
+type VerifiedHome = TaxPortalHome & { origin: string }
+interface OwnedDpptTab {
+  tabId: number
+  path: string
+  origin: string
+}
 
 export async function handleInvoiceFetch(request: Request, sender: chrome.runtime.MessageSender): Promise<InvoiceFetchReply> {
   const { start, end, direction } = request
@@ -39,20 +44,25 @@ export async function handleInvoiceFetch(request: Request, sender: chrome.runtim
   const profile = sender.tab.incognito
   if (activeProfiles.has(profile)) return { ok: false, error: '当前浏览器正在取票，请等本次完成。' }
   activeProfiles.add(profile)
-  const temporary = new ZhejiangTemporaryTabs(sender.tab)
+  const temporary = new TaxTemporaryTabs(sender.tab)
   const deadline = Date.now() + 160_000
   try {
-    const home = await resolveZhejiangTaxHome(request.taxpayerNumber, sender, temporary)
+    const home = await resolveTaxHome(request.taxpayerNumber, sender, temporary)
     if (!home.ok) return home
-    const tabId = await reopenInvoiceSession(home, temporary)
-    if (tabId === undefined) {
+    // 首页域必须仍是官方 etax 域，精确 origin 从此一路传到入口、分页与注入脚本。
+    const homeOrigin = taxPortalOrigin(home.origin, 'etax')
+    if (home.origin === undefined || homeOrigin !== home.origin) {
+      return { ok: false, error: '已核验的税局首页地址不是官方电子税务局域名，本次未取票。' }
+    }
+    const portal = await reopenInvoiceSession({ ...home, origin: homeOrigin }, temporary)
+    if (portal === undefined) {
       return { ok: false, error: '未能从电子税务局进入全量发票查询。请确认当前企业的数电发票业务可正常打开。' }
     }
 
     const rows: InvoiceRow[] = []
     const taxpayerNumber = home.taxpayerNumber
     for (const direction of directions) {
-      const result = await fetchDirection(tabId, { taxpayerNumber, start, end, direction }, deadline, maxInvoices - rows.length)
+      const result = await fetchDirection(portal, { taxpayerNumber, start, end, direction }, deadline, maxInvoices - rows.length)
       if (!result.ok) return result
       rows.push(...result.rows)
     }
@@ -63,14 +73,14 @@ export async function handleInvoiceFetch(request: Request, sender: chrome.runtim
   }
 }
 
-async function fetchDirection(tabId: number, scope: InvoiceScope, deadline: number, remaining: number): Promise<InvoiceFetchReply> {
+async function fetchDirection(portal: OwnedDpptTab, scope: InvoiceScope, deadline: number, remaining: number): Promise<InvoiceFetchReply> {
   const rows: InvoiceRow[] = []
   const keys = new Set<string>()
   let total: number | undefined
   for (let page = 1; page <= 250 && Date.now() < deadline; page++) {
     const [execution] = await chrome.scripting.executeScript({
-      target: { tabId }, func: driveInvoicePage,
-      args: [page === 1 ? 'search' : 'next', scope.start, scope.end, scope.direction,
+      target: { tabId: portal.tabId }, func: driveInvoicePage,
+      args: [portal.origin, page === 1 ? 'search' : 'next', scope.start, scope.end, scope.direction,
         page, Math.max(0, Math.min(14_000, deadline - Date.now()))],
     }).catch(() => [])
     const result = execution?.result
@@ -82,7 +92,8 @@ async function fetchDirection(tabId: number, scope: InvoiceScope, deadline: numb
     total ??= result.total
     if (total > remaining) return { ok: false, error: '发票数量超过单段取票上限，请缩短开票日期区间。' }
     if (result.total !== total || rows.length + result.rows.length > total || (total > 0 && !result.rows.length)) break
-    const parsed = parseInvoiceTable(result.rows, total, scope)
+    // 本标签由已核验纳税人身份的税局首页启动，仅在列表明确只列对方时沿用会话身份。
+    const parsed = parseInvoiceTable(result.rows, total, scope, result.counterpartyOnly ? 'verifiedPortal' : 'invoice')
     if ('error' in parsed) return { ok: false, error: parsed.error }
     for (const row of parsed.rows) {
       if (keys.has(row.invoiceNo)) return { ok: false, error: incomplete }
@@ -94,32 +105,36 @@ async function fetchDirection(tabId: number, scope: InvoiceScope, deadline: numb
   return { ok: false, error: incomplete }
 }
 
-async function reopenInvoiceSession(home: InvoiceHome, temporary: ZhejiangTemporaryTabs): Promise<number | undefined> {
+const normalizePath = (pathname: string): string => pathname.replace(/\/$/, '') || '/'
+
+async function reopenInvoiceSession(home: VerifiedHome, temporary: TaxTemporaryTabs): Promise<OwnedDpptTab | undefined> {
   const businessPath = '/invoice-business'
   const statisticsPath = '/third-menu/invoice-query/invoice-query'
   const portal = await enterInvoicePortal(home, temporary)
   if (!portal) return undefined
-  const { tabId, path } = portal
-  if (path === '/' && !await followInvoiceLanding(tabId, '/', businessPath, ['发票业务'])) return undefined
+  const { tabId, path, origin } = portal
+  if (path === '/' && !await followInvoiceLanding(tabId, origin, '/', businessPath, ['发票业务'])) return undefined
   if ((path === '/' || path === businessPath) &&
-      !await followInvoiceLanding(tabId, businessPath, statisticsPath, ['发票查询统计', '发票查询'])) return undefined
+      !await followInvoiceLanding(tabId, origin, businessPath, statisticsPath, ['发票查询统计', '发票查询'])) return undefined
   if (path !== INVOICE_QUERY_PATH &&
-      !await followInvoiceLanding(tabId, statisticsPath, INVOICE_QUERY_PATH, ['全量发票查询'])) return undefined
-  return await waitForInvoicePage(tabId, INVOICE_QUERY_PATH) ? tabId : undefined
+      !await followInvoiceLanding(tabId, origin, statisticsPath, INVOICE_QUERY_PATH, ['全量发票查询'])) return undefined
+  return await waitForInvoicePage(tabId, origin, INVOICE_QUERY_PATH) ? portal : undefined
 }
 
-async function enterInvoicePortal(home: InvoiceHome, temporary: ZhejiangTemporaryTabs) {
-  const homeTabId = temporary.contains(home.tabId) ? home.tabId : await temporary.open(ZHEJIANG_HOME)
-  const candidates = new Set([homeTabId])
-  const addOwnedTab = (tabId: number) => {
-    candidates.add(tabId)
+/** 从已核验身份的各省税局首页经官方「发票业务」入口进入数电票平台，只承认本次拥有的 dppt 标签。 */
+async function enterInvoicePortal(home: VerifiedHome, temporary: TaxTemporaryTabs): Promise<OwnedDpptTab | undefined> {
+  const homeTabId = temporary.contains(home.tabId) ? home.tabId : await temporary.open(home.origin + '/loginb/')
+  const dpptHostname = new URL(home.origin).hostname.replace(/^etax\./, 'dppt.')
+  const owned = new Set([homeTabId])
+  const adopt = (tabId: number) => {
+    owned.add(tabId)
     temporary.add(tabId)
   }
   const addPopup = (tab: chrome.tabs.Tab) => {
-    if (tab.id !== undefined && tab.openerTabId === homeTabId) addOwnedTab(tab.id)
+    if (tab.id !== undefined && tab.openerTabId === homeTabId) adopt(tab.id)
   }
   const addNavigationTarget = (event: { sourceTabId: number; tabId: number }) => {
-    if (event.sourceTabId === homeTabId) addOwnedTab(event.tabId)
+    if (event.sourceTabId === homeTabId) adopt(event.tabId)
   }
   chrome.tabs.onCreated.addListener(addPopup)
   // 跨站单点登录可能清除 opener，使用浏览器的导航来源保留本次窗口归属。
@@ -129,14 +144,15 @@ async function enterInvoicePortal(home: InvoiceHome, temporary: ZhejiangTemporar
     let launched = false
     do {
       const tab = await chrome.tabs.get(homeTabId)
-      if (portalPath(tab) === '/loginb/') {
+      if (portalPath(tab, home.origin) === '/loginb/') {
         const [identity] = await chrome.scripting.executeScript({
           target: { tabId: homeTabId }, func: queryEnterprisePage,
-          args: [home.taxpayerNumber, 'identity', '', '', 1],
+          args: [home.taxpayerNumber, 'identity', '', '', 1, home.origin],
         }).catch(() => [])
         if (identity?.result?.ok && identity.documentId) {
           const [entry] = await chrome.scripting.executeScript({
             target: { tabId: homeTabId, documentIds: [identity.documentId] }, func: openInvoicePortal,
+            args: [home.origin, dpptHostname],
           }).catch(() => [])
           launched = entry?.result === true || entry === undefined
           if (launched) break
@@ -149,13 +165,16 @@ async function enterInvoicePortal(home: InvoiceHome, temporary: ZhejiangTemporar
     const paths = ['/', '/invoice-business', '/third-menu/invoice-query/invoice-query', INVOICE_QUERY_PATH]
     const deadline = Date.now() + 12_000
     do {
-      const tabs = await chrome.tabs.query({ url: 'https://dppt.zhejiang.chinatax.gov.cn/*' })
+      // 各省数电票平台域名不同，只接受与已核验首页同省的官方 dppt 域；归属与路径全部核验后才放行。
+      const tabs = await chrome.tabs.query({ url: 'https://*.chinatax.gov.cn/*' })
       for (const tab of tabs) {
         addPopup(tab)
-        if (tab.id === undefined || !candidates.has(tab.id) || tab.status !== 'complete' || !tab.url) continue
-        const url = new URL(tab.url)
-        const path = url.pathname.replace(/\/$/, '') || '/'
-        if (url.origin === INVOICE_PORTAL_ORIGIN && paths.includes(path)) return { tabId: tab.id, path }
+        const tabId = tab.id
+        if (tabId === undefined || !owned.has(tabId) || tab.status !== 'complete' || !tab.url) continue
+        const origin = taxPortalOrigin(tab.url, 'dppt')
+        if (!origin || new URL(origin).hostname !== dpptHostname) continue
+        const path = normalizePath(new URL(tab.url).pathname)
+        if (paths.includes(path)) return { tabId, path, origin }
       }
       await pausePortal(200)
     } while (Date.now() < deadline)
@@ -166,21 +185,20 @@ async function enterInvoicePortal(home: InvoiceHome, temporary: ZhejiangTemporar
   }
 }
 
-/** 等官方应用渲染下一层入口后，从同一标签页按正常浏览器导航进入。 */
-async function followInvoiceLanding(tabId: number, path: string, next: string, labels: string[]): Promise<boolean> {
-  if (!await waitForInvoicePage(tabId, path)) return false
+/** 等官方应用渲染下一层入口后，从同一标签页按正常浏览器导航进入；页面内再次核对本次观察到的精确 origin。 */
+async function followInvoiceLanding(tabId: number, origin: string, path: string, next: string, labels: string[]): Promise<boolean> {
+  if (!await waitForInvoicePage(tabId, origin, path)) return false
   const [entry] = await chrome.scripting.executeScript({
     target: { tabId },
-    func: async (expectedPath: string, nextPath: string, expectedLabels: string[]) => {
-      const origin = 'https://dppt.zhejiang.chinatax.gov.cn:8443'
+    func: async (expectedOrigin: string, expectedPath: string, nextPath: string, expectedLabels: string[]) => {
       const deadline = Date.now() + 6_000
       do {
-        if (location.origin !== origin || (location.pathname.replace(/\/$/, '') || '/') !== expectedPath) return false
+        if (location.origin !== expectedOrigin || (location.pathname.replace(/\/$/, '') || '/') !== expectedPath) return false
         const text = document.body?.innerText ?? ''
         if (/电票平台会话已失效|电局账号已退出|数电票平台登录已失效/.test(text)) return false
         const lines = text.split('\n').map((line) => line.trim())
         if (expectedLabels.some((label) => lines.includes(label))) {
-          const url = new URL(nextPath, origin)
+          const url = new URL(nextPath, expectedOrigin)
           url.searchParams.set('ruuid', String(Date.now()))
           setTimeout(() => location.assign(url.href), 0)
           return true
@@ -189,18 +207,18 @@ async function followInvoiceLanding(tabId: number, path: string, next: string, l
       } while (Date.now() < deadline)
       return false
     },
-    args: [path, next, labels],
+    args: [origin, path, next, labels],
   }).catch(() => [])
   return entry?.result === true
 }
 
-async function waitForInvoicePage(tabId: number, path: string): Promise<boolean> {
+async function waitForInvoicePage(tabId: number, origin: string, path: string): Promise<boolean> {
   const deadline = Date.now() + 12_000
   do {
     const tab = await chrome.tabs.get(tabId)
-    if (tab.status === 'complete' && !tab.pendingUrl && tab.url && tab.url !== 'about:blank') {
+    if (tab.status === 'complete' && !tab.pendingUrl && tab.url) {
       const url = new URL(tab.url)
-      if (url.origin === INVOICE_PORTAL_ORIGIN && (url.pathname.replace(/\/$/, '') || '/') === path) return true
+      if (url.origin === origin && normalizePath(url.pathname) === path) return true
     }
     await pausePortal(150)
   } while (Date.now() < deadline)

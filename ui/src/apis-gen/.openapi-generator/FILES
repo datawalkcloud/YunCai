@@ -1,3 +1,4 @@
+.openapi-generator-ignore
 apis/AccountSetCopyApi.ts
 apis/AccountSetPeriodApi.ts
 apis/AccountSetsApi.ts
@@ -35,6 +36,7 @@ apis/ReportsApi.ts
 apis/RolesApi.ts
 apis/SalariesApi.ts
 apis/SettlementApi.ts
+apis/TaxBrowserSnapshotsApi.ts
 apis/TaxExtensionApi.ts
 apis/TaxLoginTicketApi.ts
 apis/TaxPortalApi.ts
@@ -451,6 +453,10 @@ docs/SubsidiaryLedgerAccountDto.md
 docs/SubsidiaryLedgerDto.md
 docs/SubsidiaryLedgerRowDto.md
 docs/TaxBrowserQueryRecordRequest.md
+docs/TaxBrowserSnapshotInput.md
+docs/TaxBrowserSnapshotResult.md
+docs/TaxBrowserSnapshotSaveRequest.md
+docs/TaxBrowserSnapshotsApi.md
 docs/TaxCertificateIssueCompleteRequest.md
 docs/TaxCertificateIssueConsumeRequest.md
 docs/TaxCertificateIssueGrantDto.md
@@ -927,6 +933,9 @@ models/SubsidiaryLedgerAccountDto.ts
 models/SubsidiaryLedgerDto.ts
 models/SubsidiaryLedgerRowDto.ts
 models/TaxBrowserQueryRecordRequest.ts
+models/TaxBrowserSnapshotInput.ts
+models/TaxBrowserSnapshotResult.ts
+models/TaxBrowserSnapshotSaveRequest.ts
 models/TaxCertificateIssueCompleteRequest.ts
 models/TaxCertificateIssueConsumeRequest.ts
 models/TaxCertificateIssueGrantDto.ts

@@ -1,12 +1,4 @@
-/**
- * 智能报税 · 报表查询。
- *
- * 版式对齐税局客户端「报表查询」：查询区间、温馨提示、更新/打印/批量导出，
- * 下方为申报表列表与分页，底部为快捷入口。
- * 申报表由服务器上的税局会话从电子税务局「申报信息查询」按申报日期区间取回：
- * 未登录或登录态过期时弹出补一次短信验证码，登录成功后自动重取。
- * 税局的申报查询接口不给缴款日期，该列固定显示「-」，缴款情况到税费缴纳侧核对。
- */
+import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
 import { useCallback, useEffect, useRef, useState, type Key } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, App, Button, DatePicker, Dropdown, Pagination, Table, Tooltip } from "antd";
@@ -15,8 +7,6 @@ import {
     ChevronDownIcon,
     DownloadIcon,
     ErrorCircleFilledIcon,
-    LoginIcon,
-    PrintIcon,
     RefreshIcon,
     ChevronRightIcon,
 } from "tdesign-icons-react";
@@ -24,13 +14,12 @@ import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
-import { StatusPill } from "@/components/page/status-pill";
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import type { TaxDeclarationRow } from "@/lib/tax-portal";
 import { queryTaxReports } from "@/lib/tax-browser-queries";
+import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
 import { cn } from "@/lib/utils";
 
-import { TaxLoginPrompt } from "./TaxLoginPrompt";
 import { setPath } from "@/accountSets/url-id";
 
 const fmtMoney = (value: number) =>
@@ -41,6 +30,8 @@ export function TaxReportQueryPage() {
     const queryAccount = useCurrentAccountSet();
     const navigate = useNavigate();
     const { message } = App.useApp();
+    /** 同步税局报表依赖浏览器插件实时取数：未连接时先弹安装引导。 */
+    const gate = useTaxAssistantGate({ requiredCapability: "enterpriseQuery" });
     const { token } = useAuth();
 
     const [range, setRange] = useState<[Dayjs, Dayjs]>(() => [dayjs().startOf("year"), dayjs().startOf("day")]);
@@ -50,9 +41,7 @@ export function TaxReportQueryPage() {
     const [selectedKeys, setSelectedKeys] = useState<Key[]>([]);
     const [expandedKeys, setExpandedKeys] = useState<readonly Key[]>([]);
     const [loading, setLoading] = useState(false);
-    const [needLogin, setNeedLogin] = useState(false);
-    const [loginOpen, setLoginOpen] = useState(false);
-    /** 税局或服务器给的一句话：没取到数据时直接显示在表格里，不拿「暂无数据」糊过去。 */
+    /** 查询结果说明：没取到数据时直接显示在表格里，不拿「暂无数据」糊过去。 */
     const [hint, setHint] = useState<string | null>(null);
     const [fetchedAt, setFetchedAt] = useState<string | null>(null);
 
@@ -60,7 +49,7 @@ export function TaxReportQueryPage() {
     const requestId = useRef(0);
 
     const load = useCallback(
-        async (target: [Dayjs, Dayjs], opts: { promptLogin?: boolean } = {}) => {
+        async (target: [Dayjs, Dayjs], sync = false) => {
             if (!accountSetId) return;
             const id = ++requestId.current;
             setLoading(true);
@@ -71,29 +60,20 @@ export function TaxReportQueryPage() {
                     target[0].format("YYYY-MM-DD"),
                     target[1].format("YYYY-MM-DD"),
                     queryAccount,
+                    sync,
                 );
                 if (id !== requestId.current) return;
 
-                if (result.needLogin) {
-                    setRows([]);
-                    setNeedLogin(true);
-                    setHint(result.message ?? "税局登录状态已过期，请重新登录电子税务局。");
-                    // 用户主动点「更新报表」时直接补登录，登录成功后自动再取一次数。
-                    if (opts.promptLogin) setLoginOpen(true);
-                    return;
-                }
-
                 const list = result.rows ?? [];
                 setRows(list);
-                setNeedLogin(false);
-                setHint(list.length === 0 ? result.message ?? "当前查询区间没有申报表。" : null);
-                setFetchedAt(dayjs().format("YYYY-MM-DD HH:mm"));
+                setHint(result.message ?? null);
+                setFetchedAt(result.fetchedAt ? dayjs(result.fetchedAt).format("YYYY-MM-DD HH:mm") : null);
                 setPage(1);
                 setSelectedKeys([]);
                 setExpandedKeys([]);
             } catch (err) {
                 if (id !== requestId.current) return;
-                setRows([]);
+                if (!sync) setRows([]);
                 setHint(err instanceof Error && err.message ? err.message : "读取税局申报表失败，请稍后重试。");
             } finally {
                 if (id === requestId.current) setLoading(false);
@@ -102,9 +82,17 @@ export function TaxReportQueryPage() {
         [accountSetId, queryAccount, token],
     );
 
+    const activeTab = useKeepAliveActive();
     useEffect(() => {
+        if (!activeTab) return;
         void load(range);
-    }, [load, range]);
+    }, [activeTab, load, range]);
+
+    /** 「同步税局报表」是插件实时动作：未连接时弹安装引导，不触发取数。 */
+    const handleSync = async () => {
+        if (!await gate.ensureConnected()) return;
+        await load(range, true);
+    };
 
     const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
     const current = Math.min(page, pageCount);
@@ -220,36 +208,17 @@ export function TaxReportQueryPage() {
                 <div className="flex min-w-[320px] flex-1 items-start gap-2 rounded-md border border-(--warn-border) bg-(--warn-bg) px-3 py-2 text-[13px] leading-[22px] text-(--warn-text)">
                     <ErrorCircleFilledIcon className="mt-[4px] shrink-0 text-[14px] text-(--warn-icon)" />
                     <div>
-                        <div>温馨提示：1、申报表数据不全或有变更，可以点击【更新报表】按钮进行更新</div>
+                        <div>温馨提示：1、申报表数据不全或有变更，可以点击【同步税局报表】按钮进行更新</div>
                         <div className="pl-[76px]">
-                            2、更新完成后，未能获取到申报表，可能是税局数据存在延迟，请稍后重试
+                            2、同步完成后，未能获取到申报表，可能是税局数据存在延迟，请稍后重试
                         </div>
                     </div>
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {needLogin && (
-                        <Button icon={<LoginIcon />} onClick={() => setLoginOpen(true)}>
-                            登录电子税务局
-                        </Button>
-                    )}
-                    <Button loading={loading} onClick={() => void load(range, { promptLogin: true })}>
-                        更新报表
+                    <Button loading={loading} onClick={() => void handleSync()}>
+                        同步税局报表
                     </Button>
-                    <Button icon={<PrintIcon />} onClick={() => message.info("打印封面需要税局回传申报表版式，暂未接入。")}>打印封面</Button>
-                    <Button
-                        icon={<PrintIcon />}
-                        onClick={() =>
-                            selectedKeys.length === 0
-                                ? message.warning("请先勾选需要打印的申报表。")
-                                : message.info("批量打印需要税局回传申报表版式，暂未接入。")
-                        }
-                    >
-                        批量打印
-                    </Button>
-                    <Tooltip title="打印封面与批量打印需要税局回传申报表版式，尚未接入；导出 CSV 可先用。">
-                        <StatusPill tone="amber">打印未接入</StatusPill>
-                    </Tooltip>
                     <Dropdown menu={{ items: exportItems, onClick: ({ key }) => exportCsv(key === "selected") }}>
                         <Button type="primary" icon={<DownloadIcon />}>
                             批量导出 <ChevronDownIcon className="text-[9px]" />
@@ -316,7 +285,7 @@ export function TaxReportQueryPage() {
                         <Button
                             type="text"
                             aria-label="刷新"
-                            onClick={() => void load(range, { promptLogin: true })}
+                            onClick={() => void load(range)}
                             icon={<RefreshIcon />}
                         />
                     </Tooltip>
@@ -324,36 +293,16 @@ export function TaxReportQueryPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3 border-t border-(--border) py-2.5 text-[13px] text-(--muted-foreground)">
-                <span>快捷入口：</span>
-                <Button
-                    type="link"
-                    onClick={() => navigate(setPath(accountSetId, "/tax/login"))}
-                >
-                    申报信息查询
-                </Button>
-                <Button
-                    type="link"
-                    onClick={() => navigate(setPath(accountSetId, "/tax/login"))}
-                >
-                    财务报表申报信息查询
-                </Button>
+                <Button type="link" onClick={() => navigate(setPath(accountSetId, "/tax/login"))}>前往电子税务局</Button>
             </div>
 
+            {hint && rows.length > 0 && <p role="status" className="text-sm">{hint}</p>}
             <p className="pb-5 text-[12.5px] leading-5 text-(--muted-foreground)">
                 申报表取自电子税务局「申报信息查询」，按申报日期区间过滤
                 {fetchedAt ? `；最近更新 ${fetchedAt}` : ""}。税局该接口不返回缴款日期，缴款情况请到【税费缴纳】核对。
             </p>
 
-            <TaxLoginPrompt
-                open={loginOpen}
-                accountSetId={accountSetId}
-                reason={hint ?? undefined}
-                onClose={() => setLoginOpen(false)}
-                onSuccess={() => {
-                    setLoginOpen(false);
-                    void load(range);
-                }}
-            />
+            {gate.installModal}
         </Card>
     );
 }

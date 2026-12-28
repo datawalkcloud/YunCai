@@ -1,9 +1,9 @@
-import { resolveZhejiangTaxHome } from './declarationTodoBridge'
+import { resolveTaxHome } from './declarationTodoBridge'
 import { queryEnterprisePage } from './actions/enterpriseQueryPage'
 import { parseEnterpriseRow, type EnterpriseQueryRow } from './actions/enterpriseQueryRows'
 import { groupTaxKindRows, type TaxKindRow } from './actions/taxKindRows'
-import { prepareDigitalAccount, prepareTaxKindsFrame, removeTaxKindsFrame, type DigitalBusiness } from './zhejiangDigitalAccount'
-import { pausePortal, ZhejiangTemporaryTabs } from './zhejiangPortalTabs'
+import { prepareDigitalAccount, prepareTaxKindsFrame, removeTaxKindsFrame, type DigitalBusiness } from './taxDigitalAccount'
+import { pausePortal, TaxPortalHome, TaxTemporaryTabs } from './taxPortalTabs'
 
 export const ENTERPRISE_QUERY_MESSAGE = 'YUNCAI_ENTERPRISE_QUERY_V1'
 
@@ -32,15 +32,15 @@ export async function handleEnterpriseQuery(
     return { ok: false, error: '单次税局查询只支持不超过一年的有效日期区间。' }
   }
   if (!sender.tab) return { ok: false, error: '请在云财账套页面发起查询。' }
-  const temporary = new ZhejiangTemporaryTabs(sender.tab, kind === 'taxKinds')
+  const temporary = new TaxTemporaryTabs(sender.tab, kind === 'taxKinds')
   try {
-    const home = await resolveZhejiangTaxHome(request.taxpayerNumber, sender, temporary)
+    const home = await resolveTaxHome(request.taxpayerNumber, sender, temporary)
     if (!home.ok) return home
     if (kind !== 'taxKinds') return await queryInPortal(home, kind, from, to, temporary)
 
     const frameId = 'yuncai-tax-kinds-' + crypto.randomUUID()
     try {
-      const frameReady = await prepareTaxKindsFrame(home.tabId, frameId)
+      const frameReady = await prepareTaxKindsFrame(home.tabId, frameId, home.origin)
       return await queryInPortal(home, kind, from, to, temporary, frameReady ? frameId : undefined)
     } finally {
       await removeTaxKindsFrame(home.tabId, frameId)
@@ -51,13 +51,14 @@ export async function handleEnterpriseQuery(
 }
 
 async function queryInPortal(
-  home: { tabId: number; taxpayerNumber: string },
+  home: TaxPortalHome,
   kind: DigitalBusiness,
   from: string,
   to: string,
-  temporary: ZhejiangTemporaryTabs,
+  temporary: TaxTemporaryTabs,
   taxKindsFrameId?: string,
 ): Promise<EnterpriseQueryReply> {
+  const { origin } = home
   const rows: EnterpriseQueryRow[] = []
   const kindRows: unknown[] = []
   let levyType: string | undefined
@@ -66,8 +67,8 @@ async function queryInPortal(
   let retriedSession = false
   let businessPrepared = taxKindsFrameId !== undefined
   if (kind === 'taxKinds' && !businessPrepared) {
-    businessPrepared = await prepareDigitalAccount(kind, temporary, deadline) !== undefined
-    if (!businessPrepared) return { ok: false, error: '插件未能打开「税费种认定信息」页签，请确认税局已登录后重试。' }
+    businessPrepared = await prepareDigitalAccount(kind, temporary, deadline, origin, home.taxpayerNumber) !== undefined
+    if (!businessPrepared) return { ok: false, error: '已核对当前税局纳税人，但插件未能打开「税费种认定信息」页签。请在税局确认该页签可以打开后重试。' }
   }
   let expectedTotal: number | undefined
   const maxPages = kind === 'declarations' ? 1 : 20
@@ -77,7 +78,7 @@ async function queryInPortal(
         target: { tabId: home.tabId },
         world: 'MAIN',
         func: queryEnterprisePage,
-        args: [home.taxpayerNumber, kind, from, to, page],
+        args: [home.taxpayerNumber, kind, from, to, page, origin],
       })
       return execution?.result
     }
@@ -94,24 +95,24 @@ async function queryInPortal(
     let result = await fetchPage()
     if (result?.ok === false && result.needsBusinessSession && !retriedSession && Date.now() < deadline) {
       retriedSession = true
-      if (!businessPrepared) businessPrepared = await prepareDigitalAccount(kind, temporary, deadline) !== undefined
+      if (!businessPrepared) businessPrepared = await prepareDigitalAccount(kind, temporary, deadline, origin, home.taxpayerNumber) !== undefined
       if (!businessPrepared) {
-        return { ok: false, error: kind === 'declarations'
-          ? '已核对当前税局纳税人，但插件未能打开税局的「申报信息查询」页。'
+        return { ok: false, error: kind === 'declarations' || kind === 'payments'
+          ? '插件未能从税局菜单打开申报信息查询。请在税局打开「我要查询 → 一户式查询 → 申报信息查询」，确认可进入后重试。'
           : '已核对当前税局纳税人，但插件未能打开对应查询页。' }
       }
       result = await waitForBusinessSession(result)
       if (taxKindsFrameId && result?.ok === false && result.needsBusinessSession && Date.now() < deadline) {
         await removeTaxKindsFrame(home.tabId, taxKindsFrameId)
-        if (await prepareDigitalAccount(kind, temporary, deadline) !== undefined) {
+        if (await prepareDigitalAccount(kind, temporary, deadline, origin, home.taxpayerNumber) !== undefined) {
           result = await waitForBusinessSession(result)
         }
       }
     }
     if (!result) return { ok: false, error: '未收到税局页面的查询结果。' }
     if (!result.ok) return result.needsBusinessSession
-      ? { ok: false, error: kind === 'declarations'
-        ? '插件已打开税局的「申报信息查询」页，税局仍未接受查询。请核对该企业在税局的申报查询权限。'
+      ? { ok: false, error: kind === 'declarations' || kind === 'payments'
+        ? '税局数字账户会话仍未恢复。请关闭失效页面，从税局首页重新进入数字账户后重试。'
         : '插件已打开对应查询页，税局仍未接受查询。请核对该企业的税局查询权限。' }
       : result
     expectedTotal ??= result.total

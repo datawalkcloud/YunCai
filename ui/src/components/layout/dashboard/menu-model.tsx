@@ -24,7 +24,6 @@ import {
     FolderOpenIcon,
     HardDiskStorageIcon,
     InfoCircleIcon,
-    KeyIcon,
     LayersIcon,
     LinkIcon,
     MoneyIcon,
@@ -192,7 +191,7 @@ const accountingGroups: MenuGroup[] = [
     },
 ];
 
-/** 报税分类的菜单：与原智能报税工作台的左侧导航一一对应，每项都是账套下的独立页面。 */
+/** 报税分类的菜单：各项均为当前账套下的页面。 */
 const taxGroups: MenuGroup[] = [
     { label: "发票获取", icon: <CloudDownloadIcon className="size-[17px]" />, to: "tax/fetch" },
     { label: "税种申报", icon: <TaskCheckedIcon className="size-[17px]" />, to: "tax/declare" },
@@ -214,14 +213,11 @@ const taxGroups: MenuGroup[] = [
         children: [
             { label: "人员管理", to: "tax/iit/people", icon: <UserIcon className={leafIcon} /> },
             { label: "报表填写", to: "tax/iit/report", icon: <FileIcon className={leafIcon} /> },
-            { label: "申报缴款", to: "tax/iit/pay", icon: <MoneyIcon className={leafIcon} /> },
-            { label: "查询统计", to: "tax/iit/stats", icon: <ChartPieIcon className={leafIcon} /> },
         ],
     },
     { label: "税费种管理", icon: <AdjustmentIcon className="size-[17px]" />, to: "tax/kinds" },
-    { label: "报税设置", icon: <SettingIcon className="size-[17px]" />, to: "tax/settings" },
     { label: "任务中心", icon: <QueueIcon className="size-[17px]" />, to: "tax/tasks" },
-    { label: "电子税务局", icon: <KeyIcon className="size-[17px]" />, to: "tax/login" },
+    { label: "报税助手下载", icon: <DownloadIcon className="size-[17px]" />, to: "tax/assistant" },
 ];
 
 export const menuCategories: MenuCategory[] = [

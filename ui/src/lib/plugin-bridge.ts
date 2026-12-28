@@ -9,7 +9,7 @@
  * 现阶段本桥只跑通 probe（读 DOM / 明文报文）；其余 kind 的插件动作尚未实现，
  * 迁移一类就在下方补一条 createPluginTask 的 kind 分支，并从「兜底」里摘掉该类。
  */
-import { probeExtension, type ExtensionPresence } from "./tax-extension";
+import { requireSharedTaxPortal, type ExtensionPresence } from "./tax-extension";
 import type { TaxInvoiceExtensionRowDto } from "@/apis-gen";
 import type { TaxInvoiceSyncResult } from "./tax-portal";
 
@@ -86,8 +86,7 @@ export interface DeclarationCorrectionRow {
 type CorrectionCommand = { action: "list" } | { action: "open"; row?: DeclarationCorrectionRow; todo?: DeclarationTodoRow };
 
 export async function requestDeclarationCorrection(taxpayerNumber: string, command: CorrectionCommand): Promise<DeclarationCorrectionRow[]> {
-    const presence = await probeExtension();
-    const extensionId = presence.extensionId;
+    const { extensionId } = await requireSharedTaxPortal();
     const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
     if (!extensionId || !runtime?.sendMessage) throw new Error("请安装并启用新版云财报税助手。");
     const sendMessage = runtime.sendMessage.bind(runtime);
@@ -113,7 +112,7 @@ export async function requestDeclarationCorrection(taxpayerNumber: string, comma
     });
 }
 
-function isDeclarationCorrectionRow(value: unknown): value is DeclarationCorrectionRow {
+export function isDeclarationCorrectionRow(value: unknown): value is DeclarationCorrectionRow {
     if (!value || typeof value !== "object") return false;
     const row = value as Partial<Record<keyof DeclarationCorrectionRow, unknown>>;
     return typeof row.position === "number" && Number.isSafeInteger(row.position) && row.position > 0 &&
@@ -121,12 +120,11 @@ function isDeclarationCorrectionRow(value: unknown): value is DeclarationCorrect
         Array.isArray(row.actions) && row.actions.every((action) => action === "更正" || action === "作废");
 }
 
-/** 从当前浏览器读取浙江税局首页的本期待办，结果留在当前页面。 */
+/** 从当前浏览器已登录的税局首页读取本期申报待办。 */
 export async function readDeclarationTodosViaPlugin(taxpayerNumber: string): Promise<DeclarationTodoRow[]> {
-    const presence = await probeExtension();
-    const extensionId = presence.extensionId;
+    const { extensionId } = await requireSharedTaxPortal();
     const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
-    if (!presence.ready || !extensionId || !runtime?.sendMessage) {
+    if (!runtime?.sendMessage) {
         throw new Error("请在当前 Chrome 中安装并启用云财报税助手，然后刷新云财页面。");
     }
     const sendMessage = runtime.sendMessage.bind(runtime);
@@ -158,7 +156,7 @@ export async function readDeclarationTodosViaPlugin(taxpayerNumber: string): Pro
     });
 }
 
-function isDeclarationTodoRow(value: unknown): value is DeclarationTodoRow {
+export function isDeclarationTodoRow(value: unknown): value is DeclarationTodoRow {
     if (!value || typeof value !== "object") return false;
     const row = value as Partial<Record<keyof DeclarationTodoRow, unknown>>;
     return typeof row.name === "string" && typeof row.dueDate === "string" && typeof row.status === "string" &&
@@ -467,7 +465,7 @@ export interface InvoicePluginRow {
 }
 
 /** 超过一年的查询按自然日期拆分，起止日期均含在本段内。 */
-export function splitZhejiangInvoiceDates(start: string, end: string): { start: string; end: string }[] {
+export function splitTaxPortalInvoiceDates(start: string, end: string): { start: string; end: string }[] {
     const iso = (date: Date) => date.toISOString().slice(0, 10);
     const first = new Date(start);
     const last = new Date(end);
@@ -497,19 +495,19 @@ export function splitZhejiangInvoiceDates(start: string, end: string): { start: 
     return batches;
 }
 
-/** 复用当前浏览器的浙江税局会话。所有分段成功后才交给调用方导入。 */
-export async function fetchZhejiangInvoicesViaPlugin(
-    request: ZhejiangInvoiceRequest,
+/** 复用当前浏览器已登录的电子税务局会话。所有分段成功后才交给调用方导入。 */
+export async function fetchInvoicesFromTaxPortal(
+    request: TaxPortalInvoiceRequest,
     signal: AbortSignal,
     onProgress?: (current: number, total: number) => void,
 ): Promise<TaxInvoiceExtensionRowDto[]> {
-    const batches = splitZhejiangInvoiceDates(request.start, request.end);
+    const batches = splitTaxPortalInvoiceDates(request.start, request.end);
     const rows: TaxInvoiceExtensionRowDto[] = [];
     for (const [index, batch] of batches.entries()) {
         signal.throwIfAborted();
         onProgress?.(index + 1, batches.length);
         try {
-            rows.push(...await fetchZhejiangInvoiceBatch({ ...request, ...batch }, signal));
+            rows.push(...await fetchTaxPortalInvoiceBatch({ ...request, ...batch }, signal));
         } catch (error) {
             signal.throwIfAborted();
             if (batches.length === 1) throw error;
@@ -520,25 +518,25 @@ export async function fetchZhejiangInvoicesViaPlugin(
     return rows;
 }
 
-interface ZhejiangInvoiceRequest {
+interface TaxPortalInvoiceRequest {
     taxpayerNumber: string;
     start: string;
     end: string;
     direction: 1 | 2;
 }
 
-async function fetchZhejiangInvoiceBatch(
-    request: ZhejiangInvoiceRequest,
+async function fetchTaxPortalInvoiceBatch(
+    request: TaxPortalInvoiceRequest,
     signal: AbortSignal,
 ): Promise<TaxInvoiceExtensionRowDto[]> {
-    const presence = await probeExtension(undefined, "invoicePageFetch");
+    const presence = await requireSharedTaxPortal();
     signal.throwIfAborted();
     const extensionId = presence.extensionId;
     const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
     if (!extensionId) throw new Error("云财页面尚未连接到报税助手，请检查扩展是否已启用且允许访问当前站点。");
     if (!presence.invoicePageFetch) {
         const version = presence.version ? `（${presence.version}）` : "";
-        throw new Error(`已检测到云财报税助手${version}，但此连接不支持浙江页面取票。`);
+        throw new Error(`已检测到云财报税助手${version}，但此连接不支持电子税务局页面取票。`);
     }
     if (!runtime?.sendMessage) throw new Error("Chrome 尚未向当前云财页面开放与扩展的通信，请重新打开这个云财标签页。");
     const sendMessage = runtime.sendMessage.bind(runtime);

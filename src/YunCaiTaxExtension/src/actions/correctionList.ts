@@ -13,15 +13,15 @@ export type CorrectionListReply =
   | { ok: true; opened: true }
   | { ok: false; error: string }
 
-/** 从办理清单读取税局当前公开的可用操作。定位时仅滚动到申报表。 */
-export async function browseCorrectionList(selected?: CorrectionRow): Promise<CorrectionListReply> {
+/** 从办理清单读取税局当前公开的可用操作。origin 必填，定位时仅滚动到申报表。 */
+export async function browseCorrectionList(origin: string, selected?: CorrectionRow): Promise<CorrectionListReply> {
   const stopAt = Date.now() + 14_000
   const visible = (node: HTMLElement) => node.getClientRects().length > 0 &&
     !node.closest('[hidden], [aria-hidden="true"]') && getComputedStyle(node).visibility === 'visible'
   const normalize = (value: string) => value.normalize('NFKC').replace(/\s/g, '')
   const columns = ['序号', '申报表单', '所属期起', '所属期止', '申报日期', '应补退税额', '操作']
   const sleep = () => new Promise<void>((resolve) => setTimeout(resolve, 250))
-  const activeRoute = () => location.origin === 'https://etax.zhejiang.chinatax.gov.cn:8443' &&
+  const activeRoute = () => location.origin === origin &&
     location.pathname === '/sbzx/view/ggsfsb/' && location.hash.split('?')[0] === '#/declare/correct'
 
   function snapshot() {

@@ -5,10 +5,16 @@ export type CertificatePreviewReply =
   | { phase: 'issued'; total: string; files: number; issuedAt: string }
   | { phase: 'unavailable' }
 
-/** 只操作插件自己创建、且已由后台核对文档身份的税局预览。 */
-export function actOnCertificatePreview(action: CertificatePreviewAction, seal: string, establish = false): CertificatePreviewReply {
-  if (location.origin !== 'https://etax.zhejiang.chinatax.gov.cn:8443' ||
-      location.pathname !== '/skzx/view/skzs/publishTax' || !document.body) return { phase: 'unavailable' }
+/** 只操作插件自己创建、且已由后台核对门户源与文档身份的税局预览。 */
+export function actOnCertificatePreview(
+  action: CertificatePreviewAction,
+  seal: string,
+  origin: string,
+  establish = false,
+): CertificatePreviewReply {
+  const previewPath = '/skzx/view/skzs/publishTax'
+  if (!/^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(origin) ||
+      location.origin !== origin || location.pathname !== previewPath || !document.body) return { phase: 'unavailable' }
 
   const isolated = globalThis as typeof globalThis & { yuncaiCertificatePreview?: { seal: string; url: string } }
   if (!establish && (isolated.yuncaiCertificatePreview?.seal !== seal ||

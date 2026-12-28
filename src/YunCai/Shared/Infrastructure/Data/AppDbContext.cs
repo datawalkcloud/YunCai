@@ -164,6 +164,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
         /// <summary>任务中心：服务端每向税局办一次事留一行。</summary>
         public DbSet<TaxTaskRecord> TaxTasks { get; set; } = null!;
 
+        public DbSet<TaxBrowserSnapshot> TaxBrowserSnapshots { get; set; } = null!;
+
         /// <summary>浏览器插件通道的任务：网页创建、插件领取、原始报文回填。</summary>
         public DbSet<TaxExtensionTask> TaxExtensionTasks { get; set; } = null!;
 
@@ -289,6 +291,19 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                       .WithMany()
                       .HasForeignKey(e => e.AccountSetId)
                       .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<TaxBrowserSnapshot>(entity =>
+            {
+                entity.ToTable("tax_browser_snapshots");
+                entity.HasKey(e => new { e.AccountSetId, e.TaxpayerNumber, e.Dataset, e.Scope });
+                entity.Property(e => e.AccountSetId).HasColumnName("account_set_id");
+                entity.Property(e => e.TaxpayerNumber).HasColumnName("taxpayer_number").HasMaxLength(18);
+                entity.Property(e => e.Dataset).HasColumnName("dataset").HasMaxLength(32);
+                entity.Property(e => e.Scope).HasColumnName("scope").HasMaxLength(8);
+                entity.Property(e => e.Payload).HasColumnName("payload");
+                entity.Property(e => e.SavedAt).HasColumnName("saved_at");
+                entity.HasOne<AccountSet>().WithMany().HasForeignKey(e => e.AccountSetId).OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<TaxTaskRecord>(entity =>

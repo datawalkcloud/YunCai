@@ -1,6 +1,6 @@
 import { TaxPortalApi } from "@/apis-gen";
 import { apiConfigWithHeaders } from "./api-client";
-import { probeExtension } from "./tax-extension";
+import { requireSharedTaxPortal } from "./tax-extension";
 
 export interface CertificateVoucher {
     voucherNo: string;
@@ -41,7 +41,7 @@ interface Runtime {
 export class CertificateIssueUnknown extends Error {}
 
 export async function certificateIssuePlugin(): Promise<string> {
-    const plugin = await probeExtension();
+    const plugin = await requireSharedTaxPortal();
     if (!plugin.extensionId || !plugin.certificateIssue) throw new Error("请重新加载新版云财报税助手，刷新页面后重试。");
     return plugin.extensionId;
 }

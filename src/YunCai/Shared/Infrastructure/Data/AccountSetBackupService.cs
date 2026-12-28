@@ -64,6 +64,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             "bill_attachments",
             "invoices",
             "invoice_lines",
+            "tax_browser_snapshots",
             "uninvoiced_docs",
             "uninvoiced_doc_lines",
             "salary_bills",

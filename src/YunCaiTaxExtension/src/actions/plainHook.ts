@@ -58,9 +58,10 @@ const MAX_ROWS = 40
 const MAX_BODY_CHARS = 400000
 
 // 已装过就不再装：重复包装 JSON.parse 会让同一份报文重复入缓冲，也会拖慢页面。
-const zhejiangInvoiceQuery = location.origin === 'https://dppt.zhejiang.chinatax.gov.cn:8443' &&
+// 全国任意官方 dppt 的全量发票查询页都走直连取票，排除旧抓手。
+const officialDpptQueryPage = /^https:\/\/dppt(?:\.[a-z0-9]+)?\.chinatax\.gov\.cn(?::8443)?$/i.test(location.origin) &&
   location.pathname.replace(/\/$/, '') === '/invoice-query/invoice-query'
-if (!window.__yuncaiPlain && !zhejiangInvoiceQuery) {
+if (!window.__yuncaiPlain && !officialDpptQueryPage) {
   const P: PlainBuffer = { rows: [], parseCalls: 0, big: 0, dupes: 0, installedAt: Date.now() }
   window.__yuncaiPlain = P
 

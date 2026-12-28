@@ -1,8 +1,8 @@
 import { DEFAULT_API_BASE, DEFAULT_SITE_URL } from './config'
-import { resolveZhejiangTaxHome } from './declarationTodoBridge'
+import { resolveTaxHome } from './declarationTodoBridge'
 import { driveCertificateIssueList, type CertificateVoucher } from './actions/certificateIssuePage'
 import { actOnCertificatePreview, type CertificatePreviewAction, type CertificatePreviewReply } from './actions/certificatePreview'
-import { pausePortal, portalPath, ZHEJIANG_ORIGIN, ZhejiangTemporaryTabs } from './zhejiangPortalTabs'
+import { pausePortal, portalPath, taxPortalOrigin, TaxTemporaryTabs } from './taxPortalTabs'
 
 export const CERTIFICATE_ISSUE_MESSAGE = 'YUNCAI_CERTIFICATE_ISSUE_V1'
 const LIST_PATH = '/skzx/view/skzs/wszm'
@@ -18,6 +18,7 @@ interface Preview {
   documentId: string
   seal: string
   taxpayerNumber: string
+  origin: string
   voucher: CertificateVoucher
   expiresAt: number
   phase: 'preview' | 'submitting' | 'issued'
@@ -85,7 +86,8 @@ export async function handleCertificateIssue(
   const key = PREFIX + request.previewId
   const stored = await chrome.storage.session.get(key)
   const preview = stored[key] as Preview | undefined
-  if (!preview || preview.sourceTabId !== source.id || preview.expiresAt <= Date.now()) {
+  if (!preview || !preview.origin || taxPortalOrigin(preview.origin) !== preview.origin ||
+      preview.sourceTabId !== source.id || preview.expiresAt <= Date.now()) {
     if (preview?.sourceTabId === source.id) await chrome.storage.session.remove(key)
     return { ok: false, error: '税局预览已失效，请重新预览。' }
   }
@@ -123,21 +125,21 @@ async function browseList(
   from: string,
   to: string,
 ): Promise<CertificateIssueReply> {
-  const temporary = new ZhejiangTemporaryTabs(source)
+  const temporary = new TaxTemporaryTabs(source)
   const rememberOpened = (tab: chrome.tabs.Tab) => {
     if (tab.id !== undefined && tab.openerTabId !== undefined && temporary.contains(tab.openerTabId)) temporary.add(tab.id)
   }
   try {
-    const home = await resolveZhejiangTaxHome(request.taxpayerNumber, sender, temporary)
+    const home = await resolveTaxHome(request.taxpayerNumber, sender, temporary)
     if (!home.ok) return home
-    const listTab = await temporary.open(ZHEJIANG_ORIGIN + LIST_PATH)
-    const ready = await waitForOwnedPage(temporary, LIST_PATH)
-    if (!ready || ready !== listTab) return { ok: false, error: '未能打开浙江税局的完税证明开具列表。' }
+    const listTab = await temporary.open(home.origin + LIST_PATH)
+    const ready = await waitForOwnedPage(temporary, home.origin, LIST_PATH)
+    if (!ready || ready !== listTab) return { ok: false, error: '未能打开税局的完税证明开具列表。' }
 
     const [list] = await chrome.scripting.executeScript({
       target: { tabId: listTab },
       func: driveCertificateIssueList,
-      args: [{ from, to }],
+      args: [{ from, to, origin: home.origin }],
     })
     const result = list?.result
     if (!result || !result.ok || !('rows' in result)) {
@@ -155,20 +157,20 @@ async function browseList(
       await chrome.scripting.executeScript({
         target: { tabId: listTab },
         func: driveCertificateIssueList,
-        args: [{ from, to, voucher }],
+        args: [{ from, to, origin: home.origin, voucher }],
       })
     } catch {
       // 预览在当前标签内跳转时，原页面的脚本可能先于返回结果卸载。
     }
-    const portalTabId = await waitForOwnedPage(temporary, PREVIEW_PATH, rememberOpened)
+    const portalTabId = await waitForOwnedPage(temporary, home.origin, PREVIEW_PATH, rememberOpened)
     if (!portalTabId || source.id === undefined) return { ok: false, error: '税局未打开完税证明预览，请重试。' }
     const previewId = crypto.randomUUID()
-    const documentId = await sealPreview(portalTabId, previewId)
+    const documentId = await sealPreview(portalTabId, previewId, home.origin)
     if (!documentId) {
       return { ok: false, error: '税局预览未就绪或页面结构已变化，请重新预览。' }
     }
     const preview: Preview = {
-      sourceTabId: source.id, portalTabId, documentId, taxpayerNumber: home.taxpayerNumber,
+      sourceTabId: source.id, portalTabId, documentId, taxpayerNumber: home.taxpayerNumber, origin: home.origin,
       seal: previewId, voucher, phase: 'preview', expiresAt: Date.now() + PREVIEW_TTL_MS,
     }
     await chrome.storage.session.set({ [PREFIX + previewId]: preview })
@@ -181,13 +183,13 @@ async function browseList(
   }
 }
 
-async function sealPreview(tabId: number, seal: string): Promise<string | undefined> {
+async function sealPreview(tabId: number, seal: string, origin: string): Promise<string | undefined> {
   const deadline = Date.now() + 6_000
   do {
     const [snapshot] = await chrome.scripting.executeScript({
       target: { tabId },
       func: actOnCertificatePreview,
-      args: ['check', seal, true],
+      args: ['check', seal, origin, true],
     })
     if (snapshot?.result?.phase === 'preview') return snapshot.documentId
     await pausePortal(300)
@@ -195,16 +197,17 @@ async function sealPreview(tabId: number, seal: string): Promise<string | undefi
 }
 
 async function waitForOwnedPage(
-  temporary: ZhejiangTemporaryTabs,
+  temporary: TaxTemporaryTabs,
+  origin: string,
   path: string,
   observe?: (tab: chrome.tabs.Tab) => void,
 ): Promise<number | undefined> {
   const deadline = Date.now() + 12_000
   do {
-    const tabs = await chrome.tabs.query({ url: 'https://etax.zhejiang.chinatax.gov.cn/*' })
+    const tabs = await chrome.tabs.query({})
     if (observe) tabs.forEach(observe)
     const tab = tabs.find((item) => item.id !== undefined && temporary.contains(item.id) &&
-      portalPath(item) === path && item.status === 'complete')
+      portalPath(item, origin) === path && item.status === 'complete')
     if (tab) return tab.id
     await pausePortal(300)
   } while (Date.now() < deadline)
@@ -214,7 +217,7 @@ async function runPreview(preview: Preview, action: CertificatePreviewAction): P
   const [result] = await chrome.scripting.executeScript({
     target: { tabId: preview.portalTabId, documentIds: [preview.documentId] },
     func: actOnCertificatePreview,
-    args: [action, preview.seal],
+    args: [action, preview.seal, preview.origin],
   })
   return result?.result
 }
@@ -239,9 +242,10 @@ async function issuePreview(
   sender: chrome.runtime.MessageSender,
   source: chrome.tabs.Tab,
 ): Promise<CertificateIssueReply> {
-  const temporary = new ZhejiangTemporaryTabs(source)
+  const temporary = new TaxTemporaryTabs(source)
   try {
-    const home = await resolveZhejiangTaxHome(preview.taxpayerNumber, sender, temporary)
+    // 开具只允许在预览记录的同一门户会话上进行，税号需按该源重新核对。
+    const home = await resolveTaxHome(preview.taxpayerNumber, sender, temporary, preview.origin)
     if (!home.ok) return home
     if ((await runPreview(preview, 'check'))?.phase !== 'preview') {
       return { ok: false, error: '税局预览已变更，请重新生成预览。' }

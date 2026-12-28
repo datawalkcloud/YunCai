@@ -47,6 +47,8 @@ namespace YunCai.Modules.Tax.Api
             ["certificates"] = "浏览器查询完税证明",
             ["taxKinds"] = "浏览器同步税费种认定",
             ["invoices"] = "浏览器获取发票",
+            ["corrections"] = "浏览器同步更正与作废清单",
+            ["certificateVouchers"] = "浏览器查询可开具凭证",
         };
 
         /// <summary>完税证明「正式开具」授权票据的专用 Data Protection purpose，与其它用途隔离，避免票据跨场景复用。</summary>
@@ -767,7 +769,7 @@ namespace YunCai.Modules.Tax.Api
         }
 
         /// <summary>
-        /// 完税证明正式开具的服务器授权：先在校验过账套（浙江、纳税人识别号）与凭证号后，
+        /// 完税证明正式开具的服务器授权：校验账套纳税人识别号与凭证号后，
         /// 把 {账套、用户、税号、预览、凭证号} 打成 2 分钟时限的加密票据发给前端，
         /// 供插件通道兑换落库时校验。票据本身不含口令，也不落库。
         /// </summary>
@@ -790,11 +792,6 @@ namespace YunCai.Modules.Tax.Api
             if (accountSet is null)
             {
                 return NotFound();
-            }
-
-            if (!IsZhejiangRegion(accountSet.TaxRegion))
-            {
-                return BadRequest(new { message = "完税证明正式开具目前仅支持浙江省电子税务局，请核对账套的报税地区。" });
             }
 
             var taxpayerNumber = NormalizeTaxpayerNumber(accountSet.TaxpayerNumber);
@@ -982,8 +979,7 @@ namespace YunCai.Modules.Tax.Api
                 return new GrantResult(GrantOutcome.NotFound, null);
             }
 
-            if (!IsZhejiangRegion(accountSet.TaxRegion)
-                || !string.Equals(NormalizeTaxpayerNumber(accountSet.TaxpayerNumber), payload.TaxpayerNumber, StringComparison.Ordinal))
+            if (!string.Equals(NormalizeTaxpayerNumber(accountSet.TaxpayerNumber), payload.TaxpayerNumber, StringComparison.Ordinal))
             {
                 return new GrantResult(GrantOutcome.Invalid, null);
             }
@@ -1003,10 +999,6 @@ namespace YunCai.Modules.Tax.Api
 
             return text;
         }
-
-        /// <summary>账套报税地区是否为浙江省（浙江电子税务局）。</summary>
-        private static bool IsZhejiangRegion(string? taxRegion)
-            => string.Equals(taxRegion?.Trim(), "浙江省", StringComparison.Ordinal);
 
         private static string? NormalizeTaxpayerNumber(string? value)
         {

@@ -1,36 +1,66 @@
-import { useRef, useState } from "react";
+import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
+import { readTaxSnapshots, syncTaxSnapshots, type BrowserTaxAccount } from "@/lib/tax-browser-snapshots";
+import { TaxDeclarationTodos } from "./TaxDeclarationTodos";
+import { TaxSyncStatus } from "./TaxSyncStatus";
+import { useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Card, DatePicker, Table, type TableColumnsType } from "antd";
 import type { Dayjs } from "dayjs";
-import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
+import { useAccountSets } from "@/accountSets/AccountSetsContext";
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import { useAuth } from "@/auth/AuthContext";
-import { requestDeclarationCorrection, type DeclarationCorrectionRow } from "@/lib/plugin-bridge";
-import { authorizeBrowserTaxDeclaration, authorizeBrowserTaxQuery } from "@/lib/tax-browser-queries";
+import { isDeclarationCorrectionRow, requestDeclarationCorrection, type DeclarationCorrectionRow } from "@/lib/plugin-bridge";
+import { authorizeBrowserTaxDeclaration } from "@/lib/tax-browser-queries";
+import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
 
 export function TaxCorrectionPage() {
-    const accountSetId = useCurrentAccountSetId() ?? "";
     const account = useCurrentAccountSet();
-    const taxpayerNumber = account?.taxpayerNumber?.trim().toUpperCase() ?? "";
+    const { loading, error } = useAccountSets();
+    if (!account) {
+        return <Card><Alert type={error ? "error" : "info"} showIcon
+            title={error ?? (loading ? "正在读取当前账套资料…" : "未找到当前账套，请切换到账套后重试。")} /></Card>;
+    }
+
+    const taxpayerNumber = account.taxpayerNumber?.trim().toUpperCase() ?? "";
     return <CorrectionList
-        key={`${accountSetId}:${taxpayerNumber}`}
-        accountSetId={accountSetId}
+        key={`${account.id}:${taxpayerNumber}`}
+        accountSetId={account.id}
         taxpayerNumber={taxpayerNumber}
-        supported={account?.taxRegion === "浙江省"}
+        account={account}
     />;
 }
 
-function CorrectionList({ accountSetId, taxpayerNumber, supported }: {
-    accountSetId: string; taxpayerNumber: string; supported: boolean;
+function CorrectionList({ accountSetId, taxpayerNumber, account }: {
+    accountSetId: string; taxpayerNumber: string; account: BrowserTaxAccount;
 }) {
     const { token } = useAuth();
     const { message } = App.useApp();
+    /** 打开税局办理页依赖插件：未连接时先弹安装引导，而不是直接报底层错误。 */
+    const gate = useTaxAssistantGate({ requiredCapability: "sharedTaxPortal" });
+    const [savedAt, setSavedAt] = useState<string>();
     const [rows, setRows] = useState<DeclarationCorrectionRow[] | null>(null);
     const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
     const [loading, setLoading] = useState(false);
     const [opening, setOpening] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const busy = useRef(false);
-    const configured = supported && /^[0-9A-Z]{18}$/.test(taxpayerNumber);
+    const configured = /^[0-9A-Z]{18}$/.test(taxpayerNumber);
+
+    const activeTab = useKeepAliveActive();
+    useEffect(() => {
+        if (!activeTab || !configured) return;
+        let active = true;
+        setLoading(true);
+        void readTaxSnapshots(accountSetId, token, "corrections", ["current"], isDeclarationCorrectionRow).then(([snapshot]) => {
+            if (!active) return;
+            setRows(snapshot?.rows ?? null);
+            setSavedAt(snapshot?.savedAt);
+        }).catch((err: Error) => {
+            if (active) setError(err.message);
+        }).finally(() => {
+            if (active) setLoading(false);
+        });
+        return () => { active = false; };
+    }, [activeTab, accountSetId, token, configured]);
 
     async function refresh() {
         if (!configured || busy.current) return;
@@ -38,10 +68,11 @@ function CorrectionList({ accountSetId, taxpayerNumber, supported }: {
         setLoading(true);
         setError(null);
         try {
-            await authorizeBrowserTaxQuery(accountSetId, token);
-            setRows(await requestDeclarationCorrection(taxpayerNumber, { action: "list" }));
+            const [snapshot] = await syncTaxSnapshots(accountSetId, token, account, "corrections", ["current"], isDeclarationCorrectionRow,
+                async (taxpayer) => [{ rows: await requestDeclarationCorrection(taxpayer, { action: "list" }) }]);
+            setRows(snapshot.rows);
+            setSavedAt(snapshot.savedAt);
         } catch (err) {
-            setRows(null);
             setError(err instanceof Error ? err.message : "同步税局清单失败，请重试。");
         } finally {
             busy.current = false;
@@ -51,6 +82,8 @@ function CorrectionList({ accountSetId, taxpayerNumber, supported }: {
 
     async function open(row?: DeclarationCorrectionRow) {
         if (!configured || busy.current) return;
+        // 「在税局办理」是插件实时动作：未连接时弹安装引导，不触发业务。
+        if (!await gate.ensureConnected()) return;
         busy.current = true;
         setOpening(true);
         try {
@@ -85,19 +118,23 @@ function CorrectionList({ accountSetId, taxpayerNumber, supported }: {
 
     return (
         <Card>
+            <TaxDeclarationTodos
+                accountSetId={accountSetId}
+                account={account}
+                taxpayerNumber={taxpayerNumber}
+                authorizeCorrection={() => authorizeBrowserTaxDeclaration(accountSetId, token)}
+                syncCorrectionList={refresh}
+            />
             <div className="mb-4 flex flex-wrap items-center gap-3">
-                <Button type="primary" loading={loading} disabled={!configured || opening} onClick={() => void refresh()}>
-                    同步税局清单
-                </Button>
+                <h2 className="mr-auto text-sm font-medium">税局更正与作废办理清单</h2>
                 <Button loading={opening} disabled={!configured || loading} onClick={() => void open()}>
                     打开税局办理清单
                 </Button>
                 <span id="correction-date-label" className="text-sm">筛选已同步的申报日期</span>
                 <DatePicker.RangePicker aria-labelledby="correction-date-label" value={range} onChange={setRange} />
             </div>
-            {!configured && <Alert className="mb-3" type="warning" showIcon
-                title={supported ? "请先在当前账套维护 18 位纳税人识别号。" : "当前仅支持浙江电子税务局。"} />}
             {error && <Alert className="mb-3" type="error" showIcon title={error} />}
+            <TaxSyncStatus savedAt={savedAt} />
             <Table<DeclarationCorrectionRow>
                 columns={columns}
                 dataSource={displayed ?? []}
@@ -108,8 +145,9 @@ function CorrectionList({ accountSetId, taxpayerNumber, supported }: {
                 locale={{ emptyText: rows ? "没有符合条件的申报表" : "请同步税局清单" }}
             />
             <p className="mt-4 text-[13px] text-(--muted-foreground)">
-                按税局办理清单的默认日期范围同步。请在税局核对申报表并确认提交，办完后可重新同步。
+                插件会核对电子税务局当前登录的纳税人。请在税局确认办理，办完后可重新同步清单。
             </p>
+            {gate.installModal}
         </Card>
     );
 }

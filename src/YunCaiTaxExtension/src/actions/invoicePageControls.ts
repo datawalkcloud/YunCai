@@ -1,12 +1,13 @@
 type InvoicePageResult =
-  | { ok: true; total: number; rows: Record<string, string>[] }
+  | { ok: true; total: number; rows: Record<string, string>[]; counterpartyOnly?: true }
   | { ok: false; error: string }
 
 export type InvoicePageCommand = 'search' | 'next'
 
-/** 在隔离世界操作可见控件，并只读取本次查询重新渲染的表格。 */
+/** 在隔离世界操作可见控件，并只读取本次查询重新渲染的表格。expectedOrigin 为初次观察核验过的官方 dppt 精确 origin。 */
 export async function driveInvoicePage(
-  command: InvoicePageCommand, start: string, end: string, direction: 1 | 2, expectedPage: number, waitMs: number,
+  expectedOrigin: string, command: InvoicePageCommand, start: string, end: string, direction: 1 | 2,
+  expectedPage: number, waitMs: number,
 ): Promise<InvoicePageResult> {
   const sleep = (ms: number): Promise<void> => new Promise<void>((r) => setTimeout(r, ms))
 
@@ -18,7 +19,7 @@ export async function driveInvoicePage(
   }
 
   const pathOk = (): boolean =>
-    location.origin === 'https://dppt.zhejiang.chinatax.gov.cn:8443' &&
+    location.origin === expectedOrigin &&
     /^\/invoice-query\/invoice-query\/?$/.test(location.pathname)
 
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -289,6 +290,8 @@ export async function driveInvoicePage(
     gmfnsrsbh: /^(购买方|购方)(纳税人识别号|纳税识别号|识别号|税号|统一社会信用代码)$/,
     xsfmc: /^(销售方|销方)名称$/,
     xsfnsrsbh: /^(销售方|销方)(纳税人识别号|纳税识别号|识别号|税号|统一社会信用代码)$/,
+    counterpartyName: /^购[/／]销方名称$/,
+    counterpartyTaxNumber: /^购[/／]销方(?:纳税人)?识别号$/,
     kprq: /^开票(日[期]|时间)$/,
     fplxmc: /^(发票类型|发票种类|票种|票种名称)$/,
     hjje: /^(金额|合计金额|不含税金额)([（(]元[）)])?$/,
@@ -298,9 +301,11 @@ export async function driveInvoicePage(
   const matching = <T extends HTMLElement>(root: ParentNode, selector: string) =>
     Array.from(root.querySelectorAll<T>(selector)).filter(isVisible)
   const pagers = () => matching<HTMLElement>(document, '.t-pagination')
+  const tableOwner = (table: HTMLTableElement) => table.closest('.t-table') ?? table
+  const tableCopies = '.t-date-picker__panel, .t-date-range-picker__panel, [class*="t-table__fixed"]'
   const result = (loadingCompleted: boolean): InvoicePageResult | undefined => {
     const tables = matching<HTMLTableElement>(document, 'table').filter((table) =>
-      !table.closest('.t-date-picker__panel, .t-date-range-picker__panel, [class*="t-table__fixed"]'))
+      !table.closest(tableCopies))
     const candidates = tables.flatMap((table) => {
       const lastHeader = table.tHead?.rows.item((table.tHead?.rows.length ?? 0) - 1)
       if (!lastHeader) return []
@@ -311,26 +316,34 @@ export async function driveInvoicePage(
       return indices.digital.length || indices.fphm.length ? [{ table, headers, indices }] : []
     })
     if (!candidates.length) return undefined
-    if (candidates.length !== 1) return { ok: false, error: '发现多张发票结果表，无法确定查询结果。' }
-    const [{ table, headers, indices }] = candidates
-    const wrapper = table.closest('.t-table') ?? table
-    const bodies = matching<HTMLTableSectionElement>(wrapper, 'tbody').filter((body) =>
-      !body.closest('[class*="t-table__fixed"]') &&
-      (body.closest('table') === table || !body.closest('table')?.querySelector('thead')))
+    const wrapper = tableOwner(candidates[0].table)
+    if (candidates.some(({ table }) => tableOwner(table) !== wrapper)) {
+      return { ok: false, error: '发现多张独立的发票结果表，无法确定查询结果。' }
+    }
+    const bodies = matching<HTMLTableSectionElement>(wrapper, 'tbody').filter((body) => {
+      const table = body.closest('table')
+      return table && tableOwner(table) === wrapper && !table.closest(tableCopies) &&
+        Array.from(body.rows).some(isVisible) && (!table.tHead || candidates.some((candidate) => candidate.table === table))
+    })
     if (bodies.length > 1) return { ok: false, error: '发现多份发票明细，无法核对查询结果。' }
+    // 滚动表格会分开渲染表头和表身，也可能保留一份粘性表头。优先使用明细所在表的表头。
+    const bodyHeader = candidates.find(({ table }) => table === bodies[0]?.parentElement)
+    const { headers, indices } = bodyHeader ?? candidates[0]
+    if (!bodyHeader && candidates.some((candidate) => candidate.headers.length !== headers.length ||
+      Object.entries(indices).some(([key, columns]) => columns.join(',') !== candidate.indices[key].join(',')))) {
+      return { ok: false, error: '发票结果的表头列不一致，无法核对查询结果。' }
+    }
     const allPagers = pagers()
-    const pagerEl = allPagers.find((item) => wrapper.contains(item)) ?? (allPagers.length === 1 ? allPagers[0] : undefined)
+    const ownPagers = allPagers.filter((item) => wrapper.contains(item))
+    if (ownPagers.length > 1) return undefined
+    const pagerEl = ownPagers[0] ?? (allPagers.length === 1 ? allPagers[0] : undefined)
     if (allPagers.length > 1 && pagerEl === undefined) return undefined
     const readTotal = (text: string): number | undefined => {
       const values = [...new Set(Array.from(text.matchAll(/共\s*([\d,，]+)\s*(?:条|项)/g),
         (item) => Number(item[1].replace(/[,，]/g, ''))))]
       return values.length === 1 && Number.isSafeInteger(values[0]) ? values[0] : undefined
     }
-    let total: number | undefined
-    for (const item of allPagers) {
-      total = readTotal(item.innerText)
-      if (total !== undefined) break
-    }
+    let total = pagerEl ? readTotal(pagerEl.innerText) : undefined
     // 税局表格的分页组件可能不是同一种控件：分页元素里找不到总数时，退回页面正文里的「共 N 条」。
     if (total === undefined) total = readTotal(document.body?.innerText ?? '')
     const active = pagerEl ? matching<HTMLElement>(pagerEl,
@@ -340,10 +353,12 @@ export async function driveInvoicePage(
 
     const noMatches = /^(未查询到(?:相关|符合条件的)?(?:数据|发票|记录)|当前条件下无数据|查询结果为空)[。！!]?$/
     const emptyLabel = /^(暂无数据|没有数据|无数据|暂无记录)[。]?$/
-    const emptyCells = matching<HTMLElement>(wrapper, 'td, .t-table__empty').map(normalized)
-    const explicitEmpty = emptyCells.some((text) => noMatches.test(text))
-    const empty = explicitEmpty || emptyCells.some((text) => emptyLabel.test(text))
+    const emptyLabels = matching<HTMLElement>(wrapper, '.t-table__empty').filter((cell) =>
+      !cell.closest(tableCopies) && (cell.closest('.t-table') ?? cell.closest('table')) === wrapper)
     const bodyRows = bodies[0] ? Array.from(bodies[0].rows).filter(isVisible) : []
+    const emptyTexts = [...emptyLabels, ...bodyRows.flatMap((row) => Array.from(row.cells).filter(isVisible))].map(normalized)
+    const explicitEmpty = emptyTexts.some((text) => noMatches.test(text))
+    const empty = explicitEmpty || emptyTexts.some((text) => emptyLabel.test(text))
     if (total === 0 || total === undefined) {
       // 税局可能隐藏零条结果的分页。通用空提示须同时有一次可观察的加载完成。
       const completedEmpty = total === 0 ? empty : explicitEmpty || (loadingCompleted && empty)
@@ -352,7 +367,13 @@ export async function driveInvoicePage(
       return command === 'search' && completedEmpty && onlyEmptyRows ? { ok: true, total: 0, rows: [] } : undefined
     }
     if (!bodyRows.length || empty || total < bodyRows.length) return undefined
-    const necessary = ['kprq', 'fplxmc', 'hjse', ...(direction === 1 ? ['xsfnsrsbh', 'gmfmc'] : ['gmfnsrsbh', 'xsfmc'])]
+    const [ownTaxNumber, partnerName, partnerTaxNumber] = direction === 1
+      ? ['xsfnsrsbh', 'gmfmc', 'gmfnsrsbh']
+      : ['gmfnsrsbh', 'xsfmc', 'xsfnsrsbh']
+    // 通用表头只展示交易对方。当前纳税人由进入数电票平台前的官方身份核验确认。
+    const counterpartyOnly = !indices[ownTaxNumber].length && !indices[partnerName].length &&
+      !indices[partnerTaxNumber].length && indices.counterpartyName.length === 1 && indices.counterpartyTaxNumber.length === 1
+    const necessary = ['kprq', 'fplxmc', 'hjse', ...(counterpartyOnly ? [] : [ownTaxNumber, partnerName])]
     if (Object.values(indices).some((columns) => columns.length > 1) ||
         necessary.some((key) => !indices[key].length) || (!indices.hjje.length && !indices.jshj.length)) {
       const found = headers.map(normalized).filter(Boolean).slice(0, 16).join('/')
@@ -368,18 +389,23 @@ export async function driveInvoicePage(
         const cell = row.cells[columns[0]]
         if (isVisible(cell)) record[key] = cell.innerText.trim()
       }
+      if (counterpartyOnly) {
+        record[partnerName] = record.counterpartyName
+        record[partnerTaxNumber] = record.counterpartyTaxNumber
+        delete record.counterpartyName
+        delete record.counterpartyTaxNumber
+      }
       record.fphm = /^\d{6,32}$/.test(record.digital) ? record.digital : record.fphm
       rows.push(record)
     }
-    return { ok: true, total, rows }
+    return counterpartyOnly ? { ok: true, total, rows, counterpartyOnly: true } : { ok: true, total, rows }
   }
 
   /** 只在读不到可确认结果时附带：让用户/排查方看到页面上到底有什么，不再只有一句笼统失败。 */
   const describePage = (): string => {
     const pageText = document.body?.innerText ?? ''
     const totalText = (pageText.match(/共\s*[\d,，]+\s*(?:条|项)/) ?? ['无'])[0]
-    const tables = matching<HTMLTableElement>(document, 'table').filter((table) =>
-      !table.closest('.t-date-picker__panel, .t-date-range-picker__panel, [class*="t-table__fixed"]'))
+    const tables = matching<HTMLTableElement>(document, 'table').filter((table) => !table.closest(tableCopies))
     const headers = tables.flatMap((table) => {
       const head = table.tHead?.rows.item((table.tHead?.rows.length ?? 0) - 1)
       if (!head) return []
@@ -480,7 +506,9 @@ export async function driveInvoicePage(
       sawLoading ||= loading
       if (revision > 0 && !loading) {
         const current = result(sawLoading)
-        if (current && revision === previousRevision) return current
+        if (current && revision === previousRevision) {
+          return filtersMatch() ? current : failure('税局的日期或发票方向在查询期间发生变化。')
+        }
         previousRevision = current ? revision : -1
       } else {
         previousRevision = -1

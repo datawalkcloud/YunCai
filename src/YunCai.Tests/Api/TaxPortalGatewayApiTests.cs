@@ -21,8 +21,11 @@ public sealed class TaxPortalGatewayApiTests : IDisposable
 
     public void Dispose() => _h.Dispose();
 
-    [Fact]
-    public async Task CertificateIssue_核对预览并授权_同一原凭证只允许开具一次()
+    [Theory]
+    [InlineData("浙江省")]
+    [InlineData("江苏省")]
+    [InlineData(null)]
+    public async Task CertificateIssue_核对预览并授权_同一原凭证只允许开具一次(string? region)
     {
         const string taxpayerNumber = "000000000000000001";
         const string voucherNo = "000000000000000123";
@@ -31,7 +34,7 @@ public sealed class TaxPortalGatewayApiTests : IDisposable
         {
             var account = db.AccountSets.Single(item => item.Id == accountSetId);
             account.UpdateTaxInfo(taxpayerNumber, 13m, 25m);
-            account.UpdateTaxLoginInfo("浙江省", null, null, null, null);
+            account.UpdateTaxLoginInfo(region, null, null, null, null);
             await db.SaveChangesAsync();
         }
 

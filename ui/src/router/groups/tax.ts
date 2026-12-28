@@ -12,8 +12,6 @@ export { TaxCertificateDownloadPage } from "@/pages/tax/TaxCertificateDownloadPa
 export { TaxReportQueryPage } from "@/pages/tax/TaxReportQueryPage";
 export { TaxIitPage } from "@/pages/tax/TaxIitPage";
 export { TaxIitReportPage } from "@/pages/tax/TaxIitReportPage";
-export { TaxIitDeclarePage } from "@/pages/tax/TaxIitDeclarePage";
-export { TaxIitStatsPage } from "@/pages/tax/TaxIitStatsPage";
 export { TaxKindsPage } from "@/pages/tax/TaxKindsPage";
-export { TaxSettingsPage } from "@/pages/tax/TaxSettingsPage";
 export { TaxTaskCenterPage } from "@/pages/tax/TaxTaskCenterPage";
+export { TaxAssistantDownloadPage } from "@/pages/tax/TaxAssistantDownloadPage";

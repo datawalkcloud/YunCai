@@ -38,6 +38,7 @@ export interface ExtensionPresence {
     extensionId?: string;
     /** 插件版本。 */
     version?: string;
+    sharedTaxPortal?: boolean;
     enterpriseQuery?: boolean;
     taxKindsQuery?: boolean;
     certificateIssue?: boolean;
@@ -96,10 +97,17 @@ export const ALL_TAX_EXTENSION_KINDS: readonly TaxExtensionKind[] = [
     "iitPayments",
 ];
 
-/** 探测浏览器插件是否在当前浏览器里可用。 */
+/** 探测浏览器插件是否在当前浏览器里可用；requiredCapability 缺失时按「未就绪」返回（用于判「需更新」）。 */
+export type ExtensionCapability =
+    | "sharedTaxPortal"
+    | "enterpriseQuery"
+    | "taxKindsQuery"
+    | "certificateIssue"
+    | "invoicePageFetch";
+
 export async function probeExtension(
     timeoutMs = PROBE_TIMEOUT_MS,
-    requiredCapability?: "invoicePageFetch",
+    requiredCapability?: ExtensionCapability,
 ): Promise<ExtensionPresence> {
     if (typeof window === "undefined") return { ready: false };
 
@@ -123,6 +131,7 @@ export async function probeExtension(
             if (payload?.type !== READY_TYPE || typeof payload.extensionId !== "string" || !payload.extensionId) return;
             const presence = {
                 ready: true, extensionId: payload.extensionId, version: payload.version,
+                sharedTaxPortal: payload.sharedTaxPortal === true,
                 enterpriseQuery: payload.enterpriseQuery === true, taxKindsQuery: payload.taxKindsQuery === true,
                 certificateIssue: payload.certificateIssue === true,
                 invoicePageFetch: payload.invoicePageFetch === true,
@@ -139,6 +148,15 @@ export async function probeExtension(
         // 插件可能是在页面打开之后才装的，主动问一声能立刻拿到回应。
         window.postMessage({ source: BRIDGE_SOURCE, payload: { type: PING_TYPE } }, "*");
     });
+}
+
+/** 新版插件会按当前登录的官方税局站点执行企业报税流程。 */
+export async function requireSharedTaxPortal() {
+    const plugin = await probeExtension(undefined, "sharedTaxPortal");
+    if (!plugin.extensionId || !plugin.sharedTaxPortal) {
+        throw new Error("请安装或更新云财报税助手，重新加载扩展并刷新云财页面后重试。");
+    }
+    return { ...plugin, extensionId: plugin.extensionId };
 }
 
 /**

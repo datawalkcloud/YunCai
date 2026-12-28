@@ -1,4 +1,3 @@
-export const INVOICE_PORTAL_ORIGIN = 'https://dppt.zhejiang.chinatax.gov.cn:8443'
 export const INVOICE_QUERY_PATH = '/invoice-query/invoice-query'
 
 export interface InvoiceRow {
@@ -62,13 +61,16 @@ export function isInvoiceDate(value: unknown): value is string {
 }
 
 /** 把税局表格显示的票头字段转成云财导入行，并核对当前账套和开票期间。 */
-export function parseInvoiceTable(records: Record<string, string>[], total: number, scope: InvoiceScope): PageResult {
+export function parseInvoiceTable(
+  records: Record<string, string>[], total: number, scope: InvoiceScope,
+  identitySource: 'invoice' | 'verifiedPortal' = 'invoice',
+): PageResult {
   const rows: InvoiceRow[] = []
   for (const row of records) {
     const party = scope.direction === 1
       ? field(row, 'xsfnsrsbh', 'xfnsrsbh', 'xsfsh', '销售方纳税人识别号')
       : field(row, 'gmfnsrsbh', 'gfnsrsbh', 'gmfsh', '购买方纳税人识别号')
-    if (party.replace(/\s/g, '').toUpperCase() !== scope.taxpayerNumber) {
+    if ((party || identitySource === 'invoice') && party.replace(/\s/g, '').toUpperCase() !== scope.taxpayerNumber) {
       return { error: '税局票面的纳税人识别号与当前云财账套不一致或不完整，本次未导入。' }
     }
     const issueDate = field(row, 'kprq', '开票日期').slice(0, 10).replace(/\//g, '-')

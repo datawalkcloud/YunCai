@@ -37,6 +37,7 @@ export * from './ReportsApi';
 export * from './RolesApi';
 export * from './SalariesApi';
 export * from './SettlementApi';
+export * from './TaxBrowserSnapshotsApi';
 export * from './TaxExtensionApi';
 export * from './TaxLoginTicketApi';
 export * from './TaxPortalApi';

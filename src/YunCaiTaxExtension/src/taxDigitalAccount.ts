@@ -1,19 +1,22 @@
 import { openDeclarationMenu } from './actions/openDeclarationMenu'
-import { pausePortal, portalPath, ZHEJIANG_HOME, ZHEJIANG_ORIGIN, ZhejiangTemporaryTabs } from './zhejiangPortalTabs'
+import { queryEnterprisePage } from './actions/enterpriseQueryPage'
+import {
+  PORTAL_HOME_PATH, pausePortal, portalPath, queryTaxPortalTabs, taxPortalHome, TaxTemporaryTabs,
+} from './taxPortalTabs'
 
 export type DigitalBusiness = 'declarations' | 'payments' | 'certificates' | 'taxKinds'
+// declarations/payments 必须经菜单初始化，不在此登记可直开的业务路径，防止拼 URL 误判会话成功。
+const declarationQueryPath = '/szzh/zhcx/sbxx/sbxxcx'
 const businessPaths = {
-  declarations: '/szzh/zhcx/sbxx/sbxxcx',
-  payments: '/szzh/zhcx/jkxx/jkxxcx',
   certificates: '/szzh/zhcx/zmxxcx',
   taxKinds: '/szzh/zhcx/nsrxxcx',
 }
 
-export async function prepareTaxKindsFrame(tabId: number, frameId: string): Promise<boolean> {
+export async function prepareTaxKindsFrame(tabId: number, frameId: string, origin: string): Promise<boolean> {
   const [execution] = await chrome.scripting.executeScript({
     target: { tabId },
     func: selectTaxKindsTab,
-    args: [6_000, frameId],
+    args: [6_000, origin, { id: frameId, homePath: PORTAL_HOME_PATH }],
   }).catch(() => [])
   return execution?.result === true
 }
@@ -29,83 +32,123 @@ export async function removeTaxKindsFrame(tabId: number, frameId: string): Promi
 /** 在后台准备官网数字账户的正常会话，查询仍由已核对纳税人的首页发起。 */
 export async function prepareDigitalAccount(
   kind: DigitalBusiness,
-  temporary: ZhejiangTemporaryTabs,
+  temporary: TaxTemporaryTabs,
   deadline: number,
+  origin: string,
+  taxpayerNumber: string,
 ): Promise<number | undefined> {
-  const businessTab = await openBusinessPage(kind, temporary, deadline, kind === 'taxKinds')
-  if (businessTab !== undefined || kind !== 'declarations' || Date.now() >= deadline) return businessTab
+  if (kind === 'declarations' || kind === 'payments') {
+    return initializeBusinessSessionViaMenu(temporary, deadline, origin, taxpayerNumber)
+  }
+  return openBusinessPage(kind, temporary, deadline, origin, kind === 'taxKinds')
+}
 
-  const portal = await temporary.open(ZHEJIANG_HOME)
-  if (!await waitForPage(portal, (path) => path === '/loginb/', Math.min(deadline, Date.now() + 5_000))) return undefined
+/** declarations/payments 共用的数字账户入口：只经公开菜单正常点击一次，由税局自行完成登录初始化。 */
+async function initializeBusinessSessionViaMenu(
+  temporary: TaxTemporaryTabs,
+  deadline: number,
+  origin: string,
+  taxpayerNumber: string,
+): Promise<number | undefined> {
+  const portal = await temporary.open(taxPortalHome(origin))
+  const homeReadyBy = Math.min(deadline, Date.now() + 8_000)
+  if (!await waitForPage(portal, origin, (path) => path === PORTAL_HOME_PATH, homeReadyBy)) return undefined
+
+  let documentId: string | undefined
+  do {
+    const [identity] = await chrome.scripting.executeScript({
+      target: { tabId: portal },
+      func: queryEnterprisePage,
+      args: [taxpayerNumber, 'identity', '', '', 1, origin],
+    }).catch(() => [])
+    if (identity?.result?.ok && identity.documentId) {
+      documentId = identity.documentId
+      break
+    }
+    await pausePortal(200)
+  } while (Date.now() < homeReadyBy)
+  if (!documentId) return undefined
+
+  const menuTargets = new Set([portal])
   const rememberChild = (tab: chrome.tabs.Tab) => {
-    if (tab.id !== undefined && tab.openerTabId !== undefined && temporary.contains(tab.openerTabId)) {
+    if (tab.id !== undefined && tab.openerTabId === portal) {
       temporary.add(tab.id)
+      menuTargets.add(tab.id)
+    }
+  }
+  const rememberTarget = (detail: { sourceTabId: number; tabId: number }) => {
+    if (detail.sourceTabId === portal) {
+      temporary.add(detail.tabId)
+      menuTargets.add(detail.tabId)
     }
   }
   chrome.tabs.onCreated.addListener(rememberChild)
+  chrome.webNavigation.onCreatedNavigationTarget.addListener(rememberTarget)
   try {
-    const result = await chrome.scripting.executeScript({ target: { tabId: portal }, func: openDeclarationMenu })
+    const result = await chrome.scripting.executeScript({
+      target: { tabId: portal, documentIds: [documentId] },
+      func: openDeclarationMenu,
+      args: [origin],
+    })
       .then(([execution]) => execution?.result)
       .catch(() => 'opened' as const)
-    if (typeof result === 'object' && result.url) {
-      const target = new URL(result.url)
-      if (target.origin === ZHEJIANG_ORIGIN && target.pathname === businessPaths.declarations) {
-        const tabId = await temporary.open(target.href)
-        if (await waitForPage(tabId, (path) => path === target.pathname, Math.min(deadline, Date.now() + 6_000))) return tabId
+    if (result !== 'opened') return undefined
+    // 菜单点击可能令首页同页导航到业务页，也可能另开子标签；两条路径都只认这次菜单打开的页面。
+    const stopAt = Math.min(deadline, Date.now() + 12_000)
+    do {
+      const tabs = await queryTaxPortalTabs()
+      for (const tab of tabs) rememberChild(tab)
+      for (const id of menuTargets) {
+        const tab = await chrome.tabs.get(id).catch(() => undefined)
+        if (tab?.status === 'complete' && portalPath(tab, origin) === declarationQueryPath) return id
       }
-    }
-    if (result === 'opened') {
-      const stopAt = Math.min(deadline, Date.now() + 5_000)
-      do {
-        const tabs = await chrome.tabs.query({ url: 'https://etax.zhejiang.chinatax.gov.cn/*' })
-        for (const tab of tabs) rememberChild(tab)
-        const opened = tabs.find((tab) => tab.id !== undefined && temporary.contains(tab.id) &&
-            tab.status === 'complete' && portalPath(tab) === businessPaths.declarations)
-        if (opened) return opened.id
-        await pausePortal(300)
-      } while (Date.now() < stopAt)
-    }
+      await pausePortal(300)
+    } while (Date.now() < stopAt)
+    return undefined
   } finally {
     chrome.tabs.onCreated.removeListener(rememberChild)
+    chrome.webNavigation.onCreatedNavigationTarget.removeListener(rememberTarget)
   }
-
-  return undefined
 }
 
 async function openBusinessPage(
-  kind: keyof typeof businessPaths,
-  temporary: ZhejiangTemporaryTabs,
+  kind: 'certificates' | 'taxKinds',
+  temporary: TaxTemporaryTabs,
   deadline: number,
+  origin: string,
   activateTaxKinds = false,
 ): Promise<number | undefined> {
   const path = businessPaths[kind]
-  const url = new URL(path, ZHEJIANG_ORIGIN)
+  const url = new URL(path, origin)
   url.searchParams.set('ruuid', String(Date.now()))
   const tabId = await temporary.open(url.href)
-  if (!await waitForPage(tabId, (actual) => actual === path, Math.min(deadline, Date.now() + 8_000))) return undefined
+  if (!await waitForPage(tabId, origin, (actual) => actual === path, Math.min(deadline, Date.now() + 8_000))) return undefined
   if (activateTaxKinds) {
     const [execution] = await chrome.scripting.executeScript({
       target: { tabId },
       func: selectTaxKindsTab,
-      args: [Math.max(0, Math.min(6_000, deadline - Date.now()))],
+      args: [Math.max(0, Math.min(6_000, deadline - Date.now())), origin],
     })
     if (execution?.result !== true) return undefined
   }
   return tabId
 }
 
-/** 在已核对身份的首页内加载同源业务页，或在独立业务页激活已确认的只读页签。 */
-async function selectTaxKindsTab(waitMs: number, frameId?: string): Promise<boolean> {
-  const origin = 'https://etax.zhejiang.chinatax.gov.cn:8443'
+/** 在首页的同源帧或独立业务页激活只读页签。注入执行时只可读取入参和网页上下文。 */
+async function selectTaxKindsTab(
+  waitMs: number,
+  origin: string,
+  frameOptions?: { id: string; homePath: string },
+): Promise<boolean> {
   const path = '/szzh/zhcx/nsrxxcx'
-  if (location.origin !== origin || location.pathname !== (frameId ? '/loginb/' : path)) return false
+  if (location.origin !== origin || location.pathname !== (frameOptions?.homePath ?? path)) return false
 
   let frame: HTMLIFrameElement | undefined
   let frameLoaded = false
   let ready = false
-  if (frameId) {
+  if (frameOptions) {
     frame = document.createElement('iframe')
-    frame.id = frameId
+    frame.id = frameOptions.id
     frame.tabIndex = -1
     frame.setAttribute('aria-hidden', 'true')
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin')
@@ -128,11 +171,12 @@ async function selectTaxKindsTab(waitMs: number, frameId?: string): Promise<bool
     let clicked = false
     do {
       const page = frame ? frame.contentDocument : document
-      if (frame && !frameLoaded) {
+      if (!page?.defaultView || page.location.origin !== origin || page.location.pathname !== path) {
+        // 初始空白页可以继续等待。有效业务页的页签在其他资源加载完成前就可能可用。
+        if (!frame || frameLoaded) return false
         await new Promise<void>((resolve) => setTimeout(resolve, 250))
         continue
       }
-      if (!page?.defaultView || page.location.origin !== origin || page.location.pathname !== path) return false
 
       const label = '税费种认定信息'
       const visible = (element: HTMLElement) => element.getClientRects().length > 0 &&
@@ -163,12 +207,13 @@ async function selectTaxKindsTab(waitMs: number, frameId?: string): Promise<bool
 
 async function waitForPage(
   tabId: number,
+  origin: string,
   pathMatches: (path: string) => boolean,
   deadline: number,
 ): Promise<boolean> {
   do {
     const tab = await chrome.tabs.get(tabId)
-    if (tab.status === 'complete' && pathMatches(portalPath(tab))) return true
+    if (tab.status === 'complete' && pathMatches(portalPath(tab, origin))) return true
     await pausePortal(300)
   } while (Date.now() < deadline)
   return false

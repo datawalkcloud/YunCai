@@ -1,10 +1,16 @@
-import { useRef, useState } from "react";
+import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
+import { useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Card, DatePicker, Modal, Table } from "antd";
 import type { TableColumnsType } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useAuth } from "@/auth/AuthContext";
 import { useStepUp } from "@/lib/step-up";
 import { authorizeBrowserTaxQuery } from "@/lib/tax-browser-queries";
+import {
+    readTaxSnapshots, syncTaxSnapshots, taxSnapshotSummary, taxSnapshotWindow, taxSnapshotYears,
+    type BrowserTaxAccount, type BrowserTaxSnapshot,
+} from "@/lib/tax-browser-snapshots";
+import { TaxSyncStatus } from "./TaxSyncStatus";
 import { apiErrorMessage } from "@/lib/api-client";
 import {
     authorizeCertificateIssue,
@@ -14,23 +20,64 @@ import {
     type CertificateIssueReceipt,
     type CertificateVoucher,
 } from "@/lib/certificate-issue";
+import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
 
 type DateRange = [Dayjs, Dayjs];
-interface LoadedList { from: string; to: string; rows: CertificateVoucher[] }
+function isCertificateVoucher(value: unknown): value is CertificateVoucher {
+    if (!value || typeof value !== "object") return false;
+    const row = value as Partial<Record<keyof CertificateVoucher, unknown>>;
+    return [row.voucherNo, row.periodStart, row.periodEnd, row.paidOn, row.amountText].every((field) => typeof field === "string");
+}
 interface PendingPreview { id: string; extensionId: string; voucher: CertificateVoucher }
 type FinishedIssue = PendingPreview & { receipt: CertificateIssueReceipt };
 
-export function ZhejiangCertificateIssue({ accountSetId, taxpayerNumber }: { accountSetId: string; taxpayerNumber: string }) {
+export function TaxCertificateIssue({ accountSetId, taxpayerNumber, account }: { accountSetId: string; taxpayerNumber: string; account: BrowserTaxAccount }) {
     const { token } = useAuth();
     const { run: withStepUp } = useStepUp();
     const { message } = App.useApp();
+    /** 同步 / 预览依赖浏览器插件；未连接时先弹安装引导。开具本身走既有 step-up 流程，不被检测自动触发。 */
+    const gate = useTaxAssistantGate({ requiredCapability: "certificateIssue" });
     const [range, setRange] = useState<DateRange>(() => [dayjs().startOf("year"), dayjs().startOf("day")]);
-    const [list, setList] = useState<LoadedList | null>(null);
+    const [snapshots, setSnapshots] = useState<BrowserTaxSnapshot<CertificateVoucher>[]>([]);
+    const [loadingSaved, setLoadingSaved] = useState(true);
+    const [issuedVoucher, setIssuedVoucher] = useState<CertificateVoucher | null>(null);
     const [preview, setPreview] = useState<PendingPreview | null>(null);
     const [receipt, setReceipt] = useState<FinishedIssue | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const operation = useRef(false);
+
+    const from = range[0].format("YYYY-MM-DD");
+    const to = range[1].format("YYYY-MM-DD");
+    const scopes = taxSnapshotYears(from, to);
+    const filtered = snapshots.flatMap((snapshot) => snapshot.rows)
+        .filter((row) => row.paidOn >= from && row.paidOn <= to && row.voucherNo !== issuedVoucher?.voucherNo);
+    const summary = taxSnapshotSummary(scopes, snapshots);
+
+    const activeTab = useKeepAliveActive();
+    useEffect(() => {
+        if (!activeTab) return;
+        let active = true;
+        const years = taxSnapshotYears(from, to);
+        setError(null);
+        setLoadingSaved(true);
+        if (!years.length) {
+            setSnapshots([]);
+            setLoadingSaved(false);
+            return;
+        }
+        void readTaxSnapshots(accountSetId, token, "certificateVouchers", years, isCertificateVoucher).then((data) => {
+            if (active) setSnapshots(data);
+        }).catch((err: Error) => {
+            if (active) {
+                setSnapshots([]);
+                setError(err.message);
+            }
+        }).finally(() => {
+            if (active) setLoadingSaved(false);
+        });
+        return () => { active = false; };
+    }, [activeTab, accountSetId, token, from, to]);
 
     async function run(action: () => Promise<void>) {
         if (operation.current) return;
@@ -47,23 +94,38 @@ export function ZhejiangCertificateIssue({ accountSetId, taxpayerNumber }: { acc
         }
     }
 
-    async function load() {
-        setList(null);
-        await authorizeBrowserTaxQuery(accountSetId, token);
-        const extensionId = await certificateIssuePlugin();
-        const from = range[0].format("YYYY-MM-DD");
-        const to = range[1].format("YYYY-MM-DD");
-        const response = await requestCertificateIssue(extensionId, { action: "list", taxpayerNumber, from, to });
-        if (!Array.isArray(response.rows)) throw new Error("无法识别税局的可开具凭证明细。");
-        setList({ from, to, rows: response.rows });
+    /** 同步 / 预览前先确保插件已连接；未连接时弹安装引导，不进入插件调用。 */
+    const handleSync = async () => {
+        if (!await gate.ensureConnected()) return;
+        await run(sync);
+    };
+    const handlePreview = async (voucher: CertificateVoucher) => {
+        if (!await gate.ensureConnected()) return;
+        await run(() => showPreview(voucher));
+    };
+
+    async function sync() {
+        if (!scopes.length) throw new Error("同步日期区间不能超过三个自然年。");
+        const data = await syncTaxSnapshots(accountSetId, token, account, "certificateVouchers", scopes, isCertificateVoucher, async (taxpayer) => {
+            const extensionId = await certificateIssuePlugin();
+            const result: { rows: CertificateVoucher[] }[] = [];
+            for (const scope of scopes) {
+                const window = taxSnapshotWindow(scope);
+                if (window.from > window.to) throw new Error("同步日期不能晚于今天。");
+                const response = await requestCertificateIssue(extensionId, { action: "list", taxpayerNumber: taxpayer, ...window });
+                if (!Array.isArray(response.rows)) throw new Error("无法识别税局的可开具凭证明细。");
+                result.push({ rows: response.rows });
+            }
+            return result;
+        });
+        setSnapshots(data);
     }
 
     async function showPreview(voucher: CertificateVoucher) {
-        if (!list) return;
         await authorizeBrowserTaxQuery(accountSetId, token);
         const extensionId = await certificateIssuePlugin();
         const result = await requestCertificateIssue(extensionId, {
-            action: "preview", taxpayerNumber, from: list.from, to: list.to, voucher,
+            action: "preview", taxpayerNumber, ...taxSnapshotWindow(voucher.paidOn.slice(0, 4)), voucher,
         });
         if (!result.previewId || !result.voucher) throw new Error("税局未返回有效的证明预览。");
         setReceipt(null);
@@ -79,7 +141,7 @@ export function ZhejiangCertificateIssue({ accountSetId, taxpayerNumber }: { acc
         const response = await requestCertificateIssue(preview.extensionId, { action: "issue", previewId: preview.id, grant });
         if (!response.receipt) throw new CertificateIssueUnknown("未收到可核对的开具结果，请先查看税局开具记录。");
         setReceipt({ ...preview, receipt: response.receipt });
-        setList(null);
+        setIssuedVoucher(preview.voucher);
     }
 
     function cancel() {
@@ -96,7 +158,7 @@ export function ZhejiangCertificateIssue({ accountSetId, taxpayerNumber }: { acc
         { title: "入（退）库日期", dataIndex: "paidOn" },
         { title: "实缴（退）金额", dataIndex: "amountText", align: "right" },
         { title: "操作", width: 100, render: (_, row) => (
-            <Button type="link" disabled={busy} onClick={() => void run(() => showPreview(row))}>预览</Button>
+            <Button type="link" disabled={busy} onClick={() => void handlePreview(row)}>预览</Button>
         ) },
     ];
 
@@ -110,12 +172,13 @@ export function ZhejiangCertificateIssue({ accountSetId, taxpayerNumber }: { acc
                 onChange={(value) => {
                     if (value?.[0] && value[1]) {
                         setRange([value[0], value[1]]);
-                        setList(null);
+                        setSnapshots([]);
                     }
                 }}
             />
-            <Button type="primary" loading={busy} onClick={() => void run(load)}>查询可开具凭证</Button>
+            <Button type="primary" loading={busy || loadingSaved} onClick={() => void handleSync()}>同步可开具凭证</Button>
         </div>
+        <TaxSyncStatus savedAt={summary.fetchedAt} message={!scopes.length ? "请选择三年以内的区间。" : loadingSaved ? null : summary.message} />
         {error && <Alert className="mb-4" type="error" showIcon title={error} />}
         {receipt && (
             <Alert
@@ -132,10 +195,11 @@ export function ZhejiangCertificateIssue({ accountSetId, taxpayerNumber }: { acc
         )}
         <Table<CertificateVoucher>
             columns={columns}
-            dataSource={list?.rows ?? []}
+            dataSource={filtered}
+            loading={loadingSaved}
             rowKey={(row) => `${row.voucherNo}|${row.periodStart}|${row.periodEnd}|${row.paidOn}`}
             pagination={false}
-            locale={{ emptyText: list ? "所选日期内暂无可开具凭证" : "请选择缴退款日期并查询" }}
+            locale={{ emptyText: "所选日期内暂无已保存的可开具凭证" }}
         />
         {preview && (
             <Modal
@@ -150,7 +214,7 @@ export function ZhejiangCertificateIssue({ accountSetId, taxpayerNumber }: { acc
                 onCancel={cancel}
                 onOk={() => void run(issue)}
             >
-                <p>请先核对 Chrome 中的税局 PDF 预览。确认后，插件将向浙江电子税务局提交开具。</p>
+                <p>请先核对 Chrome 中的税局 PDF 预览。确认后，插件将向电子税务局提交开具。</p>
                 <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
                     <dt>原凭证号</dt><dd>{preview.voucher.voucherNo}</dd>
                     <dt>税款所属期</dt><dd>{preview.voucher.periodStart} 至 {preview.voucher.periodEnd}</dd>
@@ -160,5 +224,6 @@ export function ZhejiangCertificateIssue({ accountSetId, taxpayerNumber }: { acc
                 {error && <Alert className="mt-4" type="error" showIcon title={error} />}
             </Modal>
         )}
+            {gate.installModal}
     </Card>;
 }

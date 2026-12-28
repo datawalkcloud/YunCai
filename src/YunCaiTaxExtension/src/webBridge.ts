@@ -46,6 +46,7 @@ function announce(): void {
         taxKindsQuery: true,
         certificateIssue: true,
         invoicePageFetch: true,
+        sharedTaxPortal: true,
       },
     },
     '*',

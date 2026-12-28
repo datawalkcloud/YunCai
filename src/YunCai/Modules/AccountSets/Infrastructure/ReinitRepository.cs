@@ -24,6 +24,7 @@ namespace YunCai.Modules.AccountSets.Infrastructure
             wiped["日记账"] = await _context.Journals.Where(j => j.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["转账"] = await _context.Transfers.Where(t => t.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["票据"] = await _context.Bills.Where(b => b.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
+            wiped["税务同步记录"] = await _context.TaxBrowserSnapshots.Where(s => s.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["发票"] = await _context.Invoices.Where(i => i.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["工资单"] = await _context.SalaryBills.Where(b => b.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             wiped["员工"] = await _context.Employees.Where(e => e.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
@@ -90,6 +91,7 @@ namespace YunCai.Modules.AccountSets.Infrastructure
             await _context.Journals.Where(j => j.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.Transfers.Where(t => t.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.Bills.Where(b => b.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
+            await _context.TaxBrowserSnapshots.Where(s => s.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.Invoices.Where(i => i.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.ExpenseBills.Where(b => b.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);
             await _context.SalaryBills.Where(b => b.AccountSetId == accountSetId).ExecuteDeleteAsync(cancellationToken);

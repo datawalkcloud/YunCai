@@ -16349,6 +16349,41 @@ namespace YunCai.Migrations
                     b.ToTable("settlements", (string)null);
                 });
 
+            modelBuilder.Entity("YunCai.Modules.Tax.Domain.TaxBrowserSnapshot", b =>
+                {
+                    b.Property<Guid>("AccountSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_set_id");
+
+                    b.Property<string>("TaxpayerNumber")
+                        .HasMaxLength(18)
+                        .HasColumnType("character varying(18)")
+                        .HasColumnName("taxpayer_number");
+
+                    b.Property<string>("Dataset")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("dataset");
+
+                    b.Property<string>("Scope")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("scope");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("payload");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("saved_at");
+
+                    b.HasKey("AccountSetId", "TaxpayerNumber", "Dataset", "Scope");
+
+                    b.ToTable("tax_browser_snapshots", (string)null);
+                });
+
             modelBuilder.Entity("YunCai.Modules.Tax.Domain.TaxExtensionTask", b =>
                 {
                     b.Property<Guid>("Id")
@@ -17399,6 +17434,15 @@ namespace YunCai.Migrations
                         .WithMany()
                         .HasForeignKey("AccountSetId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YunCai.Modules.Tax.Domain.TaxBrowserSnapshot", b =>
+                {
+                    b.HasOne("YunCai.Modules.AccountSets.Domain.AccountSet", null)
+                        .WithMany()
+                        .HasForeignKey("AccountSetId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

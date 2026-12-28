@@ -30,6 +30,8 @@ import { AccountSetSwitcher, WorkspaceTopBar } from "./WorkspaceHeader";
 import { VersionFooter } from "./VersionFooter";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { AnnouncementLoginModal } from "./AnnouncementLoginModal";
+import { TaxAssistantBanner } from "@/components/tax/TaxAssistantBanner";
+import { TaxAssistantStatus } from "@/components/tax/TaxAssistantStatus";
 import { setPath } from "@/accountSets/url-id";
 
 /* ------------------------------------------------------------------ */
@@ -122,6 +124,7 @@ function WorkspaceShell() {
                     >
                         <PageHeaderOwnershipContext value={{ setOwned: setPageHeaderOwned }}>
                             {!pageHeaderOwned && <PageHeading />}
+                            {path.includes("/tax/") && !path.includes("/tax/assistant") && <TaxAssistantBanner />}
                             <KeepAliveOutlet />
                         </PageHeaderOwnershipContext>
                     </main>
@@ -143,15 +146,23 @@ function PageHeading() {
     const tabKey = tabKeyOf(location.pathname, accountSetId);
     if (!tabKey) return null;
     const title = resolveRouteTitle(tabKey);
+    // 智能报税各页：标题带右侧保留报税助手的常驻状态入口（已连接也一直可见）。
+    // 下载页本身已有完整状态区，不重复放。
+    const showTaxAssistant = tabKey.startsWith("tax/") && tabKey !== "tax/assistant";
     return (
         // 与控制台口径一致：标题落在一条通栏白带上（页内页签的页面用 PageHeader 出带页签的版本）。
         // 尺寸与带页签版本共用 page-title-band：标题行 32px、上 10px、下 12px。
         // 不再画下边框：白带落在灰色内容底上，颜色差本身就是分界，避免与顶栏/页签条叠成重复横线。
         <div className="page-title-band -mx-4 -mt-4 mb-4 bg-(--pk-surface) pt-2.5 pb-3 md:-mx-5 md:-mt-5">
-            <div className="flex h-8 items-center px-5">
+            <div className="flex h-8 items-center gap-3 px-5">
                 <h1 className="truncate text-[16px] leading-6 font-semibold tracking-tight text-(--pk-text)">
                     {title}
                 </h1>
+                {showTaxAssistant && (
+                    <div className="ml-auto shrink-0">
+                        <TaxAssistantStatus />
+                    </div>
+                )}
             </div>
         </div>
     );

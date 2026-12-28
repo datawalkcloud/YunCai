@@ -1,9 +1,5 @@
-/**
- * 智能报税 · 税费缴纳（缴款信息查询）。
- *
- * 表格字段与税局「缴款信息查询」一致。数据由服务器上的税局会话按缴款日期区间
- * 直连数字账户接口取回，登录态过期时弹窗补一次短信验证码，成功后自动重取。
- */
+import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
+import { TaxSyncStatus } from "./TaxSyncStatus";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, App, Button, DatePicker, InputNumber, Select, Table } from "antd";
@@ -12,7 +8,6 @@ import {
     ChevronDownIcon,
     InfoCircleIcon,
     ChevronLeftIcon,
-    LoginIcon,
     RefreshIcon,
     ChevronRightIcon,
     ChevronLeftDoubleIcon,
@@ -25,8 +20,8 @@ import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import type { TaxPaymentRow } from "@/lib/tax-portal";
 import { queryTaxPayments } from "@/lib/tax-browser-queries";
+import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
 
-import { TaxLoginPrompt } from "./TaxLoginPrompt";
 import { setPath } from "@/accountSets/url-id";
 
 type PaymentRow = TaxPaymentRow;
@@ -41,6 +36,8 @@ export function TaxPaymentPage() {
     const queryAccount = useCurrentAccountSet();
     const navigate = useNavigate();
     const { message } = App.useApp();
+    /** 同步缴款信息依赖浏览器插件实时取数：未连接时先弹安装引导。 */
+    const gate = useTaxAssistantGate({ requiredCapability: "enterpriseQuery" });
     const { token } = useAuth();
 
     const [range, setRange] = useState<[Dayjs, Dayjs]>(() => [dayjs().startOf("year"), dayjs().startOf("day")]);
@@ -48,15 +45,14 @@ export function TaxPaymentPage() {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const [loading, setLoading] = useState(false);
-    const [needLogin, setNeedLogin] = useState(false);
-    const [loginOpen, setLoginOpen] = useState(false);
     const [hint, setHint] = useState<string | null>(null);
 
     /** 改区间会连着发几次请求，只认最后发起的那一次。 */
+    const [syncedAt, setSyncedAt] = useState<string>();
     const requestId = useRef(0);
 
     const load = useCallback(
-        async (target: [Dayjs, Dayjs], opts: { promptLogin?: boolean } = {}) => {
+        async (target: [Dayjs, Dayjs], sync = false) => {
             if (!accountSetId) return;
             const id = ++requestId.current;
             setLoading(true);
@@ -67,25 +63,18 @@ export function TaxPaymentPage() {
                     target[0].format("YYYY-MM-DD"),
                     target[1].format("YYYY-MM-DD"),
                     queryAccount,
+                    sync,
                 );
                 if (id !== requestId.current) return;
 
-                if (result.needLogin) {
-                    setRows([]);
-                    setNeedLogin(true);
-                    setHint(result.message ?? "税局登录状态已过期，请重新登录电子税务局。");
-                    if (opts.promptLogin) setLoginOpen(true);
-                    return;
-                }
-
                 const list = result.rows ?? [];
                 setRows(list);
-                setNeedLogin(false);
+                setSyncedAt(result.fetchedAt);
                 setHint(list.length === 0 ? result.message ?? "所选缴款日期区间没有缴款记录。" : result.message ?? null);
                 setPage(1);
             } catch (err) {
                 if (id !== requestId.current) return;
-                setRows([]);
+                if (!sync) setRows([]);
                 setHint(err instanceof Error && err.message ? err.message : "读取税局缴款信息失败，请稍后重试。");
             } finally {
                 if (id === requestId.current) setLoading(false);
@@ -94,16 +83,20 @@ export function TaxPaymentPage() {
         [accountSetId, queryAccount, token],
     );
 
+    const activeTab = useKeepAliveActive();
     useEffect(() => {
+        if (!activeTab) return;
         void load(range);
-    }, [load, range]);
+    }, [activeTab, load, range]);
 
     const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
     const from = rows.length === 0 ? 0 : (page - 1) * pageSize + 1;
     const to = Math.min(page * pageSize, rows.length);
 
     async function refreshPayments() {
-        await load(range, { promptLogin: true });
+        // 同步是插件实时动作：未连接时弹安装引导，不触发取数。
+        if (!await gate.ensureConnected()) return;
+        await load(range, true);
         setPage(1);
     }
 
@@ -202,16 +195,11 @@ export function TaxPaymentPage() {
                 </span>
                 <span className="flex items-center gap-1.5 text-[12.5px] text-(--muted-foreground)">
                     <InfoCircleIcon className="text-(--warn-icon)" />
-                    温馨提示：如无数据，请点击【更新缴款信息】按钮进行更新
+                    温馨提示：如无数据，请点击【同步缴款信息】按钮进行更新
                 </span>
                 <div className="ml-auto flex items-center gap-2">
-                    {needLogin && (
-                        <Button icon={<LoginIcon />} onClick={() => setLoginOpen(true)}>
-                            登录电子税务局
-                        </Button>
-                    )}
                     <Button loading={loading} onClick={() => void refreshPayments()}>
-                        更新缴款信息
+                        同步缴款信息
                     </Button>
                     <Button type="primary" onClick={exportCsv}>
                         导出列表
@@ -219,6 +207,7 @@ export function TaxPaymentPage() {
                 </div>
             </div>
 
+            <TaxSyncStatus savedAt={syncedAt} message={rows.length ? hint : undefined} />
             <div>
                 <Table<PaymentRow>
                     columns={columns}
@@ -312,19 +301,9 @@ export function TaxPaymentPage() {
             </div>
             <p className="pb-5 text-[12.5px] leading-5 text-(--muted-foreground)">
                 缴款记录取自电子税务局「缴款信息查询」，按缴款日期区间过滤。
-                {needLogin ? "税局登录态已过期，登录后点击「更新缴款信息」重新取数。" : ""}
             </p>
 
-            <TaxLoginPrompt
-                open={loginOpen}
-                accountSetId={accountSetId}
-                reason={hint ?? undefined}
-                onClose={() => setLoginOpen(false)}
-                onSuccess={() => {
-                    setLoginOpen(false);
-                    void load(range);
-                }}
-            />
+            {gate.installModal}
         </Card>
     );
 }

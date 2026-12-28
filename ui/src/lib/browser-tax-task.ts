@@ -1,7 +1,7 @@
 import { TaxPortalApi } from "@/apis-gen";
 import { apiConfig } from "./api-client";
 
-type BrowserTaxOperation = "todos" | "declarations" | "payments" | "certificates" | "taxKinds" | "invoices";
+type BrowserTaxOperation = "todos" | "declarations" | "payments" | "certificates" | "taxKinds" | "invoices" | "corrections" | "certificateVouchers";
 
 /** 任务中心仅记录操作类型与结果，实际税局明细留在对应的查询页面。 */
 export async function trackBrowserTaxQuery<T>(
