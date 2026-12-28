@@ -25,6 +25,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.1",
+        date: "2026-12",
+        highlights: [
+            "资产卡片支持登记购置信息、费用分摊与附件。",
+            "账簿新增现金与银行存款日记账，出纳流水改名区分口径。",
+            "账套与单位名称拦截非法字符。",
+        ],
+    },
+    {
         version: "1.9.0",
         date: "2026-12",
         highlights: [
