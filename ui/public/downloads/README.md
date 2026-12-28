@@ -1,0 +1,24 @@
+# 站内下载文件（ui/public/downloads）
+
+这里放需要由站点直接对外分发的大文件；前端构建时由 Vite 原样拷进 `dist/downloads/`，nginx 作为静态资源托管。
+
+## 当前文件
+
+| 文件 | 用途 | 来源 |
+| --- | --- | --- |
+| `yuncai-tax-extension.zip` | 云财报税助手（浏览器扩展）离线安装包，前端页面按 `/downloads/yuncai-tax-extension.zip` 固定路径引用 | Edge 生产包，由 `src/YunCaiTaxExtension` 本地打包后提交入仓库 |
+
+## 为什么是「本地打包后上传仓库」
+
+- 插件源码不对外公开，仓库也不在 CI 里重新构建插件；离线包是在开发机本地执行打包后，把产物 zip 直接提交到本目录随站点发布。
+- 插件**未做防破解 / 混淆加固**：解压后即可查看编译后的脚本逻辑，分发包不能当作保密手段。包内不要放任何密钥、凭据或开发环境配置（打包脚本自检会拦截 localhost / 源码目录 / sourcemap）。
+
+## 更新方式
+
+```bash
+cd src/YunCaiTaxExtension
+npm run package -- --store=edge
+```
+
+打包自检通过后，`scripts/package.mjs` 会自动把新包覆盖复制成本目录的 `yuncai-tax-extension.zip`。
+页面里的下载地址只在 `ui/src/lib/tax-extension-download.ts` 的 `OFFLINE_PACKAGE_URL` 一处维护，文件名保持不变。

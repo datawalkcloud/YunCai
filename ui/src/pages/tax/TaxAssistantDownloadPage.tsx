@@ -10,6 +10,8 @@ import { App, Button, Card } from "antd";
 import { useTaxAssistant } from "@/hooks/useTaxAssistant";
 import {
     EXTENSION_NAME,
+    OFFLINE_PACKAGE_FILENAME,
+    OFFLINE_PACKAGE_URL,
     primaryChannel,
     resolveChannels,
     type TaxExtensionChannel,
@@ -102,8 +104,15 @@ export function TaxAssistantDownloadPage() {
                     </div>
                 ) : (
                     <p className="mb-0 text-[13px] text-(--pk-text-2)">
-                        商店渠道与离线安装包尚未正式发布，暂不提供下载按钮。发布后将在此处自动出现。
-                        在此之前请使用下方<strong>离线安装教程</strong>（需向客服索取安装包）。
+                        商店渠道尚未正式开放，上架后此处会自动出现。在此之前可直接
+                        <a
+                            className="mx-1 font-medium text-(--pk-brand-text) hover:underline"
+                            href={OFFLINE_PACKAGE_URL}
+                            download={OFFLINE_PACKAGE_FILENAME}
+                        >
+                            下载离线安装包（ZIP）
+                        </a>
+                        并按下方<strong>离线安装教程</strong>解压加载。
                     </p>
                 )}
             </Card>
@@ -113,6 +122,13 @@ export function TaxAssistantDownloadPage() {
             </Card>
 
             <Card title="权限与隐私说明">
+                <div className="mb-3 rounded-md bg-(--pk-gray-bg) px-3 py-2">
+                    <div className="text-[13px] font-medium text-(--pk-text)">为什么不用云端 RPA？</div>
+                    <div className="mt-0.5 text-[12.5px] leading-5 text-(--pk-text-2)">
+                        云端 RPA 需要在服务器上代你登录电子税务局，等于把你的税局账号和密码交给云端代管，一旦服务器被攻击或管理不当，登录信息就有泄露风险。
+                        {EXTENSION_NAME}在你的浏览器里运行，登录始终由你本人完成：插件不接触、不收集、不保存你的账号和密码，因此从源头上杜绝了登录信息泄露的风险。
+                    </div>
+                </div>
                 <ul className="m-0 list-disc space-y-1 pl-5 text-[13px] leading-6 text-(--pk-text)">
                     <li>只在你已打开并登录的电子税务局页面内读取申报数据，不做后台抓取。</li>
                     <li>登录凭证仅用于换取一次性票据，用完即弃，不写入浏览器存储。</li>

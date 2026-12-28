@@ -138,6 +138,13 @@ export function TaxAssistantInstallModal({ open, onClose, assistant }: Props) {
                         label: "插件权限与隐私说明",
                         children: (
                             <div className="text-[13px] leading-6 text-(--pk-text)">
+                                <div className="mb-2 rounded-md bg-(--pk-gray-bg) px-3 py-2">
+                                    <div className="text-[13px] font-medium text-(--pk-text)">为什么不用云端 RPA？</div>
+                                    <div className="mt-0.5 text-[12.5px] leading-5 text-(--pk-text-2)">
+                                        云端 RPA 需要在服务器上代你登录电子税务局，等于把你的税局账号和密码交给云端代管，一旦服务器被攻击或管理不当，登录信息就有泄露风险。
+                                        {EXTENSION_NAME}在你的浏览器里运行，登录始终由你本人完成：插件不接触、不收集、不保存你的账号和密码，因此从源头上杜绝了登录信息泄露的风险。
+                                    </div>
+                                </div>
                                 <ul className="m-0 list-disc space-y-1 pl-5">
                                     <li>只在你已打开并登录的电子税务局页面内读取申报数据，不做后台抓取。</li>
                                     <li>登录凭证仅用于换取一次性票据，用完即弃，不写入浏览器存储。</li>

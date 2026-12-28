@@ -4,13 +4,16 @@
  * 这里是全站唯一维护扩展下载地址的地方：安装提示栏、安装弹窗、下载页都从这里取渠道，
  * 不在各个页面各写各的链接。
  *
- * 【当前状态：商店尚未正式上架，链接未核实——务必如实处理，不要凭空拼 URL】
+ * 【当前状态：商店尚未正式上架——务必如实处理，不要凭空拼 URL】
  * 扩展仓库 scripts/stores.mjs 里 Chrome 可见性为 Unlisted、Edge 为 Hidden，
- * 且 Edge 认证说明仍带「<<待填>>」占位，说明两个商店都还没走完发布流程；
- * 站点里也未托管离线安装包。因此下面所有渠道的 url 先留空、enabled 置 false，
- * 界面对未开放渠道一律隐藏（见 resolveChannels）。
+ * 且 Edge 认证说明仍带「<<待填>>」占位，说明两个商店都还没走完发布流程。
+ * 因此下面的商店渠道 url 仍留空、enabled 置 false，界面对未开放渠道一律隐藏（见 resolveChannels）。
  *
- * 上架后要做的：把真实商店链接 / 离线包地址填进对应渠道、把 enabled 改 true 即可，
+ * 离线安装包（ZIP）不依赖商店，已由 SPA 静态资源托管在 ui/public/downloads/，
+ * 构建时随 public 原样拷进 dist/downloads/；打包脚本 package.mjs 出 Edge 包时会自动同步这份文件。
+ * 界面上它不走渠道表，而是由离线教程第 1 步的下载按钮直接引用 OFFLINE_PACKAGE_URL。
+ *
+ * 商店上架后要做的：把真实商店链接填进对应渠道、把 enabled 改 true 即可，
  * 不需要改任何组件代码。填之前请确认链接是官方发布渠道、不含开发环境配置。
  */
 
@@ -61,7 +64,7 @@ export function isExtensionOutdated(version?: string): boolean {
 
 /** 一种安装渠道。 */
 export interface TaxExtensionChannel {
-    id: "edge-store" | "chrome-store" | "offline-zip" | "enterprise";
+    id: "edge-store" | "chrome-store" | "enterprise";
     /** 面向用户的渠道名。 */
     label: string;
     /** 一句话说明适用场景 / 优点。 */
@@ -76,7 +79,8 @@ export interface TaxExtensionChannel {
 }
 
 /**
- * 渠道总表。上架 / 部署后逐个把 url 与 enabled 填上即可，组件层无需改动。
+ * 渠道总表（只列需要跳转商店 / 统一分发的渠道；离线安装包见下方 OFFLINE_PACKAGE_URL）。
+ * 上架 / 部署后逐个把 url 与 enabled 填上即可，组件层无需改动。
  * 目前均未开放，界面上只保留始终可用的「离线安装教程」入口（见 TaxAssistantInstallGuide）。
  */
 export const TAX_EXTENSION_CHANNELS: TaxExtensionChannel[] = [
@@ -95,13 +99,6 @@ export const TAX_EXTENSION_CHANNELS: TaxExtensionChannel[] = [
         enabled: false,
     },
     {
-        id: "offline-zip",
-        label: "官方离线安装包（ZIP）",
-        blurb: "无法访问商店时的备用方案，需按教程手动加载。",
-        url: "",
-        enabled: false,
-    },
-    {
         id: "enterprise",
         label: "企业统一部署",
         blurb: "内网或受管理办公电脑，由管理员统一分发（后续支持）。",
@@ -109,6 +106,16 @@ export const TAX_EXTENSION_CHANNELS: TaxExtensionChannel[] = [
         enabled: false,
     },
 ];
+
+/**
+ * 离线安装包（ZIP）下载地址：由 SPA 静态资源托管，构建时从 ui/public/downloads 原样拷贝。
+ * 文件是 Edge 生产包（与 Chrome 包功能一致，仅商店文案字段不同，解压加载对两个浏览器都通用）。
+ * 发新版插件后跑 `npm run package -- --store=edge` 会自动把新包同步到该路径，无需手改。
+ */
+export const OFFLINE_PACKAGE_URL = "/downloads/yuncai-tax-extension.zip";
+
+/** 下载保存到本机时使用的文件名；服务器上仍用 ASCII 名以免 URL 编码问题。 */
+export const OFFLINE_PACKAGE_FILENAME = "云财报税助手-离线安装包.zip";
 
 /** 浏览器扩展的官方加载项入口地址（这些是浏览器内置页，可直接给出）。 */
 export const BROWSER_EXTENSIONS_PAGE: Record<Exclude<BrowserKind, "other">, string> = {

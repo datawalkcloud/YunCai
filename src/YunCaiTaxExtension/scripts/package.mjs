@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { getEnv } from './envs.mjs'
@@ -203,6 +203,15 @@ for (const store of targets) {
     failed = true
   } else {
     console.log(`\n✓ 提交前自检全部通过，可上传 ${store.label}。`)
+    // Edge 生产包同时作为站内「离线安装包」对外托管（ui/public/downloads，构建时拷进 dist/downloads）。
+    // 站点界面只认固定文件名 yuncai-tax-extension.zip，跟着版本号走的是 release/ 里的上传包。
+    if (store.id === 'edge') {
+      const hostedDir = resolve(root, '../../ui/public/downloads')
+      const hostedPath = resolve(hostedDir, 'yuncai-tax-extension.zip')
+      await mkdir(hostedDir, { recursive: true })
+      await copyFile(zipPath, hostedPath)
+      console.log(`  已同步站内离线安装包：${hostedPath}`)
+    }
   }
 }
 

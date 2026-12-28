@@ -1,12 +1,19 @@
 /**
  * 报税助手「离线安装」分步图文教程。
  *
- * 面向不熟悉浏览器扩展的财务人员：每一步是「示意图 + 人话说明」，扩展管理页地址给「复制」按钮，
+ * 面向不熟悉浏览器扩展的财务人员：每一步是「示意图 + 人话说明」，扩展管理页地址给「复制地址」与
+ * 「打开扩展管理页」按钮（按当前浏览器给 edge://extensions/ 或 chrome://extensions/），
  * 强调不要删除解压目录、受企业策略限制时找管理员。商店渠道尚未开放时，这是唯一可用的安装路径。
  */
 import { useState, type ReactNode } from "react";
 import { App, Button } from "antd";
-import { BROWSER_EXTENSIONS_PAGE, copyText, type BrowserKind } from "@/lib/tax-extension-download";
+import {
+    BROWSER_EXTENSIONS_PAGE,
+    OFFLINE_PACKAGE_FILENAME,
+    OFFLINE_PACKAGE_URL,
+    copyText,
+    type BrowserKind,
+} from "@/lib/tax-extension-download";
 import { GuideStep1, GuideStep2, GuideStep3, GuideStep4, GuideStep5 } from "./TaxAssistantGuideIllustration";
 
 /** 单步：左侧示意图 + 右侧「编号 + 小标题 + 说明」。窄屏时上下堆叠。 */
@@ -43,11 +50,54 @@ export function TaxAssistantInstallGuide({ browser }: { browser: BrowserKind }) 
         }
     };
 
+    /**
+     * 尝试直接打开扩展管理页（Edge 为 edge://extensions/，Chrome 为 chrome://extensions/）。
+     * 浏览器安全策略通常禁止普通网页跳转特权页，window.open 会被拦或只开空白页，
+     * 所以无论结果如何都顺手复制地址兜底，被拦时用户直接粘贴到地址栏回车即可。
+     */
+    const handleOpenPage = async () => {
+        let opened: Window | null = null;
+        try {
+            opened = window.open(pageUrl, "_blank");
+        } catch {
+            opened = null;
+        }
+        if (opened) {
+            try {
+                opened.opener = null;
+            } catch {
+                // 跨进程新标签页可能不允许改写 opener，忽略即可。
+            }
+        }
+        const ok = await copyText(pageUrl);
+        if (ok) setCopied(true);
+        if (opened) {
+            message.info("已尝试打开扩展管理页；若新标签页未跳转，请把已复制的地址粘贴到地址栏回车。");
+        } else if (ok) {
+            message.info("浏览器不允许网页直接跳转扩展管理页，地址已复制，请粘贴到地址栏回车打开。");
+        } else {
+            message.info(`浏览器不允许网页直接跳转扩展管理页，请手动在地址栏输入：${pageUrl}`);
+        }
+    };
+
     return (
         <div className="text-[13px] leading-6 text-(--pk-text)">
             <ol className="m-0 list-none space-y-4 p-0">
                 <Step no={1} title="下载并解压安装包" art={<GuideStep1 />}>
                     下载离线安装包（ZIP），解压到一个<strong>固定的文件夹</strong>，不要放在桌面或临时目录。
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <Button
+                            type="primary"
+                            size="small"
+                            href={OFFLINE_PACKAGE_URL}
+                            download={OFFLINE_PACKAGE_FILENAME}
+                        >
+                            下载离线安装包（ZIP）
+                        </Button>
+                        <span className="text-[12px] text-(--pk-text-2)">
+                            已自动跟随当前版本更新，无需向客服索取
+                        </span>
+                    </div>
                 </Step>
                 <Step no={2} title="打开扩展管理页面" art={<GuideStep2 url={pageUrl} />}>
                     在浏览器地址栏输入下面的地址回车（或点「复制地址」后粘贴）：
@@ -55,6 +105,9 @@ export function TaxAssistantInstallGuide({ browser }: { browser: BrowserKind }) 
                         <code className="rounded bg-(--pk-gray-bg) px-2 py-0.5 font-mono text-[12.5px]">{pageUrl}</code>
                         <Button size="small" onClick={() => void handleCopy()}>
                             {copied ? "已复制" : "复制地址"}
+                        </Button>
+                        <Button size="small" type="primary" ghost onClick={() => void handleOpenPage()}>
+                            打开扩展管理页
                         </Button>
                     </div>
                 </Step>
