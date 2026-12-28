@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
-import { useNavigate } from "react-router"
+import { Link, useNavigate } from "react-router"
 import {
     Alert,
     App,
@@ -222,8 +222,18 @@ const COLUMN_TOGGLES: Array<[string, string]> = [
 /** 区间控件弹出的高级筛选：日期在面板里同步期间，其余字段与账页列头漏斗叠加生效。 */
 type VoucherState = "all" | "yes" | "no"
 
+/** 时间筛选的维度：会计期间按日记账日期整月归一，凭证日期按关联凭证日期精确到日，二者互斥。 */
+type DateKind = "period" | "date"
+
+const DATE_KIND_OPTIONS: Array<{ value: DateKind; label: string }> = [
+    { value: "period", label: "会计期间" },
+    { value: "date", label: "凭证日期" },
+]
+
 /** 「现金日记账」高级筛选的全部条件。 */
 interface AdvancedFilters {
+    /** 时间维度：period 走 period（日记账日期，整月），date 走 voucherDate（关联凭证日期，精确到日）。 */
+    dateKind: DateKind
     /** 业务日期区间单独放在 period 里，此处只放其余条件。 */
     voucherDate: [string, string] | null
     voucherWord: string
@@ -245,6 +255,7 @@ interface AdvancedFilters {
 }
 
 const EMPTY_ADVANCED: AdvancedFilters = {
+    dateKind: "period",
     voucherDate: null,
     voucherWord: "",
     voucherNoFrom: "",
@@ -425,7 +436,8 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
     const [linkLoading, setLinkLoading] = useState(false)
 
     const isCash = journalType === 1
-    const typeLabel = isCash ? "现金日记账" : "银行存款日记账"
+    // 本页是出纳台账（资金流水 → 智能生成凭证），不再与会计账簿的「现金/银行存款日记账」（凭证自动派生）混用名称。
+    const typeLabel = isCash ? "现金流水" : "银行流水"
     const entries = useMemo(() => detail?.entries ?? [], [detail])
 
     /* ---------- 数据加载 ---------- */
@@ -566,6 +578,16 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
         ? [toISODate(entries[0].date), toISODate(entries[entries.length - 1].date)]
         : [dayjs().startOf("month").format("YYYY-MM-DD"), dayjs().endOf("month").format("YYYY-MM-DD")]
 
+    /** 凭证日期维度的整段范围：取有凭证日期的流水的最小 / 最大日，没有则回落到 dataRange。 */
+    const voucherDateRange: [string, string] = (() => {
+        const ds = entries
+            .map((e) => e.voucherDate)
+            .filter((d) => Boolean(d))
+            .map((d) => toISODate(d as Date))
+            .sort()
+        return ds.length ? [ds[0], ds[ds.length - 1]] : dataRange
+    })()
+
     const counterpartyOptions = useMemo(
         () =>
             [...new Set(entries.map((e) => e.counterparty).filter((v): v is string => Boolean(v)))].map((value) => ({
@@ -581,8 +603,11 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
 
     function applyAdvanced() {
         const trim = (v: string) => v.trim()
+        const kind = advDraft.dateKind
         setAdvanced({
-            voucherDate: advDraft.voucherDate,
+            dateKind: kind,
+            // 互斥：仅保留当前维度对应的时间区间，另一维度清空，避免两套时间条件叠加。
+            voucherDate: kind === "date" ? advDraft.voucherDate : null,
             voucherWord: trim(advDraft.voucherWord),
             voucherNoFrom: trim(advDraft.voucherNoFrom),
             voucherNoTo: trim(advDraft.voucherNoTo),
@@ -600,7 +625,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             amountFrom: trim(advDraft.amountFrom),
             amountTo: trim(advDraft.amountTo),
         })
-        setPeriod(advDraft.period)
+        setPeriod(kind === "period" ? advDraft.period : null)
         setAdvOpen(false)
     }
 
@@ -610,7 +635,6 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
 
     const advancedCount = (
         [
-            advanced.voucherDate,
             advanced.voucherWord,
             advanced.voucherNoFrom,
             advanced.voucherNoTo,
@@ -1847,45 +1871,72 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
     const advancedPanel = (
         <div className="flex w-[560px] flex-col">
             <div className="flex max-h-[68vh] flex-col gap-3 overflow-y-auto pe-1">
-                {advRow(
-                    "日期",
-                    <DatePicker.RangePicker
-                        className="w-full"
-                        allowClear={false}
-                        value={advDraft.period ? [dayjs(advDraft.period[0]), dayjs(advDraft.period[1])] : null}
-                        placeholder={["开始日期", "结束日期"]}
-                        onChange={(dates) =>
-                            setAdvDraft((prev) => ({
-                                ...prev,
-                                period:
-                                    dates && dates[0] && dates[1]
-                                        ? [dates[0].format("YYYY-MM-DD"), dates[1].format("YYYY-MM-DD")]
-                                        : null,
-                            }))
-                        }
-                    />,
-                )}
-                {advRow(
-                    "凭证日期",
-                    <DatePicker.RangePicker
-                        className="w-full"
-                        value={
-                            advDraft.voucherDate
-                                ? [dayjs(advDraft.voucherDate[0]), dayjs(advDraft.voucherDate[1])]
-                                : null
-                        }
-                        placeholder={["开始日期", "结束日期"]}
-                        onChange={(dates) =>
-                            setAdvDraft((prev) => ({
-                                ...prev,
-                                voucherDate:
-                                    dates && dates[0] && dates[1]
-                                        ? [dates[0].format("YYYY-MM-DD"), dates[1].format("YYYY-MM-DD")]
-                                        : null,
-                            }))
-                        }
-                    />,
-                )}
+                {/* 会计期间 / 凭证日期：同一时间维度的两种粒度，标签下拉切换、二者互斥。 */}
+                <div className="flex items-center gap-3">
+                    <Dropdown
+                        trigger={["click"]}
+                        menu={{
+                            items: DATE_KIND_OPTIONS.map((o) => ({ key: o.value, label: o.label })),
+                            selectable: true,
+                            selectedKeys: [advDraft.dateKind],
+                            onClick: ({ key }) => {
+                                const kind = key as DateKind
+                                setAdvDraft((prev) =>
+                                    kind === "period"
+                                        ? { ...prev, dateKind: kind, voucherDate: null, period: prev.period ?? dataRange }
+                                        : { ...prev, dateKind: kind, period: null, voucherDate: prev.voucherDate },
+                                )
+                            },
+                        }}
+                    >
+                        <span className="flex w-[88px] shrink-0 cursor-pointer items-center justify-end gap-1 text-right text-[13px] text-(--foreground)">
+                            {DATE_KIND_OPTIONS.find((o) => o.value === advDraft.dateKind)?.label}：
+                            <ChevronDownIcon className="text-[10px]" />
+                        </span>
+                    </Dropdown>
+                    <div className="min-w-0 flex-1">
+                        {advDraft.dateKind === "period" ? (
+                            <DatePicker.RangePicker
+                                className="w-full"
+                                picker="month"
+                                allowClear={false}
+                                value={advDraft.period ? [dayjs(advDraft.period[0]), dayjs(advDraft.period[1])] : null}
+                                placeholder={["开始月份", "结束月份"]}
+                                onChange={(dates) =>
+                                    setAdvDraft((prev) => ({
+                                        ...prev,
+                                        period:
+                                            dates && dates[0] && dates[1]
+                                                ? [
+                                                      dates[0].startOf("month").format("YYYY-MM-DD"),
+                                                      dates[1].endOf("month").format("YYYY-MM-DD"),
+                                                  ]
+                                                : null,
+                                    }))
+                                }
+                            />
+                        ) : (
+                            <DatePicker.RangePicker
+                                className="w-full"
+                                value={
+                                    advDraft.voucherDate
+                                        ? [dayjs(advDraft.voucherDate[0]), dayjs(advDraft.voucherDate[1])]
+                                        : null
+                                }
+                                placeholder={["开始日期", "结束日期"]}
+                                onChange={(dates) =>
+                                    setAdvDraft((prev) => ({
+                                        ...prev,
+                                        voucherDate:
+                                            dates && dates[0] && dates[1]
+                                                ? [dates[0].format("YYYY-MM-DD"), dates[1].format("YYYY-MM-DD")]
+                                                : null,
+                                    }))
+                                }
+                            />
+                        )}
+                    </div>
+                </div>
                 {advRow(
                     "凭证字号",
                     <div className="flex items-center gap-2">
@@ -2083,11 +2134,28 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             >
                 <FilterTriggerButton
                     title="高级筛选"
-                    label={period ? `${period[0]} 至 ${period[1]}` : "全部时间"}
+                    label={
+                        advanced.dateKind === "date"
+                            ? advanced.voucherDate
+                                ? `${advanced.voucherDate[0]} 至 ${advanced.voucherDate[1]}`
+                                : "全部时间"
+                            : period
+                              ? `${period[0].slice(0, 7)} 至 ${period[1].slice(0, 7)}`
+                              : "全部时间"
+                    }
                     count={advancedCount}
                 />
             </Popover>
-            <Checkbox checked={period === null} onChange={(e) => setPeriod(e.target.checked ? null : dataRange)}>
+            <Checkbox
+                checked={advanced.dateKind === "date" ? advanced.voucherDate === null : period === null}
+                onChange={(e) => {
+                    if (advanced.dateKind === "date") {
+                        setAdvanced((prev) => ({ ...prev, voucherDate: e.target.checked ? null : voucherDateRange }))
+                    } else {
+                        setPeriod(e.target.checked ? null : dataRange)
+                    }
+                }}
+            >
                 显示全部
             </Checkbox>
         </Space>
@@ -2252,6 +2320,23 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
 
     return (
         <div className="flex flex-col gap-3">
+            <Alert
+                type="info"
+                showIcon
+                title={
+                    <span>
+                        本页是出纳台账（资金流水 → 生成凭证）：登记流水后可点「智能生成凭证」。
+                        凭证过账后会自动记入会计账簿的{" "}
+                        <Link
+                            to={accountSetId ? setPath(accountSetId, isCash ? "/ledger/cash-journal" : "/ledger/bank-journal") : "#"}
+                            className="font-medium text-(--brand) hover:underline"
+                        >
+                            {isCash ? "现金日记账" : "银行存款日记账"}
+                        </Link>
+                        ，无需在此重复登记。
+                    </span>
+                }
+            />
             {error && <Alert type="error" showIcon title={error} closable onClose={() => setError(null)} />}
 
             <Card>

@@ -203,6 +203,8 @@ builder.Services.AddScoped<YunCai.Modules.FixedAssets.Domain.IAssetV2VoucherPort
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Domain.IAssetPeriodGuard, YunCai.Modules.FixedAssets.Infrastructure.AssetV2PeriodGuard>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2OpeningService>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2DocumentService>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2AcquisitionService>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetCardAttachmentService>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2PeriodService>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2InventoryService>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2ReportService>();
@@ -303,6 +305,7 @@ builder.Services.AddScoped<YunCai.Modules.Reports.Application.BalanceSheetXlsExp
 builder.Services.AddScoped<YunCai.Modules.Reports.Application.CashFlowXlsExportService>();
 builder.Services.AddScoped<YunCai.Modules.Reports.Application.BalanceSheetPdfExportService>();
 builder.Services.AddScoped<YunCai.Modules.Reports.Application.CashJournalService>();
+builder.Services.AddScoped<YunCai.Modules.Reports.Application.CashJournalExportService>();
 builder.Services.AddScoped<YunCai.Modules.Reports.Application.IncomeStatementService>();
 builder.Services.AddScoped<YunCai.Modules.Reports.Application.CashFlowService>();
 builder.Services.AddScoped<YunCai.Modules.Reports.Application.CashFlowSupplementService>();
