@@ -5,7 +5,6 @@
  * 商店渠道尚未开放时，页面自动以离线安装为主，保证有完整可走的安装路径。
  * 只做安装与检测，不触发任何申报 / 缴款业务动作。
  */
-import { ManagedUpdate } from "./ManagedUpdate";
 import { useState } from "react";
 import { App, Button, Card } from "antd";
 import { useTaxAssistant } from "@/hooks/useTaxAssistant";
@@ -83,7 +82,6 @@ export function TaxAssistantDownloadPage() {
             </Card>
 
             {/* 已开放的商店渠道；未上架时这里给一句如实说明。 */}
-            {browser !== "other" && <ManagedUpdate browser={browser} />}
             <Card title="安装渠道">
                 {channels.length > 0 ? (
                     <div className="flex flex-col gap-3">
@@ -106,22 +104,20 @@ export function TaxAssistantDownloadPage() {
                     </div>
                 ) : (
                     <p className="mb-0 text-[13px] text-(--pk-text-2)">
-                        商店渠道尚未正式开放，上架后此处会自动出现。当前请使用页面中的
-                        <strong>「云财插件更新」</strong>下载一键更新版安装包（支持后续一键更新）。
-                        如无法运行安装助手，也可
+                        商店渠道尚未正式开放，上架后此处会自动出现。在此之前可直接
                         <a
                             className="mx-1 font-medium text-(--pk-brand-text) hover:underline"
                             href={OFFLINE_PACKAGE_URL}
                             download={OFFLINE_PACKAGE_FILENAME}
                         >
-                            下载旧版离线安装包（ZIP，不含一键更新）
+                            下载离线安装包（ZIP）
                         </a>
-                        并按下方<strong>旧版手动安装教程</strong>解压加载。
+                        并按下方<strong>离线安装教程</strong>解压加载。
                     </p>
                 )}
             </Card>
 
-            <Card title="旧版手动离线安装（不含一键更新）">
+            <Card title="离线安装教程">
                 <TaxAssistantInstallGuide browser={browser} />
             </Card>
 

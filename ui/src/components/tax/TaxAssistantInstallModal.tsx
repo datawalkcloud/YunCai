@@ -1,8 +1,8 @@
 /**
  * 报税助手安装引导弹窗。
  *
- * 优先展示「一键更新版」安装包（下载解压运行安装助手 → 加载 extension 目录），
- * 安装包清单缺失时退回旧版手动离线安装教程；商店渠道开放后优先展示商店入口。
+ * 按当前浏览器推荐安装方式；商店渠道尚未开放时，自动展开离线安装教程，
+ * 保证「即使商店在审核，也能走完一条完整安装路径」。
  * 只做安装与连接检测，绝不触发申报、缴款等业务动作。
  */
 import { useEffect, useState } from "react";
@@ -14,7 +14,6 @@ import {
     resolveChannels,
     type TaxExtensionChannel,
 } from "@/lib/tax-extension-download";
-import { detectInstallerOs, fetchManagedInstallers, type ManagedInstaller } from "@/lib/tax-updater-feed";
 import { TaxAssistantInstallGuide } from "./TaxAssistantInstallGuide";
 
 interface Props {
@@ -34,27 +33,10 @@ export function TaxAssistantInstallModal({ open, onClose, assistant }: Props) {
     const { message } = App.useApp();
     const { status, browser, recheck } = assistant;
     const [checking, setChecking] = useState(false);
-    const [installers, setInstallers] = useState<ManagedInstaller[]>([]);
-    const [legacyOpen, setLegacyOpen] = useState(false);
 
     const channels = resolveChannels(browser);
     const recommended = primaryChannel(browser);
     const alternatives = channels.filter((c: TaxExtensionChannel) => c.id !== recommended?.id);
-    const currentOs = detectInstallerOs();
-
-    // 弹窗打开时拉一次一键更新安装包清单；清单不存在时列表为空，退回旧版手动安装教程。
-    useEffect(() => {
-        if (!open) return;
-        let cancelled = false;
-        fetchManagedInstallers()
-            .then((list) => {
-                if (!cancelled) setInstallers(list);
-            })
-            .catch(() => {});
-        return () => {
-            cancelled = true;
-        };
-    }, [open]);
 
     // 弹窗里若已检测到连接，自动收起并提示成功。
     useEffect(() => {
@@ -108,11 +90,9 @@ export function TaxAssistantInstallModal({ open, onClose, assistant }: Props) {
                     </div>
                 </div>
             ) : (
-                installers.length === 0 && (
-                    <div className="mb-3 rounded-md bg-(--pk-gray-bg) px-3 py-2 text-[12.5px] leading-5 text-(--pk-text-2)">
-                        商店渠道尚未开放，请使用下方<strong>离线安装</strong>方式。商店上架后此处会自动出现。
-                    </div>
-                )
+                <div className="mb-3 rounded-md bg-(--pk-gray-bg) px-3 py-2 text-[12.5px] leading-5 text-(--pk-text-2)">
+                    商店渠道尚未开放，请使用下方<strong>离线安装</strong>方式。商店上架后此处会自动出现。
+                </div>
             )}
 
             {alternatives.length > 0 && (
@@ -130,59 +110,15 @@ export function TaxAssistantInstallModal({ open, onClose, assistant }: Props) {
                 </div>
             )}
 
-            {installers.length > 0 && (
-                <div className="mb-3 rounded-lg border border-(--pk-border) p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-medium">一键更新版（推荐）</span>
-                        <span className="text-[12px] text-(--pk-brand-text)">安装后可在云财页面「立即更新」</span>
-                    </div>
-                    <div className="mt-1 text-[12.5px] leading-5 text-(--pk-text-2)">
-                        1. 下载并解压对应系统的安装包，运行其中的安装助手（YunCai-Setup），它会自动打开插件目录。
-                        <br />
-                        2. 在浏览器扩展管理页开启「开发人员模式」，点「加载已解压的扩展程序」，选择该目录下的
-                        <strong> extension </strong>文件夹。
-                        <br />
-                        3. 停用旧的云财插件，回到云财点「重新检测连接」。
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                        {installers.map((item) => {
-                            const current = item.os === currentOs;
-                            return (
-                                <Button
-                                    key={item.file}
-                                    type={current ? "primary" : "default"}
-                                    href={item.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    {item.label}
-                                    {current ? "（当前系统）" : ""}
-                                </Button>
-                            );
-                        })}
-                    </div>
-                    <div className="mt-2">
-                        <Button type="link" size="small" className="px-0" onClick={() => setLegacyOpen((v) => !v)}>
-                            {legacyOpen ? "收起旧版手动安装" : "无法运行安装助手？查看旧版手动离线安装（不含一键更新）"}
-                        </Button>
-                        {legacyOpen && <TaxAssistantInstallGuide browser={browser} />}
-                    </div>
-                </div>
-            )}
-
             <Collapse
                 ghost
-                defaultActiveKey={recommended || installers.length > 0 ? [] : ["offline"]}
+                defaultActiveKey={recommended ? [] : ["offline"]}
                 items={[
-                    ...(installers.length === 0
-                        ? [
-                              {
-                                  key: "offline",
-                                  label: "离线安装教程",
-                                  children: <TaxAssistantInstallGuide browser={browser} />,
-                              },
-                          ]
-                        : []),
+                    {
+                        key: "offline",
+                        label: "离线安装教程",
+                        children: <TaxAssistantInstallGuide browser={browser} />,
+                    },
                     {
                         key: "trouble",
                         label: "已安装但检测不到？",
