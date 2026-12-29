@@ -25,6 +25,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.7",
+        date: "2026-12",
+        highlights: [
+            "更新助手自动配置 Chrome / Edge：运行安装助手并重启浏览器即可自动安装插件，无需开发者模式和手动选择文件夹",
+            "更新源升级为 1.1.2（CRX3 自签名扩展包 + updates.xml），旧渠道插件请移除后使用新版",
+        ],
+    },
+    {
         version: "1.9.6",
         date: "2026-12",
         highlights: [
