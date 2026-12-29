@@ -25,6 +25,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.9",
+        date: "2026-12",
+        highlights: [
+            "报税助手恢复「首次手动加载 + 后续一键更新」：移除无效的浏览器策略自动安装，更新源升级 1.1.4",
+        ],
+    },
+    {
         version: "1.9.8",
         date: "2026-12",
         highlights: [
