@@ -6,21 +6,18 @@ import type { MenuProps, TableColumnsType } from "antd";
 import {
     ChevronDownIcon,
     DownloadIcon,
-    ErrorCircleFilledIcon,
     RefreshIcon,
     ChevronRightIcon,
 } from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs";
-import { useNavigate } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
-import type { TaxDeclarationRow } from "@/lib/tax-portal";
+import { isFinancial, type ReportRow as TaxDeclarationRow } from "@/lib/tax-report-rows";
 import { queryTaxReports } from "@/lib/tax-browser-queries";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
+import { TaxTip } from "./TaxTip";
 import { cn } from "@/lib/utils";
-
-import { setPath } from "@/accountSets/url-id";
 
 const fmtMoney = (value: number) =>
     value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -28,7 +25,6 @@ const fmtMoney = (value: number) =>
 export function TaxReportQueryPage() {
     const accountSetId = useCurrentAccountSetId() ?? "";
     const queryAccount = useCurrentAccountSet();
-    const navigate = useNavigate();
     const { message } = App.useApp();
     /** 同步税局报表依赖浏览器插件实时取数：未连接时先弹安装引导。 */
     const gate = useTaxAssistantGate({ requiredCapability: "enterpriseQuery" });
@@ -106,14 +102,15 @@ export function TaxReportQueryPage() {
             message.warning(onlySelected ? "请先勾选需要导出的申报表。" : "当前查询区间没有可导出的申报表。");
             return;
         }
-        const header = ["申报表", "所属期", "申报状态", "申报日期", "缴款日期", "应补（退）税额"];
+        const header = ["申报表", "所属期", "申报状态", "申报日期", "缴款日期", "实缴金额", "应补（退）税额"];
         const body = target.map((row) => [
             row.declareKind,
             `${row.periodStart}至${row.periodEnd}`,
             row.status,
             row.declareDate,
-            "-",
-            fmtMoney(row.payable),
+            row.paidOn || "-",
+            row.paidAmount === undefined ? "-" : fmtMoney(row.paidAmount),
+            isFinancial(row.declareKind) ? "-" : fmtMoney(row.payable),
         ]);
         const csv = [header, ...body]
             .map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
@@ -176,14 +173,16 @@ export function TaxReportQueryPage() {
         },
         { title: "申报状态", dataIndex: "status", key: "status", width: 120 },
         { title: "申报日期", dataIndex: "declareDate", key: "declareDate", width: 140 },
-        { title: "缴款日期", key: "paidOn", width: 140, render: () => "-" },
+        { title: "缴款日期", key: "paidOn", width: 140, render: (_, row) => row.paidAmount !== undefined && row.paidAmount !== row.payable
+            ? <Tooltip title={`实缴 ${fmtMoney(row.paidAmount)} 元，与申报额相差一分，请核对缴款明细。`}><span>{row.paidOn} *</span></Tooltip>
+            : row.paidOn || "-" },
         {
             title: "应补（退）税额",
             dataIndex: "payable",
             key: "payable",
             width: 280,
             align: "right",
-            render: (value: number) => fmtMoney(value),
+            render: (value: number, row) => isFinancial(row.declareKind) ? "-" : fmtMoney(value),
         },
     ];
 
@@ -205,15 +204,11 @@ export function TaxReportQueryPage() {
                     />
                 </span>
 
-                <div className="flex min-w-[320px] flex-1 items-start gap-2 rounded-md border border-(--warn-border) bg-(--warn-bg) px-3 py-2 text-[13px] leading-[22px] text-(--warn-text)">
-                    <ErrorCircleFilledIcon className="mt-[4px] shrink-0 text-[14px] text-(--warn-icon)" />
-                    <div>
-                        <div>温馨提示：1、申报表数据不全或有变更，可以点击【同步税局报表】按钮进行更新</div>
-                        <div className="pl-[76px]">
-                            2、同步完成后，未能获取到申报表，可能是税局数据存在延迟，请稍后重试
-                        </div>
-                    </div>
-                </div>
+                <TaxTip>
+                    1、申报表数据不全或有变更，可以点击【同步税局报表】按钮进行更新。
+                    <br />
+                    2、同步完成后，未能获取到申报表，可能是税局数据存在延迟，请稍后重试。
+                </TaxTip>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <Button loading={loading} onClick={() => void handleSync()}>
@@ -249,7 +244,8 @@ export function TaxReportQueryPage() {
                                 </span>
                                 <span>申报状态：{row.status}</span>
                                 <span>申报日期：{row.declareDate}</span>
-                                <span>应补（退）税额：{fmtMoney(row.payable)}</span>
+                                <span>应补（退）税额：{isFinancial(row.declareKind) ? "-" : fmtMoney(row.payable)}</span>
+                                {row.paidAmount !== undefined && <span>实缴金额：{fmtMoney(row.paidAmount)}</span>}
                                 {row.feedback && <span>反馈：{row.feedback}</span>}
                             </div>
                         ),
@@ -293,13 +289,13 @@ export function TaxReportQueryPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3 border-t border-(--border) py-2.5 text-[13px] text-(--muted-foreground)">
-                <Button type="link" onClick={() => navigate(setPath(accountSetId, "/tax/login"))}>前往电子税务局</Button>
+                <Button type="link" href="https://12366.chinatax.gov.cn/" target="_blank" rel="noopener noreferrer">前往电子税务局</Button>
             </div>
 
             {hint && rows.length > 0 && <p role="status" className="text-sm">{hint}</p>}
             <p className="pb-5 text-[12.5px] leading-5 text-(--muted-foreground)">
                 申报表取自电子税务局「申报信息查询」，按申报日期区间过滤
-                {fetchedAt ? `；最近更新 ${fetchedAt}` : ""}。税局该接口不返回缴款日期，缴款情况请到【税费缴纳】核对。
+                {fetchedAt ? `；最近更新 ${fetchedAt}` : ""}。财务报表由更正清单补充。仅关联区间内同税种、同所属期的一对一正税记录。* 表示同日印花税实缴与申报相差一分，请核对明细。
             </p>
 
             {gate.installModal}

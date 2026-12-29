@@ -8,12 +8,13 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
-import { Card, App, Button, Dropdown, Input, Modal, Table, Tabs, Tooltip } from "antd";
+import { Card, App, Button, Dropdown, Input, Modal, Table, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
 import { ChevronDownIcon, FilterFilledIcon, HelpCircleIcon } from "tdesign-icons-react";
 import { useNavigate } from "react-router";
 
 import { useTaxPeriod } from "./tax-period";
+import { TaxTip } from "./TaxTip";
 import { useAuth } from "@/auth/AuthContext";
 import { downloadCsv } from "@/lib/tax-csv";
 import { formatAmount } from "@/lib/tax-format";
@@ -320,13 +321,7 @@ export function TaxIitReportPage() {
 
     return (
         <Card>
-            <Tabs
-                activeKey="report"
-                items={[{ key: "report", label: "综合工资薪金所得" }]}
-                tabBarStyle={{ marginBottom: 8 }}
-            />
-
-            <div className="flex shrink-0 flex-wrap items-center gap-6 pt-3 text-[13px]">
+            <div className="flex shrink-0 flex-wrap items-center gap-6 text-[13px]">
                 <span className="text-(--muted-foreground)">
                     税款所属期：
                     <span className="font-medium text-(--foreground)">
@@ -390,13 +385,15 @@ export function TaxIitReportPage() {
             </div>
 
             {hint && !error && (
-                <div className="shrink-0 pt-3">
-                    <div className="flex items-center gap-3 rounded-md border border-(--warn-border) bg-(--warn-bg) px-3 py-1.5 text-[12.5px] text-(--warn-text)">
-                        <span>{hint}</span>
-                        <Button size="small" onClick={toSalaryBills}>
-                            去工资表
-                        </Button>
-                    </div>
+                <div className="flex shrink-0 items-start gap-3 pt-3">
+                    <TaxTip>
+                        <span className="flex flex-wrap items-center gap-2">
+                            {hint}
+                            <Button size="small" onClick={toSalaryBills}>
+                                去工资表
+                            </Button>
+                        </span>
+                    </TaxTip>
                 </div>
             )}
 

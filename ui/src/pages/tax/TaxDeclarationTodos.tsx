@@ -2,6 +2,7 @@ import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-con
 import { useAuth } from "@/auth/AuthContext";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
 import { readTaxSnapshots, syncTaxSnapshots, type BrowserTaxAccount } from "@/lib/tax-browser-snapshots";
+import { resolveTaxPortalHomeUrl } from "@/lib/tax-regions";
 import { TaxSyncStatus } from "./TaxSyncStatus";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Table } from "antd";
@@ -32,6 +33,8 @@ export function TaxDeclarationTodos({ accountSetId, account, taxpayerNumber, aut
     const correctionOnly = syncCorrectionList !== undefined;
     const visibleRows = correctionOnly ? rows?.filter((row) => row.canCorrect) : rows;
     const heading = correctionOnly ? "税局首页可更正／作废事项" : "电子税务局 · 本期应申报";
+    // 账套维护的报税省份对应的电子税务局后台入口，供「未登录税局」提示的超链接跳转。
+    const portalUrl = resolveTaxPortalHomeUrl(account?.taxRegion);
 
     const activeTab = useKeepAliveActive();
     useEffect(() => {
@@ -109,7 +112,24 @@ export function TaxDeclarationTodos({ accountSetId, account, taxpayerNumber, aut
                 </Button>
             </div>
             {!configured && <Alert className="mt-3" type="warning" title="请先在当前账套资料中维护 18 位纳税人识别号。" />}
-            {error && <Alert className="mt-3" type="error" title={error} showIcon />}
+            {error && (
+                <Alert
+                    className="mt-3"
+                    type="error"
+                    showIcon
+                    title={
+                        <span>
+                            {error}
+                            {/* 提示要求「打开并登录电子税务局」时，直接给出账套维护省份的税局后台入口。 */}
+                            {error.includes("登录") && error.includes("电子税务局") && (
+                                <a className="ml-1 underline" href={portalUrl} target="_blank" rel="noopener noreferrer">
+                                    前往电子税务局
+                                </a>
+                            )}
+                        </span>
+                    }
+                />
+            )}
             <TaxSyncStatus savedAt={savedAt} message={configured && !rows && !loading && !error ? "尚未保存申报待办。" : undefined} />
             {rows && (
                 <Table<DeclarationTodoRow>

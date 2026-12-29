@@ -11,6 +11,7 @@ import {
     type BrowserTaxAccount, type BrowserTaxSnapshot,
 } from "@/lib/tax-browser-snapshots";
 import { TaxSyncStatus } from "./TaxSyncStatus";
+import { TaxTip } from "./TaxTip";
 import { apiErrorMessage } from "@/lib/api-client";
 import {
     authorizeCertificateIssue,
@@ -163,8 +164,8 @@ export function TaxCertificateIssue({ accountSetId, taxpayerNumber, account }: {
     ];
 
     return <Card>
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-            <span>表格式 · 缴退款时间</span>
+        <div className="flex flex-wrap items-start gap-3 pb-3">
+            <span className="flex h-8 shrink-0 items-center text-[13px] text-(--foreground)">缴退款时间</span>
             <DatePicker.RangePicker
                 allowClear={false}
                 value={range}
@@ -176,7 +177,10 @@ export function TaxCertificateIssue({ accountSetId, taxpayerNumber, account }: {
                     }
                 }}
             />
-            <Button type="primary" loading={busy || loadingSaved} onClick={() => void handleSync()}>同步可开具凭证</Button>
+            <TaxTip>请选择三年以内的缴退款时间，点击「同步可开具凭证」后，对需要开具的凭证逐条预览并确认。</TaxTip>
+            <Button type="primary" className="shrink-0" loading={busy || loadingSaved} onClick={() => void handleSync()}>
+                同步可开具凭证
+            </Button>
         </div>
         <TaxSyncStatus savedAt={summary.fetchedAt} message={!scopes.length ? "请选择三年以内的区间。" : loadingSaved ? null : summary.message} />
         {error && <Alert className="mb-4" type="error" showIcon title={error} />}

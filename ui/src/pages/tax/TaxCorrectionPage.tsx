@@ -2,14 +2,17 @@ import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-con
 import { readTaxSnapshots, syncTaxSnapshots, type BrowserTaxAccount } from "@/lib/tax-browser-snapshots";
 import { TaxDeclarationTodos } from "./TaxDeclarationTodos";
 import { TaxSyncStatus } from "./TaxSyncStatus";
+import { TaxTip } from "./TaxTip";
 import { useEffect, useRef, useState } from "react";
-import { Alert, App, Button, Card, DatePicker, Table, type TableColumnsType } from "antd";
-import type { Dayjs } from "dayjs";
+import { Alert, App, Button, Card, DatePicker, Table, Tabs, type TableColumnsType } from "antd";
+import { historyStart } from "@/lib/tax-format";
+import dayjs, { type Dayjs } from "dayjs";
 import { useAccountSets } from "@/accountSets/AccountSetsContext";
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import { useAuth } from "@/auth/AuthContext";
 import { isDeclarationCorrectionRow, requestDeclarationCorrection, type DeclarationCorrectionRow } from "@/lib/plugin-bridge";
-import { authorizeBrowserTaxDeclaration } from "@/lib/tax-browser-queries";
+import { correctionHistory } from "@/lib/tax-report-rows";
+import { authorizeBrowserTaxDeclaration, queryDeclarationHistory } from "@/lib/tax-browser-queries";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
 
 export function TaxCorrectionPage() {
@@ -38,14 +41,28 @@ function CorrectionList({ accountSetId, taxpayerNumber, account }: {
     const gate = useTaxAssistantGate({ requiredCapability: "sharedTaxPortal" });
     const [savedAt, setSavedAt] = useState<string>();
     const [rows, setRows] = useState<DeclarationCorrectionRow[] | null>(null);
-    const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+    const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(() => [dayjs(historyStart()), dayjs()]);
     const [loading, setLoading] = useState(false);
     const [opening, setOpening] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    /** 业务分成两个页签，每个页签只放一张表，不再把两张表上下堆在同一页。 */
+    const [view, setView] = useState<"records" | "todos">("records");
     const busy = useRef(false);
     const configured = /^[0-9A-Z]{18}$/.test(taxpayerNumber);
 
+    const from = range?.[0]?.format("YYYY-MM-DD");
+    const to = range?.[1]?.format("YYYY-MM-DD");
+    const [history, setHistory] = useState<Awaited<ReturnType<typeof queryDeclarationHistory>>>();
     const activeTab = useKeepAliveActive();
+    useEffect(() => {
+        let active = true;
+        setHistory(undefined);
+        if (!activeTab || !configured || !from || !to) return;
+        void queryDeclarationHistory(accountSetId, token, from, to, account)
+            .then((result) => { if (active) setHistory(result); })
+            .catch((err: Error) => { if (active) setError(err.message); });
+        return () => { active = false; };
+    }, [activeTab, configured, from, to, accountSetId, token, account]);
     useEffect(() => {
         if (!activeTab || !configured) return;
         let active = true;
@@ -72,6 +89,7 @@ function CorrectionList({ accountSetId, taxpayerNumber, account }: {
                 async (taxpayer) => [{ rows: await requestDeclarationCorrection(taxpayer, { action: "list" }) }]);
             setRows(snapshot.rows);
             setSavedAt(snapshot.savedAt);
+            if (from && to) setHistory(await queryDeclarationHistory(accountSetId, token, from, to, account, true));
         } catch (err) {
             setError(err instanceof Error ? err.message : "同步税局清单失败，请重试。");
         } finally {
@@ -102,7 +120,7 @@ function CorrectionList({ accountSetId, taxpayerNumber, account }: {
         { title: "所属期起", dataIndex: "periodStart", width: 120 },
         { title: "所属期止", dataIndex: "periodEnd", width: 120 },
         { title: "申报日期", dataIndex: "declaredOn", width: 120 },
-        { title: "应补退税额", dataIndex: "amount", width: 130, align: "right" },
+        { title: "应补（退）税额", dataIndex: "amount", width: 140, align: "right" },
         {
             title: "操作", key: "action", width: 200,
             render: (_, row) => row.actions.length === 0 ? "—" : row.actions.map((action) => (
@@ -112,41 +130,80 @@ function CorrectionList({ accountSetId, taxpayerNumber, account }: {
             )),
         },
     ];
-    const from = range?.[0]?.format("YYYY-MM-DD");
-    const to = range?.[1]?.format("YYYY-MM-DD");
-    const displayed = rows?.filter((row) => (!from || row.declaredOn >= from) && (!to || row.declaredOn <= to));
+    const displayed = correctionHistory(rows ?? [], history?.rows ?? []).filter((row) => (!from || row.declaredOn >= from) && (!to || row.declaredOn <= to))
+        .sort((a, b) => b.declaredOn.localeCompare(a.declaredOn));
 
     return (
         <Card>
-            <TaxDeclarationTodos
-                accountSetId={accountSetId}
-                account={account}
-                taxpayerNumber={taxpayerNumber}
-                authorizeCorrection={() => authorizeBrowserTaxDeclaration(accountSetId, token)}
-                syncCorrectionList={refresh}
+            <Tabs
+                activeKey={view}
+                onChange={(key) => setView(key as "records" | "todos")}
+                items={[
+                    { key: "records", label: "作废与更正" },
+                    { key: "todos", label: "可更正／作废事项" },
+                ]}
+                tabBarStyle={{ marginBottom: 12 }}
             />
-            <div className="mb-4 flex flex-wrap items-center gap-3">
-                <h2 className="mr-auto text-sm font-medium">税局更正与作废办理清单</h2>
-                <Button loading={opening} disabled={!configured || loading} onClick={() => void open()}>
-                    打开税局办理清单
-                </Button>
-                <span id="correction-date-label" className="text-sm">筛选已同步的申报日期</span>
-                <DatePicker.RangePicker aria-labelledby="correction-date-label" value={range} onChange={setRange} />
-            </div>
-            {error && <Alert className="mb-3" type="error" showIcon title={error} />}
-            <TaxSyncStatus savedAt={savedAt} />
-            <Table<DeclarationCorrectionRow>
-                columns={columns}
-                dataSource={displayed ?? []}
-                rowKey="position"
-                loading={loading}
-                scroll={{ x: 920 }}
-                pagination={{ defaultPageSize: 20, showSizeChanger: true, showTotal: (total) => `共 ${total} 条` }}
-                locale={{ emptyText: rows ? "没有符合条件的申报表" : "请同步税局清单" }}
-            />
-            <p className="mt-4 text-[13px] text-(--muted-foreground)">
-                插件会核对电子税务局当前登录的纳税人。请在税局确认办理，办完后可重新同步清单。
-            </p>
+
+            {view === "todos" ? (
+                <TaxDeclarationTodos
+                    accountSetId={accountSetId}
+                    account={account}
+                    taxpayerNumber={taxpayerNumber}
+                    authorizeCorrection={() => authorizeBrowserTaxDeclaration(accountSetId, token)}
+                    syncCorrectionList={refresh}
+                />
+            ) : (
+                <>
+                    <div className="flex flex-wrap items-start gap-3 pb-3">
+                        <span id="correction-date-label" className="shrink-0 text-[13px] text-(--foreground)">
+                            申报日期
+                        </span>
+                        <DatePicker.RangePicker
+                            aria-labelledby="correction-date-label"
+                            allowClear={false}
+                            disabled={loading}
+                            value={range}
+                            onChange={setRange}
+                        />
+                        <TaxTip>
+                            作废成功后请及时重新申报，避免逾期；办理完成后可点击「同步税局清单」刷新本页记录。
+                        </TaxTip>
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            <Button loading={loading} disabled={!configured || opening} onClick={() => void refresh()}>
+                                同步税局清单
+                            </Button>
+                            <Button type="primary" loading={opening} disabled={!configured || loading} onClick={() => void open()}>
+                                打开税局办理清单
+                            </Button>
+                        </div>
+                    </div>
+                    {error && <Alert className="mb-3" type="error" showIcon title={error} />}
+                    <TaxSyncStatus savedAt={savedAt} message={history?.message} />
+                    {displayed.some((row) => row.position < 0) && (
+                        <p className="mb-3 text-[12.5px] text-(--muted-foreground)">
+                            历史申报仅供核对，操作栏仅显示税局当前提供的办理入口。
+                        </p>
+                    )}
+                    <Table<DeclarationCorrectionRow>
+                        columns={columns}
+                        dataSource={displayed}
+                        rowKey="position"
+                        loading={loading}
+                        tableLayout="fixed"
+                        scroll={{ x: 920 }}
+                        pagination={{
+                            defaultPageSize: 20,
+                            showSizeChanger: true,
+                            showTotal: (total) => `共 ${total} 条记录`,
+                        }}
+                        locale={{ emptyText: rows ? "没有符合条件的申报表" : "请同步税局清单" }}
+                    />
+                    <p className="mt-4 text-[12.5px] leading-5 text-(--muted-foreground)">
+                        插件会核对电子税务局当前登录的纳税人。请在税局确认办理，办完后可重新同步清单。
+                    </p>
+                </>
+            )}
             {gate.installModal}
         </Card>
     );

@@ -1,28 +1,26 @@
 import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
 import { TaxSyncStatus } from "./TaxSyncStatus";
+import { TaxTip } from "./TaxTip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, App, Button, DatePicker, InputNumber, Select, Table } from "antd";
 import type { TableColumnsType } from "antd";
 import {
     ChevronDownIcon,
-    InfoCircleIcon,
     ChevronLeftIcon,
     RefreshIcon,
     ChevronRightIcon,
     ChevronLeftDoubleIcon,
     ChevronRightDoubleIcon,
 } from "tdesign-icons-react";
+import { historyStart } from "@/lib/tax-format";
 import dayjs, { type Dayjs } from "dayjs";
-import { useNavigate } from "react-router";
 
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import type { TaxPaymentRow } from "@/lib/tax-portal";
 import { queryTaxPayments } from "@/lib/tax-browser-queries";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
-
-import { setPath } from "@/accountSets/url-id";
 
 type PaymentRow = TaxPaymentRow;
 
@@ -34,13 +32,12 @@ const PAGE_SIZES = [20, 50, 100];
 export function TaxPaymentPage() {
     const accountSetId = useCurrentAccountSetId() ?? "";
     const queryAccount = useCurrentAccountSet();
-    const navigate = useNavigate();
     const { message } = App.useApp();
     /** 同步缴款信息依赖浏览器插件实时取数：未连接时先弹安装引导。 */
     const gate = useTaxAssistantGate({ requiredCapability: "enterpriseQuery" });
     const { token } = useAuth();
 
-    const [range, setRange] = useState<[Dayjs, Dayjs]>(() => [dayjs().startOf("year"), dayjs().startOf("day")]);
+    const [range, setRange] = useState<[Dayjs, Dayjs]>(() => [dayjs(historyStart()), dayjs().startOf("day")]);
     const [rows, setRows] = useState<PaymentRow[]>([]);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
@@ -178,8 +175,8 @@ export function TaxPaymentPage() {
 
     return (
         <Card>
-            <div className="flex flex-wrap items-center gap-3" style={{ marginBottom: 16 }}>
-                <span>
+            <div className="flex flex-wrap items-start gap-3 pb-3">
+                <span className="shrink-0">
                     <DatePicker.RangePicker
                         allowClear={false}
                         value={range}
@@ -193,11 +190,8 @@ export function TaxPaymentPage() {
                         }}
                     />
                 </span>
-                <span className="flex items-center gap-1.5 text-[12.5px] text-(--muted-foreground)">
-                    <InfoCircleIcon className="text-(--warn-icon)" />
-                    温馨提示：如无数据，请点击【同步缴款信息】按钮进行更新
-                </span>
-                <div className="ml-auto flex items-center gap-2">
+                <TaxTip>如无数据，请点击【同步缴款信息】按钮进行更新；缴款记录按缴款日期区间过滤。</TaxTip>
+                <div className="flex shrink-0 items-center gap-2">
                     <Button loading={loading} onClick={() => void refreshPayments()}>
                         同步缴款信息
                     </Button>
@@ -294,7 +288,9 @@ export function TaxPaymentPage() {
                 快捷入口：
                 <Button
                     type="link"
-                    onClick={() => navigate(setPath(accountSetId, "/tax/login"))}
+                    href="https://12366.chinatax.gov.cn/"
+                    target="_blank"
+                    rel="noopener noreferrer"
                 >
                     缴款信息查询
                 </Button>

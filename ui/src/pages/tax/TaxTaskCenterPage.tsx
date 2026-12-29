@@ -6,7 +6,6 @@ import { Card, Button, DatePicker, Table } from "antd";
 import {
     CheckCircleFilledIcon,
     CloseCircleFilledIcon,
-    ErrorCircleFilledIcon,
     LoadingIcon,
     RefreshIcon,
 } from "tdesign-icons-react";
@@ -14,6 +13,7 @@ import type { TableColumnsType } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 
 import { useAuth } from "@/auth/AuthContext";
+import { TaxTip } from "./TaxTip";
 import { EMPTY_CELL } from "@/lib/tax-format";
 import { fetchTaxTasks, type TaxTaskRow } from "@/lib/tax-portal";
 
@@ -117,8 +117,8 @@ export function TaxTaskCenterPage() {
 
     return (
         <Card>
-            <div className="flex shrink-0 flex-wrap items-center gap-3 text-[13px]">
-                <span className="text-(--muted-foreground)">提交时间：</span>
+            <div className="flex shrink-0 flex-wrap items-start gap-3 text-[13px]">
+                <span className="flex h-8 shrink-0 items-center text-(--muted-foreground)">提交时间：</span>
                 <DatePicker.RangePicker
                     allowClear={false}
                     className="w-[252px]"
@@ -126,13 +126,10 @@ export function TaxTaskCenterPage() {
                     format={DATE_FORMAT}
                     onChange={(value) => value && value[0] && value[1] && setRange([value[0], value[1]])}
                 />
+                <TaxTip>如对任务结果有疑问，请先按「解决建议」处理，仍解决不了请联系技术支持。</TaxTip>
                 <Button icon={<RefreshIcon />} loading={loading} onClick={() => void reload()}>
                     刷新
                 </Button>
-                <div className="ml-auto flex items-center gap-2 rounded-md border border-(--warn-border) bg-(--warn-bg) px-3 py-1.5 text-[12.5px] text-(--warn-text)">
-                    <ErrorCircleFilledIcon />
-                    <span>如对任务结果有疑问，请先按「解决建议」处理，仍解决不了请联系技术支持。</span>
-                </div>
             </div>
 
             <div className="min-h-0 flex-1 pb-3 pt-3">

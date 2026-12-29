@@ -28,6 +28,7 @@ import { AMOUNT_COL } from "@/components/page/styles";
 import { cn } from "@/lib/utils";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
 import { useTaxPeriod } from "./tax-period";
+import { TaxTip } from "./TaxTip";
 import { setPath } from "@/accountSets/url-id";
 
 type TabKey = "sales" | "purchase" | "purchase-stats";
@@ -273,7 +274,7 @@ function InvoiceFetchContent({ accountSetId, period }: { accountSetId: string; p
     const accountSet = useCurrentAccountSet();
     const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(new Date());
     const [invoiceStart, setInvoiceStart] = useState(period.startDate);
-    const [invoiceEnd, setInvoiceEnd] = useState(period.endDate > today ? today : period.endDate);
+    const [invoiceEnd, setInvoiceEnd] = useState(period.endDate);
     const summaryStart = invoiceStart;
     const summaryEnd = invoiceEnd;
     const [fetchProgress, setFetchProgress] = useState({ current: 0, total: 0 });
@@ -606,7 +607,8 @@ function InvoiceFetchContent({ accountSetId, period }: { accountSetId: string; p
             message.warning("请先在当前账套维护 18 位纳税人识别号。");
             return;
         }
-        if (!invoiceStart || !invoiceEnd || invoiceEnd < invoiceStart || invoiceEnd > today) {
+        const queryEnd = invoiceEnd > today ? today : invoiceEnd;
+        if (!invoiceStart || !invoiceEnd || queryEnd < invoiceStart) {
             message.info("请选择有效且不晚于今天的开票起止日期。");
             return;
         }
@@ -621,7 +623,7 @@ function InvoiceFetchContent({ accountSetId, period }: { accountSetId: string; p
                 return;
             }
             const start = invoiceStart;
-            const end = invoiceEnd;
+            const end = queryEnd;
             const pulled = await trackBrowserTaxQuery(accountSetId, token, "invoices", async () => {
                 const rows = await fetchInvoicesFromTaxPortal({ taxpayerNumber, start, end, direction: invoiceDirection }, request.signal,
                     (current, total) => setFetchProgress({ current, total }));
@@ -690,9 +692,6 @@ function InvoiceFetchContent({ accountSetId, period }: { accountSetId: string; p
                                 ? "正在查询第 " + fetchProgress.current + " / " + fetchProgress.total + " 段"
                                 : "正在查询发票…"}</span>
                         )}
-                        <Typography.Link onClick={() => navigate(setPath(accountSetId, "/tax/login"))}>
-                            登录电子税务局
-                        </Typography.Link>
                     </span>
                     <div className="ml-auto flex flex-wrap items-center gap-2">
                         <Button
@@ -715,25 +714,24 @@ function InvoiceFetchContent({ accountSetId, period }: { accountSetId: string; p
 
                 {error && <Alert type="error" showIcon title={error} className="mb-3" />}
 
+                <div className="mb-3 flex">
+                    <TaxTip>
+                        {tab === "purchase-stats"
+                            ? "本表按顶部税款所属期统计一键取票中已认证的进项发票，未登记所属期时按认证日期归属；农产品、海关缴款书、代扣代缴完税凭证等请手工核对。"
+                            : "本表按开票日期汇总，进项包含未认证发票，税额按票面税额合计。本页只展示「一键取票」从电子税务局取回并落库的发票，手工录入 / 导入的发票请到「记账销项 / 记账进项」查看。"}
+                    </TaxTip>
+                </div>
+
                 {tab === "purchase-stats" ? (
-                    <>
-                        <Table<DeductionRow>
-                            columns={deductionColumns}
-                            dataSource={deductionRows}
-                            rowKey="key"
-                            pagination={false}
-                            tableLayout="fixed"
-                            loading={loading}
-                            sticky
-                        />
-                        <div className="mb-4 mt-4 rounded-md bg-(--pk-gray-bg) px-4 py-3 text-[12.5px] leading-6 text-(--pk-text-2)">
-                            <div className="mb-1 font-medium text-(--pk-text)">说明：</div>
-                            <div>本表按顶部税款所属期统计一键取票中已认证的进项发票。未登记所属期时按认证日期归属。</div>
-                            <div>
-                                农产品、海关缴款书、代扣代缴完税凭证等请手工核对。
-                            </div>
-                        </div>
-                    </>
+                    <Table<DeductionRow>
+                        columns={deductionColumns}
+                        dataSource={deductionRows}
+                        rowKey="key"
+                        pagination={false}
+                        tableLayout="fixed"
+                        loading={loading}
+                        sticky
+                    />
                 ) : (
                     <Table<DisplayKindRow>
                         columns={kindColumns}
@@ -747,14 +745,8 @@ function InvoiceFetchContent({ accountSetId, period }: { accountSetId: string; p
                 )}
 
                 <p className="pt-3 pb-4 text-[12.5px] leading-5 text-(--pk-text-2)">
-                    {tab !== "purchase-stats" && (
-                        <>
-                            本表按开票日期汇总，进项包含未认证发票，税额按票面税额合计。
-                            本页只展示「一键取票」从电子税务局取回并落库的发票，手工录入 / 导入的发票请到「记账销项 / 记账进项」查看。
-                        </>
-                    )}
                     快捷入口：
-                    <Typography.Link onClick={() => navigate(setPath(accountSetId, "/tax/login"))}>
+                    <Typography.Link href="https://12366.chinatax.gov.cn/" target="_blank" rel="noopener noreferrer">
                         电子税务局
                     </Typography.Link>
                 </p>

@@ -1,5 +1,6 @@
 import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
 import { TaxSyncStatus } from "./TaxSyncStatus";
+import { TaxTip } from "./TaxTip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, Button, DatePicker, Table } from "antd";
@@ -9,16 +10,12 @@ import {
     InfoCircleIcon,
 } from "tdesign-icons-react";
 import dayjs, { type Dayjs } from "dayjs";
-import { useNavigate } from "react-router";
 
-import { useTaxPeriod } from "./tax-period";
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import type { TaxPayableRow } from "@/lib/tax-portal";
 import { queryTaxPayables } from "@/lib/tax-browser-queries";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
-
-import { setPath } from "@/accountSets/url-id";
 
 type PayRow = TaxPayableRow;
 
@@ -26,16 +23,14 @@ const fmtMoney = (value: number) =>
     value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function TaxPaymentPayPage() {
-    const period = useTaxPeriod();
     const accountSetId = useCurrentAccountSetId() ?? "";
     const queryAccount = useCurrentAccountSet();
-    const navigate = useNavigate();
     const { token } = useAuth();
     /** 同步申报金额依赖浏览器插件实时取数：未连接时先弹安装引导。 */
     const gate = useTaxAssistantGate({ requiredCapability: "enterpriseQuery" });
 
     const [rows, setRows] = useState<PayRow[]>([]);
-    const [month, setMonth] = useState<Dayjs>(() => dayjs(period.startDate));
+    const [month, setMonth] = useState<Dayjs>(() => dayjs().subtract(1, "month").startOf("month"));
     const [loading, setLoading] = useState(false);
     const [syncedAt, setSyncedAt] = useState<string>();
     const requestId = useRef(0);
@@ -74,8 +69,6 @@ export function TaxPaymentPayPage() {
         void load(monthKey);
     }, [activeTab, load, monthKey]);
 
-    const toTaxLogin = () => navigate(setPath(accountSetId, "/tax/login"));
-
     /** 「同步申报金额」是插件实时动作：未连接时弹安装引导，不触发取数。 */
     const handleSync = async () => {
         if (!await gate.ensureConnected()) return;
@@ -105,8 +98,8 @@ export function TaxPaymentPayPage() {
 
     return (
         <Card>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3" style={{ marginBottom: 16 }}>
-                <span className="flex items-center gap-2 text-[13px] text-(--foreground)">
+            <div className="flex flex-wrap items-start gap-3 pb-3">
+                <span className="flex h-8 shrink-0 items-center gap-2 text-[13px] text-(--foreground)">
                     税款所属期：
                     <DatePicker
                         picker="month"
@@ -122,11 +115,21 @@ export function TaxPaymentPayPage() {
                         }}
                     />
                 </span>
-                <Button type="primary" loading={loading} onClick={() => void handleSync()}>
-                    同步申报金额
-                </Button>
-                <div className="ml-auto flex items-center gap-2">
-                    <Button onClick={toTaxLogin}>前往电子税务局缴款</Button>
+                <TaxTip>
+                    本页按当前选择的税款所属期读取申报应补（退）税额；如金额有变化，请点击右侧「同步申报金额」重新取数。
+                </TaxTip>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Button loading={loading} onClick={() => void handleSync()}>
+                        同步申报金额
+                    </Button>
+                    <Button
+                        type="primary"
+                        href="https://12366.chinatax.gov.cn/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        前往电子税务局缴款
+                    </Button>
                 </div>
             </div>
 

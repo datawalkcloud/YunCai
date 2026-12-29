@@ -1,5 +1,6 @@
 import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
 import { TaxSyncStatus } from "./TaxSyncStatus";
+import { TaxTip } from "./TaxTip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { Card, Button, DatePicker, InputNumber, Select, Table } from "antd";
@@ -17,6 +18,7 @@ import { useNavigate } from "react-router";
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import type { TaxCertificateRow } from "@/lib/tax-portal";
+import { hasCertificateFormat } from "@/lib/tax-document-rows";
 import { queryTaxCertificates } from "@/lib/tax-browser-queries";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
 
@@ -28,19 +30,22 @@ const fmtMoney = (value: number) =>
     value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const columns: TableColumnsType<CertificateRow> = [
-    { title: "证明名称", dataIndex: "name", key: "name", width: "18%" },
-    { title: "开具日期", dataIndex: "issuedOn", key: "issuedOn", width: "11%" },
+    { title: "票证号码", dataIndex: "voucherNo", key: "voucherNo", width: 192 },
+    { title: "税款所属期起", dataIndex: "periodStart", width: 120, render: (date: string) => date || "—" },
+    { title: "税款所属期止", dataIndex: "periodEnd", width: 120, render: (date: string) => date || "—" },
+    { title: "入（退）库日期", dataIndex: "treasuryDate", width: 140, render: (date?: string) => date || "—" },
     {
         title: "开具金额",
         dataIndex: "amount",
         key: "amount",
-        width: "11%",
+        width: 132,
         align: "right",
         render: (value: number) => fmtMoney(value),
     },
-    { title: "证明样式", dataIndex: "format", key: "format", width: "18%" },
-    { title: "票证号码", dataIndex: "voucherNo", key: "voucherNo", width: "18%" },
-    { title: "开具税务机关", dataIndex: "authority", key: "authority", width: "24%" },
+    { title: "开具日期", dataIndex: "issuedOn", key: "issuedOn", width: 116 },
+    { title: "开具格式", dataIndex: "format", key: "format", width: 206 },
+    { title: "证明名称", dataIndex: "name", key: "name", width: 156 },
+    { title: "开具税务机关", dataIndex: "authority", key: "authority", width: 260 },
 ];
 
 export function TaxCertificateDownloadPage() {
@@ -106,49 +111,60 @@ export function TaxCertificateDownloadPage() {
         await load(range, true);
     };
 
-    const total = rows.length;
+    const [showAll, setShowAll] = useState(false);
+    const visibleRows = showAll ? rows : rows.filter(hasCertificateFormat);
+    const total = visibleRows.length;
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const current = Math.min(page, totalPages);
-    const paged = rows.slice((current - 1) * pageSize, current * pageSize);
+    const paged = visibleRows.slice((current - 1) * pageSize, current * pageSize);
     const from = total === 0 ? 0 : (current - 1) * pageSize + 1;
     const to = Math.min(current * pageSize, total);
 
     return (
         <Card>
-            <div className="flex flex-wrap items-center gap-3" style={{ marginBottom: 16 }}>
-                <span className="text-[13px] text-(--foreground)">开具日期：</span>
-                <DatePicker
-                    allowClear={false}
-                    value={range[0]}
-                    format="YYYY-MM-DD"
-                    className="w-[132px]"
-                    onChange={(value) => {
-                        if (value) setRange([value.startOf("day"), range[1]]);
-                    }}
-                />
-                <span className="text-[13px] text-(--muted-foreground)">至</span>
-                <DatePicker
-                    allowClear={false}
-                    value={range[1]}
-                    format="YYYY-MM-DD"
-                    className="w-[132px]"
-                    onChange={(value) => {
-                        if (value) setRange([range[0], value.startOf("day")]);
-                    }}
-                />
-                <Button
-                    type="primary"
-                    autoInsertSpace={false}
-                    loading={querying}
-                    onClick={() => void handleSync()}
-                >
-                    同步完税证明
-                </Button>
-                <div className="ml-auto flex items-center gap-2">
-                    <Button onClick={() => navigate(setPath(accountSetId, "/tax/login"))}>前往电子税务局下载</Button>
+            <div className="flex flex-wrap items-start gap-3 pb-3">
+                <div className="flex shrink-0 flex-wrap items-center gap-2 pt-1">
+                    <span className="text-[13px] text-(--foreground)">开具日期：</span>
+                    <DatePicker
+                        allowClear={false}
+                        value={range[0]}
+                        format="YYYY-MM-DD"
+                        className="w-[132px]"
+                        onChange={(value) => {
+                            if (value) setRange([value.startOf("day"), range[1]]);
+                        }}
+                    />
+                    <span className="text-[13px] text-(--muted-foreground)">至</span>
+                    <DatePicker
+                        allowClear={false}
+                        value={range[1]}
+                        format="YYYY-MM-DD"
+                        className="w-[132px]"
+                        onChange={(value) => {
+                            if (value) setRange([range[0], value.startOf("day")]);
+                        }}
+                    />
+                </div>
+                <TaxTip>如无数据，请点击「同步完税证明」从电子税务局更新；默认仅显示表格式及文书式证明。</TaxTip>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Select aria-label="证明范围" value={showAll ? "all" : "formatted"} className="w-[180px]"
+                        onChange={(value) => { setShowAll(value === "all"); setPage(1); }}
+                        options={[{ value: "formatted", label: "表格式及文书式" }, { value: "all", label: "全部税局票证" }]} />
+                    <Button
+                        type="primary"
+                        autoInsertSpace={false}
+                        loading={querying}
+                        onClick={() => void handleSync()}
+                    >
+                        同步完税证明
+                    </Button>
+                    <Button href="https://12366.chinatax.gov.cn/" target="_blank" rel="noopener noreferrer">前往电子税务局下载</Button>
                 </div>
             </div>
 
+            {!showAll && rows.length > total && <p className="text-sm">
+                另有 {rows.length - total} 条税局票证未标明表格式或文书式。切换到“全部税局票证”可查看，能否下载以税局为准。
+            </p>}
             <TaxSyncStatus savedAt={syncedAt} message={rows.length ? hint : undefined} />
             <div>
                 <Table<CertificateRow>
@@ -156,12 +172,13 @@ export function TaxCertificateDownloadPage() {
                     dataSource={paged}
                     rowKey="key"
                     tableLayout="fixed"
+                    scroll={{ x: 1442 }}
                     loading={querying}
                     pagination={false}
                     locale={{
                         emptyText: (
                             <div className="flex min-h-[calc(100vh-300px)] flex-col items-center justify-center gap-1 text-[13px] leading-6 text-(--muted-foreground)">
-                                <div>{hint ?? "您所选的期间内查无数据。"}</div>
+                                <div>{hint ?? (showAll ? "所选期间内查无票证。" : "所选期间内未查到表格式或文书式证明。")}</div>
                                 <div>
                                     如需开具完税证明，请前往{" "}
                                     <Button type="link" onClick={() => navigate(setPath(accountSetId, "/tax/certificate"))}>

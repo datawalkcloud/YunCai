@@ -1,5 +1,6 @@
 import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
 import { TaxSyncStatus } from "./TaxSyncStatus";
+import { TaxTip } from "./TaxTip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Card, App, Button, Modal, Table, Tooltip } from "antd";
 import type { TableColumnsType } from "antd";
@@ -9,6 +10,7 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
+import { describeTaxKinds } from "@/lib/tax-kind-display";
 import { queryTaxKinds } from "@/lib/tax-browser-queries";
 import type { TaxKindRow as ApiTaxKindRow } from "@/lib/tax-portal";
 
@@ -93,7 +95,7 @@ export function TaxKindsPage() {
             const result = await queryTaxKinds(accountSetId, token, account, sync);
             if (id !== requestId.current) return;
 
-            const next = toLocalRows(result.rows);
+            const next = toLocalRows(describeTaxKinds(result.rows, account));
             setRows(next);
             setSyncedAt(result.fetchedAt);
             setHint(result.message ?? undefined);
@@ -102,7 +104,7 @@ export function TaxKindsPage() {
             if (sync && next.length > 0) {
                 message.success(result.sourceRowCount === undefined
                     ? `已同步税费种认定信息，共 ${next.length} 条。`
-                    : `税局返回 ${result.sourceRowCount} 条认定明细，合并为 ${next.length} 条税费种。`);
+                    : `税局返回 ${result.sourceRowCount} 条认定明细，展示 ${next.length} 项（含推算）。`);
             }
         } catch (err) {
             if (id !== requestId.current) return;
@@ -135,7 +137,7 @@ export function TaxKindsPage() {
             render: (project: string, row) => (
                 <span className="inline-flex items-center gap-2">
                     <span>{project}</span>
-                    {row.items && (
+                    {!!row.items?.length && (
                         <Button type="link" onClick={() => setDetail(row)}>
                             征收品目
                         </Button>
@@ -166,7 +168,12 @@ export function TaxKindsPage() {
     return (
         <>
             <Card>
-                <div className="flex flex-wrap items-start justify-between gap-4" style={{ marginBottom: 16 }}>
+                <div className="flex flex-wrap items-start gap-3 pb-3">
+                    <TaxTip>
+                        1、若税费种认定信息有变更，请点击右侧「同步税费种认定」从电子税务局更新。
+                        <br />
+                        2、税局未返回的项目按账套资格与申报周期推算补充，仅供核对，请以税局核定为准。
+                    </TaxTip>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                         {levyType && (
                             <Tooltip title="征收类型由电子税务局按户认定（服务型 / 货物型等），决定税局给企业推送哪套申报表与征收品目；随税费种认定信息一并取回，税局没回时不显示。">
@@ -197,7 +204,7 @@ export function TaxKindsPage() {
                 </div>
 
                 <p className="pb-5 pt-3 text-[12.5px] leading-5 text-(--muted-foreground)">
-                    请在当前浏览器登录电子税务局后更新认定信息。
+                    缺失的申报表名称按账套资格和申报周期补充。标为“账套推算”的项目供核对，未取得税局认定有效期。
                 </p>
             </Card>
 
