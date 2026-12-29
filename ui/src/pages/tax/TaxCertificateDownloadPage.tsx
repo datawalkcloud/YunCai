@@ -21,6 +21,7 @@ import type { TaxCertificateRow } from "@/lib/tax-portal";
 import { hasCertificateFormat } from "@/lib/tax-document-rows";
 import { queryTaxCertificates } from "@/lib/tax-browser-queries";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
+import { useTaxPortalLogin } from "@/hooks/useTaxPortalLogin";
 
 import { setPath } from "@/accountSets/url-id";
 
@@ -55,6 +56,8 @@ export function TaxCertificateDownloadPage() {
     const { token } = useAuth();
     /** 同步完税证明依赖浏览器插件实时取数：未连接时先弹安装引导。 */
     const gate = useTaxAssistantGate({ requiredCapability: "enterpriseQuery" });
+    /** 未检测到税局登录时弹登录引导，登录完成后自动继续同步。 */
+    const { handleLoginError, loginModal } = useTaxPortalLogin(queryAccount);
 
     const [range, setRange] = useState<[Dayjs, Dayjs]>(() => [dayjs().startOf("year"), dayjs().startOf("day")]);
     const [rows, setRows] = useState<CertificateRow[]>([]);
@@ -89,13 +92,14 @@ export function TaxCertificateDownloadPage() {
                 setPage(1);
             } catch (err) {
                 if (id !== requestId.current) return;
+                if (sync && handleLoginError(err, () => void load(target, true))) return;
                 if (!sync) setRows([]);
                 setHint(err instanceof Error && err.message ? err.message : "读取税局完税证明失败，请稍后重试。");
             } finally {
                 if (id === requestId.current) setQuerying(false);
             }
         },
-        [accountSetId, queryAccount, token],
+        [accountSetId, handleLoginError, queryAccount, token],
     );
 
     // 起止日期是两个独立选择器，改日期不立刻取数，等用户点「查询」再跑一次。
@@ -254,6 +258,7 @@ export function TaxCertificateDownloadPage() {
             </div>
 
             {gate.installModal}
+            {loginModal}
         </Card>
     );
 }

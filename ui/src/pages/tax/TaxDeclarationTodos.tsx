@@ -1,6 +1,7 @@
 import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
 import { useAuth } from "@/auth/AuthContext";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
+import { useTaxPortalLogin } from "@/hooks/useTaxPortalLogin";
 import { readTaxSnapshots, syncTaxSnapshots, type BrowserTaxAccount } from "@/lib/tax-browser-snapshots";
 import { resolveTaxPortalHomeUrl } from "@/lib/tax-regions";
 import { TaxSyncStatus } from "./TaxSyncStatus";
@@ -22,6 +23,8 @@ export function TaxDeclarationTodos({ accountSetId, account, taxpayerNumber, aut
 }) {
     const { token } = useAuth();
     const gate = useTaxAssistantGate({ requiredCapability: "sharedTaxPortal" });
+    /** 未检测到税局登录时弹登录引导，登录完成后自动继续同步。 */
+    const { handleLoginError, loginModal } = useTaxPortalLogin(account);
     const [savedAt, setSavedAt] = useState<string>();
     const [rows, setRows] = useState<DeclarationTodoRow[] | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -63,6 +66,7 @@ export function TaxDeclarationTodos({ accountSetId, account, taxpayerNumber, aut
             setRows(snapshot.rows);
             setSavedAt(snapshot.savedAt);
         } catch (err: unknown) {
+            if (handleLoginError(err, () => void refresh())) return;
             setError(err instanceof Error ? err.message : "无法读取电子税务局申报待办，请重试。");
         } finally {
             inFlight.current = false;
@@ -136,6 +140,7 @@ export function TaxDeclarationTodos({ accountSetId, account, taxpayerNumber, aut
                 />
             )}
             {gate.installModal}
+            {loginModal}
         </section>
     );
 }

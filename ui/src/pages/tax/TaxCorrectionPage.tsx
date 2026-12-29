@@ -13,6 +13,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { isDeclarationCorrectionRow, requestDeclarationCorrection, type DeclarationCorrectionRow } from "@/lib/plugin-bridge";
 import { authorizeBrowserTaxDeclaration } from "@/lib/tax-browser-queries";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
+import { useTaxPortalLogin } from "@/hooks/useTaxPortalLogin";
 
 export function TaxCorrectionPage() {
     const account = useCurrentAccountSet();
@@ -38,6 +39,8 @@ function CorrectionList({ accountSetId, taxpayerNumber, account }: {
     const { message } = App.useApp();
     /** 打开税局办理页依赖插件：未连接时先弹安装引导，而不是直接报底层错误。 */
     const gate = useTaxAssistantGate({ requiredCapability: "correctionMenu" });
+    /** 未检测到税局登录时弹登录引导，登录完成后自动继续刚才的同步或办理操作。 */
+    const { handleLoginError, loginModal } = useTaxPortalLogin(account);
     const [savedAt, setSavedAt] = useState<string>();
     const [rows, setRows] = useState<DeclarationCorrectionRow[] | null>(null);
     const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(() => [dayjs().startOf("year"), dayjs()]);
@@ -94,6 +97,7 @@ function CorrectionList({ accountSetId, taxpayerNumber, account }: {
             setRows(snapshot.rows);
             setSavedAt(snapshot.savedAt);
         } catch (err) {
+            if (handleLoginError(err, () => void refresh())) return;
             setError(err instanceof Error ? err.message : "同步税局清单失败，请重试。");
         } finally {
             busy.current = false;
@@ -111,6 +115,7 @@ function CorrectionList({ accountSetId, taxpayerNumber, account }: {
             await authorizeBrowserTaxDeclaration(accountSetId, token);
             await requestDeclarationCorrection(taxpayerNumber, { action: "open", row, from, to });
         } catch (err) {
+            if (handleLoginError(err, () => void open(row))) return;
             message.error(err instanceof Error ? err.message : "无法打开税局办理页面。");
         } finally {
             busy.current = false;
@@ -181,6 +186,7 @@ function CorrectionList({ accountSetId, taxpayerNumber, account }: {
                 插件会核对当前纳税人，依次进入“我要办税 → 税费申报及缴纳 → 申报更正 → 申报更正与作废”。具体操作请在税局确认。
             </p>
             {gate.installModal}
+            {loginModal}
         </Card>
     );
 }

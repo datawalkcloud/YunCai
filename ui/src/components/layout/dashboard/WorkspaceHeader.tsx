@@ -122,7 +122,6 @@ export function WorkspaceTopBar({ onOpenNav }: { onOpenNav: () => void }) {
                     <BrandLockup markSize={28} />
                 </button>
                 <AccountSetSwitcher variant="top" />
-                {category.to && <TaxCreditGradeBadge />}
                 {/* 分类菜单项（方案 B）：满高文字项、无底色，选中=品牌色加粗 + 底边指示条；
                     指示条 2px、贴住顶栏下沿（与控制台的 tab 下划线同位置），随选中项滑动（left/width 过渡 300ms），线框图标。
                     左缘=侧栏分割线右 10px（200/56 随折叠联动，过渡与侧栏同 200ms）；
@@ -173,7 +172,14 @@ export function WorkspaceTopBar({ onOpenNav }: { onOpenNav: () => void }) {
                     </span>
                 )}
                 */}
-                {category.to ? <TaxPeriodPicker /> : <PeriodLabel />}
+                {category.to ? (
+                    <>
+                        <TaxCreditGradeBadge />
+                        <TaxPeriodPicker />
+                    </>
+                ) : (
+                    <PeriodLabel />
+                )}
                 <ThemeMenu />
                 <AnnouncementBell />
                 <FeedbackMenu />
@@ -263,7 +269,7 @@ function PeriodLabel() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  纳税信用等级（报税分类，账套选择器旁）                                */
+/*  纳税信用等级（报税分类，税款所属期左侧）                              */
 /* ------------------------------------------------------------------ */
 
 /**

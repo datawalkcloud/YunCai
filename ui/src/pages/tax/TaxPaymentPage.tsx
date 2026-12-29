@@ -21,6 +21,7 @@ import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import type { TaxPaymentRow } from "@/lib/tax-portal";
 import { queryTaxPayments } from "@/lib/tax-browser-queries";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
+import { useTaxPortalLogin } from "@/hooks/useTaxPortalLogin";
 
 type PaymentRow = TaxPaymentRow;
 
@@ -35,6 +36,8 @@ export function TaxPaymentPage() {
     const { message } = App.useApp();
     /** 同步缴款信息依赖浏览器插件实时取数：未连接时先弹安装引导。 */
     const gate = useTaxAssistantGate({ requiredCapability: "enterpriseQuery" });
+    /** 未检测到税局登录时弹登录引导，登录完成后自动继续同步。 */
+    const { handleLoginError, loginModal } = useTaxPortalLogin(queryAccount);
     const { token } = useAuth();
 
     const [range, setRange] = useState<[Dayjs, Dayjs]>(() => [dayjs(historyStart()), dayjs().startOf("day")]);
@@ -71,13 +74,14 @@ export function TaxPaymentPage() {
                 setPage(1);
             } catch (err) {
                 if (id !== requestId.current) return;
+                if (sync && handleLoginError(err, () => void load(target, true))) return;
                 if (!sync) setRows([]);
                 setHint(err instanceof Error && err.message ? err.message : "读取税局缴款信息失败，请稍后重试。");
             } finally {
                 if (id === requestId.current) setLoading(false);
             }
         },
-        [accountSetId, queryAccount, token],
+        [accountSetId, handleLoginError, queryAccount, token],
     );
 
     const activeTab = useKeepAliveActive();
@@ -300,6 +304,7 @@ export function TaxPaymentPage() {
             </p>
 
             {gate.installModal}
+            {loginModal}
         </Card>
     );
 }

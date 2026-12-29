@@ -22,6 +22,7 @@ import {
     type CertificateVoucher,
 } from "@/lib/certificate-issue";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
+import { useTaxPortalLogin } from "@/hooks/useTaxPortalLogin";
 
 type DateRange = [Dayjs, Dayjs];
 function isCertificateVoucher(value: unknown): value is CertificateVoucher {
@@ -38,6 +39,8 @@ export function TaxCertificateIssue({ accountSetId, taxpayerNumber, account }: {
     const { message } = App.useApp();
     /** 同步 / 预览依赖浏览器插件；未连接时先弹安装引导。开具本身走既有 step-up 流程，不被检测自动触发。 */
     const gate = useTaxAssistantGate({ requiredCapability: "certificateIssue" });
+    /** 未检测到税局登录时弹登录引导，登录完成后自动继续刚才的同步或预览操作。 */
+    const { handleLoginError, loginModal } = useTaxPortalLogin(account);
     const [range, setRange] = useState<DateRange>(() => [dayjs().startOf("year"), dayjs().startOf("day")]);
     const [snapshots, setSnapshots] = useState<BrowserTaxSnapshot<CertificateVoucher>[]>([]);
     const [loadingSaved, setLoadingSaved] = useState(true);
@@ -88,6 +91,7 @@ export function TaxCertificateIssue({ accountSetId, taxpayerNumber, account }: {
         try {
             await action();
         } catch (cause) {
+            if (handleLoginError(cause, () => void run(action))) return;
             setError(await apiErrorMessage(cause, "完税证明操作失败，请稍后重试。"));
         } finally {
             operation.current = false;
@@ -229,5 +233,6 @@ export function TaxCertificateIssue({ accountSetId, taxpayerNumber, account }: {
             </Modal>
         )}
             {gate.installModal}
+            {loginModal}
     </Card>;
 }

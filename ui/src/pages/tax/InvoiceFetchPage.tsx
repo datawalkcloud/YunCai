@@ -27,6 +27,7 @@ import { fetchInvoicesFromTaxPortal } from "@/lib/plugin-bridge";
 import { AMOUNT_COL } from "@/components/page/styles";
 import { cn } from "@/lib/utils";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
+import { useTaxPortalLogin } from "@/hooks/useTaxPortalLogin";
 import { useTaxPeriod } from "./tax-period";
 import { TaxTip } from "./TaxTip";
 import { setPath } from "@/accountSets/url-id";
@@ -283,6 +284,8 @@ function InvoiceFetchContent({ accountSetId, period }: { accountSetId: string; p
     const { message } = App.useApp();
     /** 报税助手（浏览器插件）连接门禁：未连接时点「一键取票」改为弹安装引导，而非直接报错。 */
     const gate = useTaxAssistantGate({ requiredCapability: "invoicePageFetch" });
+    /** 未检测到税局登录时弹登录引导，登录完成后自动继续一键取票。 */
+    const { handleLoginError, loginModal } = useTaxPortalLogin(accountSet);
 
     const [tab, setTab] = useState<TabKey>("sales");
     const invoiceDirection = tab === "sales" ? 1 : 2;
@@ -646,6 +649,7 @@ function InvoiceFetchContent({ accountSetId, period }: { accountSetId: string; p
                 await reload();
             }
         } catch (err) {
+            if (!request.signal.aborted && handleLoginError(err, () => void handleFetchInvoices())) return;
             if (!request.signal.aborted) message.error(await apiErrorMessage(err, "一键取票失败，请稍后重试。"));
         } finally {
             invoiceRequest.current = null;
@@ -773,6 +777,7 @@ function InvoiceFetchContent({ accountSetId, period }: { accountSetId: string; p
             </Modal>
 
             {gate.installModal}
+            {loginModal}
         </>
     );
 }

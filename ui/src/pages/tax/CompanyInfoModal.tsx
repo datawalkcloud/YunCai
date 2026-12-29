@@ -17,6 +17,7 @@ import { useAccountSets } from "@/accountSets/AccountSetsContext";
 import { usePermissions } from "@/accountSets/PermissionsContext";
 import { useAuth } from "@/auth/AuthContext";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
+import { useTaxPortalLogin } from "@/hooks/useTaxPortalLogin";
 import { AccountSetsApi } from "@/apis-gen";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
 import { syncTaxCreditGradeFromPlugin } from "@/lib/tax-credit-grade";
@@ -117,6 +118,8 @@ export function CompanyInfoModal({
     const { isAdmin } = usePermissions();
     // 纳税信用等级由报税助手从电子税务局首页自动读取，不需要用户填写。
     const gate = useTaxAssistantGate({ requiredCapability: "sharedTaxPortal" });
+    /** 未检测到税局登录时弹登录引导，登录完成后自动继续同步。 */
+    const { handleLoginError, loginModal } = useTaxPortalLogin(accountSet);
     const accountSetId = accountSet?.id ?? "";
 
     const [snapshot, setSnapshot] = useState<CompanyInfoSnapshot>(DEFAULT_SNAPSHOT);
@@ -215,6 +218,7 @@ export function CompanyInfoModal({
                 message.warning("电子税务局首页未展示纳税信用等级，请确认税局已登录后重试。");
             }
         } catch (err) {
+            if (handleLoginError(err, () => void syncCompanyInfo())) return;
             message.error(err instanceof Error && err.message ? err.message : "同步纳税信用等级失败，请稍后重试。");
         } finally {
             setSyncing(false);
@@ -327,6 +331,7 @@ export function CompanyInfoModal({
             </p>
         </Modal>
         {gate.installModal}
+        {loginModal}
         </>
     );
 }

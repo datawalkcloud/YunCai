@@ -10,6 +10,7 @@ import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
+import { useTaxPortalLogin } from "@/hooks/useTaxPortalLogin";
 import { describeTaxKinds } from "@/lib/tax-kind-display";
 import { queryTaxKinds } from "@/lib/tax-browser-queries";
 import type { TaxKindRow as ApiTaxKindRow } from "@/lib/tax-portal";
@@ -79,6 +80,8 @@ export function TaxKindsPage() {
     const accountSetId = useCurrentAccountSetId();
     const account = useCurrentAccountSet();
     const { token } = useAuth();
+    /** 未检测到税局登录时弹登录引导，登录完成后自动继续同步。 */
+    const { handleLoginError, loginModal } = useTaxPortalLogin(account);
     const [hint, setHint] = useState<string>();
     const [rows, setRows] = useState<TaxKindRow[]>([]);
     const [levyType, setLevyType] = useState("");
@@ -108,13 +111,14 @@ export function TaxKindsPage() {
             }
         } catch (err) {
             if (id !== requestId.current) return;
+            if (sync && handleLoginError(err, () => void refreshTaxKinds(true))) return;
             const text = err instanceof Error && err.message ? err.message : "获取税费种认定信息失败，请稍后重试。";
             setHint(text);
             if (sync) message.error(text);
         } finally {
             if (id === requestId.current) setRefreshing(false);
         }
-    }, [account, accountSetId, message, token]);
+    }, [account, accountSetId, handleLoginError, message, token]);
 
     const activeTab = useKeepAliveActive();
     useEffect(() => {
@@ -235,6 +239,7 @@ export function TaxKindsPage() {
             </Modal>
 
             {gate.installModal}
+            {loginModal}
         </>
     );
 }

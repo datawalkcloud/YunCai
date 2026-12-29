@@ -16,6 +16,7 @@ import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import { isFinancial, type ReportRow as TaxDeclarationRow } from "@/lib/tax-report-rows";
 import { queryTaxReports } from "@/lib/tax-browser-queries";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
+import { useTaxPortalLogin } from "@/hooks/useTaxPortalLogin";
 import { cn } from "@/lib/utils";
 
 const fmtMoney = (value: number) =>
@@ -27,6 +28,8 @@ export function TaxReportQueryPage() {
     const { message } = App.useApp();
     /** 同步税局报表依赖浏览器插件实时取数：未连接时先弹安装引导。 */
     const gate = useTaxAssistantGate({ requiredCapability: "enterpriseQuery" });
+    /** 未检测到税局登录时弹登录引导，登录完成后自动继续同步。 */
+    const { handleLoginError, loginModal } = useTaxPortalLogin(queryAccount);
     const { token } = useAuth();
 
     const [range, setRange] = useState<[Dayjs, Dayjs]>(() => [dayjs().startOf("year"), dayjs().startOf("day")]);
@@ -68,13 +71,14 @@ export function TaxReportQueryPage() {
                 setExpandedKeys([]);
             } catch (err) {
                 if (id !== requestId.current) return;
+                if (sync && handleLoginError(err, () => void load(target, true))) return;
                 if (!sync) setRows([]);
                 setHint(err instanceof Error && err.message ? err.message : "读取税局申报表失败，请稍后重试。");
             } finally {
                 if (id === requestId.current) setLoading(false);
             }
         },
-        [accountSetId, queryAccount, token],
+        [accountSetId, handleLoginError, queryAccount, token],
     );
 
     const activeTab = useKeepAliveActive();
@@ -299,6 +303,7 @@ export function TaxReportQueryPage() {
             </p>
 
             {gate.installModal}
+            {loginModal}
         </Card>
     );
 }

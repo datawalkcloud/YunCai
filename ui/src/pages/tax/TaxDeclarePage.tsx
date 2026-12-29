@@ -11,11 +11,10 @@ import { TaxTip } from "./TaxTip";
 import { useTaxPeriod } from "./tax-period";
 import { useAuth } from "@/auth/AuthContext";
 import type { TaxDeclarationRow } from "@/lib/tax-portal";
-import { fetchIitFilings } from "@/lib/tax-iit";
-import { comprehensiveFilings, isFinancial } from "@/lib/tax-report-rows";
-import { IitLoginModal } from "./IitLoginModal";
-import { authorizeBrowserTaxQuery, authorizeBrowserTaxDeclaration, queryTaxDeclarations } from "@/lib/tax-browser-queries";
+import { isFinancial } from "@/lib/tax-report-rows";
+import { authorizeBrowserTaxDeclaration, queryTaxDeclarations } from "@/lib/tax-browser-queries";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
+import { useTaxPortalLogin } from "@/hooks/useTaxPortalLogin";
 import { formatAmount, pad } from "@/lib/tax-format";
 
 import { TaxDeclarationTodos } from "./TaxDeclarationTodos";
@@ -71,9 +70,6 @@ export function TaxDeclarePage() {
 
 function DeclarationList() {
     const period = useTaxPeriod();
-    const [iitRows, setIitRows] = useState<TaxDeclarationRow[]>([]);
-    const [iitLoading, setIitLoading] = useState(false);
-    const [login, setLogin] = useState(false);
     /** 业务分成两个页签，每个页签只放一张表，避免「待办表 + 申报记录表」上下叠放。 */
     const [view, setView] = useState<"records" | "todos">("records");
     const accountSetId = useCurrentAccountSetId() ?? "";
@@ -84,6 +80,8 @@ function DeclarationList() {
     const { token } = useAuth();
     /** 同步申报结果依赖浏览器插件实时取数：未连接时先弹安装引导。 */
     const gate = useTaxAssistantGate({ requiredCapability: "enterpriseQuery" });
+    /** 未检测到税局登录时弹登录引导，登录完成后自动继续同步。 */
+    const { handleLoginError, loginModal } = useTaxPortalLogin(queryAccount);
 
     const [rows, setRows] = useState<TaxDeclarationRow[]>([]);
     const [loading, setLoading] = useState(false);
@@ -107,6 +105,7 @@ function DeclarationList() {
                 setEmptyHint(result.message ?? null);
             } catch (err) {
                 if (id !== requestId.current) return;
+                if (opts.sync && handleLoginError(err, () => void refresh({ sync: true }))) return;
                 const text = err instanceof Error && err.message ? err.message : "读取税局申报记录失败，请稍后重试。";
                 if (opts.silent) {
                     message.warning(text);
@@ -118,7 +117,7 @@ function DeclarationList() {
                 if (id === requestId.current) setLoading(false);
             }
         },
-        [accountSetId, message, periodKey, queryAccount, token],
+        [accountSetId, handleLoginError, message, periodKey, queryAccount, token],
     );
 
     const activeTab = useKeepAliveActive();
@@ -133,35 +132,8 @@ function DeclarationList() {
         await refresh({ sync: true });
     };
 
-    async function loadIit() {
-        setIitLoading(true);
-        setIitRows([]);
-        try {
-            await authorizeBrowserTaxQuery(accountSetId, token);
-            const result = await fetchIitFilings(accountSetId, token, periodKey, periodKey);
-            if (result.needLogin) {
-                setLogin(true);
-                return;
-            }
-            const filings = comprehensiveFilings(result.rows, periodKey);
-            setIitRows(filings);
-            if (!filings.length) message.info(result.message || "未取得本月完整的综合所得申报记录。");
-        } catch (err) {
-            message.error(err instanceof Error ? err.message : "查询个税申报记录失败。");
-        } finally {
-            setIitLoading(false);
-        }
-    }
-
-    const displayed = [...rows];
-    if (!rows.some((row) => row.declareKind.includes("个人所得税") || row.declareKind.includes("综合所得"))) {
-        const index = rows.findIndex((row) => row.declareKind.includes("印花税") || isFinancial(row.declareKind));
-        displayed.splice(index < 0 ? rows.length : index, 0, ...iitRows);
-    }
     return (
         <Card>
-            {login && <IitLoginModal open accountSetId={accountSetId} onClose={() => setLogin(false)}
-                onSuccess={() => { setLogin(false); void loadIit(); }} />}
             <Tabs
                 activeKey={view}
                 onChange={(key) => setView(key as "records" | "todos")}
@@ -200,10 +172,7 @@ function DeclarationList() {
                         </TaxTip>
 
                         <div className="flex shrink-0 flex-wrap items-center gap-2">
-                            <Button loading={iitLoading} disabled={loading} onClick={() => void loadIit()}>
-                                查询本月个税申报
-                            </Button>
-                            <Button disabled={iitLoading} loading={loading} onClick={() => void handleSync()}>
+                            <Button loading={loading} onClick={() => void handleSync()}>
                                 同步申报结果
                             </Button>
                             <Button
@@ -220,7 +189,7 @@ function DeclarationList() {
                     <TaxSyncStatus savedAt={syncedAt} message={rows.length ? emptyHint : undefined} />
                     <Table<TaxDeclarationRow>
                         columns={columns}
-                        dataSource={displayed}
+                        dataSource={rows}
                         rowKey="key"
                         loading={loading}
                         pagination={false}
@@ -238,6 +207,7 @@ function DeclarationList() {
             )}
 
             {gate.installModal}
+            {loginModal}
         </Card>
     );
 }
