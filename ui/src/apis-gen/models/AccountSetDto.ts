@@ -93,6 +93,12 @@ export interface AccountSetDto {
     taxpayerNumber?: string | null;
     /**
      * 
+     * @type {string}
+     * @memberof AccountSetDto
+     */
+    taxCreditGrade?: string | null;
+    /**
+     * 
      * @type {number}
      * @memberof AccountSetDto
      */
@@ -272,6 +278,7 @@ export function AccountSetDtoFromJSONTyped(json: any, ignoreDiscriminator: boole
         'isCurrent': json['isCurrent'] == null ? undefined : json['isCurrent'],
         'accountCodingScheme': json['accountCodingScheme'] == null ? undefined : json['accountCodingScheme'],
         'taxpayerNumber': json['taxpayerNumber'] == null ? undefined : json['taxpayerNumber'],
+        'taxCreditGrade': json['taxCreditGrade'] == null ? undefined : json['taxCreditGrade'],
         'vatRate': json['vatRate'] == null ? undefined : json['vatRate'],
         'incomeTaxRate': json['incomeTaxRate'] == null ? undefined : json['incomeTaxRate'],
         'cityBuildTaxRate': json['cityBuildTaxRate'] == null ? undefined : json['cityBuildTaxRate'],
@@ -323,6 +330,7 @@ export function AccountSetDtoToJSONTyped(value?: AccountSetDto | null, ignoreDis
         'isCurrent': value['isCurrent'],
         'accountCodingScheme': value['accountCodingScheme'],
         'taxpayerNumber': value['taxpayerNumber'],
+        'taxCreditGrade': value['taxCreditGrade'],
         'vatRate': value['vatRate'],
         'incomeTaxRate': value['incomeTaxRate'],
         'cityBuildTaxRate': value['cityBuildTaxRate'],

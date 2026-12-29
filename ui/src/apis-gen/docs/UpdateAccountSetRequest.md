@@ -18,6 +18,7 @@ Name | Type
 `cityBuildTaxRate` | number
 `educationSurchargeRate` | number
 `localEducationSurchargeRate` | number
+`taxCreditGrade` | string
 `voucherWords` | string
 `taxRegion` | string
 `taxLoginType` | string
@@ -54,6 +55,7 @@ const example = {
   "cityBuildTaxRate": null,
   "educationSurchargeRate": null,
   "localEducationSurchargeRate": null,
+  "taxCreditGrade": null,
   "voucherWords": null,
   "taxRegion": null,
   "taxLoginType": null,

@@ -15,6 +15,8 @@ export interface AccountSetDto {
   taxpayerNumber?: string | null
   /** 报税地区（省级税务局名称，如「浙江省」）；助手据此决定打开哪个省的电子税务局。 */
   taxRegion?: string | null
+  /** 纳税信用等级（电子税务局评价结果，裸字母 A/B/M/C/D）；未设置或已清除为 null。 */
+  taxCreditGrade?: string | null
   /** 税局登录方式（如「企业业务登录」）。 */
   taxLoginType?: string | null
   /** 税局身份类型（如「办税员」）。 */

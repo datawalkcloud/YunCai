@@ -168,6 +168,11 @@ namespace YunCai.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("start_year");
 
+                    b.Property<string>("TaxCreditGrade")
+                        .HasMaxLength(1)
+                        .HasColumnType("character varying(1)")
+                        .HasColumnName("tax_credit_grade");
+
                     b.Property<string>("TaxIdentityType")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")

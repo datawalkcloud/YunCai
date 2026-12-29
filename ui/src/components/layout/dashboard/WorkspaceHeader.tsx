@@ -20,7 +20,7 @@ import dayjs from "dayjs";
 import { useAuth } from "@/auth/AuthContext";
 import { useAccountSets, useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { usePermissions } from "@/accountSets/PermissionsContext";
-import { makePeriod, useDefaultAccountingPeriod } from "@/accountSets/useCurrentAccountSet";
+import { makePeriod, useCurrentAccountSet, useDefaultAccountingPeriod } from "@/accountSets/useCurrentAccountSet";
 import { AccountSetsApi } from "@/apis-gen";
 import { apiConfig } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -92,6 +92,7 @@ export function WorkspaceTopBar({ onOpenNav }: { onOpenNav: () => void }) {
                     <BrandLockup markSize={28} />
                 </button>
                 <AccountSetSwitcher variant="top" />
+                {category.to && <TaxCreditGradeBadge />}
                 {/* 分类菜单项（方案 B）：满高文字项、无底色，选中=品牌色加粗 + 底边指示条；
                     指示条 2px、贴住顶栏下沿（与控制台的 tab 下划线同位置），随选中项滑动（left/width 过渡 300ms），线框图标。
                     左缘=侧栏分割线右 10px（200/56 随折叠联动，过渡与侧栏同 200ms）；
@@ -232,6 +233,26 @@ function PeriodLabel() {
 }
 
 /* ------------------------------------------------------------------ */
+/*  纳税信用等级（报税分类，账套选择器旁）                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 顶栏只做一个紧凑标记：等级由管理员在「公司税务信息」里填写，缺值显示「未设置」。
+ * 窄屏交给「公司税务信息」弹窗查看，所以与顶栏账套切换器同用 md 断点隐藏，不挤占分类菜单。
+ */
+function TaxCreditGradeBadge() {
+    const grade = useCurrentAccountSet()?.taxCreditGrade;
+    return (
+        <Tooltip title="纳税信用等级由电子税务局评价，管理员可在「公司税务信息」中填写。">
+            <span className="hidden h-6 shrink-0 cursor-help items-center gap-1 text-[12px] whitespace-nowrap text-(--pk-brand-text) md:flex">
+                <span className="text-(--pk-text-2)">纳税信用等级</span>
+                {grade ? `${grade}级` : "未设置"}
+            </span>
+        </Tooltip>
+    );
+}
+
+/* ------------------------------------------------------------------ */
 /*  税款所属期（报税分类）                                              */
 /* ------------------------------------------------------------------ */
 
@@ -242,7 +263,7 @@ function PeriodLabel() {
 function TaxPeriodPicker() {
     const period = useTaxPeriod();
     const accountSetId = useCurrentAccountSetId() ?? "";
-    const { accountSets } = useAccountSets();
+    const accountSet = useCurrentAccountSet();
     const [detailOpen, setDetailOpen] = useState(false);
 
     return (
@@ -270,13 +291,15 @@ function TaxPeriodPicker() {
             <button
                 type="button"
                 onClick={() => setDetailOpen(true)}
-                className="hidden h-6 shrink-0 cursor-pointer items-center rounded-md border border-(--pk-border) px-2.5 text-[12px] whitespace-nowrap text-(--pk-text) hover:border-(--pk-brand-border) hover:text-(--pk-brand-text) md:flex"
+                aria-label="公司税务信息"
+                className="flex h-6 shrink-0 cursor-pointer items-center rounded-md border border-(--pk-border) px-1.5 text-[12px] whitespace-nowrap text-(--pk-text) hover:border-(--pk-brand-border) hover:text-(--pk-brand-text) md:px-2.5"
             >
-                公司税务信息
+                <span className="md:hidden">税务信息</span>
+                <span className="hidden md:inline">公司税务信息</span>
             </button>
             <CompanyInfoModal
                 open={detailOpen}
-                accountSet={accountSets.find((set) => set.id === accountSetId)}
+                accountSet={accountSet}
                 onClose={() => setDetailOpen(false)}
             />
         </>

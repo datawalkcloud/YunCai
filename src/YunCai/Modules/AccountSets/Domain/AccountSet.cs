@@ -92,6 +92,9 @@ namespace YunCai.Modules.AccountSets.Domain
         /// <summary>纳税人识别号（统一社会信用代码），可为空。</summary>
         public string? TaxpayerNumber { get; private set; }
 
+        /// <summary>纳税信用等级（A / B / M / C / D），可为空。按账套独立维护，复制账套默认留空。</summary>
+        public string? TaxCreditGrade { get; private set; }
+
         /// <summary>增值税税率（百分比数值，如 13 表示 13%）。</summary>
         public decimal VatRate { get; private set; }
 
@@ -383,6 +386,32 @@ namespace YunCai.Modules.AccountSets.Domain
         }
 
         private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+        /// <summary>
+        /// 更新纳税信用等级。传 null 表示保持原值，传空串 / 空白表示清除；
+        /// 其余输入去空白并转大写后仅接受 A / B / M / C / D，否则抛 <see cref="ArgumentException"/>。
+        /// </summary>
+        public void UpdateTaxCreditGrade(string? grade)
+        {
+            if (grade is null)
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(grade))
+            {
+                TaxCreditGrade = null;
+                return;
+            }
+
+            var normalized = grade.Trim().ToUpperInvariant();
+            if (normalized is not ("A" or "B" or "M" or "C" or "D"))
+            {
+                throw new ArgumentException("纳税信用等级只能为 A、B、M、C、D，请重新选择。");
+            }
+
+            TaxCreditGrade = normalized;
+        }
 
         /// <summary>设置凭证字列表（逗号分隔）。每个凭证字 1–4 个字符，去重后至少保留一个。</summary>
         public void SetVoucherWords(string words)

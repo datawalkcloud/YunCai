@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Funds.Domain;
@@ -253,5 +254,61 @@ public sealed class AccountSetsApiTests : IDisposable
         Assert.True(contractAsset.IsPreset);
     }
 
-    private sealed record AccountSetModel(Guid Id, string Name, bool IsCurrent);
+    [Fact]
+    public async Task Update_TaxCreditGrade_PersistsOnlyInCurrentAccountSet()
+    {
+        var id = await _h.CreateAccountSetAsync("纳税信用账套");
+        var other = await _h.CreateAccountSetAsync("独立账套");
+        var url = $"/AccountSets/{id}";
+        var request = TaxCreditGradeUpdate();
+        request["taxCreditGrade"] = " m ";
+
+        var write = await _h.Client.PutAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.OK, write.StatusCode);
+        var sets = await _h.Client.GetFromJsonAsync<List<AccountSetModel>>("/AccountSets");
+        Assert.Equal("M", sets!.Single(set => set.Id == id).TaxCreditGrade);
+        Assert.Null(sets!.Single(set => set.Id == other).TaxCreditGrade);
+
+        request.Remove("taxCreditGrade");
+        var preserve = await _h.Client.PutAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.OK, preserve.StatusCode);
+        Assert.Equal("M", (await preserve.Content.ReadFromJsonAsync<AccountSetModel>())!.TaxCreditGrade);
+
+        request["taxCreditGrade"] = "";
+        var clear = await _h.Client.PutAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.OK, clear.StatusCode);
+        using var check = _h.NewContext();
+        Assert.Null(check.AccountSets.Single(s => s.Id == id).TaxCreditGrade);
+    }
+
+    [Fact]
+    public async Task Update_InvalidTaxCreditGrade_RejectsWithoutChangingAccountSet()
+    {
+        var id = await _h.CreateAccountSetAsync("纳税信用账套");
+        var url = $"/AccountSets/{id}";
+        var request = TaxCreditGradeUpdate();
+        request["taxCreditGrade"] = "B";
+        (await _h.Client.PutAsJsonAsync(url, request)).EnsureSuccessStatusCode();
+
+        request["name"] = "无效更新";
+        request["taxCreditGrade"] = "E";
+        var reject = await _h.Client.PutAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.BadRequest, reject.StatusCode);
+        var error = await reject.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Contains("纳税信用等级", error?["message"]?.GetValue<string>());
+        var stored = (await _h.Client.GetFromJsonAsync<AccountSetModel>(url))!;
+        Assert.Equal("纳税信用账套", stored.Name);
+        Assert.Equal("B", stored.TaxCreditGrade);
+    }
+
+    private static JsonObject TaxCreditGradeUpdate() => new()
+    {
+        ["name"] = "纳税信用账套",
+        ["companyName"] = "纳税信用账套",
+        ["standard"] = (int)AccountingStandard.Enterprise,
+        ["taxpayerType"] = (int)TaxpayerType.General,
+        ["baseCurrency"] = "CNY",
+    };
+
+    private sealed record AccountSetModel(Guid Id, string Name, bool IsCurrent, string? TaxCreditGrade);
 }

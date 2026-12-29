@@ -96,6 +96,12 @@ export interface UpdateAccountSetRequest {
      * @type {string}
      * @memberof UpdateAccountSetRequest
      */
+    taxCreditGrade?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof UpdateAccountSetRequest
+     */
     voucherWords?: string | null;
     /**
      * 
@@ -218,6 +224,7 @@ export function UpdateAccountSetRequestFromJSONTyped(json: any, ignoreDiscrimina
         'cityBuildTaxRate': json['cityBuildTaxRate'] == null ? undefined : json['cityBuildTaxRate'],
         'educationSurchargeRate': json['educationSurchargeRate'] == null ? undefined : json['educationSurchargeRate'],
         'localEducationSurchargeRate': json['localEducationSurchargeRate'] == null ? undefined : json['localEducationSurchargeRate'],
+        'taxCreditGrade': json['taxCreditGrade'] == null ? undefined : json['taxCreditGrade'],
         'voucherWords': json['voucherWords'] == null ? undefined : json['voucherWords'],
         'taxRegion': json['taxRegion'] == null ? undefined : json['taxRegion'],
         'taxLoginType': json['taxLoginType'] == null ? undefined : json['taxLoginType'],
@@ -260,6 +267,7 @@ export function UpdateAccountSetRequestToJSONTyped(value?: UpdateAccountSetReque
         'cityBuildTaxRate': value['cityBuildTaxRate'],
         'educationSurchargeRate': value['educationSurchargeRate'],
         'localEducationSurchargeRate': value['localEducationSurchargeRate'],
+        'taxCreditGrade': value['taxCreditGrade'],
         'voucherWords': value['voucherWords'],
         'taxRegion': value['taxRegion'],
         'taxLoginType': value['taxLoginType'],

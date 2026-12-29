@@ -284,6 +284,8 @@ namespace YunCai.Modules.AccountSets.Api
                 {
                     accountSet.SetCodingScheme(request.AccountCodingScheme);
                 }
+                // 纳税信用等级：不传保留，空串 / 空白清除，非法值抛 ArgumentException 走下方中文 400。
+                accountSet.UpdateTaxCreditGrade(request.TaxCreditGrade);
             }
             catch (ArgumentException ex)
             {

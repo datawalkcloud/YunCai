@@ -18,6 +18,7 @@ Name | Type
 `isCurrent` | boolean
 `accountCodingScheme` | string
 `taxpayerNumber` | string
+`taxCreditGrade` | string
 `vatRate` | number
 `incomeTaxRate` | number
 `cityBuildTaxRate` | number
@@ -63,6 +64,7 @@ const example = {
   "isCurrent": null,
   "accountCodingScheme": null,
   "taxpayerNumber": null,
+  "taxCreditGrade": null,
   "vatRate": null,
   "incomeTaxRate": null,
   "cityBuildTaxRate": null,

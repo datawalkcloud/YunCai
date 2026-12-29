@@ -31,6 +31,9 @@ namespace YunCai.Modules.AccountSets.Application
         /// <summary>纳税人识别号，可为空。</summary>
         public string? TaxpayerNumber { get; init; }
 
+        /// <summary>纳税信用等级（A / B / M / C / D），未填写为 null。</summary>
+        public string? TaxCreditGrade { get; init; }
+
         /// <summary>增值税税率（百分比数值）。</summary>
         public decimal VatRate { get; init; }
 
@@ -126,6 +129,7 @@ namespace YunCai.Modules.AccountSets.Application
                 IsCurrent = accountSet.IsCurrent,
                 AccountCodingScheme = accountSet.AccountCodingScheme,
                 TaxpayerNumber = accountSet.TaxpayerNumber,
+                TaxCreditGrade = accountSet.TaxCreditGrade,
                 VatRate = accountSet.VatRate,
                 IncomeTaxRate = accountSet.IncomeTaxRate,
                 CityBuildTaxRate = accountSet.CityBuildTaxRate,
@@ -220,6 +224,9 @@ namespace YunCai.Modules.AccountSets.Application
 
         /// <summary>地方教育附加率（百分比数值）；不传则不修改。</summary>
         public decimal? LocalEducationSurchargeRate { get; init; }
+
+        /// <summary>纳税信用等级（A / B / M / C / D）；不传则不修改，传空串表示清除。</summary>
+        public string? TaxCreditGrade { get; init; }
 
         /// <summary>凭证字列表（逗号分隔）；不传则不修改。</summary>
         public string? VoucherWords { get; init; }

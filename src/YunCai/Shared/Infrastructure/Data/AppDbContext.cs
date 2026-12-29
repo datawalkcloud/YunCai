@@ -232,6 +232,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.IsCurrent).HasColumnName("is_current").IsRequired();
                 entity.Property(e => e.AccountCodingScheme).HasColumnName("account_coding_scheme").IsRequired().HasMaxLength(50).HasDefaultValue(AccountSet.DefaultCodingScheme);
                 entity.Property(e => e.TaxpayerNumber).HasColumnName("taxpayer_number").HasMaxLength(50);
+                entity.Property(e => e.TaxCreditGrade).HasColumnName("tax_credit_grade").HasMaxLength(1);
                 entity.Property(e => e.TaxRegion).HasColumnName("tax_region").HasMaxLength(50);
                 entity.Property(e => e.TaxLoginType).HasColumnName("tax_login_type").HasMaxLength(50);
                 entity.Property(e => e.TaxIdentityType).HasColumnName("tax_identity_type").HasMaxLength(50);
