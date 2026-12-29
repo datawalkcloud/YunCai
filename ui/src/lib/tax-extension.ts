@@ -42,6 +42,8 @@ export interface ExtensionPresence {
     enterpriseQuery?: boolean;
     taxKindsQuery?: boolean;
     certificateIssue?: boolean;
+    certificateDocuments?: boolean;
+    financialReports?: boolean;
     invoicePageFetch?: boolean;
 }
 
@@ -103,6 +105,8 @@ export type ExtensionCapability =
     | "enterpriseQuery"
     | "taxKindsQuery"
     | "certificateIssue"
+    | "certificateDocuments"
+    | "financialReports"
     | "invoicePageFetch";
 
 export async function probeExtension(
@@ -134,6 +138,8 @@ export async function probeExtension(
                 sharedTaxPortal: payload.sharedTaxPortal === true,
                 enterpriseQuery: payload.enterpriseQuery === true, taxKindsQuery: payload.taxKindsQuery === true,
                 certificateIssue: payload.certificateIssue === true,
+                certificateDocuments: payload.certificateDocuments === true,
+                financialReports: payload.financialReports === true,
                 invoicePageFetch: payload.invoicePageFetch === true,
             };
             if (requiredCapability && !presence[requiredCapability]) {

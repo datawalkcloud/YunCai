@@ -4,11 +4,14 @@ import { apiConfig, apiErrorMessage, apiErrorStatus } from "./api-client";
 import { trackBrowserTaxQuery } from "./browser-tax-task";
 
 export interface BrowserTaxAccount {
+    standard?: number;
     taxpayerNumber?: string | null;
+    /** 报税地区（省级税务局名称，如「浙江省」）；页面据此拼出省份电子税务局后台入口。 */
+    taxRegion?: string | null;
 }
 
 export type BrowserTaxDataset =
-    | "declarations" | "payments" | "certificates" | "taxKinds"
+    | "declarations" | "financialReports" | "payments" | "certificates" | "taxKinds"
     | "todos" | "corrections" | "certificateVouchers";
 
 interface SnapshotData<Row> {

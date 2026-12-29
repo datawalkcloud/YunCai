@@ -17,7 +17,7 @@ export interface CertificateIssueReceipt {
 }
 
 type Command =
-    | { action: "list"; taxpayerNumber: string; from: string; to: string }
+    | { action: "list" | "documents"; taxpayerNumber: string; from: string; to: string }
     | { action: "preview"; taxpayerNumber: string; from: string; to: string; voucher: CertificateVoucher }
     | { action: "issue"; previewId: string; grant: string }
     | { action: "cancel" | "download"; previewId: string };
@@ -25,6 +25,7 @@ type Command =
 interface BrowserReply {
     ok?: boolean;
     rows?: CertificateVoucher[];
+    documents?: unknown[];
     previewId?: string;
     voucher?: CertificateVoucher;
     receipt?: CertificateIssueReceipt;

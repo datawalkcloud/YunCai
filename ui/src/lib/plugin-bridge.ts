@@ -171,7 +171,7 @@ interface EnterprisePluginResult {
 
 function requestEnterpriseQuery(
     extensionId: string,
-    request: { taxpayerNumber: string; kind: "declarations" | "payments" | "certificates" | "taxKinds"; from?: string; to?: string },
+    request: { taxpayerNumber: string; kind: "declarations" | "financialReports" | "payments" | "certificates" | "taxKinds"; from?: string; to?: string },
 ): Promise<EnterprisePluginResult> {
     const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
     if (!runtime?.sendMessage) return Promise.reject(new Error("请确认云财报税助手已在当前浏览器启用。"));
@@ -206,7 +206,7 @@ function requestEnterpriseQuery(
 export async function queryEnterpriseViaPlugin(
     extensionId: string,
     taxpayerNumber: string,
-    kind: "declarations" | "payments" | "certificates",
+    kind: "declarations" | "financialReports" | "payments" | "certificates",
     from: string,
     to: string,
 ): Promise<unknown[]> {

@@ -76,3 +76,8 @@ export function defaultFilingPeriod(
 
 /** 占位符：税局侧尚未取回的数字用「--」，与原厂页面口径一致。 */
 export const EMPTY_CELL = "--";
+
+/** 更正和缴款查询从上年同季度首日开始，覆盖跨年申报、缴款。 */
+export function historyStart(now = new Date()): Date {
+    return new Date(now.getFullYear() - 1, Math.floor(now.getMonth() / 3) * 3, 1);
+}

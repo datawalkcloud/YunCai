@@ -284,8 +284,10 @@ export interface TaxPaymentRow {
     amount: number;
     /** 正税 / 滞纳金 / 罚款 */
     taxKind: string;
-    /** 缴款（入库）日期 */
+    /** 缴款日期，旧报文仅有入库日时使用入库日。 */
     paidOn: string;
+    /** 税局明确返回的入（退）库日期。 */
+    treasuryDate?: string;
     method: string;
     voucherKind: string;
     voucherNo: string;
@@ -333,6 +335,7 @@ export interface TaxCertificateRow {
     periodStart: string;
     periodEnd: string;
     paidOn: string;
+    treasuryDate?: string;
     amount: number;
     issuedOn: string;
     format: string;

@@ -261,7 +261,6 @@ const router = createBrowserRouter([
                     { path: "tax/kinds", ...lazyRoute(() => import("./groups/tax"), "TaxKindsPage") },
                     { path: "tax/tasks", ...lazyRoute(() => import("./groups/tax"), "TaxTaskCenterPage") },
                     { path: "tax/assistant", ...lazyRoute(() => import("./groups/tax"), "TaxAssistantDownloadPage") },
-                    { path: "tax/login", ...lazyRoute(() => import("./groups/invoice"), "TaxLogin") },
                     { path: "settings/currency", ...lazyRoute(() => import("./groups/settings"), "Currency") },
                     { path: "settings/voucher-word", ...lazyRoute(() => import("./groups/settings"), "VoucherWord") },
                     { path: "settings/voucher-template", ...lazyRoute(() => import("./groups/settings"), "VoucherTemplate") },

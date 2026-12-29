@@ -21,11 +21,12 @@
 export const EXTENSION_NAME = "云财报税助手";
 
 /**
- * 前端认可的最低扩展版本。低于此版本按「需要更新」处理。
- * 与商店 / manifest 保持同步：prod manifest 目前为 1.0.0。
- * 某类取数动作只有在更高版本才落地时，把这里抬到该版本即可。
+ * 前端认可的最低扩展版本。
+ * 口径：允许使用旧版本——版本号不再作为拦截门槛（本地调试的开发包版本常低于商店包），
+ * 某类取数是否可用改由探测到的能力位（requiredCapability）判定，缺失才提示更新。
+ * 只有确认某版本存在必须淘汰的问题时，才把这里抬到该版本。
  */
-export const MIN_EXTENSION_VERSION = "1.0.0";
+export const MIN_EXTENSION_VERSION = "0.1.0";
 
 /** 支持的浏览器内核；只有 Chromium 系（Edge / Chrome）能装这个扩展。 */
 export type BrowserKind = "edge" | "chrome" | "other";

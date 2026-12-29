@@ -1,4 +1,5 @@
-import { queryEnterpriseViaPlugin, queryTaxKindsViaPlugin } from "./plugin-bridge";
+import { attachPaymentDates, declarationLabel, declarationProject, filingMonth, includeFinancialReports, isCurrentDeclaration, type ReportRow } from "./tax-report-rows";
+import { isDeclarationCorrectionRow, requestDeclarationCorrection, queryEnterpriseViaPlugin, queryTaxKindsViaPlugin } from "./plugin-bridge";
 import { fetchMyPermissions } from "@/api/security";
 import { requireSharedTaxPortal } from "./tax-extension";
 import {
@@ -17,7 +18,7 @@ import {
 } from "./tax-portal";
 
 type QueryKind = Parameters<typeof queryEnterpriseViaPlugin>[2];
-type QueryResult<Row> = { rows: Row[]; message?: string | null; fetchedAt?: string };
+type QueryResult<Row> = { rows: Row[]; message?: string | null; fetchedAt?: string; savedScopes?: string[] };
 type BrowserQueryContext = { accountId: string; token: string | null; account?: BrowserTaxAccount; sync?: boolean };
 
 export async function authorizeBrowserTaxQuery(accountId: string, token: string | null): Promise<void> {
@@ -50,7 +51,7 @@ async function query<Row extends { key: string }>(
     const snapshots = sync
         ? await syncTaxSnapshots(accountId, token, account, kind, scopes, validate, async (taxpayerNumber) => {
             const plugin = await requireSharedTaxPortal();
-            if (!plugin.extensionId || !plugin.enterpriseQuery) {
+            if (!plugin.extensionId || !plugin.enterpriseQuery || (kind === "financialReports" && !plugin.financialReports)) {
                 throw new Error("请在当前浏览器安装或更新云财报税助手，刷新页面后重试。");
             }
             const results: { rows: Row[] }[] = [];
@@ -66,9 +67,19 @@ async function query<Row extends { key: string }>(
         : await readTaxSnapshots(accountId, token, kind, scopes, validate);
     const kept = new Map<string, Row>();
     for (const snapshot of snapshots) {
-        for (const row of snapshot.rows) if (filter(row)) kept.set(row.key, row);
+        snapshot.rows.forEach((row, index) => {
+            if (!filter(row)) return;
+            // 缴款与证明快照均按年切分，同一张票可有多条相同金额和品目的明细。
+            if (kind === "payments" || kind === "certificates") {
+                const key = JSON.stringify([snapshot.scope, index, row.key]);
+                kept.set(key, { ...row, key });
+            } else {
+                kept.set(row.key, row);
+            }
+        });
     }
     return {
+        savedScopes: snapshots.map((item) => item.scope),
         rows: [...kept.values()].sort((left, right) => orderBy(right).localeCompare(orderBy(left))),
         ...taxSnapshotSummary(scopes, snapshots),
     };
@@ -82,16 +93,22 @@ function hasFields(row: unknown, strings: readonly string[], amount: string): bo
         typeof value[amount] === "number" && Number.isFinite(value[amount]);
 }
 
-function isDeclaration(row: unknown): row is TaxDeclarationRow {
+export function isDeclaration(row: unknown): row is TaxDeclarationRow {
     return hasFields(row, ["declareKind", "periodStart", "periodEnd", "status", "declareDate", "feedback"], "payable");
 }
 
+function validTreasuryDate(row: unknown) {
+    if (row && typeof row === "object" && "treasuryDate" in row &&
+        (typeof row.treasuryDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.treasuryDate))) return false;
+    return true;
+}
+
 function isPayment(row: unknown): row is TaxPaymentRow {
-    return hasFields(row, ["project", "item", "periodStart", "periodEnd", "taxKind", "paidOn", "method", "voucherKind", "voucherNo", "eTicketNo"], "amount");
+    return validTreasuryDate(row) && hasFields(row, ["project", "item", "periodStart", "periodEnd", "taxKind", "paidOn", "method", "voucherKind", "voucherNo", "eTicketNo"], "amount");
 }
 
 function isCertificate(row: unknown): row is TaxCertificateRow {
-    return hasFields(row, ["name", "voucherNo", "authority", "periodStart", "periodEnd", "paidOn", "issuedOn", "format"], "amount");
+    return validTreasuryDate(row) && hasFields(row, ["name", "voucherNo", "authority", "periodStart", "periodEnd", "paidOn", "issuedOn", "format"], "amount");
 }
 
 function isTaxKind(row: unknown): row is TaxKindRow {
@@ -129,8 +146,59 @@ export async function queryTaxKinds(accountId: string, token: string | null, acc
     return { rows, levyType: snapshot?.levyType, sourceRowCount: snapshot?.sourceRowCount, ...taxSnapshotSummary(scopes, snapshots) };
 }
 
-export function queryTaxDeclarations(accountId: string, token: string | null, period: string, account?: BrowserTaxAccount, sync = false) {
-    return queryDeclarationPeriod(period, { accountId, token, account, sync });
+async function withFinancialReports(
+    result: QueryResult<TaxDeclarationRow>, context: BrowserQueryContext, scopes: string[], accept: (row: TaxDeclarationRow) => boolean,
+) {
+    const { accountId, token, account, sync } = context;
+    if (!result.fetchedAt) return result;
+    let failure = "财务报表尚未完整同步。";
+    let missing = scopes;
+    // 同步失败时先读已保存的财报，已确认的空年份也不能从更正清单重新补回。
+    for (const attempt of sync ? [true, false] : [false]) {
+        try {
+            const financial = await query({ ...context, sync: attempt }, "financialReports", scopes,
+                isDeclaration, accept, (row) => row.declareDate);
+            missing = scopes.filter((year) => !financial.savedScopes?.includes(year));
+            result = { ...result, rows: includeFinancialReports(result.rows, [], financial.rows),
+                fetchedAt: [result.fetchedAt, financial.fetchedAt].sort()[0] };
+            if (!missing.length) {
+                if (sync && !attempt) result.message = (result.message ?? "") + failure + "当前显示已保存的财务报表。";
+                return result;
+            }
+            break;
+        } catch (error) {
+            if (attempt && error instanceof Error) failure = "财务报表同步失败。" + error.message;
+        }
+    }
+    try {
+        const [snapshot] = sync
+            ? await syncTaxSnapshots(accountId, token, account, "corrections", ["current"], isDeclarationCorrectionRow,
+                async (taxpayer) => [{ rows: await requestDeclarationCorrection(taxpayer, { action: "list" }) }])
+            : await readTaxSnapshots(accountId, token, "corrections", ["current"], isDeclarationCorrectionRow);
+        if (snapshot) return {
+            ...result, rows: includeFinancialReports(result.rows, snapshot.rows.filter((r) => missing.includes(r.declaredOn.slice(0, 4)))).filter(accept),
+            message: (result.message ?? "") + failure + "已尝试从更正清单补充，财务报表可能不完整。",
+        };
+    } catch {
+        // 辅助清单失败时仍保留主查询结果，并明确提示缺少的数据。
+    }
+    return { ...result, message: (result.message ?? "") + failure };
+}
+
+export async function queryTaxDeclarations(accountId: string, token: string | null, period: string, account?: BrowserTaxAccount, sync = false) {
+    const context = { accountId, token, account, sync };
+    const base = await queryDeclarationPeriod(period, context);
+    const year = period.slice(0, 4);
+    const next = taxSnapshotWindow(String(Number(year) + 1));
+    const scopes = next.from <= next.to ? [year, next.from.slice(0, 4)] : [year];
+    const result = await withFinancialReports(base, context, scopes, (row) => row.periodEnd.slice(0, 7).replace("-", "") === period);
+    const order = ["增值税", "企业所得税", "个人所得税", "印花税", "财务报表", "残疾人就业保障金"];
+    const rank = (row: TaxDeclarationRow) => {
+        const index = order.indexOf(declarationProject(row.declareKind) ?? "");
+        return index < 0 ? order.length : index;
+    };
+    return { ...result, rows: result.rows.map((row) => ({ ...row, declareKind: declarationLabel(row, account?.standard) }))
+        .sort((a, b) => rank(a) - rank(b)) };
 }
 
 function queryDeclarationPeriod(period: string, context: BrowserQueryContext): Promise<QueryResult<TaxDeclarationRow>> {
@@ -142,12 +210,26 @@ function queryDeclarationPeriod(period: string, context: BrowserQueryContext): P
     const start = `${period.slice(0, 4)}-${period.slice(4, 6)}-01`;
     const end = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
     return query(context, "declarations", [String(year)], isDeclaration,
-        (row) => row.periodStart <= end && row.periodEnd >= start, (row) => row.declareDate);
+        (row) => filingMonth(row, start, end), (row) => row.declareDate);
 }
 
-export function queryTaxReports(accountId: string, token: string | null, from: string, to: string, account?: BrowserTaxAccount, sync = false) {
-    return query({ accountId, token, account, sync }, "declarations", taxSnapshotYears(from, to, true), isDeclaration,
-        (row) => row.declareDate >= from && row.declareDate <= to, (row) => row.declareDate);
+export async function queryDeclarationHistory(accountId: string, token: string | null, from: string, to: string, account?: BrowserTaxAccount, sync = false) {
+    const context = { accountId, token, account, sync };
+    const accept = (row: TaxDeclarationRow) => row.declareDate >= from && row.declareDate <= to && isCurrentDeclaration(row);
+    const base = await query(context, "declarations", taxSnapshotYears(from, to, true), isDeclaration, accept, (row) => row.declareDate);
+    return withFinancialReports(base, context, taxSnapshotYears(from, to), accept);
+}
+
+export async function queryTaxReports(accountId: string, token: string | null, from: string, to: string, account?: BrowserTaxAccount, sync = false): Promise<QueryResult<ReportRow>> {
+    const result = await queryDeclarationHistory(accountId, token, from, to, account, sync);
+    if (!result.rows.some((row) => row.payable !== 0)) return result;
+    try {
+        const payments = await queryTaxPayments(accountId, token, from, to, account, sync);
+        if (!payments.message) return { ...result, rows: attachPaymentDates(result.rows, payments.rows) };
+    } catch {
+        // 不用不完整的缴款信息判断唯一匹配。
+    }
+    return { ...result, message: (result.message ?? "") + "缴款信息不完整，未匹配缴款日期。" };
 }
 
 export function queryTaxPayments(accountId: string, token: string | null, from: string, to: string, account?: BrowserTaxAccount, sync = false) {
@@ -166,7 +248,7 @@ export async function queryTaxPayables(accountId: string, token: string | null, 
     return {
         ...result,
         message: "以下金额来自申报记录。实际应缴金额、缴款状态和滞纳金以电子税务局为准。",
-        rows: result.rows.filter((row) => row.status !== "已作废" && row.payable !== 0).map((row) => ({
+        rows: result.rows.filter((row) => isCurrentDeclaration(row) && row.payable !== 0).map((row) => ({
             key: row.key,
             kind: row.declareKind,
             periodStart: row.periodStart,
