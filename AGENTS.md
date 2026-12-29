@@ -113,6 +113,8 @@ npm run build -- --env=prod --store=edge   # 生产版 → dist-prod-edge/
 npm run package               # 两个商店的包都出 + 合规自检 → release/（商店上传用）
 npm run package -- --store=edge   # 只出 Edge 包 → release/yuncai-tax-extension-<版本>-edge.zip
 npm run package -- --version=1.0.1  # 发新版本，版本号必须严格递增
+npm run build:managed         # 一键更新版（固定扩展 ID + nativeMessaging）→ dist-managed/；单测 npm run updater:test
+                              # 一键更新的签名/安装包/发布（updater/）见 docs/插件一键更新.md，源码在并列的独立仓库 YunCaiTaxExtension
 npm run listing:gen           # 导出后台填写内容 → store/edge-listing.json（含占位符预警）
 npm run listing:edge:fill          # 干跑：打印 Partner Center 各页要填什么
 npm run listing:edge:fill -- --run # 真跑：playwright-cli 驱动真实 Edge 逐页填（不点「发布」）

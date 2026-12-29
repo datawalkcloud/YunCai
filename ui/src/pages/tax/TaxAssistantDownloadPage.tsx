@@ -5,6 +5,7 @@
  * 商店渠道尚未开放时，页面自动以离线安装为主，保证有完整可走的安装路径。
  * 只做安装与检测，不触发任何申报 / 缴款业务动作。
  */
+import { ManagedUpdate } from "./ManagedUpdate";
 import { useState } from "react";
 import { App, Button, Card } from "antd";
 import { useTaxAssistant } from "@/hooks/useTaxAssistant";
@@ -82,6 +83,7 @@ export function TaxAssistantDownloadPage() {
             </Card>
 
             {/* 已开放的商店渠道；未上架时这里给一句如实说明。 */}
+            {browser !== "other" && <ManagedUpdate browser={browser} />}
             <Card title="安装渠道">
                 {channels.length > 0 ? (
                     <div className="flex flex-col gap-3">

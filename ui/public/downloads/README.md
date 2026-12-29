@@ -6,7 +6,8 @@
 
 | 文件 | 用途 | 来源 |
 | --- | --- | --- |
-| `yuncai-tax-extension-1.1.0.zip` | 云财报税助手（浏览器扩展）离线安装包，压缩包名带版本号；前端页面按 `/downloads/yuncai-tax-extension-1.1.0.zip` 引用 | Edge 生产包，由 `src/YunCaiTaxExtension` 本地打包后提交入仓库 |
+| `yuncai-tax-extension-1.1.0.zip` | 云财报税助手（浏览器扩展）离线安装包，压缩包名带版本号；前端页面按 `/downloads/yuncai-tax-extension-1.1.0.zip` 引用 | Edge 生产包，由插件仓库本地打包后提交入仓库 |
+| `tax-updater/` | 一键更新源：`latest.json`、`extension-<版本>.zip`、`installers.json`、`yuncai-setup-<系统>-<架构>.zip`，下载页的「云财插件更新」卡片读取 | 插件仓库 `updater/` 产出（`release.mjs` → `package.mjs` → `publish.mjs`），详见 `docs/插件一键更新.md` |
 
 ## 为什么是「本地打包后上传仓库」
 
