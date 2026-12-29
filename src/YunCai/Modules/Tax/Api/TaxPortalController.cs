@@ -42,12 +42,14 @@ namespace YunCai.Modules.Tax.Api
         private static readonly Dictionary<string, string> BrowserQueryTitles = new(StringComparer.Ordinal)
         {
             ["todos"] = "浏览器同步申报待办",
+            ["financialReports"] = "浏览器查询财务报表申报信息",
             ["declarations"] = "浏览器查询申报记录",
             ["payments"] = "浏览器查询缴款记录",
             ["certificates"] = "浏览器查询完税证明",
             ["taxKinds"] = "浏览器同步税费种认定",
             ["invoices"] = "浏览器获取发票",
             ["corrections"] = "浏览器同步更正与作废清单",
+            ["certificateDocuments"] = "浏览器查询文书式完税证明明细",
             ["certificateVouchers"] = "浏览器查询可开具凭证",
         };
 
@@ -755,13 +757,20 @@ namespace YunCai.Modules.Tax.Api
                 return NotFound();
             }
 
+            // 浏览器查询没成功，几乎都卡在「税局没登录 / 环境没就绪」这一关——这一趟等于没真正向税局办过事，
+            // 不在任务中心留一行失败（与「没进税局就不留记录」的既有口径一致，见 TaxTaskStore.DeleteAsync）。
+            if (!request.Succeeded)
+            {
+                return NoContent();
+            }
+
             var submittedAt = DateTimeOffset.UtcNow.AddMilliseconds(-request.ElapsedMs);
             await _tasks.RecordAsync(
                 CurrentKey(accountSetId),
                 CurrentUserName(),
                 title,
-                request.Succeeded,
-                request.Succeeded ? null : "请检查当前浏览器的税局登录状态，在云财对应页面重试查询。",
+                true,
+                null,
                 submittedAt,
                 requestId: request.RequestId,
                 cancellationToken: cancellationToken);

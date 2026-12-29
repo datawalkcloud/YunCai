@@ -89,6 +89,17 @@ public sealed class TaxPortalGatewayApiTests : IDisposable
     }
 
     [Fact]
+    public async Task BrowserQuery_未成功_不登记任务中心记录()
+    {
+        var accountSetId = await _h.CreateAccountSetAsync("浏览器税局查询未成功");
+        var request = new { requestId = Guid.NewGuid(), operation = "declarations", succeeded = false, elapsedMs = 100 };
+        Assert.Equal(HttpStatusCode.NoContent, (await _h.Client.PostAsJsonAsync($"/TaxPortal/{accountSetId}/tasks/browser-query", request)).StatusCode);
+
+        using var db = _h.NewContext();
+        Assert.DoesNotContain(db.TaxTasks, task => task.AccountSetId == accountSetId);
+    }
+
+    [Fact]
     public async Task BrowserQuery_账套不存在_不登记任务()
     {
         var accountSetId = Guid.NewGuid();

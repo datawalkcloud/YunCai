@@ -46,6 +46,25 @@ public sealed class TaxBrowserSnapshotsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task 财报按录入年保存_拒绝错年异常日期及税款_不覆盖旧数据()
+    {
+        var account = await CreateTaxAccountAsync("财报测试账套");
+        var path = $"/accountsets/{account}/tax-browser-snapshots/financialReports";
+        static JsonElement Report(string date, decimal amount = 0, string form = "财务报表") =>
+            JsonSerializer.SerializeToElement(new
+            {
+                key = "report", declareKind = form, periodStart = "2025-01-01", periodEnd = "2025-12-31",
+                status = "已申报", declareDate = date, payable = amount
+            });
+        (await _h.Client.PutAsJsonAsync(path, Payload(Snapshot("2026", Report("2026-03-11"))))).EnsureSuccessStatusCode();
+        foreach (var invalid in new[] { Report("2025-12-31"), Report("2026-02-30"), Report("2026-03-11", 1), Report("2026-03-11", 0, "其他") })
+            Assert.Equal(HttpStatusCode.BadRequest, (await _h.Client.PutAsJsonAsync(path, Payload(Snapshot("2026", invalid)))).StatusCode);
+        var saved = Assert.Single(await ReadAsync(_h.Client, path, "2025,2026"));
+        Assert.Equal("2026", saved.Scope);
+        Assert.Equal("2026-03-11", Assert.Single(saved.Rows).GetProperty("declareDate").GetString());
+    }
+
+    [Fact]
     public async Task 拒绝错误税号和不完整批次_保留既有结果_变更税号后隐藏旧结果()
     {
         var account = await CreateTaxAccountAsync("批次账套");
@@ -151,6 +170,70 @@ public sealed class TaxBrowserSnapshotsApiTests : IDisposable
         key, declareKind = "测试税种", periodStart = "2026-01-01", periodEnd = "2026-01-31",
         status = "已申报", payable = amount, declareDate = "2026-02-15", feedback = "", raw = "原始内容不会入库"
     });
+
+    [Fact]
+    public async Task 缴款记录保存后可回读_含入退库日期且旧行无入库日仍可读取()
+    {
+        var account = await CreateTaxAccountAsync("缴款账套");
+        var path = $"/accountsets/{account}/tax-browser-snapshots/payments";
+        (await _h.Client.PutAsJsonAsync(path, Payload(Snapshot("2026",
+            Payment("paid-1", "2026-03-10", "2026-03-12"),
+            Payment("paid-2", "2026-04-01"))))).EnsureSuccessStatusCode();
+
+        using var reopened = _h.Factory.CreateAuthenticatedClient();
+        var saved = Assert.Single(await ReadAsync(reopened, path, "2026"));
+        Assert.Equal(2, saved.Rows.Length);
+        var first = saved.Rows[0];
+        Assert.Equal("paid-1", first.GetProperty("key").GetString());
+        Assert.Equal("2026-03-10", first.GetProperty("paidOn").GetString());
+        Assert.Equal("2026-03-12", first.GetProperty("treasuryDate").GetString());
+        Assert.False(first.TryGetProperty("raw", out _));
+        // 旧结构行不含入退库日期，仍应正常读取。
+        var legacy = saved.Rows[1];
+        Assert.Equal("paid-2", legacy.GetProperty("key").GetString());
+        Assert.Equal("2026-04-01", legacy.GetProperty("paidOn").GetString());
+        Assert.False(legacy.TryGetProperty("treasuryDate", out _));
+    }
+
+    [Fact]
+    public async Task 缴款记录非法入退库日期整批拒绝_原数据不变()
+    {
+        var account = await CreateTaxAccountAsync("缴款批次账套");
+        var path = $"/accountsets/{account}/tax-browser-snapshots/payments";
+        (await _h.Client.PutAsJsonAsync(path, Payload(Snapshot("2026",
+            Payment("original", "2026-05-10", "2026-05-11"))))).EnsureSuccessStatusCode();
+
+        var malformed = Payload(Snapshot("2026",
+            Payment("keep", "2026-06-01", "2026-06-02"),
+            Payment("bad", "2026-06-05", "2026-13-45")));
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.Client.PutAsJsonAsync(path, malformed)).StatusCode);
+
+        var existing = Assert.Single(await ReadAsync(_h.Client, path, "2026"));
+        Assert.Equal("original", Assert.Single(existing.Rows).GetProperty("key").GetString());
+    }
+
+    [Fact]
+    public async Task 完税证明_开具日和入库日不同_分别保存()
+    {
+        var account = await CreateTaxAccountAsync("证明测试账套");
+        var path = $"/accountsets/{account}/tax-browser-snapshots/certificates";
+        var row = JsonSerializer.SerializeToElement(new
+        {
+            key = "test-cert", issuedOn = "2024-04-16", treasuryDate = "2024-04-12", raw = "不保存"
+        });
+        (await _h.Client.PutAsJsonAsync(path, Payload(Snapshot("2024", row)))).EnsureSuccessStatusCode();
+        var saved = Assert.Single(Assert.Single(await ReadAsync(_h.Client, path, "2024")).Rows);
+        Assert.Equal("2024-04-16", saved.GetProperty("issuedOn").GetString());
+        Assert.Equal("2024-04-12", saved.GetProperty("treasuryDate").GetString());
+        Assert.False(saved.TryGetProperty("raw", out _));
+    }
+
+    private static JsonElement Payment(string key, string paidOn, string treasuryDate) =>
+        JsonSerializer.SerializeToElement(new { key, paidOn, treasuryDate, raw = "原始内容不会入库" });
+
+    // 旧结构行不带 treasuryDate 属性，而非序列化为 null。
+    private static JsonElement Payment(string key, string paidOn) =>
+        JsonSerializer.SerializeToElement(new { key, paidOn, raw = "原始内容不会入库" });
 
     private sealed record SavePayload(string TaxpayerNumber, TaxBrowserSnapshotInput[] Snapshots);
     private sealed record UserStub(string Id);
