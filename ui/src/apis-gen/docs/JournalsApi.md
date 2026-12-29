@@ -6,6 +6,7 @@ All URIs are relative to *http://localhost:5271*
 |------------- | ------------- | -------------|
 | [**accountsetsAccountSetIdJournalsAccountsImportPost**](JournalsApi.md#accountsetsaccountsetidjournalsaccountsimportpost) | **POST** /accountsets/{accountSetId}/Journals/accounts/import |  |
 | [**accountsetsAccountSetIdJournalsAccountsImportTemplateGet**](JournalsApi.md#accountsetsaccountsetidjournalsaccountsimporttemplateget) | **GET** /accountsets/{accountSetId}/Journals/accounts/import-template |  |
+| [**accountsetsAccountSetIdJournalsDuplicateCheckGet**](JournalsApi.md#accountsetsaccountsetidjournalsduplicatecheckget) | **GET** /accountsets/{accountSetId}/Journals/duplicate-check |  |
 | [**accountsetsAccountSetIdJournalsExportAllGet**](JournalsApi.md#accountsetsaccountsetidjournalsexportallget) | **GET** /accountsets/{accountSetId}/Journals/export/all |  |
 | [**accountsetsAccountSetIdJournalsGet**](JournalsApi.md#accountsetsaccountsetidjournalsget) | **GET** /accountsets/{accountSetId}/Journals |  |
 | [**accountsetsAccountSetIdJournalsIdDelete**](JournalsApi.md#accountsetsaccountsetidjournalsiddelete) | **DELETE** /accountsets/{accountSetId}/Journals/{id} |  |
@@ -151,6 +152,83 @@ No authorization required
 
 - **Content-Type**: Not defined
 - **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | OK |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## accountsetsAccountSetIdJournalsDuplicateCheckGet
+
+> JournalDuplicateCheckDto accountsetsAccountSetIdJournalsDuplicateCheckGet(accountSetId, type, startDate, endDate, accountId)
+
+
+
+### Example
+
+```ts
+import {
+  Configuration,
+  JournalsApi,
+} from '';
+import type { AccountsetsAccountSetIdJournalsDuplicateCheckGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const api = new JournalsApi();
+
+  const body = {
+    // string
+    accountSetId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // number (optional)
+    type: 56,
+    // Date (optional)
+    startDate: 2013-10-20,
+    // Date (optional)
+    endDate: 2013-10-20,
+    // string (optional)
+    accountId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+  } satisfies AccountsetsAccountSetIdJournalsDuplicateCheckGetRequest;
+
+  try {
+    const data = await api.accountsetsAccountSetIdJournalsDuplicateCheckGet(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **accountSetId** | `string` |  | [Defaults to `undefined`] |
+| **type** | `number` |  | [Optional] [Defaults to `undefined`] |
+| **startDate** | `Date` |  | [Optional] [Defaults to `undefined`] |
+| **endDate** | `Date` |  | [Optional] [Defaults to `undefined`] |
+| **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
+
+### Return type
+
+[**JournalDuplicateCheckDto**](JournalDuplicateCheckDto.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `text/plain`, `application/json`, `text/json`
 
 
 ### HTTP response details

@@ -10,6 +10,8 @@ Name | Type
 `endDate` | string
 `periodText` | string
 `accountId` | string
+`accountCode` | string
+`accountName` | string
 `openingBalance` | number
 `totalIncome` | number
 `totalExpense` | number
@@ -28,6 +30,8 @@ const example = {
   "endDate": null,
   "periodText": null,
   "accountId": null,
+  "accountCode": null,
+  "accountName": null,
   "openingBalance": null,
   "totalIncome": null,
   "totalExpense": null,

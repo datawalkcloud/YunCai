@@ -171,6 +171,8 @@ namespace YunCai.Modules.Reports.Application
                 EndDate = resolvedEnd.ToString("yyyy-MM-dd"),
                 PeriodText = $"{resolvedStart:yyyy-MM-dd} 至 {resolvedEnd:yyyy-MM-dd}",
                 AccountId = selectedAccount?.Id,
+                AccountCode = selectedAccount?.Code,
+                AccountName = selectedAccount?.Name,
                 OpeningBalance = openingBalance,
                 TotalIncome = totalIncome,
                 TotalExpense = totalExpense,

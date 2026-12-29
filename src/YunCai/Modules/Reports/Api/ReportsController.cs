@@ -142,6 +142,7 @@ namespace YunCai.Modules.Reports.Api
         /// 现金流量表月报可用 <c>method</c>=formula / assist 切换取数口径（省略即标准表的直接法 + 补充资料），
         /// <c>showLastYear</c> 对应页面的「显示上年累计金额」。
         /// 资产负债表走专用接口 <c>balance-sheet/pdf</c>；项目利润表与权益变动表页面没有打印按钮，返回 400。
+        /// 现金日记账 / 银行存款日记账使用 kind=cash-journal / bank-journal，按 startDate/endDate 与可选 accountId 取数。
         /// </summary>
         [HttpGet("pdf")]
         public async Task<IActionResult> Pdf(
@@ -162,8 +163,37 @@ namespace YunCai.Modules.Reports.Api
             [FromQuery] string? method,
             [FromQuery] bool showLastYear = false,
             [FromQuery] Guid? currencyId = null,
+            [FromQuery] Guid? accountId = null,
             CancellationToken cancellationToken = default)
         {
+            if (kind is "cash-journal" or "bank-journal")
+            {
+                try
+                {
+                    var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
+                                     ?? throw new ReportException("指定的账套不存在。");
+                    var context = new ReportPdfProjector.PrintContext(accountSet.Name, accountSet.Standard, accountSet.CompanyName);
+                    var isCash = kind == "cash-journal";
+                    var journal = isCash
+                        ? await _cashJournalService.GetAsync(accountSetId, startDate, endDate, accountId, cancellationToken)
+                        : await _cashJournalService.GetBankAsync(accountSetId, startDate, endDate, accountId, cancellationToken);
+                    var sheet = ReportPdfProjector.FundJournal(
+                        journal,
+                        isCash ? "现金日记账" : "银行存款日记账",
+                        isCash ? "全部库存现金科目" : "全部银行存款科目",
+                        context);
+                    var journalBytes = PrintSheetPdfBuilder.Build(sheet);
+                    return File(
+                        journalBytes,
+                        PrintSheetPdfBuilder.ContentType,
+                        PrintSheetPdfBuilder.BuildFileName(sheet.Title, context.AccountSetName, ReportPdfProjector.SuffixOf(journal)));
+                }
+                catch (ReportException ex)
+                {
+                    return BadRequest(new { message = ex.Message });
+                }
+            }
+
             if (!ReportExportKindText.TryParse(kind ?? string.Empty, out var printKind))
             {
                 return BadRequest(new { message = "不支持打印的报表类型。" });

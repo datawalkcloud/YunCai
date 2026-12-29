@@ -279,6 +279,8 @@ builder.Services.AddScoped<YunCai.Modules.Accounting.Application.OpeningBalanceS
 builder.Services.AddScoped<YunCai.Modules.Accounting.Application.OpeningBalanceImportService>();
 builder.Services.AddScoped<YunCai.Modules.Accounting.Application.OpeningAssistImportService>();
 builder.Services.AddScoped<YunCai.Modules.Funds.Application.JournalService>();
+builder.Services.AddScoped<YunCai.Modules.Funds.Application.JournalDuplicateService>();
+builder.Services.AddScoped<YunCai.Modules.Funds.Application.IJournalDuplicateQuery, YunCai.Modules.Funds.Infrastructure.JournalDuplicateQuery>();
 builder.Services.AddScoped<YunCai.Modules.Funds.Application.EntryCategoryService>();
 builder.Services.AddScoped<YunCai.Modules.Funds.Application.IJournalImportReader, YunCai.Modules.Funds.Infrastructure.XlsJournalImportReader>();
 builder.Services.AddScoped<YunCai.Modules.Funds.Application.JournalImportService>();

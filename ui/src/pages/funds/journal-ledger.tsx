@@ -64,6 +64,7 @@ import {
     type CurrencyDto,
     type EntryCategoryDto,
     type JournalDetailDto,
+    type JournalDuplicateMatchDto,
     type JournalEntryDto,
     type JournalListItemDto,
     type JournalVoucherPreviewDto,
@@ -347,6 +348,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
     const [journals, setJournals] = useState<JournalListItemDto[]>([])
     const [journalId, setJournalId] = useState("")
     const [detail, setDetail] = useState<JournalDetailDto | null>(null)
+    const [duplicateMatches, setDuplicateMatches] = useState<JournalDuplicateMatchDto[]>([])
     const [categories, setCategories] = useState<EntryCategoryDto[]>([])
     const [error, setError] = useState<string | null>(null)
     const [loading, setLoading] = useState(false)
@@ -515,6 +517,35 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
         else setDetail(null)
         return () => batchPreviewRequest.current?.abort()
     }, [journalId, loadDetail])
+
+    // 重复登记提示：当前出纳账簿中未关联凭证、但与已过账凭证同日期同科目同方向同金额的流水。
+    // 查询失败或无资金权限时不阻塞账页，仅不显示提示。
+    useEffect(() => {
+        if (!token || !accountSetId || !detail?.id || !detail.accountId) {
+            setDuplicateMatches([])
+            return
+        }
+        let cancelled = false
+        const currentDetailId = detail.id
+        new JournalsApi(apiConfig(token))
+            .accountsetsAccountSetIdJournalsDuplicateCheckGet({
+                accountSetId,
+                type: journalType,
+                accountId: detail.accountId,
+                startDate: period?.[0] ? new Date(period[0]) : undefined,
+                endDate: period?.[1] ? new Date(period[1]) : undefined,
+            })
+            .then((res) => {
+                if (cancelled) return
+                setDuplicateMatches((res.matches ?? []).filter((m) => m.journalId === currentDetailId))
+            })
+            .catch(() => {
+                if (!cancelled) setDuplicateMatches([])
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [token, accountSetId, detail, journalType, period])
 
     useEffect(() => {
         if (!token || !accountSetId) return
@@ -2337,6 +2368,40 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                     </span>
                 }
             />
+            {duplicateMatches.length > 0 && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    title={`本账簿有 ${duplicateMatches.length} 笔流水与已过账凭证的日期、金额一致但未关联凭证，可能重复登记`}
+                    description={
+                        <div className="flex flex-col gap-1">
+                            <span>
+                                会计账簿的{isCash ? "现金日记账" : "银行存款日记账"}由已过账凭证自动派生；
+                                若下列业务已由凭证记账，请为对应流水关联凭证或删除，避免两套账重复。
+                            </span>
+                            <ul className="list-disc pl-5">
+                                {duplicateMatches.slice(0, 5).map((m, index) => (
+                                    <li key={m.entryId ?? `${m.voucherId ?? "match"}-${index}`}>
+                                        {typeof m.date === "string"
+                                            ? m.date
+                                            : m.date
+                                              ? m.date.toISOString().slice(0, 10)
+                                              : ""}{" "}
+                                        {m.summary ?? ""}{" "}
+                                        {m.income
+                                            ? `收入 ${fmtAmount(m.income, true)}`
+                                            : `支出 ${fmtAmount(m.expense ?? 0, true)}`}{" "}
+                                        ↔ 已过账凭证 {m.voucherNo ?? ""}
+                                    </li>
+                                ))}
+                            </ul>
+                            {duplicateMatches.length > 5 && (
+                                <span>另有 {duplicateMatches.length - 5} 笔，请在流水列表中核对。</span>
+                            )}
+                        </div>
+                    }
+                />
+            )}
             {error && <Alert type="error" showIcon title={error} closable onClose={() => setError(null)} />}
 
             <Card>

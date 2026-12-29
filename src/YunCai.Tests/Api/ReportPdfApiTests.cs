@@ -107,6 +107,44 @@ public sealed class ReportPdfApiTests : IDisposable
         Assert.Contains("不支持打印的报表类型", await response.Content.ReadAsStringAsync());
     }
 
+    [Fact]
+    public async Task FundJournalPdf_ReturnsCashAndBankJournalPdfs()
+    {
+        var accountSetId = await _h.CreateAccountSetAsync("日记账打印");
+        var cash = _h.AddRootAccount(accountSetId, "1001", "库存现金", AccountCategory.Asset, BalanceDirection.Debit);
+        var bank = _h.AddRootAccount(accountSetId, "1002", "银行存款", AccountCategory.Asset, BalanceDirection.Debit);
+        var icbc = _h.AddChildAccount(bank, "100201", "工商银行");
+        var revenue = _h.AddRootAccount(accountSetId, "6001", "主营业务收入", AccountCategory.ProfitAndLoss, BalanceDirection.Credit);
+        await _h.CreatePostedVoucherAsync(accountSetId, "2026-03-05", (cash, 100m, 0m), (revenue, 0m, 100m));
+        await _h.CreatePostedVoucherAsync(accountSetId, "2026-03-06", (icbc, 200m, 0m), (revenue, 0m, 200m));
+
+        var reports = ApiHarness.ResourcePath(accountSetId, "Reports");
+        foreach (var (kind, title) in new[] { ("cash-journal", "现金日记账"), ("bank-journal", "银行存款日记账") })
+        {
+            var response = await _h.Client.GetAsync(
+                $"{reports}/pdf?kind={kind}&startDate=2026-03-01&endDate=2026-03-31");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("application/pdf", response.Content.Headers.ContentType?.MediaType);
+            var fileName = FileNameOf(response);
+            Assert.Contains(title, fileName);
+            Assert.Contains("2026-03-01", fileName);
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            Assert.Equal("%PDF", Encoding.ASCII.GetString(bytes, 0, 4));
+            Assert.True(bytes.Length > 1_000, $"{kind} PDF 体积异常偏小：{bytes.Length} 字节");
+            WriteArtifacts(kind, bytes);
+        }
+
+        var filtered = await _h.Client.GetAsync(
+            $"{reports}/pdf?kind=bank-journal&startDate=2026-03-01&endDate=2026-03-31&accountId={icbc}");
+        Assert.Equal(HttpStatusCode.OK, filtered.StatusCode);
+        Assert.Equal("application/pdf", filtered.Content.Headers.ContentType?.MediaType);
+
+        var invalid = await _h.Client.GetAsync(
+            $"{reports}/pdf?kind=cash-journal&startDate=2026-03-31&endDate=2026-03-01");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Contains("起始日期不能晚于截止日期", await invalid.Content.ReadAsStringAsync());
+    }
+
     // —— 报表下钻（行 → 科目 → 明细账）——
 
     [Fact]

@@ -8,15 +8,22 @@ import { Link } from "react-router"
 import dayjs from "dayjs"
 import { Alert, Button, DatePicker, Select, Space, Spin, Table, Tooltip } from "antd"
 import type { TableColumnsType } from "antd"
-import { DownloadIcon, RefreshIcon, SearchIcon } from "tdesign-icons-react"
+import { DownloadIcon, PrintIcon, RefreshIcon, SearchIcon } from "tdesign-icons-react"
 
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext"
 import { useDefaultAccountingPeriod } from "@/accountSets/useCurrentAccountSet"
 import { setPath } from "@/accountSets/url-id"
 import { useAuth } from "@/auth/AuthContext"
-import { ReportsApi, type CashJournalDto, type CashJournalRowDto } from "@/apis-gen"
+import {
+    JournalsApi,
+    ReportsApi,
+    type CashJournalDto,
+    type CashJournalRowDto,
+    type JournalDuplicateCheckDto,
+} from "@/apis-gen"
 import { apiConfig, apiErrorMessage } from "@/lib/api-client"
 import { fmtAmount } from "@/lib/format"
+import { printPdf } from "@/lib/print-pdf"
 import { AMOUNT_COL } from "@/components/page/styles"
 import { SectionCard } from "@/components/page/section"
 
@@ -68,6 +75,8 @@ function JournalBookPage({ kind }: { kind: FundJournalKind }) {
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [exporting, setExporting] = useState(false)
+    const [printing, setPrinting] = useState(false)
+    const [duplicates, setDuplicates] = useState<JournalDuplicateCheckDto | null>(null)
 
     /** 用户手动改过条件后，账套当前期间推进不再覆盖其选择；切账套时重置。 */
     const touchedRef = useRef(false)
@@ -128,6 +137,33 @@ function JournalBookPage({ kind }: { kind: FundJournalKind }) {
         }
     }, [accountSetId, token, committed, kind, meta.title])
 
+    // 重复登记提示：查出纳台账中未关联凭证、却与本账簿已过账凭证同日期同科目同金额的流水。
+    // 没有资金查看权限或接口异常时不阻塞账页，仅不显示提示。
+    useEffect(() => {
+        if (!accountSetId || !token || !data) {
+            setDuplicates(null)
+            return
+        }
+        let cancelled = false
+        new JournalsApi(apiConfig(token))
+            .accountsetsAccountSetIdJournalsDuplicateCheckGet({
+                accountSetId,
+                type: kind === "cash" ? 1 : 2,
+                startDate: new Date(data.startDate ?? committed.range[0]),
+                endDate: new Date(data.endDate ?? committed.range[1]),
+                accountId: data.accountId || undefined,
+            })
+            .then((res) => {
+                if (!cancelled) setDuplicates(res)
+            })
+            .catch(() => {
+                if (!cancelled) setDuplicates(null)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [accountSetId, token, data, committed.range, kind])
+
     function applyQuery() {
         touchedRef.current = true
         setCommitted({ range, accountId })
@@ -178,6 +214,25 @@ function JournalBookPage({ kind }: { kind: FundJournalKind }) {
             setError(err instanceof Error ? err.message : "导出失败，请重试。")
         } finally {
             setExporting(false)
+        }
+    }
+
+    async function printJournal() {
+        if (!accountSetId || printing) return
+        setPrinting(true)
+        setError(null)
+        try {
+            const qs = new URLSearchParams({
+                kind: `${kind}-journal`,
+                startDate: committed.range[0],
+                endDate: committed.range[1],
+            })
+            if (committed.accountId) qs.set("accountId", committed.accountId)
+            await printPdf(`/api/accountsets/${accountSetId}/Reports/pdf?${qs.toString()}`, token)
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "生成打印稿失败，请重试。")
+        } finally {
+            setPrinting(false)
         }
     }
 
@@ -258,16 +313,25 @@ function JournalBookPage({ kind }: { kind: FundJournalKind }) {
 
     return (
         <SectionCard
-            title={meta.title}
             action={
-                <Button
-                    icon={<DownloadIcon />}
-                    loading={exporting}
-                    disabled={!accountSetId}
-                    onClick={() => void exportXlsx()}
-                >
-                    导出 Excel
-                </Button>
+                <Space size={8}>
+                    <Button
+                        icon={<PrintIcon />}
+                        loading={printing}
+                        disabled={!accountSetId}
+                        onClick={() => void printJournal()}
+                    >
+                        打印
+                    </Button>
+                    <Button
+                        icon={<DownloadIcon />}
+                        loading={exporting}
+                        disabled={!accountSetId}
+                        onClick={() => void exportXlsx()}
+                    >
+                        导出 Excel
+                    </Button>
+                </Space>
             }
             bodyClassName="flex flex-col gap-4"
         >
@@ -288,6 +352,48 @@ function JournalBookPage({ kind }: { kind: FundJournalKind }) {
                     </span>
                 }
             />
+
+            {duplicates && (duplicates.count ?? 0) > 0 && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    title={`发现 ${duplicates.count} 笔出纳流水与本账簿已过账凭证的开户科目、日期、方向及金额一致，可能重复登记`}
+                    description={
+                        <div className="flex flex-col gap-1">
+                            <span>
+                                这些流水尚未关联凭证，但账内已有同日期、同科目、同金额的已过账凭证。请到{" "}
+                                <Link
+                                    to={accountSetId ? setPath(accountSetId, meta.manualPath) : "#"}
+                                    className="font-medium text-(--brand) hover:underline"
+                                >
+                                    {meta.manualLabel}
+                                </Link>{" "}
+                                核对：若业务已由凭证记账，请为对应流水关联凭证或删除，避免两套账重复。
+                            </span>
+                            <ul className="list-disc pl-5">
+                                {(duplicates.matches ?? []).slice(0, 5).map((m, index) => (
+                                    <li key={m.entryId ?? `${m.voucherId ?? "match"}-${index}`}>
+                                        {typeof m.date === "string"
+                                            ? m.date
+                                            : m.date
+                                              ? m.date.toISOString().slice(0, 10)
+                                              : ""}{" "}
+                                        {m.summary ?? ""}{" "}
+                                        {m.income
+                                            ? `收入 ${fmtAmount(m.income, true)}`
+                                            : `支出 ${fmtAmount(m.expense ?? 0, true)}`}{" "}
+                                        ↔ 凭证 {m.voucherNo ?? ""}
+                                        {m.journalName ? `（${m.journalName}）` : ""}
+                                    </li>
+                                ))}
+                            </ul>
+                            {(duplicates.matches?.length ?? 0) > 5 && (
+                                <span>另有 {(duplicates.count ?? 0) - 5} 笔，请在出纳台账中核对。</span>
+                            )}
+                        </div>
+                    }
+                />
+            )}
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span className="text-[13px] text-(--muted-foreground)">期间</span>

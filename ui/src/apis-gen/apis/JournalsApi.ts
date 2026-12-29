@@ -23,6 +23,7 @@ import type {
   GenerateVouchersBatchResultDto,
   JournalAccountImportResultDto,
   JournalDetailDto,
+  JournalDuplicateCheckDto,
   JournalEntryRequest,
   JournalImportResult,
   JournalListItemDto,
@@ -48,6 +49,8 @@ import {
     JournalAccountImportResultDtoToJSON,
     JournalDetailDtoFromJSON,
     JournalDetailDtoToJSON,
+    JournalDuplicateCheckDtoFromJSON,
+    JournalDuplicateCheckDtoToJSON,
     JournalEntryRequestFromJSON,
     JournalEntryRequestToJSON,
     JournalImportResultFromJSON,
@@ -71,6 +74,14 @@ export interface AccountsetsAccountSetIdJournalsAccountsImportPostRequest {
 
 export interface AccountsetsAccountSetIdJournalsAccountsImportTemplateGetRequest {
     accountSetId: string;
+}
+
+export interface AccountsetsAccountSetIdJournalsDuplicateCheckGetRequest {
+    accountSetId: string;
+    type?: number;
+    startDate?: Date;
+    endDate?: Date;
+    accountId?: string;
 }
 
 export interface AccountsetsAccountSetIdJournalsExportAllGetRequest {
@@ -258,6 +269,35 @@ export interface JournalsApiInterface {
     /**
      */
     accountsetsAccountSetIdJournalsAccountsImportTemplateGet(requestParameters: AccountsetsAccountSetIdJournalsAccountsImportTemplateGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdJournalsDuplicateCheckGet without sending the request
+     * @param {string} accountSetId 
+     * @param {number} [type] 
+     * @param {Date} [startDate] 
+     * @param {Date} [endDate] 
+     * @param {string} [accountId] 
+     * @throws {RequiredError}
+     * @memberof JournalsApiInterface
+     */
+    accountsetsAccountSetIdJournalsDuplicateCheckGetRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsDuplicateCheckGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {number} [type] 
+     * @param {Date} [startDate] 
+     * @param {Date} [endDate] 
+     * @param {string} [accountId] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof JournalsApiInterface
+     */
+    accountsetsAccountSetIdJournalsDuplicateCheckGetRaw(requestParameters: AccountsetsAccountSetIdJournalsDuplicateCheckGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<JournalDuplicateCheckDto>>;
+
+    /**
+     */
+    accountsetsAccountSetIdJournalsDuplicateCheckGet(requestParameters: AccountsetsAccountSetIdJournalsDuplicateCheckGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<JournalDuplicateCheckDto>;
 
     /**
      * Creates request options for accountsetsAccountSetIdJournalsExportAllGet without sending the request
@@ -887,6 +927,65 @@ export class JournalsApi extends runtime.BaseAPI implements JournalsApiInterface
      */
     async accountsetsAccountSetIdJournalsAccountsImportTemplateGet(requestParameters: AccountsetsAccountSetIdJournalsAccountsImportTemplateGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.accountsetsAccountSetIdJournalsAccountsImportTemplateGetRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdJournalsDuplicateCheckGet without sending the request
+     */
+    async accountsetsAccountSetIdJournalsDuplicateCheckGetRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsDuplicateCheckGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdJournalsDuplicateCheckGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['type'] != null) {
+            queryParameters['type'] = requestParameters['type'];
+        }
+
+        if (requestParameters['startDate'] != null) {
+            queryParameters['startDate'] = (requestParameters['startDate'] as any).toISOString().substring(0,10);
+        }
+
+        if (requestParameters['endDate'] != null) {
+            queryParameters['endDate'] = (requestParameters['endDate'] as any).toISOString().substring(0,10);
+        }
+
+        if (requestParameters['accountId'] != null) {
+            queryParameters['accountId'] = requestParameters['accountId'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/Journals/duplicate-check`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdJournalsDuplicateCheckGetRaw(requestParameters: AccountsetsAccountSetIdJournalsDuplicateCheckGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<JournalDuplicateCheckDto>> {
+        const requestOptions = await this.accountsetsAccountSetIdJournalsDuplicateCheckGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => JournalDuplicateCheckDtoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdJournalsDuplicateCheckGet(requestParameters: AccountsetsAccountSetIdJournalsDuplicateCheckGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<JournalDuplicateCheckDto> {
+        const response = await this.accountsetsAccountSetIdJournalsDuplicateCheckGetRaw(requestParameters, initOverrides);
+        return await response.value();
     }
 
     /**

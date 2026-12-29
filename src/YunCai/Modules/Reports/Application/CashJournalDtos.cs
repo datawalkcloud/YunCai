@@ -59,6 +59,12 @@ namespace YunCai.Modules.Reports.Application
         /// <summary>当前筛选的科目；为空表示该账簿下的全部明细科目合并列示。</summary>
         public Guid? AccountId { get; init; }
 
+        /// <summary>当前筛选科目的编码；未按科目筛选时为空。</summary>
+        public string? AccountCode { get; init; }
+
+        /// <summary>当前筛选科目的名称；未按科目筛选时为空。</summary>
+        public string? AccountName { get; init; }
+
         /// <summary>期初余额（科目启用期初 + 起始日之前已过账分录的净额，借 - 贷）。</summary>
         public decimal OpeningBalance { get; init; }
 

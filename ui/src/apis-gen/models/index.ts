@@ -317,6 +317,8 @@ export * from './InvoiceVoucherResultDto';
 export * from './JournalAccountImportFailureDto';
 export * from './JournalAccountImportResultDto';
 export * from './JournalDetailDto';
+export * from './JournalDuplicateCheckDto';
+export * from './JournalDuplicateMatchDto';
 export * from './JournalEntryDto';
 export * from './JournalEntryRequest';
 export * from './JournalImportResult';

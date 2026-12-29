@@ -1763,7 +1763,7 @@ No authorization required
 
 ## accountsetsAccountSetIdReportsPdfGet
 
-> accountsetsAccountSetIdReportsPdfGet(accountSetId, kind, year, month, quarter, startDate, endDate, accountFrom, accountTo, minLevel, maxLevel, hideZeroBalance, hideNoActivity, showQtyAmount, method, showLastYear, currencyId)
+> accountsetsAccountSetIdReportsPdfGet(accountSetId, kind, year, month, quarter, startDate, endDate, accountFrom, accountTo, minLevel, maxLevel, hideZeroBalance, hideNoActivity, showQtyAmount, method, showLastYear, currencyId, accountId)
 
 
 
@@ -1815,6 +1815,8 @@ async function example() {
     showLastYear: true,
     // string (optional)
     currencyId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
+    // string (optional)
+    accountId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
   } satisfies AccountsetsAccountSetIdReportsPdfGetRequest;
 
   try {
@@ -1851,6 +1853,7 @@ example().catch(console.error);
 | **method** | `string` |  | [Optional] [Defaults to `undefined`] |
 | **showLastYear** | `boolean` |  | [Optional] [Defaults to `false`] |
 | **currencyId** | `string` |  | [Optional] [Defaults to `undefined`] |
+| **accountId** | `string` |  | [Optional] [Defaults to `undefined`] |
 
 ### Return type
 
