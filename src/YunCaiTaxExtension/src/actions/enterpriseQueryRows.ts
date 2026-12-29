@@ -19,6 +19,7 @@ export interface EnterprisePaymentRow {
   periodEnd: string;
   taxKind: string;
   paidOn: string;
+  treasuryDate?: string;
   method: string;
   voucherKind: string;
   voucherNo: string;
@@ -34,6 +35,7 @@ export interface EnterpriseCertificateRow {
   periodStart: string;
   periodEnd: string;
   paidOn: string;
+  treasuryDate?: string;
   issuedOn: string;
   format: string;
   amount: number;
@@ -192,10 +194,9 @@ function parsePayment(value: unknown): EnterprisePaymentRow {
   const periodEnd = getDate(record, 'skssqz', false);
   const taxKind = getTrimmed(record, 'skzlMc', false);
 
-  let paidOn = getDate(record, 'jkrq', false);
-  if (paidOn === '') {
-    paidOn = getDate(record, 'rkrq', true);
-  }
+  const treasuryDate = getDate(record, 'rkrq', false);
+  // 历史报文可能仅有入库日，保留原查询回退，但绝不从缴款日推算入库日。
+  const paidOn = getDate(record, 'jkrq', !treasuryDate) || treasuryDate;
 
   const method = getTrimmed(record, 'skjnfsMc', false);
   const voucherKind = getTrimmed(record, 'pzzlMc', false);
@@ -225,6 +226,7 @@ function parsePayment(value: unknown): EnterprisePaymentRow {
     periodEnd,
     taxKind,
     paidOn,
+    ...(treasuryDate ? { treasuryDate } : {}),
     method,
     voucherKind,
     voucherNo,
@@ -245,6 +247,7 @@ function parseCertificate(value: unknown): EnterpriseCertificateRow {
   const periodStart = getDate(record, 'skssqq', false);
   const periodEnd = getDate(record, 'skssqz', false);
   const paidOn = getDate(record, 'jkrq', false);
+  const treasuryDate = getDate(record, 'rkrq', false);
   const issuedOn = getDate(record, 'kjrq', true);
   let format = getTrimmed(record, 'pzzlMc', false);
   if (format === '') {
@@ -260,6 +263,7 @@ function parseCertificate(value: unknown): EnterpriseCertificateRow {
     periodStart,
     periodEnd,
     paidOn,
+    ...(treasuryDate ? { treasuryDate } : {}),
     issuedOn,
     format,
     amount,

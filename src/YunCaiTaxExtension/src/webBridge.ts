@@ -45,6 +45,8 @@ function announce(): void {
         enterpriseQuery: true,
         taxKindsQuery: true,
         certificateIssue: true,
+        certificateDocuments: true,
+        financialReports: true,
         invoicePageFetch: true,
         sharedTaxPortal: true,
       },

@@ -1,3 +1,6 @@
+import { readTaxListPage } from './actions/taxListPage'
+import { parseDocumentRows, type DocumentDetail } from './actions/documentRows'
+import { queryEnterprisePage } from './actions/enterpriseQueryPage'
 import { DEFAULT_API_BASE, DEFAULT_SITE_URL } from './config'
 import { resolveTaxHome } from './declarationTodoBridge'
 import { driveCertificateIssueList, type CertificateVoucher } from './actions/certificateIssuePage'
@@ -36,6 +39,7 @@ interface CertificateRequest {
 }
 
 export type CertificateIssueReply =
+  | { ok: true; documents: DocumentDetail[] }
   | { ok: true; rows: CertificateVoucher[] }
   | { ok: true; previewId: string; voucher: CertificateVoucher }
   | { ok: true; receipt: Receipt }
@@ -73,10 +77,10 @@ export async function handleCertificateIssue(
   if (source?.id === undefined || sender.origin !== new URL(DEFAULT_SITE_URL).origin || sender.frameId !== 0) {
     return { ok: false, error: '请在云财账套页面办理完税证明。' }
   }
-  if (request.action === 'list' || request.action === 'preview') {
+  if (request.action === 'documents' || request.action === 'list' || request.action === 'preview') {
     const { from, to } = request
     if (!date(from) || !date(to) || from > to || Date.parse(to) - Date.parse(from) > 366 * 86_400_000) {
-      return { ok: false, error: '请选择不超过一年的缴款日期区间。' }
+      return { ok: false, error: '请选择不超过一年的查询区间。' }
     }
     return browseList(request, sender, source, from, to)
   }
@@ -136,6 +140,27 @@ async function browseList(
     const ready = await waitForOwnedPage(temporary, home.origin, LIST_PATH)
     if (!ready || ready !== listTab) return { ok: false, error: '未能打开税局的完税证明开具列表。' }
 
+    // 文书式仅核对查询清单，不进入表格式的预览、授权及开具流程。
+    if (request.action === 'documents') {
+      // 后台标签会暂停税局日历动画，切换月份后控件无法完成选日。
+      await chrome.tabs.update(listTab, { active: true })
+      const [page] = await chrome.scripting.executeScript({
+        target: { tabId: listTab }, func: readTaxListPage, args: [home.origin, from, to, true],
+      })
+      const result = page?.result
+      if (!result || !result.ok || !('documents' in result))
+        return { ok: false, error: result?.ok === false ? result.error : '未取得文书式清单。' }
+      const [identity] = await chrome.scripting.executeScript({
+        target: { tabId: home.tabId }, func: queryEnterprisePage,
+        args: [home.taxpayerNumber, 'identity', '', '', 1, home.origin],
+      })
+      if (!identity?.result?.ok) return { ok: false, error: '税局纳税人身份未能复核，已取消查询。' }
+      try {
+        return { ok: true, documents: parseDocumentRows(result.documents, from, to) }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : '文书式清单校验失败。' }
+      }
+    }
     const [list] = await chrome.scripting.executeScript({
       target: { tabId: listTab },
       func: driveCertificateIssueList,

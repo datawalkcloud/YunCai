@@ -61,7 +61,23 @@ export async function driveCertificateIssueList(input: {
     return { entries, wrapper: table.wrapper }
   }
 
+  // 税局新版表单以只读输入框展示筛选值，标签可能嵌在多层容器中。
+  function fieldFor(name: string) {
+    const fields = new Set<HTMLInputElement>()
+    for (const label of exact(name, 'label,span,div')) {
+      let container: HTMLElement | null = label
+      for (let i = 0; i < 5 && container; i++, container = container.parentElement) {
+        const inputs = Array.from(container.querySelectorAll<HTMLInputElement>('input:not([type=hidden])')).filter(visible)
+        if (inputs.length === 1) fields.add(inputs[0])
+        if (inputs.length) break
+      }
+    }
+    return fields.size === 1 ? [...fields][0] : undefined
+  }
+
   function filterValue(name: string): string {
+    const field = fieldFor(name)
+    if (field) return normalize(field.value)
     const labels = exact(name, 'label,.el-form-item__label,.ant-form-item-label label')
     if (labels.length !== 1) return ''
     const label = labels[0]
@@ -93,6 +109,8 @@ export async function driveCertificateIssueList(input: {
 
   const resolveDates = (): [HTMLInputElement, HTMLInputElement] | undefined => {
     const found = ['缴退款时间起', '缴退款时间止'].map((name) => {
+      const field = fieldFor(name)
+      if (field) return field
       const labels = exact(name, 'label,.el-form-item__label,.ant-form-item-label label')
       if (labels.length !== 1) return undefined
       const label = labels[0]
@@ -158,7 +176,6 @@ export async function driveCertificateIssueList(input: {
   }
 
   const desired = [input.from, input.to]
-  const changed = dates.some((field, index) => field?.value !== desired[index])
   for (let index = 0; index < dates.length; index++) {
     const field = dates[index]!
     if (field.value === desired[index]) continue
@@ -181,20 +198,27 @@ export async function driveCertificateIssueList(input: {
   let changedTable = !initial
   const observer = new MutationObserver(() => { changedTable = true })
   if (initial) observer.observe(initial, { childList: true, subtree: true, characterData: true })
+  const emptyMessage = '未查询到可开具完税证明信息'
+  const alreadyEmpty = document.body.innerText.includes(emptyMessage)
   query[0].click()
   try {
     const deadline = Date.now() + 10_000
     do {
       await sleep(350)
       if (location.origin !== input.origin || location.pathname !== listPath) return error('查询期间税局页面已切换。')
+      if (!alreadyEmpty && document.body.innerText.includes(emptyMessage) &&
+          !sessionExpired.test(normalize(document.body.innerText)) && hasExpectedFilters() &&
+          dates.every((field, i) => field.isConnected && field.value === desired[i]) &&
+          /共\s*0\s*(?:项数据|条)/u.test(document.body.innerText)) return { ok: true, rows: [] }
       const result = visibleVouchers()
-      if (changed && initial && result?.wrapper === initial && !changedTable) continue
+      if (initial && result?.wrapper === initial && !changedTable) continue
       if (!result || Array.from(document.querySelectorAll<HTMLElement>('.el-loading-mask,.ant-spin-spinning,[aria-busy="true"]')).some(visible)) continue
       const countText = /共\s*(\d+)\s*(?:项数据|条记录|条数据|条)/u.exec(document.body.innerText)?.[1]
       if (countText === undefined) continue
       if (Number(countText) > result.entries.length) {
         return error('本次区间的证明记录超出当前可完整读取的页数，请缩短缴退款日期区间。')
       }
+      if (Number(countText) === 0 && !changedTable) continue
       if (Number(countText) === result.entries.length) return { ok: true, rows: result.entries.map(({ voucher }) => voucher) }
     } while (Date.now() < deadline)
     return error('无法确认税局返回了完整的可开具清单。')

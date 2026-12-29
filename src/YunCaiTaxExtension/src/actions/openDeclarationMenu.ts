@@ -5,12 +5,12 @@
 // 完全自包含：所有常量与辅助函数均在函数体内，不依赖外部模块；总计最多等待 8 秒。
 export type DeclarationNavigation = 'opened' | 'unavailable' | 'not-portal'
 
-export function openDeclarationMenu(portalOrigin: string): Promise<DeclarationNavigation> {
+export function openDeclarationMenu(portalOrigin: string, financial = false): Promise<DeclarationNavigation> {
   const PORTAL_ORIGIN = portalOrigin;
   const TOTAL_BUDGET_MS = 8000;
   const LEVEL1 = '我要查询';
   const LEVEL2 = '一户式查询';
-  const LEVEL3 = '申报信息查询';
+  const LEVEL3 = financial ? '财务报表申报信息查询' : '申报信息查询';
   const POLL_MS = 100;
   const deadline = Date.now() + TOTAL_BUDGET_MS;
 
@@ -31,9 +31,9 @@ export function openDeclarationMenu(portalOrigin: string): Promise<DeclarationNa
   const findVisibleExact = (text: string): HTMLElement | null => {
     const all = Array.from(
       document.querySelectorAll<HTMLElement>(
-        'span, div, li, a, button, [role="menuitem"], [role="tab"]'
+        'span, div, li, a, button, p, h3, h4, label, [role="menuitem"], [role="tab"]'
       )
-    ).filter((el) => isVisible(el) && (el.textContent ?? '').trim() === text);
+    ).filter((el) => isVisible(el) && el.innerText.replace(/\s/g, '') === text);
     const leaves = all.filter((el) => !all.some((o) => o !== el && el.contains(o)));
     const controls = [...new Set(leaves.map((el) =>
       el.closest<HTMLElement>('a,button,[role="menuitem"],[role="tab"]') ?? el))];

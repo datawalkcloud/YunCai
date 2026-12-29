@@ -58,7 +58,7 @@ export async function queryEnterprisePage(
       title: '证明信息查询',
       path: '/wszm/v1/DescribeWszmxx',
       parameters: { djxh: '', kjrqq: from, kjrqz: to, pageNum: page, pageSize, zmzl: '1' },
-      fields: ['zmmx', 'pzhm', 'kjswjgMc', 'skssqq', 'skssqz', 'jkrq', 'kjrq', 'pzzlMc', 'pzzl', 'kjje'],
+      fields: ['zmmx', 'pzhm', 'kjswjgMc', 'skssqq', 'skssqz', 'jkrq', 'rkrq', 'kjrq', 'pzzlMc', 'pzzl', 'kjje'],
     },
   }
   const query = byKind[kind]

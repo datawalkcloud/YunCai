@@ -44,13 +44,15 @@ export async function prepareDigitalAccount(
 }
 
 /** declarations/payments 共用的数字账户入口：只经公开菜单正常点击一次，由税局自行完成登录初始化。 */
-async function initializeBusinessSessionViaMenu(
+export async function initializeBusinessSessionViaMenu(
   temporary: TaxTemporaryTabs,
   deadline: number,
   origin: string,
   taxpayerNumber: string,
+  financial = false,
 ): Promise<number | undefined> {
   const portal = await temporary.open(taxPortalHome(origin))
+  await chrome.tabs.update(portal, { active: true })
   const homeReadyBy = Math.min(deadline, Date.now() + 8_000)
   if (!await waitForPage(portal, origin, (path) => path === PORTAL_HOME_PATH, homeReadyBy)) return undefined
 
@@ -88,7 +90,7 @@ async function initializeBusinessSessionViaMenu(
     const result = await chrome.scripting.executeScript({
       target: { tabId: portal, documentIds: [documentId] },
       func: openDeclarationMenu,
-      args: [origin],
+      args: [origin, financial],
     })
       .then(([execution]) => execution?.result)
       .catch(() => 'opened' as const)
@@ -100,7 +102,11 @@ async function initializeBusinessSessionViaMenu(
       for (const tab of tabs) rememberChild(tab)
       for (const id of menuTargets) {
         const tab = await chrome.tabs.get(id).catch(() => undefined)
-        if (tab?.status === 'complete' && portalPath(tab, origin) === declarationQueryPath) return id
+        if (tab?.status !== 'complete' || !tab.url) continue
+        const path = portalPath(tab, origin)
+        if (financial
+          ? path === '/szc/szzh/sbss/view/' && new URL(tab.url).hash.split('?')[0] === '#/zhcx/cwbbxxcx'
+          : path === declarationQueryPath) return id
       }
       await pausePortal(300)
     } while (Date.now() < stopAt)

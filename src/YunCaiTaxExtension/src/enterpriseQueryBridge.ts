@@ -2,7 +2,8 @@ import { resolveTaxHome } from './declarationTodoBridge'
 import { queryEnterprisePage } from './actions/enterpriseQueryPage'
 import { parseEnterpriseRow, type EnterpriseQueryRow } from './actions/enterpriseQueryRows'
 import { groupTaxKindRows, type TaxKindRow } from './actions/taxKindRows'
-import { prepareDigitalAccount, prepareTaxKindsFrame, removeTaxKindsFrame, type DigitalBusiness } from './taxDigitalAccount'
+import { readTaxListPage } from './actions/taxListPage'
+import { initializeBusinessSessionViaMenu, prepareDigitalAccount, prepareTaxKindsFrame, removeTaxKindsFrame, type DigitalBusiness } from './taxDigitalAccount'
 import { pausePortal, TaxPortalHome, TaxTemporaryTabs } from './taxPortalTabs'
 
 export const ENTERPRISE_QUERY_MESSAGE = 'YUNCAI_ENTERPRISE_QUERY_V1'
@@ -22,7 +23,7 @@ export async function handleEnterpriseQuery(
   sender: chrome.runtime.MessageSender,
 ): Promise<EnterpriseQueryReply> {
   const { kind } = request
-  if (kind !== 'declarations' && kind !== 'payments' && kind !== 'certificates' && kind !== 'taxKinds') {
+  if (kind !== 'financialReports' && kind !== 'declarations' && kind !== 'payments' && kind !== 'certificates' && kind !== 'taxKinds') {
     return { ok: false, error: '当前插件不支持此税局查询。' }
   }
   const from = kind === 'taxKinds' ? '' : request.from
@@ -36,6 +37,27 @@ export async function handleEnterpriseQuery(
   try {
     const home = await resolveTaxHome(request.taxpayerNumber, sender, temporary)
     if (!home.ok) return home
+    if (kind === 'financialReports') {
+      const { origin, taxpayerNumber } = home
+      const tabId = await initializeBusinessSessionViaMenu(temporary, Date.now() + 25_000, origin, taxpayerNumber, true)
+      if (tabId === undefined) return { ok: false, error: '未能通过一户式查询打开财务报表申报信息查询。' }
+      const [page] = await chrome.scripting.executeScript({
+        target: { tabId }, func: readTaxListPage, args: [origin, from, to],
+      })
+      if (!page?.result) return { ok: false, error: '税局未返回财务报表查询结果。' }
+      if (!page.result.ok) return page.result
+      if (!('rows' in page.result)) return { ok: false, error: '财务报表返回格式不符。' }
+      const [identity] = await chrome.scripting.executeScript({
+        target: { tabId: home.tabId }, func: queryEnterprisePage,
+        args: [taxpayerNumber, 'identity', '', '', 1, origin],
+      })
+      if (!identity?.result?.ok) return { ok: false, error: '未能再次确认税局纳税人，已取消财务报表同步。' }
+      return { ok: true, rows: page.result.rows.map(({ form, periodStart, periodEnd, declaredOn }) => ({
+        key: ['financial', periodStart, periodEnd, declaredOn].join('|'),
+        declareKind: form, periodStart, periodEnd, declareDate: declaredOn,
+        status: '已申报', payable: 0, feedback: '来自税局财务报表申报信息查询',
+      })) }
+    }
     if (kind !== 'taxKinds') return await queryInPortal(home, kind, from, to, temporary)
 
     const frameId = 'yuncai-tax-kinds-' + crypto.randomUUID()

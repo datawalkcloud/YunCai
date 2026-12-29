@@ -109,6 +109,13 @@ export class TaxTemporaryTabs {
   }
 
   async close(): Promise<void> {
+    // 只在用户仍停留于本次临时页时返回发起页，避免切走用户自行选中的标签。
+    if (this.source.id !== undefined && this.ids.size && !this.minimize) {
+      const [active] = await chrome.tabs.query({ windowId: this.source.windowId, active: true }).catch(() => [])
+      if (active?.id !== undefined && this.ids.has(active.id)) {
+        await chrome.tabs.update(this.source.id, { active: true }).catch(() => undefined)
+      }
+    }
     const ids = [...this.ids]
     this.ids.clear()
     await Promise.allSettled(ids.map(async (id) => {
