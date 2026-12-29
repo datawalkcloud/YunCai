@@ -25,6 +25,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.2",
+        date: "2026-12",
+        highlights: [
+            "现金与银行存款日记账支持打印 PDF",
+            "日记账与出纳台账增加流水重复登记提示",
+        ],
+    },
+    {
         version: "1.9.1",
         date: "2026-12",
         highlights: [
