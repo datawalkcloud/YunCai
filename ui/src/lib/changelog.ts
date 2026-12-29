@@ -25,6 +25,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.4",
+        date: "2026-12",
+        highlights: [
+            "报税助手支持一键更新：下载页安装本机更新助手后点「立即更新」自动下载、校验并替换插件",
+            "报税助手更新源上线（Windows / macOS / Linux 安装包与 1.1.1 插件包）",
+            "固定资产期初导入模板按账套生成，补充下拉选项与填写说明；报税申报表查询页提示条优化",
+        ],
+    },
+    {
         version: "1.9.3",
         date: "2026-12",
         highlights: [
