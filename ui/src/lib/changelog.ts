@@ -25,6 +25,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.11",
+        date: "2026-12",
+        highlights: [
+            "同步报税数据未检测到税局登录时弹出登录引导，登录完成自动继续同步",
+            "申报记录页移除个税手工查询，统一走「同步申报结果」",
+            "其他账套的备份只能恢复到空白账套，恢复时自动重映射主键与引用",
+            "修复固定资产领用与卡片附件相关接口缺少服务注册报错",
+            "报税页面纳税信用等级徽标移至税款所属期左侧",
+            "2026-12",
+        ],
+    },
+    {
         version: "1.9.10",
         date: "2026-12",
         highlights: [
