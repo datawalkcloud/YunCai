@@ -129,7 +129,7 @@ async function browseList(
   from: string,
   to: string,
 ): Promise<CertificateIssueReply> {
-  const temporary = new TaxTemporaryTabs(source, request.action !== 'preview')
+  const temporary = new TaxTemporaryTabs(source)
   const rememberOpened = (tab: chrome.tabs.Tab) => {
     if (tab.id !== undefined && tab.openerTabId !== undefined && temporary.contains(tab.openerTabId)) temporary.add(tab.id)
   }
@@ -267,7 +267,7 @@ async function issuePreview(
   sender: chrome.runtime.MessageSender,
   source: chrome.tabs.Tab,
 ): Promise<CertificateIssueReply> {
-  const temporary = new TaxTemporaryTabs(source, false)
+  const temporary = new TaxTemporaryTabs(source)
   try {
     // 开具只允许在预览记录的同一门户会话上进行，税号需按该源重新核对。
     const home = await resolveTaxHome(preview.taxpayerNumber, sender, temporary, preview.origin)

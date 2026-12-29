@@ -33,7 +33,7 @@ export async function handleEnterpriseQuery(
     return { ok: false, error: '单次税局查询只支持不超过一年的有效日期区间。' }
   }
   if (!sender.tab) return { ok: false, error: '请在云财账套页面发起查询。' }
-  const temporary = new TaxTemporaryTabs(sender.tab)
+  const temporary = new TaxTemporaryTabs(sender.tab, kind === 'taxKinds')
   try {
     const home = await resolveTaxHome(request.taxpayerNumber, sender, temporary)
     if (!home.ok) return home

@@ -44,9 +44,9 @@ function newChrome(initialTabs = [source]) {
 
 const { TaxTemporaryTabs, isTemporaryTaxTab } = await import('../src/taxPortalTabs.ts')
 
-test('默认同步模式 创建非聚焦最小化独立窗口，不触碰来源窗口', async () => {
+test('税费种最小化模式 创建非聚焦最小化独立窗口，不触碰来源窗口', async () => {
   const state = newChrome()
-  const mgr = new TaxTemporaryTabs(source)
+  const mgr = new TaxTemporaryTabs(source, true)
   const tabId = await mgr.open('https://portal.example.test/x')
   assert.equal(state.createdWindows.length, 1)
   assert.equal(state.createdWindows[0].o.focused, false)
@@ -62,7 +62,7 @@ test('默认同步模式 创建非聚焦最小化独立窗口，不触碰来源�
 
 test('复用同一最小化窗口，只创建一次窗口', async () => {
   const state = newChrome()
-  const mgr = new TaxTemporaryTabs(source)
+  const mgr = new TaxTemporaryTabs(source, true)
   const a = await mgr.open('https://portal.example.test/a')
   const b = await mgr.open('https://portal.example.test/b')
   assert.equal(state.createdWindows.length, 1)
@@ -75,7 +75,7 @@ test('复用同一最小化窗口，只创建一次窗口', async () => {
 
 test('minimize=false 在来源窗口后台建标签，不新建窗口', async () => {
   const state = newChrome()
-  const mgr = new TaxTemporaryTabs(source, false)
+  const mgr = new TaxTemporaryTabs(source)
   const tabId = await mgr.open('https://portal.example.test/x')
   assert.equal(state.createdWindows.length, 0)
   const tab = state.tabs.find((t) => t.id === tabId)
@@ -88,7 +88,7 @@ test('minimize=false 在来源窗口后台建标签，不新建窗口', async ()
 test('仅清理自己创建的标签，不动他人标签', async () => {
   const foreign = { id: 555, windowId: 10, active: true }
   const state = newChrome([source, foreign])
-  const mgr = new TaxTemporaryTabs(source)
+  const mgr = new TaxTemporaryTabs(source, true)
   const a = await mgr.open('https://portal.example.test/a')
   const b = await mgr.open('https://portal.example.test/b')
   await mgr.close()
@@ -100,7 +100,7 @@ test('仅清理自己创建的标签，不动他人标签', async () => {
 
 test('导航失败后 close 仍能清理已登记的标签', async () => {
   const state = newChrome()
-  const mgr = new TaxTemporaryTabs(source)
+  const mgr = new TaxTemporaryTabs(source, true)
   chrome.tabs.update = async (id, props) => {
     state.updatedTabs.push({ id, props })
     throw new Error('nav failed')
@@ -113,7 +113,7 @@ test('导航失败后 close 仍能清理已登记的标签', async () => {
 
 test('最小化模式 close 不查询、不激活来源标签', async () => {
   const state = newChrome()
-  const mgr = new TaxTemporaryTabs(source)
+  const mgr = new TaxTemporaryTabs(source, true)
   const before = { queries: 0, updates: state.updatedTabs.length }
   const query = chrome.tabs.query
   chrome.tabs.query = async (q) => { before.queries++; return query(q) }

@@ -66,8 +66,7 @@ export class TaxTemporaryTabs {
   private readonly source: chrome.tabs.Tab
   private readonly minimize: boolean
 
-  // 同步默认在独立最小化窗口运行。只有用户主动办理、预览时才使用当前窗口。
-  constructor(source: chrome.tabs.Tab, minimize = true) {
+  constructor(source: chrome.tabs.Tab, minimize = false) {
     this.source = source
     this.minimize = minimize
   }

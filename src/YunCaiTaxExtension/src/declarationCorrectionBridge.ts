@@ -35,7 +35,7 @@ export async function handleDeclarationCorrection(
   if (!valid(from) || !valid(to) || from > to || to > today || Date.parse(to) - Date.parse(from) > 365 * 86400000)
     return { ok: false, error: '请选择截至今天且不超过一年的申报日期。' }
 
-  const temporary = new TaxTemporaryTabs(sender.tab, action === 'list')
+  const temporary = new TaxTemporaryTabs(sender.tab)
   try {
     const home = await resolveTaxHome(request.taxpayerNumber, sender, temporary)
     if (!home.ok) return home
