@@ -109,14 +109,20 @@ export const TAX_EXTENSION_CHANNELS: TaxExtensionChannel[] = [
 ];
 
 /**
+ * 离线安装包对应的报税助手版本，与插件打包产物同名（`yuncai-tax-extension-<版本>.zip`）。
+ * 发新版插件时改这一处，再把这个版本的 zip 放进 ui/public/downloads。
+ */
+export const OFFLINE_PACKAGE_VERSION = "1.1.0";
+
+/**
  * 离线安装包（ZIP）下载地址：由 SPA 静态资源托管，构建时从 ui/public/downloads 原样拷贝。
  * 文件是 Edge 生产包（与 Chrome 包功能一致，仅商店文案字段不同，解压加载对两个浏览器都通用）。
- * 发新版插件后跑 `npm run package -- --store=edge` 会自动把新包同步到该路径，无需手改。
+ * 压缩包文件名带版本号，发新版插件后同步改 OFFLINE_PACKAGE_VERSION 并放入同名的 zip。
  */
-export const OFFLINE_PACKAGE_URL = "/downloads/yuncai-tax-extension.zip";
+export const OFFLINE_PACKAGE_URL = `/downloads/yuncai-tax-extension-${OFFLINE_PACKAGE_VERSION}.zip`;
 
-/** 下载保存到本机时使用的文件名；服务器上仍用 ASCII 名以免 URL 编码问题。 */
-export const OFFLINE_PACKAGE_FILENAME = "云财报税助手-离线安装包.zip";
+/** 下载保存到本机时使用的文件名，同样带版本号；服务器上仍用 ASCII 名以免 URL 编码问题。 */
+export const OFFLINE_PACKAGE_FILENAME = `${EXTENSION_NAME}-${OFFLINE_PACKAGE_VERSION}.zip`;
 
 /** 浏览器扩展的官方加载项入口地址（这些是浏览器内置页，可直接给出）。 */
 export const BROWSER_EXTENSIONS_PAGE: Record<Exclude<BrowserKind, "other">, string> = {

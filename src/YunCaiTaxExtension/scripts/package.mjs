@@ -204,10 +204,11 @@ for (const store of targets) {
   } else {
     console.log(`\n✓ 提交前自检全部通过，可上传 ${store.label}。`)
     // Edge 生产包同时作为站内「离线安装包」对外托管（ui/public/downloads，构建时拷进 dist/downloads）。
-    // 站点界面只认固定文件名 yuncai-tax-extension.zip，跟着版本号走的是 release/ 里的上传包。
+    // 压缩包文件名带版本号（与 release/ 里的上传包同名）；同步后把 ui/src/lib/tax-extension-download.ts
+    // 的 OFFLINE_PACKAGE_VERSION 改成同一版本。
     if (store.id === 'edge') {
       const hostedDir = resolve(root, '../../ui/public/downloads')
-      const hostedPath = resolve(hostedDir, 'yuncai-tax-extension.zip')
+      const hostedPath = resolve(hostedDir, `yuncai-tax-extension-${manifest.version}.zip`)
       await mkdir(hostedDir, { recursive: true })
       await copyFile(zipPath, hostedPath)
       console.log(`  已同步站内离线安装包：${hostedPath}`)

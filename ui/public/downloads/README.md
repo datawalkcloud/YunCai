@@ -6,7 +6,7 @@
 
 | 文件 | 用途 | 来源 |
 | --- | --- | --- |
-| `yuncai-tax-extension.zip` | 云财报税助手（浏览器扩展）离线安装包，前端页面按 `/downloads/yuncai-tax-extension.zip` 固定路径引用 | Edge 生产包，由 `src/YunCaiTaxExtension` 本地打包后提交入仓库 |
+| `yuncai-tax-extension-1.1.0.zip` | 云财报税助手（浏览器扩展）离线安装包，压缩包名带版本号；前端页面按 `/downloads/yuncai-tax-extension-1.1.0.zip` 引用 | Edge 生产包，由 `src/YunCaiTaxExtension` 本地打包后提交入仓库 |
 
 ## 为什么是「本地打包后上传仓库」
 
@@ -20,5 +20,6 @@ cd src/YunCaiTaxExtension
 npm run package -- --store=edge
 ```
 
-打包自检通过后，`scripts/package.mjs` 会自动把新包覆盖复制成本目录的 `yuncai-tax-extension.zip`。
-页面里的下载地址只在 `ui/src/lib/tax-extension-download.ts` 的 `OFFLINE_PACKAGE_URL` 一处维护，文件名保持不变。
+打包自检通过后，`scripts/package.mjs` 会把新包复制成本目录的 `yuncai-tax-extension-<版本>.zip`（带版本号，与 `release/` 里的上传包同名）。
+每版只保留当前版本的 zip；随后把 `ui/src/lib/tax-extension-download.ts` 的 `OFFLINE_PACKAGE_VERSION` 改成同一版本，
+下载地址（`OFFLINE_PACKAGE_URL`）与用户保存的下载文件名（`OFFLINE_PACKAGE_FILENAME`）都由它派生。
