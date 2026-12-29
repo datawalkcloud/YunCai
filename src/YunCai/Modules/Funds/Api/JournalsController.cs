@@ -1,6 +1,5 @@
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Funds.Application;
-using YunCai.Modules.Funds.Domain;
 using YunCai.Modules.Funds.Infrastructure;
 using YunCai.SharedKernel.Infrastructure.Pdf;
 using MiniExcelLibs;
@@ -18,7 +17,6 @@ namespace YunCai.Modules.Funds.Api
         private const long MaxUploadBytes = 10 * 1024 * 1024;
 
         private readonly JournalService _journalService;
-        private readonly JournalDuplicateService _duplicateService;
         private readonly JournalImportService _importService;
         private readonly JournalAccountImportService _accountImportService;
         private readonly EntryCategoryService _entryCategoryService;
@@ -27,7 +25,6 @@ namespace YunCai.Modules.Funds.Api
 
         public JournalsController(
             JournalService journalService,
-            JournalDuplicateService duplicateService,
             JournalImportService importService,
             JournalAccountImportService accountImportService,
             EntryCategoryService entryCategoryService,
@@ -35,7 +32,6 @@ namespace YunCai.Modules.Funds.Api
             ILogger<JournalsController> logger)
         {
             _journalService = journalService;
-            _duplicateService = duplicateService;
             _importService = importService;
             _accountImportService = accountImportService;
             _entryCategoryService = entryCategoryService;
@@ -50,38 +46,6 @@ namespace YunCai.Modules.Funds.Api
             try
             {
                 return Ok(await _journalService.ListAsync(accountSetId, cancellationToken));
-            }
-            catch (JournalException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-        }
-
-        /// <summary>
-        /// 出纳流水重复登记提示：在指定类型（1=现金，2=银行存款）、可选日期区间与科目范围内，
-        /// 找出未关联凭证但与已过账凭证同科目、同日期、同方向同金额的流水，供页面提示用户核对。
-        /// 仅提示，不拦截保存；无重复时返回 count=0 与空列表。
-        /// </summary>
-        [HttpGet("duplicate-check")]
-        public async Task<ActionResult<JournalDuplicateCheckDto>> CheckDuplicates(
-            Guid accountSetId,
-            [FromQuery] int type,
-            [FromQuery] DateOnly? startDate,
-            [FromQuery] DateOnly? endDate,
-            [FromQuery] Guid? accountId,
-            CancellationToken cancellationToken)
-        {
-            try
-            {
-                var journalType = type switch
-                {
-                    1 => JournalType.Cash,
-                    2 => JournalType.BankDeposit,
-                    _ => throw new JournalException("账簿类型无效。"),
-                };
-                var result = await _duplicateService.CheckAsync(
-                    accountSetId, journalType, startDate, endDate, accountId, cancellationToken);
-                return Ok(result);
             }
             catch (JournalException ex)
             {

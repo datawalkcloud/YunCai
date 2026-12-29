@@ -248,7 +248,6 @@ export interface AccountsetsAccountSetIdReportsPdfGetRequest {
     method?: string;
     showLastYear?: boolean;
     currencyId?: string;
-    accountId?: string;
 }
 
 export interface AccountsetsAccountSetIdReportsPeriodGetRequest {
@@ -921,7 +920,6 @@ export interface ReportsApiInterface {
      * @param {string} [method] 
      * @param {boolean} [showLastYear] 
      * @param {string} [currencyId] 
-     * @param {string} [accountId] 
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
      */
@@ -946,7 +944,6 @@ export interface ReportsApiInterface {
      * @param {string} [method] 
      * @param {boolean} [showLastYear] 
      * @param {string} [currencyId] 
-     * @param {string} [accountId] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof ReportsApiInterface
@@ -2405,10 +2402,6 @@ export class ReportsApi extends runtime.BaseAPI implements ReportsApiInterface {
 
         if (requestParameters['currencyId'] != null) {
             queryParameters['currencyId'] = requestParameters['currencyId'];
-        }
-
-        if (requestParameters['accountId'] != null) {
-            queryParameters['accountId'] = requestParameters['accountId'];
         }
 
         const headerParameters: runtime.HTTPHeaders = {};

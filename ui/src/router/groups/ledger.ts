@@ -3,7 +3,6 @@
  * 辅助核算三类账页与账龄分析。
  * 仅供 router 动态 import，禁止静态引入。
  */
-export { default as CashBookJournal, BankBookJournalPage as BankBookJournal } from "@/pages/ledger/fund-journal";
 export { default as TrialBalance } from "@/pages/ledger/trial-balance";
 export { default as SubsidiaryLedger } from "@/pages/ledger/subsidiary";
 export { default as GeneralLedger } from "@/pages/ledger/general";

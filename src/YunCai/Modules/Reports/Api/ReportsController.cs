@@ -22,7 +22,6 @@ namespace YunCai.Modules.Reports.Api
         private readonly TrialBalanceService _trialBalanceService;
         private readonly BalanceSheetService _balanceSheetService;
         private readonly CashJournalService _cashJournalService;
-        private readonly CashJournalExportService _cashJournalExportService;
         private readonly IncomeStatementService _incomeStatementService;
         private readonly CashFlowService _cashFlowService;
         private readonly CashFlowSupplementService _cashFlowSupplementService;
@@ -43,7 +42,6 @@ namespace YunCai.Modules.Reports.Api
             TrialBalanceService trialBalanceService,
             BalanceSheetService balanceSheetService,
             CashJournalService cashJournalService,
-            CashJournalExportService cashJournalExportService,
             IncomeStatementService incomeStatementService,
             CashFlowService cashFlowService,
             CashFlowSupplementService cashFlowSupplementService,
@@ -63,7 +61,6 @@ namespace YunCai.Modules.Reports.Api
             _trialBalanceService = trialBalanceService;
             _balanceSheetService = balanceSheetService;
             _cashJournalService = cashJournalService;
-            _cashJournalExportService = cashJournalExportService;
             _incomeStatementService = incomeStatementService;
             _cashFlowService = cashFlowService;
             _cashFlowSupplementService = cashFlowSupplementService;
@@ -142,7 +139,6 @@ namespace YunCai.Modules.Reports.Api
         /// 现金流量表月报可用 <c>method</c>=formula / assist 切换取数口径（省略即标准表的直接法 + 补充资料），
         /// <c>showLastYear</c> 对应页面的「显示上年累计金额」。
         /// 资产负债表走专用接口 <c>balance-sheet/pdf</c>；项目利润表与权益变动表页面没有打印按钮，返回 400。
-        /// 现金日记账 / 银行存款日记账使用 kind=cash-journal / bank-journal，按 startDate/endDate 与可选 accountId 取数。
         /// </summary>
         [HttpGet("pdf")]
         public async Task<IActionResult> Pdf(
@@ -163,37 +159,8 @@ namespace YunCai.Modules.Reports.Api
             [FromQuery] string? method,
             [FromQuery] bool showLastYear = false,
             [FromQuery] Guid? currencyId = null,
-            [FromQuery] Guid? accountId = null,
             CancellationToken cancellationToken = default)
         {
-            if (kind is "cash-journal" or "bank-journal")
-            {
-                try
-                {
-                    var accountSet = await _accountSetRepository.GetByIdAsync(accountSetId, cancellationToken)
-                                     ?? throw new ReportException("指定的账套不存在。");
-                    var context = new ReportPdfProjector.PrintContext(accountSet.Name, accountSet.Standard, accountSet.CompanyName);
-                    var isCash = kind == "cash-journal";
-                    var journal = isCash
-                        ? await _cashJournalService.GetAsync(accountSetId, startDate, endDate, accountId, cancellationToken)
-                        : await _cashJournalService.GetBankAsync(accountSetId, startDate, endDate, accountId, cancellationToken);
-                    var sheet = ReportPdfProjector.FundJournal(
-                        journal,
-                        isCash ? "现金日记账" : "银行存款日记账",
-                        isCash ? "全部库存现金科目" : "全部银行存款科目",
-                        context);
-                    var journalBytes = PrintSheetPdfBuilder.Build(sheet);
-                    return File(
-                        journalBytes,
-                        PrintSheetPdfBuilder.ContentType,
-                        PrintSheetPdfBuilder.BuildFileName(sheet.Title, context.AccountSetName, ReportPdfProjector.SuffixOf(journal)));
-                }
-                catch (ReportException ex)
-                {
-                    return BadRequest(new { message = ex.Message });
-                }
-            }
-
             if (!ReportExportKindText.TryParse(kind ?? string.Empty, out var printKind))
             {
                 return BadRequest(new { message = "不支持打印的报表类型。" });
@@ -416,87 +383,20 @@ namespace YunCai.Modules.Reports.Api
         }
 
         /// <summary>
-        /// 现金日记账（账簿口径）：由已过账凭证中库存现金科目（1001 及明细）的分录自动派生。
-        /// 可用 startDate/endDate 指定日期范围（含起止日，格式 yyyy-MM-dd），省略时取全部凭证的日期范围；
-        /// accountId 可选，只看某个库存现金明细科目。返回期初余额、本期序时流水与合计，随凭证过账/反过账自动更新。
+        /// 现金日记账。可选 startDate/endDate 指定日期范围（含起止日，格式 yyyy-MM-dd）；省略时取全部凭证。
+        /// 由涉及库存现金科目的凭证分录派生，返回期初余额与本期序时流水。
         /// </summary>
         [HttpGet("cash-journal")]
         public async Task<ActionResult<CashJournalDto>> GetCashJournal(
             Guid accountSetId,
             [FromQuery] DateOnly? startDate,
             [FromQuery] DateOnly? endDate,
-            [FromQuery] Guid? accountId,
             CancellationToken cancellationToken)
         {
             try
             {
-                var result = await _cashJournalService.GetAsync(accountSetId, startDate, endDate, accountId, cancellationToken);
+                var result = await _cashJournalService.GetAsync(accountSetId, startDate, endDate, cancellationToken);
                 return Ok(result);
-            }
-            catch (ReportException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-        }
-
-        /// <summary>
-        /// 银行存款日记账（账簿口径）：口径与现金日记账一致，取已过账凭证中银行存款科目（1002 及明细）的分录。
-        /// accountId 可选，按二级及以下明细科目 / 账户分别列示。
-        /// </summary>
-        [HttpGet("bank-journal")]
-        public async Task<ActionResult<CashJournalDto>> GetBankJournal(
-            Guid accountSetId,
-            [FromQuery] DateOnly? startDate,
-            [FromQuery] DateOnly? endDate,
-            [FromQuery] Guid? accountId,
-            CancellationToken cancellationToken)
-        {
-            try
-            {
-                var result = await _cashJournalService.GetBankAsync(accountSetId, startDate, endDate, accountId, cancellationToken);
-                return Ok(result);
-            }
-            catch (ReportException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-        }
-
-        /// <summary>导出 .xlsx 现金日记账（与页面同一取数口径）。</summary>
-        [HttpGet("cash-journal/export")]
-        public async Task<IActionResult> ExportCashJournal(
-            Guid accountSetId,
-            [FromQuery] DateOnly? startDate,
-            [FromQuery] DateOnly? endDate,
-            [FromQuery] Guid? accountId,
-            CancellationToken cancellationToken)
-        {
-            try
-            {
-                var (content, fileName) = await _cashJournalExportService.ExportAsync(
-                    accountSetId, bank: false, startDate, endDate, accountId, cancellationToken);
-                return File(content, FlatWorkbook.XlsxContentType, fileName);
-            }
-            catch (ReportException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-        }
-
-        /// <summary>导出银行存款日记账 .xlsx。</summary>
-        [HttpGet("bank-journal/export")]
-        public async Task<IActionResult> ExportBankJournal(
-            Guid accountSetId,
-            [FromQuery] DateOnly? startDate,
-            [FromQuery] DateOnly? endDate,
-            [FromQuery] Guid? accountId,
-            CancellationToken cancellationToken)
-        {
-            try
-            {
-                var (content, fileName) = await _cashJournalExportService.ExportAsync(
-                    accountSetId, bank: true, startDate, endDate, accountId, cancellationToken);
-                return File(content, FlatWorkbook.XlsxContentType, fileName);
             }
             catch (ReportException ex)
             {

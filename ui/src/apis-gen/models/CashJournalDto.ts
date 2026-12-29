@@ -60,18 +60,6 @@ export interface CashJournalDto {
     accountId?: string | null;
     /**
      * 
-     * @type {string}
-     * @memberof CashJournalDto
-     */
-    accountCode?: string | null;
-    /**
-     * 
-     * @type {string}
-     * @memberof CashJournalDto
-     */
-    accountName?: string | null;
-    /**
-     * 
      * @type {number}
      * @memberof CashJournalDto
      */
@@ -129,8 +117,6 @@ export function CashJournalDtoFromJSONTyped(json: any, ignoreDiscriminator: bool
         'endDate': json['endDate'] == null ? undefined : json['endDate'],
         'periodText': json['periodText'] == null ? undefined : json['periodText'],
         'accountId': json['accountId'] == null ? undefined : json['accountId'],
-        'accountCode': json['accountCode'] == null ? undefined : json['accountCode'],
-        'accountName': json['accountName'] == null ? undefined : json['accountName'],
         'openingBalance': json['openingBalance'] == null ? undefined : json['openingBalance'],
         'totalIncome': json['totalIncome'] == null ? undefined : json['totalIncome'],
         'totalExpense': json['totalExpense'] == null ? undefined : json['totalExpense'],
@@ -155,8 +141,6 @@ export function CashJournalDtoToJSONTyped(value?: CashJournalDto | null, ignoreD
         'endDate': value['endDate'],
         'periodText': value['periodText'],
         'accountId': value['accountId'],
-        'accountCode': value['accountCode'],
-        'accountName': value['accountName'],
         'openingBalance': value['openingBalance'],
         'totalIncome': value['totalIncome'],
         'totalExpense': value['totalExpense'],

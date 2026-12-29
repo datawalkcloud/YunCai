@@ -429,45 +429,4 @@ namespace YunCai.Modules.Funds.Application
         /// <summary>该凭证包含的流水笔数。</summary>
         public int EntryCount { get; init; }
     }
-
-    /// <summary>出纳流水重复登记提示结果：未关联凭证但与已过账凭证明细日期、科目、金额一致的流水。</summary>
-    public sealed class JournalDuplicateCheckDto
-    {
-        /// <summary>疑似重复的流水笔数。</summary>
-        public int Count { get; init; }
-
-        /// <summary>疑似重复的流水与已过账凭证匹配明细（每笔流水最多列一张匹配凭证）。</summary>
-        public IReadOnlyList<JournalDuplicateMatchDto> Matches { get; init; } = [];
-    }
-
-    /// <summary>一笔疑似重复登记的出纳流水及其匹配的已过账凭证。</summary>
-    public sealed class JournalDuplicateMatchDto
-    {
-        /// <summary>流水所属出纳账簿标识。</summary>
-        public Guid JournalId { get; init; }
-
-        /// <summary>流水所属出纳账簿名称。</summary>
-        public string JournalName { get; init; } = "";
-
-        /// <summary>流水标识。</summary>
-        public Guid EntryId { get; init; }
-
-        /// <summary>业务日期。</summary>
-        public DateOnly Date { get; init; }
-
-        /// <summary>流水摘要。</summary>
-        public string Summary { get; init; } = "";
-
-        /// <summary>流水收入金额（借方）。</summary>
-        public decimal Income { get; init; }
-
-        /// <summary>流水支出金额（贷方）。</summary>
-        public decimal Expense { get; init; }
-
-        /// <summary>匹配到的已过账凭证标识。</summary>
-        public Guid VoucherId { get; init; }
-
-        /// <summary>匹配到的已过账凭证号，如 记-002。</summary>
-        public string VoucherNo { get; init; } = "";
-    }
 }

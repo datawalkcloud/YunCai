@@ -64,9 +64,9 @@ function useJournals() {
     return { journals, loading, error, reload };
 }
 
-/* ---------- 现金/银行流水（出纳台账）：账页见 @/pages/funds/journal-ledger ---------- */
+/* ---------- 现金/银行日记账：账页见 @/pages/funds/journal-ledger（与现金日记账共用） ---------- */
 
-/** 银行流水（出纳台账）。journalType=2 是本页的固定语义（2 = 银行存款类）。 */
+/** 银行日记账。journalType=2 是本页的固定语义（2 = 银行存款类日记账）。 */
 export function DepositJournal() {
     return <JournalLedgerPage journalType={2} seqPrefix="2-001" />;
 }

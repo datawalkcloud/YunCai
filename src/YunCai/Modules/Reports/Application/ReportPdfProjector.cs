@@ -46,7 +46,6 @@ namespace YunCai.Modules.Reports.Application
         /// <summary>文件名后缀：月报 yyyyMM、季报 yyyyQn、科目余额表为区间 yyyyMM-yyyyMM。</summary>
         public static string SuffixOf(object page) => page switch
         {
-            CashJournalDto dto => $"{dto.StartDate}-{dto.EndDate}",
             TrialBalanceDto dto => $"{MonthOf(dto.StartDate)}-{MonthOf(dto.EndDate)}",
             IncomeStatementDto dto => $"{dto.Year:D4}{dto.Month:D2}",
             IncomeStatementQuarterDto dto => $"{dto.Year:D4}Q{dto.Quarter}",
@@ -58,113 +57,6 @@ namespace YunCai.Modules.Reports.Application
             FinancialSummaryDto dto => $"{dto.Year:D4}{dto.Month:D2}",
             _ => string.Empty,
         };
-
-        /* ---------- 现金 / 银行存款日记账 ---------- */
-
-        /// <summary>
-        /// 现金 / 银行存款日记账打印稿：期初余额行 + 逐笔流水（含逐行余额）+ 本期合计行；
-        /// 合并列示多个明细科目时补「科目」列，与页面表格和 Excel 导出同一取数口径。
-        /// </summary>
-        public static PrintSheet FundJournal(
-            CashJournalDto dto,
-            string title,
-            string allAccountsLabel,
-            PrintContext context)
-        {
-            var showAccount = (dto.Rows ?? [])
-                .Select(r => r.AccountCode)
-                .Where(code => !string.IsNullOrEmpty(code))
-                .Distinct()
-                .Count() > 1;
-            var columns = new List<PrintColumn>();
-            if (showAccount)
-            {
-                columns.Add(new PrintColumn("日期", Width: "10%", Align: PdfAlign.Center));
-                columns.Add(new PrintColumn("凭证字号", Width: "9%", Align: PdfAlign.Center));
-                columns.Add(new PrintColumn("科目", Width: "14%"));
-                columns.Add(new PrintColumn("摘要", Width: "20%"));
-                columns.Add(new PrintColumn("对方科目", Width: "15%"));
-            }
-            else
-            {
-                columns.Add(new PrintColumn("日期", Width: "12%", Align: PdfAlign.Center));
-                columns.Add(new PrintColumn("凭证字号", Width: "10%", Align: PdfAlign.Center));
-                columns.Add(new PrintColumn("摘要", Width: "26%"));
-                columns.Add(new PrintColumn("对方科目", Width: "20%"));
-            }
-            columns.Add(new PrintColumn("收入（借方）", Width: "11%", Align: PdfAlign.Right, Css: PdfCss.NoWrap));
-            columns.Add(new PrintColumn("支出（贷方）", Width: "11%", Align: PdfAlign.Right, Css: PdfCss.NoWrap));
-            columns.Add(new PrintColumn("余额", Width: "10%", Align: PdfAlign.Right, Css: PdfCss.NoWrap));
-
-            PrintRow RowOf(
-                string date,
-                string voucherNo,
-                string account,
-                string summary,
-                string contra,
-                object? income,
-                object? expense,
-                string balance,
-                string css = "")
-            {
-                var cells = new List<PrintCell>
-                {
-                    new(date, Align: PdfAlign.Center),
-                    new(voucherNo, Align: PdfAlign.Center),
-                };
-                if (showAccount)
-                {
-                    cells.Add(new PrintCell(account, Align: PdfAlign.Center));
-                }
-                cells.Add(new PrintCell(summary));
-                cells.Add(new PrintCell(contra, Align: PdfAlign.Center));
-                cells.Add(new PrintCell(income, Align: PdfAlign.Right));
-                cells.Add(new PrintCell(expense, Align: PdfAlign.Right));
-                cells.Add(new PrintCell(balance, Align: PdfAlign.Right));
-                return new PrintRow(cells, css);
-            }
-
-            var rows = new List<PrintRow>
-            {
-                RowOf("", "", "", "期初余额", "", null, null, PdfText.AmountAlways(dto.OpeningBalance), PdfCss.Strong),
-            };
-            var balance = dto.OpeningBalance;
-            foreach (var row in dto.Rows ?? [])
-            {
-                balance += row.Income - row.Expense;
-                rows.Add(RowOf(
-                    row.Date,
-                    row.VoucherNo,
-                    $"{row.AccountCode} {row.AccountName}".Trim(),
-                    row.Summary,
-                    row.ContraAccount,
-                    row.Income,
-                    row.Expense,
-                    PdfText.AmountAlways(balance)));
-            }
-            rows.Add(RowOf(
-                "",
-                "",
-                "",
-                "本期合计",
-                "",
-                PdfText.AmountAlways(dto.TotalIncome),
-                PdfText.AmountAlways(dto.TotalExpense),
-                PdfText.AmountAlways(dto.ClosingBalance),
-                PdfCss.Strong));
-
-            var subject = dto.AccountId is null
-                ? allAccountsLabel
-                : $"{dto.AccountCode} {dto.AccountName}".Trim();
-            return Sheet(
-                title,
-                context,
-                dto.PeriodText,
-                columns,
-                rows,
-                subject: subject,
-                notes: ["本账簿由已过账凭证自动派生；凭证反过账后不再计入。"]);
-        }
 
         /* ---------- 科目余额表 ---------- */
 

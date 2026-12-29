@@ -395,8 +395,6 @@ docs/InvoicesApi.md
 docs/JournalAccountImportFailureDto.md
 docs/JournalAccountImportResultDto.md
 docs/JournalDetailDto.md
-docs/JournalDuplicateCheckDto.md
-docs/JournalDuplicateMatchDto.md
 docs/JournalEntryDto.md
 docs/JournalEntryRequest.md
 docs/JournalImportResult.md
@@ -953,8 +951,6 @@ models/InvoiceVoucherResultDto.ts
 models/JournalAccountImportFailureDto.ts
 models/JournalAccountImportResultDto.ts
 models/JournalDetailDto.ts
-models/JournalDuplicateCheckDto.ts
-models/JournalDuplicateMatchDto.ts
 models/JournalEntryDto.ts
 models/JournalEntryRequest.ts
 models/JournalImportResult.ts

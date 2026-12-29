@@ -85,8 +85,8 @@ const accountingGroups: MenuGroup[] = [
         label: "资金",
         icon: <WalletIcon className="size-[17px]" />,
         children: [
-            { label: "现金流水（出纳）", to: "funds/cash-journal", icon: <MoneyIcon className={leafIcon} /> },
-            { label: "银行流水（出纳）", to: "funds/deposit-journal", icon: <Building1Icon className={leafIcon} /> },
+            { label: "现金日记账", to: "funds/cash-journal", icon: <MoneyIcon className={leafIcon} /> },
+            { label: "银行日记账", to: "funds/deposit-journal", icon: <Building1Icon className={leafIcon} /> },
             { label: "内部转账", to: "funds/transfer", icon: <SwapIcon className={leafIcon} /> },
             { label: "票据管理", to: "funds/draft", icon: <TicketIcon className={leafIcon} /> },
             { label: "资金报表", to: "funds/report", icon: <ChartBarIcon className={leafIcon} /> },
@@ -136,8 +136,6 @@ const accountingGroups: MenuGroup[] = [
         children: [
             { label: "明细账", to: "ledger/subsidiary", icon: <ViewListIcon className={leafIcon} /> },
             { label: "总账", to: "ledger/general", icon: <BookOpenIcon className={leafIcon} /> },
-            { label: "现金日记账", to: "ledger/cash-journal", icon: <MoneyIcon className={leafIcon} /> },
-            { label: "银行存款日记账", to: "ledger/bank-journal", icon: <Building1Icon className={leafIcon} /> },
             { label: "科目余额表", to: "ledger/trial-balance", icon: <TableIcon className={leafIcon} /> },
             { label: "凭证汇总表", to: "ledger/voucher-summary", icon: <ViewModuleIcon className={leafIcon} /> },
             { label: "序时账", to: "ledger/journal", icon: <QueueIcon className={leafIcon} /> },
