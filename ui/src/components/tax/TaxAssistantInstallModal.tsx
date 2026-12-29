@@ -137,12 +137,12 @@ export function TaxAssistantInstallModal({ open, onClose, assistant }: Props) {
                         <span className="text-[12px] text-(--pk-brand-text)">安装后可在云财页面「立即更新」</span>
                     </div>
                     <div className="mt-1 text-[12.5px] leading-5 text-(--pk-text-2)">
-                        1. 下载并解压对应系统的安装包，运行安装助手（YunCai-Setup）：自动安装插件并配置浏览器；如弹出系统管理员授权窗口，请点「是」。
+                        1. 下载并解压对应系统的安装包，运行其中的安装助手（YunCai-Setup），它会自动打开插件目录。
                         <br />
-                        2. Windows：完全退出并重新打开 Chrome / Edge，插件会自动安装（无需开发者模式，也无需选择文件夹），回到云财点「重新检测连接」。
-                        <br />
-                        3. macOS / Linux 或公司电脑受策略限制时，在浏览器扩展管理页开启「开发人员模式」，点「加载已解压的扩展程序」，选择插件目录下的
+                        2. 在浏览器扩展管理页开启「开发人员模式」，点「加载已解压的扩展程序」，选择该目录下的
                         <strong> extension </strong>文件夹。
+                        <br />
+                        3. 停用旧的云财插件，回到云财点「重新检测连接」。
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
                         {installers.map((item) => {
@@ -163,7 +163,7 @@ export function TaxAssistantInstallModal({ open, onClose, assistant }: Props) {
                     </div>
                     <div className="mt-2">
                         <Button type="link" size="small" className="px-0" onClick={() => setLegacyOpen((v) => !v)}>
-                            {legacyOpen ? "收起手动安装步骤" : "无法自动安装？查看手动加载步骤（开发者模式 → 加载已解压）"}
+                            {legacyOpen ? "收起旧版手动安装" : "无法运行安装助手？查看旧版手动离线安装（不含一键更新）"}
                         </Button>
                         {legacyOpen && <TaxAssistantInstallGuide browser={browser} />}
                     </div>
