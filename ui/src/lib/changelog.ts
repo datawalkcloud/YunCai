@@ -25,6 +25,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.5",
+        date: "2026-12",
+        highlights: [
+            "报税助手安装向导优先下载一键更新版安装包，安装后可在云财页面一键更新插件",
+            "旧版离线安装包（不含一键更新）降为备用入口并在安装弹窗中折叠展示",
+        ],
+    },
+    {
         version: "1.9.4",
         date: "2026-12",
         highlights: [
