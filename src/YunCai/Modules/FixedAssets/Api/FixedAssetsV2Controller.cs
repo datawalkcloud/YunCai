@@ -139,7 +139,7 @@ namespace YunCai.Modules.FixedAssets.Api
         {
             var denied = await DemandAllAsync(accountSetId, ct, "assets.configure", "accounts.view", "assets.import");
             if (denied is not null) return denied;
-            var bytes = _openings.BuildOpeningTemplate();
+            var bytes = await _openings.BuildOpeningTemplateAsync(accountSetId, ct);
             return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "资产初始化导入模板.xlsx");
         }
 

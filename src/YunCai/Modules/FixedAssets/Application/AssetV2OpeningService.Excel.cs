@@ -1,6 +1,9 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using MiniExcelLibs;
+using NPOI.SS.UserModel;
+using NPOI.SS.Util;
+using NPOI.XSSF.UserModel;
 using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.Assist.Domain;
 using YunCai.Modules.FixedAssets.Domain;
@@ -29,12 +32,234 @@ namespace YunCai.Modules.FixedAssets.Application
             "资产编号", "行号", "折旧对应科目编码", "比例(%)", "部门ID", "项目ID",
         ];
 
-        /// <summary>下载期初导入模板（.xlsx，含主表与折旧分摊两个工作表）。</summary>
-        public byte[] BuildOpeningTemplate()
+        private const string TemplateHintSheet = "填写说明";
+        private const string TemplateRefSheet = "基础资料";
+        private const string TemplateOptionSheet = "选项";
+        private const int TemplateDataRows = 500;
+
+        /// <summary>模板中标注 * 的必填表头（导入时会把列名末尾的 * 去掉再匹配）。</summary>
+        private static readonly HashSet<string> OpeningRequiredHeaders =
+        [
+            "资产编号", "资产名称", "类别编码", "开始使用日期", "原值", "折旧对应科目编码",
+        ];
+
+        private static readonly string[] OpeningMethodTexts = ["平均年限法", "工作量法", "双倍余额递减法", "年数总和法"];
+
+        private static readonly string[] OpeningAcquisitionTexts = ["购入", "自行建造", "投资者投入", "接受捐赠", "其他"];
+
+        /// <summary>
+        /// 下载期初导入模板（.xlsx）：主表 + 折旧分摊表，带必填红色表头 *、下拉选项（类别/科目/部门/供应商/折旧方法/增加方式）
+        /// 以及「填写说明」「基础资料」参考页。下拉数据源放在隐藏的「选项」页，规避内联列表 255 字符上限。
+        /// </summary>
+        public async Task<byte[]> BuildOpeningTemplateAsync(Guid accountSetId, CancellationToken ct = default)
         {
-            var blank = OpeningImportHeaders.ToDictionary(h => h, _ => (object?)null);
-            var blankAllocation = AllocationImportHeaders.ToDictionary(h => h, _ => (object?)null);
-            return BuildOpeningWorkbook(OpeningImportHeaders, [blank], [blankAllocation]);
+            var categories = await _store.Query<FixedAssetCategory>().AsNoTracking()
+                .Where(c => c.AccountSetId == accountSetId)
+                .OrderBy(c => c.Code)
+                .Select(c => new ImportTarget(c.Id, c.Code, c.Name, null)).ToListAsync(ct);
+            var departments = await _store.Query<AssistItem>().AsNoTracking()
+                .Where(i => i.AccountSetId == accountSetId && i.Type == AssistType.Department && i.IsEnabled && i.IsLeaf)
+                .OrderBy(i => i.Code)
+                .Select(i => new ImportTarget(i.Id, i.Code, i.Name, null)).ToListAsync(ct);
+            var vendors = await _store.Query<AssistItem>().AsNoTracking()
+                .Where(i => i.AccountSetId == accountSetId && i.Type == AssistType.Vendor && i.IsEnabled && i.IsLeaf)
+                .OrderBy(i => i.Code)
+                .Select(i => new ImportTarget(i.Id, i.Code, i.Name, null)).ToListAsync(ct);
+            var accounts = await _store.Query<Account>().AsNoTracking()
+                .Where(a => a.AccountSetId == accountSetId && a.IsLeaf && a.IsEnabled)
+                .OrderBy(a => a.Code)
+                .Select(a => new ImportTarget(a.Id, a.Code, a.Name, null)).ToListAsync(ct);
+
+            using var workbook = new XSSFWorkbook();
+            var data = workbook.CreateSheet(OpeningSheetName);
+            var header = data.CreateRow(0);
+            for (var i = 0; i < OpeningImportHeaders.Length; i++)
+            {
+                var name = OpeningImportHeaders[i];
+                var required = OpeningRequiredHeaders.Contains(name);
+                var cell = header.CreateCell(i);
+                cell.SetCellValue(required ? $"{name}*" : name);
+                cell.CellStyle = BuildHeaderStyle(workbook, required);
+                data.SetColumnWidth(i, (name is "资产名称" or "规格型号" or "备注" or "折旧对应科目编码" ? 22 : 16) * 256);
+            }
+
+            for (var r = 1; r <= TemplateDataRows; r++)
+            {
+                data.CreateRow(r);
+            }
+
+            var allocation = workbook.CreateSheet(AllocationSheetName);
+            var allocationHeader = allocation.CreateRow(0);
+            for (var i = 0; i < AllocationImportHeaders.Length; i++)
+            {
+                var name = AllocationImportHeaders[i];
+                var required = name is "资产编号" or "折旧对应科目编码" or "比例(%)";
+                var cell = allocationHeader.CreateCell(i);
+                cell.SetCellValue(required ? $"{name}*" : name);
+                cell.CellStyle = BuildHeaderStyle(workbook, required);
+                allocation.SetColumnWidth(i, (name is "折旧对应科目编码" ? 22 : 16) * 256);
+            }
+
+            var optionSheet = workbook.CreateSheet(TemplateOptionSheet);
+            var optionCol = 0;
+            void AddDropDown(string headerName, string title, string prompt, IEnumerable<string> values)
+            {
+                var colIndex = Array.IndexOf(OpeningImportHeaders, headerName);
+                if (colIndex < 0)
+                {
+                    return;
+                }
+
+                var distinct = values.Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.Ordinal).ToList();
+                if (distinct.Count == 0)
+                {
+                    return;
+                }
+
+                for (var r = 0; r < distinct.Count; r++)
+                {
+                    // 同一行逐列写时须复用已有行，避免 CreateRow 清掉前一列。
+                    var row = optionSheet.GetRow(r) ?? optionSheet.CreateRow(r);
+                    row.CreateCell(optionCol).SetCellValue(distinct[r]);
+                }
+
+                var letter = ColumnLetter(optionCol);
+                var helper = data.GetDataValidationHelper();
+                var constraint = helper.CreateFormulaListConstraint(
+                    $"'{TemplateOptionSheet}'!${letter}$1:${letter}${distinct.Count}");
+                var range = new CellRangeAddressList(1, TemplateDataRows, colIndex, colIndex);
+                var validation = helper.CreateValidation(constraint, range);
+                validation.ErrorStyle = 0;
+                validation.ShowErrorBox = false; // 允许自由输入编码 / 名称，不硬拦截非下拉值
+                // XSSF 语义反转：SuppressDropDownArrow=true 才显示下拉箭头。
+                validation.SuppressDropDownArrow = true;
+                validation.ShowPromptBox = true;
+                validation.CreatePromptBox(title, prompt);
+                data.AddValidationData(validation);
+                optionCol++;
+            }
+
+            AddDropDown("类别编码", "资产类别", "下拉选择类别编码，也可输入类别名称", categories.Select(c => c.Code));
+            AddDropDown("折旧方法", "折旧方法", "留空默认平均年限法，可下拉选择", OpeningMethodTexts);
+            AddDropDown("增加方式", "增加方式", "留空表示不填，可下拉选择", OpeningAcquisitionTexts);
+            AddDropDown("折旧对应科目编码", "折旧对应科目", "下拉选择末级科目编码；使用「折旧分摊」表时本列留空",
+                accounts.Select(a => a.Code));
+            AddDropDown("使用部门", "使用部门", "下拉选择部门名称，也可直接输入部门编码", departments.Select(d => d.Name));
+            AddDropDown("供应商", "供应商", "下拉选择供应商名称，也可直接输入供应商编码", vendors.Select(v => v.Name));
+            workbook.SetSheetHidden(workbook.GetSheetIndex(TemplateOptionSheet), SheetVisibility.Hidden);
+
+            var notes = workbook.CreateSheet(TemplateHintSheet);
+            var noteHeader = notes.CreateRow(0);
+            foreach (var (title, index) in new[] { ("列名", 0), ("是否必填", 1), ("填写说明", 2) })
+            {
+                var cell = noteHeader.CreateCell(index);
+                cell.SetCellValue(title);
+                cell.CellStyle = BuildHeaderStyle(workbook, true);
+            }
+
+            var descriptions = new (string Field, string Requirement, string Note)[]
+            {
+                ("资产编号", "必填", "同一账套内唯一，如 A-001。"),
+                ("资产名称", "必填", "资产名称。"),
+                ("类别编码", "必填", "可选择下拉中的类别编码，也可填类别名称。"),
+                ("开始使用日期", "必填", "格式 yyyy-MM-dd，必须早于资产启用月。"),
+                ("原值", "必填", "大于 0 的金额。"),
+                ("期初累计折旧", "选填", "截至启用月上月底的累计折旧/摊销，留空按 0。"),
+                ("减值准备", "选填", "截至启用月上月底的减值准备，留空按 0。"),
+                ("当年已提", "条件必填", "启用月不是 1 月时必填（确无计提填 0）；1 月可留空。"),
+                ("预计总月数", "选填", "留空沿用资产类别默认；建议填写，留空会在导入预检标「待补」。"),
+                ("预计总工作量", "条件必填", "折旧方法为工作量法时必填。"),
+                ("已用工作量", "选填", "工作量法下留空按 0。"),
+                ("净残值率(%)", "选填", "留空沿用类别默认；填 5 或 5% 均表示 5%。"),
+                ("已提月数", "选填", "留空按 0。"),
+                ("折旧方法", "选填", "留空默认平均年限法，可下拉选择。"),
+                ("折旧对应科目编码", "必填", "下拉选择末级科目编码；若在「折旧分摊」工作表配置多科目分摊，则主表本列留空。"),
+                ("使用部门", "选填", "下拉选择部门名称，也可输入部门编码。"),
+                ("使用部门ID", "选填", "系统导出的标识列，手工填写一般留空。"),
+                ("项目ID", "选填", "项目辅助核算档案标识，一般留空。"),
+                ("存放地点", "选填", ""),
+                ("责任人", "选填", ""),
+                ("使用人", "选填", ""),
+                ("规格型号", "选填", ""),
+                ("增加方式", "选填", "下拉选择：购入 / 自行建造 / 投资者投入 / 接受捐赠 / 其他。"),
+                ("供应商", "选填", "下拉选择供应商名称，也可输入供应商编码。"),
+                ("供应商ID", "选填", "系统导出的标识列，手工填写一般留空。"),
+                ("备注", "选填", "最多 500 字。"),
+            };
+            for (var i = 0; i < descriptions.Length; i++)
+            {
+                var row = notes.CreateRow(i + 1);
+                row.CreateCell(0).SetCellValue(descriptions[i].Field);
+                row.CreateCell(1).SetCellValue(descriptions[i].Requirement);
+                row.CreateCell(2).SetCellValue(descriptions[i].Note);
+            }
+
+            var legend = notes.CreateRow(descriptions.Length + 2);
+            legend.CreateCell(0).SetCellValue("说明：表头红色带 * 的列为必填；带下拉箭头的列可从隐藏「选项」页选择，也可直接输入编码或名称；「基础资料」页可查看本账套可选编码与名称。");
+
+            notes.SetColumnWidth(0, 24 * 256);
+            notes.SetColumnWidth(1, 12 * 256);
+            notes.SetColumnWidth(2, 70 * 256);
+
+            var reference = workbook.CreateSheet(TemplateRefSheet);
+            var refHeader = reference.CreateRow(0);
+            foreach (var (title, index) in new[] { ("类型", 0), ("编码", 1), ("名称", 2) })
+            {
+                var cell = refHeader.CreateCell(index);
+                cell.SetCellValue(title);
+                cell.CellStyle = BuildHeaderStyle(workbook, true);
+            }
+
+            var refRow = 1;
+            void AddReferenceRows(string type, IEnumerable<ImportTarget> items)
+            {
+                foreach (var item in items)
+                {
+                    var row = reference.CreateRow(refRow++);
+                    row.CreateCell(0).SetCellValue(type);
+                    row.CreateCell(1).SetCellValue(item.Code);
+                    row.CreateCell(2).SetCellValue(item.Name);
+                }
+            }
+
+            AddReferenceRows("资产类别", categories);
+            AddReferenceRows("折旧对应科目", accounts);
+            AddReferenceRows("使用部门", departments);
+            AddReferenceRows("供应商", vendors);
+            reference.SetColumnWidth(0, 16 * 256);
+            reference.SetColumnWidth(1, 16 * 256);
+            reference.SetColumnWidth(2, 28 * 256);
+
+            using var stream = new MemoryStream();
+            workbook.Write(stream, leaveOpen: false);
+            return stream.ToArray();
+        }
+
+        private static ICellStyle BuildHeaderStyle(IWorkbook workbook, bool required)
+        {
+            var style = workbook.CreateCellStyle();
+            var font = workbook.CreateFont();
+            font.IsBold = true;
+            if (required)
+            {
+                font.Color = IndexedColors.Red.Index;
+                style.FillForegroundColor = IndexedColors.LightYellow.Index;
+                style.FillPattern = FillPattern.SolidForeground;
+            }
+
+            style.SetFont(font);
+            return style;
+        }
+
+        private static string ColumnLetter(int index)
+        {
+            var s = string.Empty;
+            for (var i = index; i >= 0; i = i / 26 - 1)
+            {
+                s = (char)('A' + i % 26) + s;
+            }
+
+            return s;
         }
 
         /// <summary>导出当前草稿卡片（或指定批次）为 .xlsx，列与导入模板一致，可改完原样回导。</summary>
@@ -425,7 +650,8 @@ namespace YunCai.Modules.FixedAssets.Application
                     var normalized = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
                     foreach (var kv in row)
                     {
-                        normalized[kv.Key?.Trim() ?? string.Empty] = kv.Value;
+                        // 模板表头用末尾 * 标必填，读取时去掉 * 再按列名匹配，导出/回导两种表头都能识别。
+                        normalized[kv.Key?.Trim().TrimEnd('*').Trim() ?? string.Empty] = kv.Value;
                     }
 
                     rows.Add(normalized);

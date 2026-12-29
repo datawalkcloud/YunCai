@@ -1,8 +1,11 @@
+using System.IO;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using MiniExcelLibs;
 using Microsoft.EntityFrameworkCore;
+using NPOI.SS.UserModel;
+using NPOI.XSSF.UserModel;
 using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.AccountSets.Domain;
 using YunCai.Modules.Assist.Domain;
@@ -1086,13 +1089,34 @@ public sealed class AssetV2ApiTests : IDisposable
     [Fact]
     public async Task OpeningExcel_TemplateExportAndImportRoundTrip()
     {
-        // 1. 模板可下载且是合法 xlsx。
+        // 1. 模板可下载且是合法 xlsx：必填列带 *、表头含新增购置字段、带下拉校验与填写说明/基础资料页。
         var templateResponse = await SendAsync(_client, HttpMethod.Get, $"{Base}/openings/template");
         Assert.Equal(HttpStatusCode.OK, templateResponse.StatusCode);
         var templateBytes = await templateResponse.Content.ReadAsByteArrayAsync();
         Assert.True(templateBytes.Length > 100);
         Assert.Equal((byte)'P', templateBytes[0]);
         Assert.Equal((byte)'K', templateBytes[1]);
+        using (var templateBook = new XSSFWorkbook(new MemoryStream(templateBytes)))
+        {
+            var sheet = templateBook.GetSheet("期初资产");
+            Assert.NotNull(sheet);
+            Assert.NotNull(templateBook.GetSheet("折旧分摊"));
+            Assert.NotNull(templateBook.GetSheet("填写说明"));
+            Assert.NotNull(templateBook.GetSheet("基础资料"));
+            var optionIndex = templateBook.GetSheetIndex("选项");
+            Assert.True(optionIndex >= 0);
+            Assert.Equal(SheetVisibility.Hidden, templateBook.GetSheetVisibility(optionIndex));
+            var header = sheet.GetRow(0);
+            var headerTexts = Enumerable.Range(0, header.LastCellNum).Select(i => header.GetCell(i)?.StringCellValue).ToList();
+            Assert.Contains("资产编号*", headerTexts);
+            Assert.Contains("类别编码*", headerTexts);
+            Assert.Contains("折旧对应科目编码*", headerTexts);
+            Assert.Contains("规格型号", headerTexts);
+            Assert.Contains("增加方式", headerTexts);
+            Assert.Contains("供应商", headerTexts);
+            Assert.Contains("备注", headerTexts);
+            Assert.True(((XSSFSheet)sheet).GetDataValidations().Count >= 4);
+        }
 
         // 2. 草稿导出 → 原样回导识别为「相同」，不产生冲突（含规格型号、增加方式、供应商、备注）。
         Guid vendorId;
@@ -1191,6 +1215,30 @@ public sealed class AssetV2ApiTests : IDisposable
         Assert.Equal(4, importCards[0].GetProperty("acquisitionMethod").GetInt32());
         Assert.Equal(vendorId, importCards[0].GetProperty("vendorAssistItemId").GetGuid());
         Assert.Equal("Excel 期初备注", importCards[0].GetProperty("remark").GetString());
+
+        // 模板表头带 * 的填写文件也必须能被导入（读取时去掉列名末尾 *）。
+        using var starredBook = new XSSFWorkbook();
+        var starredSheet = starredBook.CreateSheet("期初资产");
+        var starredHeader = starredSheet.CreateRow(0);
+        string[] starredHeaders = ["资产编号*", "资产名称*", "类别编码*", "开始使用日期*", "原值*", "折旧对应科目编码*", "期初累计折旧", "减值准备", "当年已提", "折旧方法", "预计总月数"];
+        for (var i = 0; i < starredHeaders.Length; i++) starredHeader.CreateCell(i).SetCellValue(starredHeaders[i]);
+        var starredRow = starredSheet.CreateRow(1);
+        starredRow.CreateCell(0).SetCellValue("FA-XLSX-004");
+        starredRow.CreateCell(1).SetCellValue("模板表头导入设备");
+        starredRow.CreateCell(2).SetCellValue("01");
+        starredRow.CreateCell(3).SetCellValue($"{_startPeriod / 100 - 1}-12-01");
+        starredRow.CreateCell(4).SetCellValue(5000);
+        starredRow.CreateCell(5).SetCellValue("660201");
+        starredRow.CreateCell(6).SetCellValue(0);
+        starredRow.CreateCell(7).SetCellValue(0);
+        starredRow.CreateCell(8).SetCellValue(0);
+        starredRow.CreateCell(9).SetCellValue("平均年限法");
+        starredRow.CreateCell(10).SetCellValue(60);
+        using var starredStream = new MemoryStream();
+        starredBook.Write(starredStream, leaveOpen: true);
+        var starredImport = await UploadOpeningExcelAsync(starredStream.ToArray(), null, _startPeriod);
+        var starredResult = starredImport.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("code").GetString() == "FA-XLSX-004");
+        Assert.Equal("新增", starredResult.GetProperty("action").GetString());
 
         // 年中回导时，Excel 空白须保留为待补，明确的 0 仍可导入。
         rows[0]["当年已提"] = null;
