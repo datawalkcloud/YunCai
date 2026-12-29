@@ -32,6 +32,7 @@ import { usePeriodStepper } from "./components/usePeriodStepper"
 import { Btn, CheckBox, ExportBtn, LinkAction, Page, PeriodStepper, StateBar, Table, ToolRow, Toast } from "./components/ui"
 import { OpeningCardEditor } from "./components/OpeningCardEditor"
 import {
+    OPENING_ACQUISITION_METHODS,
     OPENING_METHODS,
     calcOpeningCard,
     emptyOpeningCard,
@@ -263,6 +264,8 @@ function fromCardInput(card: FaV2OpeningCardInput): OpeningCardDraft {
             deptId: a.deptId ?? null, projectId: a.projectId ?? null,
         })),
         location: card.location ?? null, manager: card.manager ?? null, occupant: card.occupant ?? null,
+        model: card.model ?? null, acquisitionMethod: card.acquisitionMethod ?? null,
+        vendorAssistItemId: card.vendorAssistItemId ?? null, remark: card.remark ?? null,
         deptId: card.deptId ?? null, projectId: card.projectId ?? null, sourceRef: card.sourceRef ?? null,
         excelRow: card.excelRow,
     }
@@ -470,7 +473,7 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
         void new AccountsApi(config).accountsetsAccountSetIdAccountsGet({ accountSetId, leafOnly: true })
             .then((list) => { if (active) setAccounts(list ?? []) }).catch(() => {})
         const itemsApi = new AssistItemsApi(config)
-        void Promise.all([4, 5].map((type) => itemsApi.accountsetsAccountSetIdAssistItemsGet({ accountSetId, type })))
+        void Promise.all([2, 4, 5].map((type) => itemsApi.accountsetsAccountSetIdAssistItemsGet({ accountSetId, type })))
             .then((lists) => { if (active) setAssistItems(lists.flat().filter((a) => a.isEnabled)) }).catch(() => {})
         return () => { active = false }
     }, [accountSetId, token])
@@ -599,6 +602,10 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
             location: card.location ?? null,
             manager: card.manager ?? null,
             occupant: card.occupant ?? null,
+            model: card.model?.trim() || null,
+            acquisitionMethod: card.acquisitionMethod == null ? null : Number(card.acquisitionMethod),
+            vendorAssistItemId: card.vendorAssistItemId || null,
+            remark: card.remark?.trim() || null,
             sourceRef: card.sourceRef ?? null,
             excelRow: card.excelRow,
         }
@@ -1009,6 +1016,12 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
         return item ? [item.code, item.name].filter(Boolean).join(" ") : "待核对"
     }
     const methodLabel = (value: unknown) => OPENING_METHODS.find((m) => m.value === Number(value))?.label ?? "—"
+    const acquisitionLabel = (value: unknown) => OPENING_ACQUISITION_METHODS.find((m) => m.value === Number(value))?.label ?? ""
+    const vendorLabel = (id: string | null | undefined) => {
+        if (!id) return ""
+        const item = assistItems.find((a) => a.type === 2 && a.id === id)
+        return item ? [item.code, item.name].filter(Boolean).join(" ") : "待核对"
+    }
     const dimsText = (card: OpeningCardDraft) => [assistLabel(4, card.deptId), assistLabel(5, card.projectId)].filter(Boolean).join(" / ")
     const allocationText = (card: OpeningCardDraft) => card.allocations.map((a) => {
         const dims = [assistLabel(4, a.deptId), assistLabel(5, a.projectId)].filter(Boolean).join("/")
@@ -1048,6 +1061,9 @@ export function AssetOpening({ tabs, activeTab, onTabChange }: {
             const text = categoryLabel(String(r.categoryId ?? ""))
             return text || <Dash />
         } },
+        { title: "规格型号", key: "model", width: "120px", render: (r: Row) => (r.model ? String(r.model) : <Dash />) },
+        { title: "增加方式", key: "acquisitionMethod", width: "96px", render: (r: Row) => acquisitionLabel(r.acquisitionMethod) || <Dash /> },
+        { title: "供应商", key: "vendorAssistItemId", width: "140px", render: (r: Row) => vendorLabel(r.vendorAssistItemId as string | null) || <Dash /> },
         { title: "开始使用日", key: "startDate", width: "112px", render: (r: Row) => (r.startDate ? <span className="tabular-nums">{String(r.startDate)}</span> : <Dash />) },
 
         { title: "原值", key: "originValue", group: "期初金额（元）", align: "right", width: "104px", render: (r: Row) => <span className="tabular-nums">{fmtAmount(Number(r.originValue ?? 0), true)}</span> },

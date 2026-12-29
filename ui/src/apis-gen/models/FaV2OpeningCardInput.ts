@@ -165,6 +165,30 @@ export interface FaV2OpeningCardInput {
      * @memberof FaV2OpeningCardInput
      */
     allocations?: Array<FaV2OpeningAllocationInput> | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof FaV2OpeningCardInput
+     */
+    model?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof FaV2OpeningCardInput
+     */
+    acquisitionMethod?: number | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof FaV2OpeningCardInput
+     */
+    vendorAssistItemId?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof FaV2OpeningCardInput
+     */
+    remark?: string | null;
 }
 
 /**
@@ -213,6 +237,10 @@ export function FaV2OpeningCardInputFromJSONTyped(json: any, ignoreDiscriminator
         'excelRow': json['excelRow'] == null ? undefined : json['excelRow'],
         'totalQty': json['totalQty'] == null ? undefined : json['totalQty'],
         'allocations': json['allocations'] == null ? undefined : ((json['allocations'] as Array<any>).map(FaV2OpeningAllocationInputFromJSON)),
+        'model': json['model'] == null ? undefined : json['model'],
+        'acquisitionMethod': json['acquisitionMethod'] == null ? undefined : json['acquisitionMethod'],
+        'vendorAssistItemId': json['vendorAssistItemId'] == null ? undefined : json['vendorAssistItemId'],
+        'remark': json['remark'] == null ? undefined : json['remark'],
     };
 }
 
@@ -250,6 +278,10 @@ export function FaV2OpeningCardInputToJSONTyped(value?: FaV2OpeningCardInput | n
         'excelRow': value['excelRow'],
         'totalQty': value['totalQty'],
         'allocations': value['allocations'] == null ? undefined : ((value['allocations'] as Array<any>).map(FaV2OpeningAllocationInputToJSON)),
+        'model': value['model'],
+        'acquisitionMethod': value['acquisitionMethod'],
+        'vendorAssistItemId': value['vendorAssistItemId'],
+        'remark': value['remark'],
     };
 }
 

@@ -4,6 +4,7 @@ import dayjs, { type Dayjs } from "dayjs";
 import type { AccountDto, AssistItemDto, FixedAssetCategoryDto } from "@/apis-gen";
 import { fmtMoney } from "@/lib/format";
 import {
+    OPENING_ACQUISITION_METHODS,
     OPENING_METHODS,
     calcOpeningCard,
     emptyOpeningCard,
@@ -23,6 +24,7 @@ function withPending(options: Option[], value?: string | null): Option[] {
 
 interface OpeningCardFormValues {
     code?: string; name?: string; categoryId?: string; startDate?: Dayjs | null;
+    model?: string | null; acquisitionMethod?: number | null; vendorAssistItemId?: string | null; remark?: string | null;
     deptId?: string | null; projectId?: string | null;
     location?: string | null; manager?: string | null; occupant?: string | null;
     originValue?: number | null; accumulated?: number | null; impairment?: number | null; ytdCharge?: number | null;
@@ -36,6 +38,8 @@ function toFormValues(card: OpeningCardDraft): OpeningCardFormValues {
     return {
         code: card.code, name: card.name, categoryId: card.categoryId || undefined,
         startDate: parsed && parsed.isValid() ? parsed : null,
+        model: card.model ?? "", acquisitionMethod: card.acquisitionMethod ?? null,
+        vendorAssistItemId: card.vendorAssistItemId ?? null, remark: card.remark ?? "",
         deptId: card.deptId ?? null, projectId: card.projectId ?? null,
         location: card.location ?? "", manager: card.manager ?? "", occupant: card.occupant ?? "",
         originValue: card.originValue, accumulated: card.accumulated, impairment: card.impairment,
@@ -78,6 +82,7 @@ export function OpeningCardEditor({
     const categoryId = Form.useWatch("categoryId", form);
     const deptId = Form.useWatch("deptId", form);
     const projectId = Form.useWatch("projectId", form);
+    const vendorAssistItemId = Form.useWatch("vendorAssistItemId", form);
     const debitAccountId = Form.useWatch("debitAccountId", form);
     const originValue = Form.useWatch("originValue", form);
     const accumulated = Form.useWatch("accumulated", form);
@@ -113,6 +118,9 @@ export function OpeningCardEditor({
     const projectOptions = useMemo<Option[]>(
         () => withPending(assistItems.filter((a) => a.type === 5 && a.id).map((a) => ({ value: a.id!, label: optionLabel(a) })), projectId),
         [assistItems, projectId]);
+    const vendorOptions = useMemo<Option[]>(
+        () => withPending(assistItems.filter((a) => a.type === 2 && a.id).map((a) => ({ value: a.id!, label: optionLabel(a) })), vendorAssistItemId),
+        [assistItems, vendorAssistItemId]);
     const debitOptions = useMemo<Option[]>(() => withPending(accountOptions, debitAccountId), [accountOptions, debitAccountId]);
 
     function submit(values: OpeningCardFormValues) {
@@ -128,6 +136,10 @@ export function OpeningCardEditor({
             name: (values.name ?? "").trim(),
             categoryId: values.categoryId ?? "",
             startDate: values.startDate ? values.startDate.format("YYYY-MM-DD") : "",
+            model: values.model?.trim() || null,
+            acquisitionMethod: values.acquisitionMethod == null ? null : Number(values.acquisitionMethod),
+            vendorAssistItemId: values.vendorAssistItemId || null,
+            remark: values.remark?.trim() || null,
             deptId: values.deptId ?? null,
             projectId: values.projectId ?? null,
             location: values.location?.trim() || null,
@@ -197,15 +209,23 @@ export function OpeningCardEditor({
                                 disabledDate={(current) => Boolean(startDateMax && current && current.format("YYYY-MM-DD") > startDateMax)}
                             />
                         </Form.Item>
+                        <Form.Item name="model" label="规格型号"><Input maxLength={100} placeholder="如 型号 / 规格" /></Form.Item>
                         <Form.Item name="deptId" label="使用部门">
                             <Select allowClear showSearch={{ optionFilterProp: "label" }} placeholder="选择部门" options={deptOptions} />
                         </Form.Item>
                         <Form.Item name="projectId" label="项目">
                             <Select allowClear showSearch={{ optionFilterProp: "label" }} placeholder="选择项目" options={projectOptions} />
                         </Form.Item>
+                        <Form.Item name="acquisitionMethod" label="增加方式">
+                            <Select allowClear placeholder="请选择" options={OPENING_ACQUISITION_METHODS} />
+                        </Form.Item>
+                        <Form.Item name="vendorAssistItemId" label="供应商">
+                            <Select allowClear showSearch={{ optionFilterProp: "label" }} placeholder="选择供应商（可选）" options={vendorOptions} />
+                        </Form.Item>
                         <Form.Item name="location" label="存放地点"><Input maxLength={100} /></Form.Item>
                         <Form.Item name="manager" label="管理员"><Input maxLength={100} /></Form.Item>
                         <Form.Item name="occupant" label="使用人"><Input maxLength={100} /></Form.Item>
+                        <Form.Item name="remark" label="备注"><Input maxLength={500} placeholder="补充说明，最多 500 字" /></Form.Item>
                     </div>
                 </section>
 

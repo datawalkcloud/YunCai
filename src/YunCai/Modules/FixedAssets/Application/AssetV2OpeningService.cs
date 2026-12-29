@@ -310,6 +310,8 @@ namespace YunCai.Modules.FixedAssets.Application
 
                 ValidateOpeningCardPeriod(row, startPeriod, false,
                     (column, message) => rowErrors.Add(new FaV2RowError(rowNo, column, message)));
+                ValidateOpeningCardDetails(row,
+                    (column, message) => rowErrors.Add(new FaV2RowError(rowNo, column, message)));
 
                 if (row.CategoryId == Guid.Empty || !categoryIds.Contains(row.CategoryId))
                 {
@@ -401,7 +403,7 @@ namespace YunCai.Modules.FixedAssets.Application
                 .Where(a => a.AccountSetId == accountSetId && a.IsLeaf && a.IsEnabled)
                 .ToDictionaryAsync(a => a.Id, ct);
             var assistIds = cards.SelectMany(c => Allocations(c)
-                .SelectMany(a => new[] { a.DeptId, a.ProjectId }).Concat([c.DeptId, c.ProjectId]))
+                .SelectMany(a => new[] { a.DeptId, a.ProjectId }).Concat([c.DeptId, c.ProjectId, c.VendorAssistItemId]))
                 .OfType<Guid>().Distinct().ToArray();
             var assists = await _store.Query<AssistItem>().AsNoTracking()
                 .Where(i => i.AccountSetId == accountSetId && i.IsEnabled && assistIds.Contains(i.Id))
@@ -425,6 +427,7 @@ namespace YunCai.Modules.FixedAssets.Application
                 if (string.IsNullOrWhiteSpace(card.Code) || !codes.Add(card.Code.Trim()) || string.IsNullOrWhiteSpace(card.Name))
                     Error("资产编号", "编号及名称不能为空，编号不可重复。");
                 ValidateOpeningCardPeriod(card, batch.StartPeriod, true, Error);
+                ValidateOpeningCardDetails(card, Error);
                 var months = card.TotalMonths ?? category.Months;
                 var rate = card.ResidualRate ?? category.ResidualRate;
                 var method = (DepreciationMethod)card.Method;
@@ -452,6 +455,9 @@ namespace YunCai.Modules.FixedAssets.Application
                 bool Invalid(Guid? id, AssistType type) => id.HasValue && assists.GetValueOrDefault(id.Value) != type;
                 if (Invalid(card.DeptId, AssistType.Department) || Invalid(card.ProjectId, AssistType.Project))
                     Error("使用部门", "部门或项目不属于本账套或已停用。");
+                if (card.VendorAssistItemId is { } vendorId && vendorId != Guid.Empty
+                    && assists.GetValueOrDefault(vendorId) != AssistType.Vendor)
+                    Error("供应商", "供应商档案不存在、已停用或不属于本账套。");
                 foreach (var split in splits)
                 {
                     if (!accounts.TryGetValue(split.DebitAccountId, out var account))
@@ -824,6 +830,12 @@ namespace YunCai.Modules.FixedAssets.Application
                         detail.AssistLabels, detail.GlAmount, detail.CardAmount,
                         IsCreditRole(detail.Role) ? -detail.GlAmount : detail.GlAmount, 0m, 0m, detail.AccountLabel, actor), ct);
                 var segmentId = Guid.NewGuid();
+                var deptIds = cards.Select(c => c.DeptId).OfType<Guid>().Distinct().ToArray();
+                var deptNames = deptIds.Length == 0
+                    ? new Dictionary<Guid, string>()
+                    : await _store.Query<AssistItem>().AsNoTracking()
+                        .Where(i => i.AccountSetId == accountSetId && deptIds.Contains(i.Id))
+                        .ToDictionaryAsync(i => i.Id, i => i.Name, ct);
                 // 期初映射确定的三类科目（原值/累计/减值）随卡片版本固化，供后续计提、处置与制证使用。
                 var roleAccounts = await _store.Query<FaOpeningBalance>().AsNoTracking()
                     .Where(b => b.AccountSetId == accountSetId && b.BatchId == batch.Id)
@@ -851,14 +863,25 @@ namespace YunCai.Modules.FixedAssets.Application
 
                     asset ??= await _store.Query<FixedAsset>()
                         .FirstOrDefaultAsync(a => a.AccountSetId == accountSetId && a.Code == card.Code.Trim(), ct);
+                    var deptName = card.DeptId is { } cardDeptId ? deptNames.GetValueOrDefault(cardDeptId) : null;
                     if (asset is null)
                     {
                         asset = FixedAsset.Create(accountSetId, card.Code.Trim(), card.CategoryId,
-                            card.Name.Trim(), null, null, card.StartDate, card.OriginValue, isInitial: true);
+                            card.Name.Trim(), card.Model, deptName, card.StartDate, card.OriginValue, isInitial: true);
                         await _store.AddAsync(asset, ct);
                     }
 
+                    var rate = card.ResidualRate ?? category.ResidualRate;
+                    var months = card.TotalMonths ?? category.Months;
                     asset.MarkAsInitial();
+                    // 期初与日常新增共用同一卡片模型：规格型号、使用部门/地点/责任人/使用人及购置信息
+                    // （增加方式、供应商、备注）都写到正式卡片，资产列表与后续变更单口径一致。
+                    asset.Update(card.Code.Trim(), card.CategoryId, card.Name.Trim(), card.Model, deptName,
+                        card.StartDate, card.OriginValue, card.Location, card.Manager, card.Occupant,
+                        (DepreciationMethod)card.Method, months, rate,
+                        card.Method == (int)DepreciationMethod.Workload ? card.TotalQty : null,
+                        card.DeptId, card.ProjectId);
+                    asset.SetAcquisitionDetails(card.AcquisitionMethod, card.VendorAssistItemId, card.Remark);
                     asset.SyncV2Balances(card.OriginValue, card.Accumulated, card.Impairment);
                     var costAccountId = roleAccounts.Any(r => (int)r.Role == CostRole(category.Attr) && r.AccountId == category.SubjectAccountId)
                         ? category.SubjectAccountId : category.Attr switch
@@ -886,8 +909,6 @@ namespace YunCai.Modules.FixedAssets.Application
                     var policyVersion = FaVersion.Create(accountSetId, asset.Id, maxSeq + 1, null,
                         card.StartDate, batch.StartPeriod, card.CategoryId, category.Attr, card.Name,
                         costAccountId, segmentId, actor);
-                    var rate = card.ResidualRate ?? category.ResidualRate;
-                    var months = card.TotalMonths ?? category.Months;
                     var residual = decimal.Round(card.OriginValue * rate / 100m, 2, MidpointRounding.AwayFromZero);
                     policyVersion.FillPolicy(
                         (DepreciationMethod)card.Method, batch.StartPeriod, months, rate, residual,
@@ -1167,6 +1188,17 @@ namespace YunCai.Modules.FixedAssets.Application
 
         private const string OpeningYtdRequiredMessage = "请填写截至启用月上月底的当年已提额，确无发生请填写 0。";
 
+        /// <summary>期初卡片购置信息校验：口径与日常新增卡片一致（规格型号 / 增加方式 / 备注）。</summary>
+        private static void ValidateOpeningCardDetails(FaV2OpeningCardInput card, Action<string, string> report)
+        {
+            if (card.Model is { } model && model.Trim().Length > FixedAsset.MaxTextLength)
+                report("规格型号", $"规格型号不能超过 {FixedAsset.MaxTextLength} 个字符。");
+            if (card.AcquisitionMethod is { } method && method is < 1 or > 5)
+                report("增加方式", "增加方式无效，应为 1 购入 / 2 自行建造 / 3 投资者投入 / 4 接受捐赠 / 5 其他。");
+            if (card.Remark is { } remark && remark.Trim().Length > FixedAsset.MaxRemarkLength)
+                report("备注", $"备注不能超过 {FixedAsset.MaxRemarkLength} 个字符。");
+        }
+
         private static void ValidateOpeningCardPeriod(
             FaV2OpeningCardInput card, int startPeriod, bool missingYtdIsError, Action<string, string> report)
         {
@@ -1228,7 +1260,14 @@ namespace YunCai.Modules.FixedAssets.Application
                && a.YtdCharge == b.YtdCharge && a.UsedQty == b.UsedQty && a.TotalQty == b.TotalQty
                && a.DeptId == b.DeptId && a.ProjectId == b.ProjectId && a.Location == b.Location
                && a.Manager == b.Manager && a.Occupant == b.Occupant
+               && NormalizeText(a.Model) == NormalizeText(b.Model)
+               && a.AcquisitionMethod == b.AcquisitionMethod
+               && a.VendorAssistItemId == b.VendorAssistItemId
+               && NormalizeText(a.Remark) == NormalizeText(b.Remark)
                && Allocations(a).SequenceEqual(Allocations(b));
+
+        private static string? NormalizeText(string? value)
+            => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
         private static IReadOnlyList<FaV2OpeningAllocationInput> Allocations(FaV2OpeningCardInput card)
             => card.Allocations is { Count: > 0 } rows ? rows

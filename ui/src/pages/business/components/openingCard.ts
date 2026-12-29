@@ -14,6 +14,7 @@ export type OpeningCardDraft = {
     totalMonths: number | null; residualRate: number | null; method: number; debitAccountId: string | null;
     usedQty: number; totalQty: number | null; allocations: OpeningAllocationDraft[];
     location?: string | null; manager?: string | null; occupant?: string | null;
+    model?: string | null; acquisitionMethod?: number | null; vendorAssistItemId?: string | null; remark?: string | null;
     deptId?: string | null; projectId?: string | null; sourceRef?: string | null; excelRow?: number;
 };
 
@@ -28,6 +29,15 @@ export const OPENING_METHODS: Array<{ value: number; label: string }> = [
     { value: 2, label: "工作量法" },
     { value: 3, label: "双倍余额递减法" },
     { value: 4, label: "年数总和法" },
+];
+
+/** 增加方式选项：与日常新增资产卡片保持一致。 */
+export const OPENING_ACQUISITION_METHODS: Array<{ value: number; label: string }> = [
+    { value: 1, label: "购入" },
+    { value: 2, label: "自行建造" },
+    { value: 3, label: "投资者投入" },
+    { value: 4, label: "接受捐赠" },
+    { value: 5, label: "其他" },
 ];
 
 /** 残值、剩余可提额、剩余月数、首月试算（只读预览，不落库）。 */

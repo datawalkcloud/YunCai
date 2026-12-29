@@ -21,6 +21,7 @@ namespace YunCai.Modules.FixedAssets.Application
             "资产编号", "资产名称", "类别编码", "开始使用日期", "原值", "期初累计折旧", "减值准备",
             "当年已提", "预计总月数", "预计总工作量", "已用工作量", "净残值率(%)", "已提月数", "折旧方法",
             "折旧对应科目编码", "使用部门", "使用部门ID", "项目ID", "存放地点", "责任人", "使用人",
+            "规格型号", "增加方式", "供应商", "供应商ID", "备注",
         ];
 
         private static readonly string[] AllocationImportHeaders =
@@ -57,6 +58,12 @@ namespace YunCai.Modules.FixedAssets.Application
             var departments = await _store.Query<AssistItem>().AsNoTracking()
                 .Where(i => i.AccountSetId == accountSetId && i.Type == AssistType.Department)
                 .ToDictionaryAsync(i => i.Id, i => i.Name, ct);
+            var vendorIds = cards.Select(c => c.VendorAssistItemId).OfType<Guid>().Distinct().ToList();
+            var vendors = vendorIds.Count == 0
+                ? new Dictionary<Guid, string>()
+                : await _store.Query<AssistItem>().AsNoTracking()
+                    .Where(i => i.AccountSetId == accountSetId && vendorIds.Contains(i.Id))
+                    .ToDictionaryAsync(i => i.Id, i => i.Name, ct);
             var categoryIds = cards.Select(c => c.CategoryId).Distinct().ToList();
             var debitIds = cards
                 .SelectMany(c => new[] { c.DebitAccountId }
@@ -102,6 +109,11 @@ namespace YunCai.Modules.FixedAssets.Application
                     ["存放地点"] = card.Location ?? string.Empty,
                     ["责任人"] = card.Manager ?? string.Empty,
                     ["使用人"] = card.Occupant ?? string.Empty,
+                    ["规格型号"] = card.Model ?? string.Empty,
+                    ["增加方式"] = AcquisitionMethodText(card.AcquisitionMethod),
+                    ["供应商"] = card.VendorAssistItemId.HasValue ? vendors.GetValueOrDefault(card.VendorAssistItemId.Value) : null,
+                    ["供应商ID"] = card.VendorAssistItemId?.ToString() ?? string.Empty,
+                    ["备注"] = card.Remark ?? string.Empty,
                 };
             }).ToList();
 
@@ -186,6 +198,9 @@ namespace YunCai.Modules.FixedAssets.Application
             }
             var departments = await _store.Query<AssistItem>().AsNoTracking()
                 .Where(i => i.AccountSetId == accountSetId && i.Type == AssistType.Department && i.IsEnabled)
+                .Select(i => new ImportTarget(i.Id, i.Code, i.Name, null)).ToListAsync(ct);
+            var vendors = await _store.Query<AssistItem>().AsNoTracking()
+                .Where(i => i.AccountSetId == accountSetId && i.Type == AssistType.Vendor && i.IsEnabled)
                 .Select(i => new ImportTarget(i.Id, i.Code, i.Name, null)).ToListAsync(ct);
 
             var sheetNames = ReadSheetNames(stream);
@@ -294,7 +309,13 @@ namespace YunCai.Modules.FixedAssets.Application
                         null,
                         ExcelRow: rowNo,
                         TotalQty: ParseDecimalRequired(row, rowNo, "预计总工作量", "总工作量"),
-                        Allocations: null));
+                        Allocations: null,
+                        Model: Nullify(Text(row, "规格型号", "型号")),
+                        AcquisitionMethod: ParseAcquisitionMethod(row, rowNo),
+                        VendorAssistItemId: ParseGuid(row, rowNo, "供应商ID")
+                            ?? (Text(row, "供应商") is { Length: > 0 } vendor
+                                ? SingleMatch(vendors, vendor, rowNo, "供应商", "供应商").Id : null),
+                        Remark: Nullify(Text(row, "备注"))));
                 }
                 catch (FaV2Exception ex) when (ex.RowErrors.Count > 0)
                 {
@@ -525,6 +546,40 @@ namespace YunCai.Modules.FixedAssets.Application
             }
 
             return default;
+        }
+
+        /// <summary>增加方式导出文本（与卡片录入下拉一致）；空值导出为空串。</summary>
+        private static string AcquisitionMethodText(int? method) => method switch
+        {
+            1 => "购入",
+            2 => "自行建造",
+            3 => "投资者投入",
+            4 => "接受捐赠",
+            5 => "其他",
+            _ => string.Empty,
+        };
+
+        private static int? ParseAcquisitionMethod(IReadOnlyDictionary<string, object?> row, int rowNo)
+        {
+            var text = Text(row, "增加方式", "取得方式");
+            if (text.Length == 0)
+            {
+                return null;
+            }
+
+            if (int.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return parsed is >= 1 and <= 5
+                    ? parsed
+                    : throw RowError(rowNo, "增加方式", "增加方式代码仅支持 1–5。", text);
+            }
+
+            if (text.Contains("购入", StringComparison.Ordinal) || text.Contains("外购", StringComparison.Ordinal)) return 1;
+            if (text.Contains("建造", StringComparison.Ordinal)) return 2;
+            if (text.Contains("投入", StringComparison.Ordinal)) return 3;
+            if (text.Contains("捐赠", StringComparison.Ordinal)) return 4;
+            if (text.Contains("其他", StringComparison.Ordinal) || text.Contains("其它", StringComparison.Ordinal)) return 5;
+            throw RowError(rowNo, "增加方式", "无法识别增加方式，请填 1–5 或「购入/自行建造/投资者投入/接受捐赠/其他」。", text);
         }
 
         private static int ParseMethod(IReadOnlyDictionary<string, object?> row, int rowNo)

@@ -40,7 +40,9 @@ namespace YunCai.Modules.FixedAssets.Application
 
     // —— 期初 ——
 
-    /// <summary>资产 V2 期初卡片输入。<paramref name="ResidualRate"/> 为净残值率，百分数 0–100（原值 10000 元时 5 表示残值 500 元）；空为取类别默认。</summary>
+    /// <summary>资产 V2 期初卡片输入。<paramref name="ResidualRate"/> 为净残值率，百分数 0–100（原值 10000 元时 5 表示残值 500 元）；空为取类别默认。
+    /// <paramref name="Model"/>、<paramref name="AcquisitionMethod"/>、<paramref name="VendorAssistItemId"/>、<paramref name="Remark"/>
+    /// 与日常新增卡片的购置信息保持一致（规格型号 / 增加方式 / 供应商 / 备注），均为可选。</summary>
     public sealed record FaV2OpeningCardInput(
         string Code,
         string Name,
@@ -64,7 +66,11 @@ namespace YunCai.Modules.FixedAssets.Application
         string? SourceRef = null,
         int ExcelRow = 0,
         decimal? TotalQty = null,
-        IReadOnlyList<FaV2OpeningAllocationInput>? Allocations = null);
+        IReadOnlyList<FaV2OpeningAllocationInput>? Allocations = null,
+        string? Model = null,
+        int? AcquisitionMethod = null,
+        Guid? VendorAssistItemId = null,
+        string? Remark = null);
 
     public sealed record FaV2OpeningAllocationInput(
         Guid DebitAccountId, decimal Percent, Guid? DeptId = null, Guid? ProjectId = null);

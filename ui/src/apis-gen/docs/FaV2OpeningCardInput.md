@@ -29,6 +29,10 @@ Name | Type
 `excelRow` | number
 `totalQty` | number
 `allocations` | [Array&lt;FaV2OpeningAllocationInput&gt;](FaV2OpeningAllocationInput.md)
+`model` | string
+`acquisitionMethod` | number
+`vendorAssistItemId` | string
+`remark` | string
 
 ## Example
 
@@ -60,6 +64,10 @@ const example = {
   "excelRow": null,
   "totalQty": null,
   "allocations": null,
+  "model": null,
+  "acquisitionMethod": null,
+  "vendorAssistItemId": null,
+  "remark": null,
 } satisfies FaV2OpeningCardInput
 
 console.log(example)

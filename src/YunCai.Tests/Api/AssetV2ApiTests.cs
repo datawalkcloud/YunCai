@@ -92,7 +92,8 @@ public sealed class AssetV2ApiTests : IDisposable
     }
 
     private object Card(string code, decimal origin = 10000m, string? startDate = null,
-        decimal? ytdCharge = 0m, decimal accumulated = 0m) => new
+        decimal? ytdCharge = 0m, decimal accumulated = 0m, string? model = null,
+        int? acquisitionMethod = null, Guid? vendorAssistItemId = null, string? remark = null) => new
     {
         code,
         name = "测试设备",
@@ -107,6 +108,10 @@ public sealed class AssetV2ApiTests : IDisposable
         residualRate = 0m,
         method = 1,
         debitAccountId = _expenseAccountId.ToString(),
+        model,
+        acquisitionMethod,
+        vendorAssistItemId,
+        remark,
     };
 
     private object[] Mapping() =>
@@ -1089,9 +1094,20 @@ public sealed class AssetV2ApiTests : IDisposable
         Assert.Equal((byte)'P', templateBytes[0]);
         Assert.Equal((byte)'K', templateBytes[1]);
 
-        // 2. 草稿导出 → 原样回导识别为「相同」，不产生冲突。
-        var (batchId, _, _) = await SaveDraftWithAsync(Mapping(), new object[] { Card("FA-XLSX-001") }, false,
-            "xlsx-draft");
+        // 2. 草稿导出 → 原样回导识别为「相同」，不产生冲突（含规格型号、增加方式、供应商、备注）。
+        Guid vendorId;
+        using (var db = _factory.NewContext())
+        {
+            var vendor = AssistItem.Create(_accountSetId, AssistType.Vendor, "V-XLSX", "表格供应商");
+            db.AssistItems.Add(vendor);
+            db.SaveChanges();
+            vendorId = vendor.Id;
+        }
+        var (batchId, _, _) = await SaveDraftWithAsync(Mapping(), new object[]
+        {
+            Card("FA-XLSX-001", model: "X-100", acquisitionMethod: 3,
+                vendorAssistItemId: vendorId, remark: "期初购置备注"),
+        }, false, "xlsx-draft");
         var exportResponse = await SendAsync(_client, HttpMethod.Get, $"{Base}/openings/export?batchId={batchId}");
         Assert.Equal(HttpStatusCode.OK, exportResponse.StatusCode);
         var exportedBytes = await exportResponse.Content.ReadAsByteArrayAsync();
@@ -1124,6 +1140,10 @@ public sealed class AssetV2ApiTests : IDisposable
                 ["存放地点"] = "机房",
                 ["责任人"] = "张三",
                 ["使用人"] = "李四",
+                ["规格型号"] = "M-200",
+                ["增加方式"] = "接受捐赠",
+                ["供应商"] = "表格供应商",
+                ["备注"] = "Excel 期初备注",
             },
             new()
             {
@@ -1143,6 +1163,10 @@ public sealed class AssetV2ApiTests : IDisposable
                 ["存放地点"] = "",
                 ["责任人"] = "",
                 ["使用人"] = "",
+                ["规格型号"] = "",
+                ["增加方式"] = "",
+                ["供应商"] = "",
+                ["备注"] = "",
             },
         };
         using var ms = new MemoryStream();
@@ -1163,6 +1187,10 @@ public sealed class AssetV2ApiTests : IDisposable
         Assert.Equal(_categoryId, importCards[0].GetProperty("categoryId").GetGuid());
         Assert.Equal(_expenseAccountId, importCards[0].GetProperty("debitAccountId").GetGuid());
         Assert.Equal(5m, importCards[0].GetProperty("residualRate").GetDecimal());
+        Assert.Equal("M-200", importCards[0].GetProperty("model").GetString());
+        Assert.Equal(4, importCards[0].GetProperty("acquisitionMethod").GetInt32());
+        Assert.Equal(vendorId, importCards[0].GetProperty("vendorAssistItemId").GetGuid());
+        Assert.Equal("Excel 期初备注", importCards[0].GetProperty("remark").GetString());
 
         // 年中回导时，Excel 空白须保留为待补，明确的 0 仍可导入。
         rows[0]["当年已提"] = null;
@@ -1172,6 +1200,94 @@ public sealed class AssetV2ApiTests : IDisposable
         var midyearImport = await UploadOpeningExcelAsync(midyearWorkbook.ToArray(), null, _startPeriod + 6);
         Assert.Equal("待补", midyearImport.GetProperty("rows")[0].GetProperty("action").GetString());
         Assert.Equal(JsonValueKind.Null, midyearImport.GetProperty("cards")[0].GetProperty("ytdCharge").ValueKind);
+    }
+
+    [Fact]
+    public async Task OpeningWizard_CardAcquisitionDetails_ValidateActivate_AndPersistToCard()
+    {
+        Guid vendorId, deptId;
+        using (var db = _factory.NewContext())
+        {
+            var vendor = AssistItem.Create(_accountSetId, AssistType.Vendor, "V001", "期初供应商");
+            var dept = AssistItem.Create(_accountSetId, AssistType.Department, "D001", "行政部");
+            db.AssistItems.AddRange(vendor, dept);
+            db.SaveChanges();
+            vendorId = vendor.Id;
+            deptId = dept.Id;
+        }
+        var card = new
+        {
+            code = "FA-OPEN-INFO-001",
+            name = "期初信息设备",
+            categoryId = _categoryId.ToString(),
+            startDate = $"{_startPeriod / 100 - 1}-12-01",
+            originValue = 10000m,
+            accumulated = 0m,
+            impairment = 0m,
+            ytdCharge = 0m,
+            usedMonths = 0,
+            totalMonths = 60,
+            residualRate = 0m,
+            method = 1,
+            debitAccountId = _expenseAccountId.ToString(),
+            deptId = deptId.ToString(),
+            model = "SPEC-88",
+            acquisitionMethod = 2,
+            vendorAssistItemId = vendorId.ToString(),
+            remark = "期初已验收",
+            location = "A 座 3 层",
+            manager = "王管理",
+            occupant = "李使用",
+        };
+        var (batchId, revision, _) = await SaveDraftWithAsync(Mapping(), new[] { card }, false, "opening-card-info-draft");
+
+        var preview = await ReadOkAsync(await SendAsync(_client, HttpMethod.Get, $"{Base}/openings/preview"));
+        var saved = preview.GetProperty("cards").EnumerateArray().Single();
+        Assert.Equal("SPEC-88", saved.GetProperty("model").GetString());
+        Assert.Equal(2, saved.GetProperty("acquisitionMethod").GetInt32());
+        Assert.Equal(vendorId, saved.GetProperty("vendorAssistItemId").GetGuid());
+        Assert.Equal("期初已验收", saved.GetProperty("remark").GetString());
+        var sourceToken = preview.GetProperty("sourceToken").GetString();
+
+        var validate = await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/openings/validate", new
+        {
+            batchId, revision, sourceToken,
+        }));
+        Assert.True(validate.GetProperty("ready").GetBoolean(), validate.ToString());
+        await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/openings/activate", new
+        {
+            batchId, revision, sourceToken, noAssets = false,
+        }, "opening-card-info-activate"));
+
+        using var db2 = _factory.NewContext();
+        var asset = db2.FixedAssets.Single(a => a.Code == "FA-OPEN-INFO-001");
+        Assert.Equal("SPEC-88", asset.Model);
+        Assert.Equal(2, asset.AcquisitionMethod);
+        Assert.Equal(vendorId, asset.VendorAssistItemId);
+        Assert.Equal("期初已验收", asset.Remark);
+        Assert.Equal("行政部", asset.Dept);
+        Assert.Equal(deptId, asset.DeptAssistItemId);
+        Assert.Equal("A 座 3 层", asset.Location);
+        Assert.Equal("王管理", asset.Manager);
+        Assert.Equal("李使用", asset.Occupant);
+    }
+
+    [Fact]
+    public async Task OpeningWizard_InvalidAcquisitionDetails_AreBlockedAtValidate()
+    {
+        var card = Card("FA-BAD-INFO-001", acquisitionMethod: 9, vendorAssistItemId: _categoryId,
+            remark: new string('长', 501));
+        var (batchId, revision, sourceToken) = await SaveDraftWithAsync(Mapping(), new[] { card }, false,
+            "opening-bad-info-draft");
+        var validate = await ReadOkAsync(await SendAsync(_client, HttpMethod.Post, $"{Base}/openings/validate", new
+        {
+            batchId, revision, sourceToken,
+        }));
+        Assert.False(validate.GetProperty("ready").GetBoolean());
+        var errors = validate.GetProperty("rowErrors").EnumerateArray().ToList();
+        Assert.Contains(errors, e => e.GetProperty("column").GetString() == "增加方式");
+        Assert.Contains(errors, e => e.GetProperty("column").GetString() == "供应商");
+        Assert.Contains(errors, e => e.GetProperty("column").GetString() == "备注");
     }
 
     [Fact]
