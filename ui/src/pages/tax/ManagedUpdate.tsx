@@ -1,30 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, Flex, Progress, Spin, Tag, Typography } from "antd";
 import { managedRequest } from "./managedRequest";
+import { detectInstallerOs, fetchManagedInstallers, type ManagedInstaller } from "@/lib/tax-updater-feed";
 
 const POLL_INTERVAL_MS = 1000;
 const POLL_TIMEOUT_MS = 30000;
-const INSTALLERS_MANIFEST = "/downloads/tax-updater/installers.json";
-const INSTALLER_NAME_RE = /^yuncai-setup-(windows|macos|linux)-(x64|arm64)\.zip$/;
-
-const OS_LABEL: Record<string, string> = {
-  windows: "Windows",
-  macos: "macOS",
-  linux: "Linux",
-};
 
 type CheckResult = { version: string; latest: string; available: boolean };
 
 type Phase = "checking" | "idle" | "updating" | "success" | "error";
 
-function installerHref(fileName: string): string {
-  const base = fileName.split(/[\\/]/).pop() ?? fileName;
-  return `/downloads/tax-updater/${encodeURIComponent(base)}`;
-}
-
 export function ManagedUpdate({ browser }: { browser: "chrome" | "edge" | "other" }) {
   const [check, setCheck] = useState<CheckResult | null>(null);
-  const [installers, setInstallers] = useState<string[]>([]);
+  const [installers, setInstallers] = useState<ManagedInstaller[]>([]);
   const [phase, setPhase] = useState<Phase>("checking");
   const [statusText, setStatusText] = useState("");
   const [elapsed, setElapsed] = useState(0);
@@ -41,19 +29,11 @@ export function ManagedUpdate({ browser }: { browser: "chrome" | "edge" | "other
       } catch (err) {
         errMsg = err instanceof Error ? err.message : String(err);
       }
-      let files: string[] = [];
+      let files: ManagedInstaller[] = [];
       try {
-        const resp = await fetch(INSTALLERS_MANIFEST);
-        if (resp.ok) {
-          const data = (await resp.json()) as { files?: unknown };
-          if (Array.isArray(data.files)) {
-            files = data.files.filter(
-              (f): f is string => typeof f === "string" && INSTALLER_NAME_RE.test(f),
-            );
-          }
-        }
+        files = await fetchManagedInstallers();
       } catch {
-        // 清单纯数据时忽略清单缺失，仅不展示下载链接
+        // 清单缺失或格式不符时忽略，仅不展示下载链接
       }
       if (cancelled) return;
       setCheck(result);
@@ -210,14 +190,18 @@ export function ManagedUpdate({ browser }: { browser: "chrome" | "edge" | "other
           <Flex vertical gap={4}>
             <Typography.Text strong>下载安装包</Typography.Text>
             <Flex gap={8} wrap>
-              {installers.map((file) => {
-                const m = file.match(INSTALLER_NAME_RE);
-                const label = m
-                  ? `${OS_LABEL[m[1]] ?? m[1]} ${m[2]}`
-                  : file;
+              {installers.map((item) => {
+                const current = item.os === detectInstallerOs();
                 return (
-                  <Button key={file} href={installerHref(file)} target="_blank" rel="noreferrer">
-                    下载 {label}
+                  <Button
+                    key={item.file}
+                    type={current ? "primary" : "default"}
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    下载 {item.label}
+                    {current ? "（当前系统）" : ""}
                   </Button>
                 );
               })}

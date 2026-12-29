@@ -106,20 +106,22 @@ export function TaxAssistantDownloadPage() {
                     </div>
                 ) : (
                     <p className="mb-0 text-[13px] text-(--pk-text-2)">
-                        商店渠道尚未正式开放，上架后此处会自动出现。在此之前可直接
+                        商店渠道尚未正式开放，上架后此处会自动出现。当前请使用页面中的
+                        <strong>「云财插件更新」</strong>下载一键更新版安装包（支持后续一键更新）。
+                        如无法运行安装助手，也可
                         <a
                             className="mx-1 font-medium text-(--pk-brand-text) hover:underline"
                             href={OFFLINE_PACKAGE_URL}
                             download={OFFLINE_PACKAGE_FILENAME}
                         >
-                            下载离线安装包（ZIP）
+                            下载旧版离线安装包（ZIP，不含一键更新）
                         </a>
-                        并按下方<strong>离线安装教程</strong>解压加载。
+                        并按下方<strong>旧版手动安装教程</strong>解压加载。
                     </p>
                 )}
             </Card>
 
-            <Card title="离线安装教程">
+            <Card title="旧版手动离线安装（不含一键更新）">
                 <TaxAssistantInstallGuide browser={browser} />
             </Card>
 

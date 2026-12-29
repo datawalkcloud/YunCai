@@ -57,19 +57,18 @@ export function TaxAssistantInstallGuide({ browser }: { browser: BrowserKind }) 
     return (
         <div className="text-[13px] leading-6 text-(--pk-text)">
             <ol className="m-0 list-none space-y-4 p-0">
-                <Step no={1} title="下载并解压安装包" art={<GuideStep1 />}>
-                    下载离线安装包（ZIP），解压到一个<strong>固定的文件夹</strong>，不要放在桌面或临时目录。
+                <Step no={1} title="下载并解压旧版安装包" art={<GuideStep1 />}>
+                    下载旧版离线安装包（ZIP，仅含插件本身、不含一键更新助手），解压到一个<strong>固定的文件夹</strong>，不要放在桌面或临时目录。
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <Button
-                            type="primary"
                             size="small"
                             href={OFFLINE_PACKAGE_URL}
                             download={OFFLINE_PACKAGE_FILENAME}
                         >
-                            下载离线安装包（ZIP）
+                            下载旧版离线安装包（ZIP）
                         </Button>
                         <span className="text-[12px] text-(--pk-text-2)">
-                            已自动跟随当前版本更新，无需向客服索取
+                            此方式每次更新仍需手动替换文件；需要一键更新请使用一键更新版安装包
                         </span>
                     </div>
                 </Step>
