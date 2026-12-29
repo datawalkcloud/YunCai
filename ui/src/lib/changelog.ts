@@ -25,6 +25,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.3",
+        date: "2026-12",
+        highlights: [
+            "报税支持财务报表报送、文书式核对与更正事项清单。",
+            "纳税信用等级改由报税助手从电子税务局首页自动同步，无需手工填写。",
+            "固定资产期初卡片支持登记规格型号、增加方式、供应商与备注。",
+            "报税页面统一为单表标签页与顶部提示操作区，离线安装包更新至 1.1.0。",
+        ],
+    },
+    {
         version: "1.9.2",
         date: "2026-12",
         highlights: [
