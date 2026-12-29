@@ -25,6 +25,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.10",
+        date: "2026-12",
+        highlights: [
+            "暂时移除报税助手一键更新入口与更新源，恢复手动离线安装流程",
+        ],
+    },
+    {
         version: "1.9.9",
         date: "2026-12",
         highlights: [
