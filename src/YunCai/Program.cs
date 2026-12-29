@@ -206,6 +206,8 @@ builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2Documen
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2PeriodService>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2InventoryService>();
 builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2ReportService>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetV2AcquisitionService>();
+builder.Services.AddScoped<YunCai.Modules.FixedAssets.Application.AssetCardAttachmentService>();
 builder.Services.AddScoped<YunCai.Modules.Expenses.Application.ExpenseService>();
         builder.Services.AddScoped<YunCai.Modules.Invoices.Application.InvoiceService>();
         builder.Services.AddScoped<YunCai.Modules.Invoices.Application.RecognitionService>();

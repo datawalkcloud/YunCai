@@ -82,6 +82,8 @@ public class ApiTestFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
+            // 供接线闸门枚举真实注册表：漏注册的服务依赖只能靠这张表在运行时发现。
+            ServiceRegistrations = services;
             // 生产的 AddDbContext 已经挂了 Npgsql provider，只追加一条 SQLite 注册会让 EF 抛
             // 「Only a single database provider can be registered」，必须先把上下文与其 Options 描述符摘干净。
             foreach (var descriptor in services.Where(d =>
@@ -111,6 +113,9 @@ public class ApiTestFactory : WebApplicationFactory<Program>
                 YunCai.Modules.Identity.Infrastructure.Sms.MockSmsSender>();
         });
     }
+
+    /// <summary>宿主最终使用的服务注册表（含 Program.cs 与测试覆盖项），只读枚举用。</summary>
+    public IServiceCollection? ServiceRegistrations { get; private set; }
 
     private DbContextOptions<AppDbContext> SqliteOptions() =>
         new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options;
