@@ -140,7 +140,9 @@ if (!flags.noBuild) {
 // ---------- 5. 提交、打 tag、推送（推送 tag 触发 CI 发布 ACR 镜像） ----------
 const repoRoot = path.resolve(uiRoot, '..')
 const git = (gitArgs, allowFail = false) => {
-  const r = spawnSync('git', gitArgs, { cwd: repoRoot, encoding: 'utf8', shell: true })
+  // 不经 shell 直接执行 git：否则含空格的提交信息（如「发布: v1.0.0」）会被 shell 拆成多个参数，
+  // 在 Windows cmd 下报 `pathspec 'v1.0.0' did not match`，在 bash 下同样会被分词。
+  const r = spawnSync('git', gitArgs, { cwd: repoRoot, encoding: 'utf8', shell: false })
   if (!allowFail && r.status !== 0) {
     fail(`git ${gitArgs.join(' ')} 失败：${(r.stderr || r.stdout || '').trim()}`)
   }
