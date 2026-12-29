@@ -25,6 +25,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.6",
+        date: "2026-12",
+        highlights: [
+            "报税助手更新工具改用 Rust 重写，安装包体积从约 40MB 降到约 1MB，并新增命令行 install / status / check / update 子命令",
+        ],
+    },
+    {
         version: "1.9.5",
         date: "2026-12",
         highlights: [
