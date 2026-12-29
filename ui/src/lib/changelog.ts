@@ -25,6 +25,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.8",
+        date: "2026-12",
+        highlights: [
+            "报税助手自动更新改为浏览器托管：策略安装的插件由 Chrome / Edge 自动升级（重启浏览器生效），更新源升级到 1.1.3",
+        ],
+    },
+    {
         version: "1.9.7",
         date: "2026-12",
         highlights: [
