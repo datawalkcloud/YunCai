@@ -137,7 +137,7 @@ export function TaxAssistantInstallModal({ open, onClose, assistant }: Props) {
                         <span className="text-[12px] text-(--pk-brand-text)">安装后可在云财页面「立即更新」</span>
                     </div>
                     <div className="mt-1 text-[12.5px] leading-5 text-(--pk-text-2)">
-                        1. 下载并解压对应系统的安装包，运行安装助手（YunCai-Setup）：自动安装插件并配置浏览器。
+                        1. 下载并解压对应系统的安装包，运行安装助手（YunCai-Setup）：自动安装插件并配置浏览器；如弹出系统管理员授权窗口，请点「是」。
                         <br />
                         2. Windows：完全退出并重新打开 Chrome / Edge，插件会自动安装（无需开发者模式，也无需选择文件夹），回到云财点「重新检测连接」。
                         <br />

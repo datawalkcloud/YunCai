@@ -1,7 +1,7 @@
 // 仅向独立安装渠道的固定 ID 发送更新请求，不使用网页广播的扩展 ID。
 const managedId = "bhojnfnnlgjnhmlimincfceimfkifkeg";
 
-type Result = { version: string; latest: string; available: boolean };
+type Result = { version: string; latest: string; available: boolean; browserManaged?: boolean };
 type Runtime = {
     lastError?: unknown;
     sendMessage(id: string, data: object, reply: (result?: Partial<Result> & { ok?: boolean; error?: string }) => void): void;
@@ -18,7 +18,7 @@ export function managedRequest(action: "check" | "status" | "update", target?: s
                 if (runtime.lastError || !r?.ok || !r.version || !r.latest) {
                     reject(new Error(r?.error || "未检测到一键更新版插件"));
                 } else {
-                    resolve({ version: r.version, latest: r.latest, available: !!r.available });
+                    resolve({ version: r.version, latest: r.latest, available: !!r.available, browserManaged: !!r.browserManaged });
                 }
             });
         } catch {

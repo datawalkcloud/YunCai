@@ -6,7 +6,7 @@ import { detectInstallerOs, fetchManagedInstallers, type ManagedInstaller } from
 const POLL_INTERVAL_MS = 1000;
 const POLL_TIMEOUT_MS = 30000;
 
-type CheckResult = { version: string; latest: string; available: boolean };
+type CheckResult = { version: string; latest: string; available: boolean; browserManaged?: boolean };
 
 type Phase = "checking" | "idle" | "updating" | "success" | "error";
 
@@ -15,6 +15,7 @@ export function ManagedUpdate({ browser }: { browser: "chrome" | "edge" | "other
   const [installers, setInstallers] = useState<ManagedInstaller[]>([]);
   const [phase, setPhase] = useState<Phase>("checking");
   const [statusText, setStatusText] = useState("");
+  const [browserManaged, setBrowserManaged] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const pollingRef = useRef(false);
   const installed = check !== null && check.version !== "";
@@ -54,7 +55,14 @@ export function ManagedUpdate({ browser }: { browser: "chrome" | "edge" | "other
     setStatusText("正在下载并安装…");
     setElapsed(0);
     try {
-      await managedRequest("update", target);
+      const res = await managedRequest("update", target);
+      if (res.browserManaged) {
+        // 浏览器策略/商店托管的插件由浏览器按 updates.xml 自动更新，无需也无需轮询热重载
+        setBrowserManaged(true);
+        setPhase("success");
+        setStatusText("");
+        return;
+      }
       const startAt = Date.now();
       while (Date.now() - startAt < POLL_TIMEOUT_MS) {
         await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
@@ -115,7 +123,7 @@ export function ManagedUpdate({ browser }: { browser: "chrome" | "edge" | "other
                 <Typography.Text>首次使用请完成以下步骤。</Typography.Text>
                 <Typography.Text>1. 下载下方对应系统的安装包并解压。</Typography.Text>
                 <Typography.Text>
-                  2. 运行解压目录中的安装助手（YunCai-Setup）：自动安装插件并配置浏览器。
+                  2. 运行解压目录中的安装助手（YunCai-Setup）：自动安装插件并配置浏览器；如弹出系统管理员授权窗口，请点「是」。
                 </Typography.Text>
                 <Typography.Text>
                   3. Windows：完全退出并重新打开 Chrome / Edge，插件会自动安装（无需开发者模式，也无需选择文件夹）；如曾手动加载过旧版云财插件，请在扩展管理页移除。
@@ -141,6 +149,9 @@ export function ManagedUpdate({ browser }: { browser: "chrome" | "edge" | "other
                 <Button type="primary" disabled={phase === "updating"} onClick={() => void startUpdate()}>
                   立即更新
                 </Button>
+                {check?.browserManaged && (
+                  <Typography.Text type="secondary">浏览器自动更新：重启浏览器后生效</Typography.Text>
+                )}
               </>
             ) : (
               <Tag>已是最新版本</Tag>
@@ -164,8 +175,12 @@ export function ManagedUpdate({ browser }: { browser: "chrome" | "edge" | "other
           <Alert
             type="success"
             showIcon
-            message="更新完成"
-            description="插件已更新到最新，请刷新浏览器页面后继续使用。"
+            message={browserManaged ? "新版本已发布" : "更新完成"}
+            description={
+              browserManaged
+                ? `新版本 ${check?.latest || ""} 将由浏览器自动更新：请完全退出并重新打开 Chrome / Edge，然后刷新本页。`
+                : "插件已更新到最新，请刷新浏览器页面后继续使用。"
+            }
             action={
               <Button size="small" type="primary" onClick={() => window.location.reload()}>
                 刷新页面
