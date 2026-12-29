@@ -276,6 +276,50 @@ namespace YunCai.Modules.Tax.Api
             return Ok(new TaxExtensionAckDto(taskId, accepted));
         }
 
+        /// <summary>
+        /// 插件检测到税局首页已登录后静默回传纳税信用等级。插件没有云财 JWT，凭票据换到的短期 token 定位账套；
+        /// 回传的纳税人识别号必须与账套一致才写入，避免把别家企业的等级记到当前账套。
+        /// </summary>
+        [HttpPost("tax-credit-grade")]
+        [AllowAnonymous]
+        public async Task<ActionResult<TaxExtensionCreditGradeAckDto>> SaveTaxCreditGrade(
+            [FromBody] TaxExtensionCreditGradeRequest request,
+            CancellationToken cancellationToken)
+        {
+            var session = _sessions.ValidateToken(request?.Token, DateTimeOffset.UtcNow);
+            if (session is null)
+            {
+                return Unauthorized(new { message = "插件会话已过期。" });
+            }
+
+            var accountSet = await _accountSets.GetByIdAsync(session.AccountSetId, cancellationToken);
+            if (accountSet is null)
+            {
+                return NotFound();
+            }
+
+            var expectedTaxpayer = accountSet.TaxpayerNumber?.Trim().ToUpperInvariant() ?? string.Empty;
+            var actualTaxpayer = request?.TaxpayerNumber?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (actualTaxpayer.Length != 18
+                || !actualTaxpayer.All(c => char.IsAsciiDigit(c) || (c >= 'A' && c <= 'Z'))
+                || !string.Equals(expectedTaxpayer, actualTaxpayer, StringComparison.Ordinal))
+            {
+                return Ok(new TaxExtensionCreditGradeAckDto(false, accountSet.TaxCreditGrade));
+            }
+
+            try
+            {
+                accountSet.UpdateTaxCreditGrade(request!.TaxCreditGrade);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+
+            await _accountSets.SaveChangesAsync(cancellationToken);
+            return Ok(new TaxExtensionCreditGradeAckDto(true, accountSet.TaxCreditGrade));
+        }
+
         /// <summary>插件心跳：上报在线状态与版本，供网页判断走哪条通道。带 token 时按账套登记。</summary>
         [HttpPost("plugin/heartbeat")]
         [AllowAnonymous]

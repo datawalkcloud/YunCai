@@ -726,6 +726,36 @@ namespace YunCai.Modules.Tax.Api
         }
 
         /// <summary>
+        /// 保存报税助手从电子税务局首页自动读取的纳税信用等级。只接受 A / B / M / C / D，传空串表示清除；
+        /// 该字段由插件同步，不走账套管理员维护的账套资料更新接口。
+        /// </summary>
+        [HttpPut("{accountSetId:guid}/tax-credit-grade")]
+        [RequirePermission("tax.edit")]
+        public async Task<ActionResult<TaxCreditGradeDto>> SaveTaxCreditGrade(
+            Guid accountSetId,
+            [FromBody] SaveTaxCreditGradeRequest? request,
+            CancellationToken cancellationToken)
+        {
+            var accountSet = await _accountSets.GetByIdAsync(accountSetId, cancellationToken);
+            if (accountSet is null)
+            {
+                return NotFound();
+            }
+
+            try
+            {
+                accountSet.UpdateTaxCreditGrade(request?.TaxCreditGrade);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+
+            await _accountSets.SaveChangesAsync(cancellationToken);
+            return Ok(new TaxCreditGradeDto(accountSet.TaxCreditGrade));
+        }
+
+        /// <summary>
         /// 登记浏览器插件的企业只读查询结果：插件在用户自己已登录的税局页面里取数，服务端只落一条任务中心台账。
         /// 台账里的「成功」仅代表浏览器查询本身拿到了结果，不代表正式申报 / 缴款已在服务器侧留下凭证。
         /// RequestId 由插件生成并作为台账主键去重；提交时间按服务器 UTC 减去耗时回推。
@@ -1089,6 +1119,12 @@ namespace YunCai.Modules.Tax.Api
 
     /// <summary>插件回传一次企业只读浏览器查询的结果；除操作标识与成败外不接受任何税局数据。</summary>
     public sealed record TaxBrowserQueryRecordRequest(Guid RequestId, string Operation, bool Succeeded, int ElapsedMs);
+
+    /// <summary>报税助手从税局首页读取的纳税信用等级（裸字母，传空串表示清除，不传表示保持）。</summary>
+    public sealed record SaveTaxCreditGradeRequest(string? TaxCreditGrade);
+
+    /// <summary>保存后账套当前的纳税信用等级。</summary>
+    public sealed record TaxCreditGradeDto(string? TaxCreditGrade);
 
     /// <summary>申请完税证明正式开具授权：预览标识 + 税局开具凭证号（6~35 位纯数字）。</summary>
     public sealed record TaxCertificateIssueGrantRequest(Guid PreviewId, string VoucherNo);

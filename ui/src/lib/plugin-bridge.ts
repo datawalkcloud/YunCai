@@ -120,8 +120,14 @@ export function isDeclarationCorrectionRow(value: unknown): value is Declaration
         Array.isArray(row.actions) && row.actions.every((action) => action === "更正" || action === "作废");
 }
 
-/** 从当前浏览器已登录的税局首页读取本期申报待办。 */
-export async function readDeclarationTodosViaPlugin(taxpayerNumber: string): Promise<DeclarationTodoRow[]> {
+export interface DeclarationTodoReadResult {
+    rows: DeclarationTodoRow[];
+    /** 插件顺带从税局首页读取到的纳税信用等级（A/B/M/C/D），没有则为空。 */
+    taxCreditGrade?: string;
+}
+
+/** 从当前浏览器已登录的税局首页读取本期申报待办，并顺带读取首页的纳税信用等级。 */
+export async function readDeclarationTodosViaPlugin(taxpayerNumber: string): Promise<DeclarationTodoReadResult> {
     const { extensionId } = await requireSharedTaxPortal();
     const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
     if (!runtime?.sendMessage) {
@@ -138,7 +144,7 @@ export async function readDeclarationTodosViaPlugin(taxpayerNumber: string): Pro
                     reject(new Error("当前插件无法读取申报待办，请更新插件后重试。"));
                     return;
                 }
-                const reply = response as { ok?: unknown; error?: unknown; rows?: unknown };
+                const reply = response as { ok?: unknown; error?: unknown; rows?: unknown; taxCreditGrade?: unknown };
                 if (reply.ok === false && typeof reply.error === "string") {
                     reject(new Error(reply.error));
                     return;
@@ -147,7 +153,74 @@ export async function readDeclarationTodosViaPlugin(taxpayerNumber: string): Pro
                     reject(new Error("浏览器插件返回的申报待办格式无法识别，请重试。"));
                     return;
                 }
-                resolve(reply.rows);
+                const grade = typeof reply.taxCreditGrade === "string" && /^[ABCDM]$/.test(reply.taxCreditGrade)
+                    ? reply.taxCreditGrade
+                    : undefined;
+                resolve({ rows: reply.rows, taxCreditGrade: grade });
+            });
+        } catch {
+            window.clearTimeout(timeout);
+            reject(new Error("无法连接浏览器插件，请确认插件已启用。"));
+        }
+    });
+}
+
+export interface TaxCreditGradeReadResult {
+    taxCreditGrade: string | null;
+    taxpayerNumber?: string;
+}
+
+/**
+ * 从当前浏览器已登录的税局首页读取纳税信用等级。
+ * silent=true 时插件只读已经打开且已登录的税局首页，不新开标签页。
+ */
+export async function readTaxCreditGradeViaPlugin(
+    taxpayerNumber: string,
+    options?: { silent?: boolean },
+): Promise<TaxCreditGradeReadResult> {
+    const { extensionId } = await requireSharedTaxPortal();
+    const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
+    if (!runtime?.sendMessage) {
+        throw new Error("请在当前 Chrome 中安装并启用云财报税助手，然后刷新云财页面。");
+    }
+    const sendMessage = runtime.sendMessage.bind(runtime);
+
+    return new Promise((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error("浏览器插件未及时响应，请重试。")), 15_000);
+        try {
+            const message = {
+                type: "YUNCAI_TAX_CREDIT_GRADE",
+                taxpayerNumber,
+                ...(options?.silent ? { silent: true } : {}),
+            };
+            sendMessage(extensionId, message, (response) => {
+                window.clearTimeout(timeout);
+                if (runtime.lastError || !response || typeof response !== "object") {
+                    reject(new Error("当前插件不支持自动获取纳税信用等级，请更新报税助手后重试。"));
+                    return;
+                }
+                const reply = response as {
+                    ok?: unknown; error?: unknown; taxCreditGrade?: unknown; taxpayerNumber?: unknown;
+                };
+                if (reply.ok === false && typeof reply.error === "string") {
+                    reject(new Error(reply.error));
+                    return;
+                }
+                if (reply.ok !== true) {
+                    reject(new Error("浏览器插件返回的纳税信用等级格式无法识别，请重试。"));
+                    return;
+                }
+                const grade = reply.taxCreditGrade;
+                if (grade !== null && (typeof grade !== "string" || !/^[ABCDM]$/.test(grade))) {
+                    reject(new Error("浏览器插件返回的纳税信用等级格式无法识别，请重试。"));
+                    return;
+                }
+                const taxpayer = reply.taxpayerNumber;
+                if (taxpayer !== undefined && (typeof taxpayer !== "string" || !/^[0-9A-Z]{18}$/.test(taxpayer))) {
+                    reject(new Error("浏览器插件返回的纳税人识别号格式无法识别，请重试。"));
+                    return;
+                }
+                resolve({ taxCreditGrade: grade ?? null, taxpayerNumber: taxpayer });
             });
         } catch {
             window.clearTimeout(timeout);

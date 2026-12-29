@@ -16,8 +16,10 @@ import { HelpCircleIcon } from "tdesign-icons-react";
 import { useAccountSets } from "@/accountSets/AccountSetsContext";
 import { usePermissions } from "@/accountSets/PermissionsContext";
 import { useAuth } from "@/auth/AuthContext";
+import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
 import { AccountSetsApi } from "@/apis-gen";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
+import { syncTaxCreditGradeFromPlugin } from "@/lib/tax-credit-grade";
 import { TAX_REGIONS, toOptions } from "@/lib/tax-regions";
 import {
     DEFAULT_TAXPAYER,
@@ -39,9 +41,6 @@ const BRANCH_OPTIONS = [
     { value: "总机构", label: "总机构" },
     { value: "分支机构", label: "分支机构" },
 ];
-
-/** 纳税信用等级：与电子税务局的评价等次一致，存裸字母。 */
-const CREDIT_GRADE_OPTIONS = ["A", "B", "M", "C", "D"].map((value) => ({ value, label: `${value}级` }));
 
 interface CompanyInfoSnapshot {
     exportEnterprise: string;
@@ -116,6 +115,8 @@ export function CompanyInfoModal({
     const { refresh } = useAccountSets();
     // 与后端 PUT /accountsets/{id} 的 [RequireAccountSetAdmin] 同口径：只有账套管理员能改登记资料。
     const { isAdmin } = usePermissions();
+    // 纳税信用等级由报税助手从电子税务局首页自动读取，不需要用户填写。
+    const gate = useTaxAssistantGate({ requiredCapability: "sharedTaxPortal" });
     const accountSetId = accountSet?.id ?? "";
 
     const [snapshot, setSnapshot] = useState<CompanyInfoSnapshot>(DEFAULT_SNAPSHOT);
@@ -123,8 +124,8 @@ export function CompanyInfoModal({
     const [taxpayerNumber, setTaxpayerNumber] = useState("");
     const [taxpayerType, setTaxpayerType] = useState<number>(DEFAULT_TAXPAYER);
     const [taxRegion, setTaxRegion] = useState<string | undefined>(undefined);
-    const [taxCreditGrade, setTaxCreditGrade] = useState("");
     const [saving, setSaving] = useState(false);
+    const [syncing, setSyncing] = useState(false);
 
     // 每次打开（或账套资料刷新后）按当前账套重新读取，避免残留上一次编辑。
     useEffect(() => {
@@ -134,7 +135,6 @@ export function CompanyInfoModal({
         setTaxpayerNumber(accountSet?.taxpayerNumber ?? "");
         setTaxpayerType(accountSet?.taxpayerType ?? DEFAULT_TAXPAYER);
         setTaxRegion(accountSet?.taxRegion ?? undefined);
-        setTaxCreditGrade(accountSet?.taxCreditGrade ?? "");
     }, [
         open,
         accountSetId,
@@ -142,7 +142,6 @@ export function CompanyInfoModal({
         accountSet?.taxpayerNumber,
         accountSet?.taxpayerType,
         accountSet?.taxRegion,
-        accountSet?.taxCreditGrade,
     ]);
 
     const patch = (next: Partial<CompanyInfoSnapshot>) => setSnapshot((prev) => ({ ...prev, ...next }));
@@ -170,9 +169,6 @@ export function CompanyInfoModal({
             // 更新接口要求整包提交，缺字段会被后端当成默认值，所以先取回完整账套再回填。
             const api = new AccountSetsApi(apiConfig(token));
             const full = await api.accountSetsIdGet({ id: accountSetId });
-            // 纳税信用等级按后端约定：只在管理员实际改动时提交，清除传空字符串，未改则省略该字段。
-            const grade = taxCreditGrade.trim();
-            const gradeChanged = grade !== (accountSet?.taxCreditGrade ?? "");
             await api.accountSetsIdPut({
                 id: accountSetId,
                 updateAccountSetRequest: {
@@ -190,7 +186,6 @@ export function CompanyInfoModal({
                     taxLoginType: full.taxLoginType,
                     taxIdentityType: full.taxIdentityType,
                     // 不传税局/个税密码，保持原密文不变。
-                    ...(gradeChanged && { taxCreditGrade: grade }),
                 },
             });
             refresh();
@@ -202,12 +197,32 @@ export function CompanyInfoModal({
         }
     };
 
-    /** 公司登记资料由税局下发，需先完成服务端登录才能同步。 */
-    const syncCompanyInfo = () => {
-        message.info("公司登记信息由电子税务局返回，完成「一键登录税局」后自动同步；当前展示账套中已保存的资料。");
+    /** 通过报税助手从电子税务局首页读取纳税信用等级并写回账套。 */
+    const syncCompanyInfo = async () => {
+        if (syncing || !accountSetId) return;
+        if (!await gate.ensureConnected()) return;
+        setSyncing(true);
+        try {
+            const grade = await syncTaxCreditGradeFromPlugin(
+                accountSetId,
+                token,
+                accountSet?.taxpayerNumber,
+            );
+            if (grade) {
+                refresh();
+                message.success(`已从电子税务局同步纳税信用等级：${grade}级。`);
+            } else {
+                message.warning("电子税务局首页未展示纳税信用等级，请确认税局已登录后重试。");
+            }
+        } catch (err) {
+            message.error(err instanceof Error && err.message ? err.message : "同步纳税信用等级失败，请稍后重试。");
+        } finally {
+            setSyncing(false);
+        }
     };
 
     return (
+        <>
         <Modal
             open={open}
             onCancel={onClose}
@@ -216,10 +231,10 @@ export function CompanyInfoModal({
             title="公司信息"
             footer={
                 <div className="flex items-center justify-center gap-3">
-                    <Button loading={saving} onClick={save}>
+                    <Button loading={saving} disabled={syncing} onClick={save}>
                         保存
                     </Button>
-                    <Button type="primary" onClick={syncCompanyInfo}>
+                    <Button type="primary" loading={syncing} onClick={() => void syncCompanyInfo()}>
                         更新公司信息
                     </Button>
                 </div>
@@ -256,21 +271,13 @@ export function CompanyInfoModal({
                         <Input size="large" disabled value={taxpayerLabel(accountSet?.taxpayerType)} />
                     )}
                 </FieldRow>
-                <FieldRow label="纳税信用等级" hint="根据电子税务局的评价结果填写">
-                    {isAdmin ? (
-                        <Select
-                            aria-label="纳税信用等级"
-                            size="large"
-                            className="w-full"
-                            allowClear
-                            placeholder="未设置"
-                            options={CREDIT_GRADE_OPTIONS}
-                            value={taxCreditGrade || undefined}
-                            onChange={(value) => setTaxCreditGrade(value ?? "")}
-                        />
-                    ) : (
-                        <Input aria-label="纳税信用等级" size="large" disabled value={accountSet?.taxCreditGrade ? `${accountSet.taxCreditGrade}级` : "未设置"} />
-                    )}
+                <FieldRow label="纳税信用等级" hint="由报税助手从电子税务局首页自动读取，点击「更新公司信息」可重新同步">
+                    <Input
+                        aria-label="纳税信用等级"
+                        size="large"
+                        disabled
+                        value={accountSet?.taxCreditGrade ? `${accountSet.taxCreditGrade}级` : "未同步"}
+                    />
                 </FieldRow>
                 <FieldRow label="登记注册类型">
                     <Input size="large" disabled value={NOT_SYNCED} />
@@ -315,9 +322,11 @@ export function CompanyInfoModal({
             </div>
             <p className="mt-2 text-[12px] leading-5 text-(--muted-foreground)">
                 {isAdmin
-                    ? "公司名称、统一信用代码、纳税人资格类型、主管税务机关、纳税信用等级可在此修改并保存到账套；登记注册类型与税务登记日期由电子税务局返回，完成「一键登录税局」后自动同步。"
-                    : "工商/税务登记资料仅账套管理员可修改。登记注册类型与税务登记日期由电子税务局返回，完成「一键登录税局」后自动同步。"}
+                    ? "公司名称、统一信用代码、纳税人资格类型、主管税务机关可在此修改并保存到账套；纳税信用等级由报税助手从电子税务局首页自动读取；登记注册类型与税务登记日期由电子税务局返回，完成「一键登录税局」后自动同步。"
+                    : "工商/税务登记资料仅账套管理员可修改。纳税信用等级由报税助手从电子税务局首页自动读取；登记注册类型与税务登记日期由电子税务局返回，完成「一键登录税局」后自动同步。"}
             </p>
         </Modal>
+        {gate.installModal}
+        </>
     );
 }

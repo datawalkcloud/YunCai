@@ -96,6 +96,21 @@ namespace YunCai.TaxGateway.Contracts
         string Url,
         string? Region);
 
+    /// <summary>插件从税局首页读到的纳税信用等级，凭插件 token 静默回传。</summary>
+    public sealed class TaxExtensionCreditGradeRequest
+    {
+        public string Token { get; init; } = string.Empty;
+
+        /// <summary>税局首页显示的纳税人识别号，用于与服务端账套核对。</summary>
+        public string TaxpayerNumber { get; init; } = string.Empty;
+
+        /// <summary>纳税信用等级：A / B / M / C / D。</summary>
+        public string TaxCreditGrade { get; init; } = string.Empty;
+    }
+
+    /// <summary>插件回传纳税信用等级的结果；Saved=false 表示税号与账套不匹配未写入。</summary>
+    public sealed record TaxExtensionCreditGradeAckDto(bool Saved, string? TaxCreditGrade);
+
     /// <summary>插件问税局首页地址；带 token 才知道是哪个账套、哪个省的税务局。</summary>
     public sealed class TaxExtensionPortalUrlRequest
     {

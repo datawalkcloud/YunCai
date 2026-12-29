@@ -29,6 +29,7 @@ import { ChangePasswordModal } from "@/components/auth/ChangePasswordModal";
 import { ThemeMenu } from "@/components/theme/theme-menu";
 import { useTheme } from "@/components/theme/theme-provider";
 import { CompanyInfoModal } from "@/pages/tax/CompanyInfoModal";
+import { syncTaxCreditGradeFromPlugin } from "@/lib/tax-credit-grade";
 import { adminTicketSummary } from "@/api/tickets";
 import { setTaxPeriod, useTaxPeriod } from "@/pages/tax/tax-period";
 import { filterGroupsByPermission, menuCategories, findCategoryOf, type MenuGroup } from "./menu-model";
@@ -51,6 +52,35 @@ export function WorkspaceTopBar({ onOpenNav }: { onOpenNav: () => void }) {
     const category = findCategoryOf(tabKey);
     const { has, loading: permissionsLoading } = usePermissions();
     const { navLayout } = useTheme();
+    const { token } = useAuth();
+    const currentAccountSet = useCurrentAccountSet();
+    const { refresh: refreshAccountSets } = useAccountSets();
+    // 刷新或进入报税分类时，静默让插件读一次已登录的税局首页并同步纳税信用等级；不弹窗、不新开税局页。
+    useEffect(() => {
+        if (!category.to?.startsWith("tax")) return;
+        const taxpayerNumber = currentAccountSet?.taxpayerNumber;
+        if (!accountSetId || !token || !taxpayerNumber) return;
+        let active = true;
+        void syncTaxCreditGradeFromPlugin(accountSetId, token, taxpayerNumber, { silent: true })
+            .then((grade) => {
+                if (active && grade) refreshAccountSets();
+            })
+            .catch(() => undefined);
+        return () => { active = false; };
+    }, [category.to, accountSetId, token, currentAccountSet?.taxpayerNumber, refreshAccountSets]);
+    // 纳税信用等级由插件在税局登录后静默写回账套；回到云财报税页时重新拉一次账套资料，顶栏等级无需手动刷新。
+    useEffect(() => {
+        if (!category.to?.startsWith("tax")) return;
+        const refreshWhenBack = () => {
+            if (document.visibilityState === "visible") refreshAccountSets();
+        };
+        window.addEventListener("focus", refreshWhenBack);
+        document.addEventListener("visibilitychange", refreshWhenBack);
+        return () => {
+            window.removeEventListener("focus", refreshWhenBack);
+            document.removeEventListener("visibilitychange", refreshWhenBack);
+        };
+    }, [category.to, refreshAccountSets]);
     // 没有可用菜单的分类（如未开通税务权限的「报税」）不显示；加载中先按全集渲染，避免闪一下。
     const categories = useMemo(
         () =>

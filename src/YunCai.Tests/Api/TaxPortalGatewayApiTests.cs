@@ -111,6 +111,39 @@ public sealed class TaxPortalGatewayApiTests : IDisposable
         Assert.DoesNotContain(db.TaxTasks, task => task.AccountSetId == accountSetId);
     }
 
+    [Fact]
+    public async Task TaxCreditGrade_插件同步保存_规范化并拒绝非法等级()
+    {
+        var accountSetId = await _h.CreateAccountSetAsync("纳税信用等级账套");
+        var path = $"/TaxPortal/{accountSetId}/tax-credit-grade";
+
+        var saved = await _h.Client.PutAsJsonAsync(path, new { taxCreditGrade = " b " });
+        saved.EnsureSuccessStatusCode();
+        var savedBody = await saved.Content.ReadFromJsonAsync<YunCai.Modules.Tax.Api.TaxCreditGradeDto>();
+        Assert.Equal("B", savedBody!.TaxCreditGrade);
+        using (var db = _h.NewContext())
+        {
+            Assert.Equal("B", db.AccountSets.Single(item => item.Id == accountSetId).TaxCreditGrade);
+        }
+
+        var invalid = await _h.Client.PutAsJsonAsync(path, new { taxCreditGrade = "E" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using (var db = _h.NewContext())
+        {
+            Assert.Equal("B", db.AccountSets.Single(item => item.Id == accountSetId).TaxCreditGrade);
+        }
+
+        var cleared = await _h.Client.PutAsJsonAsync(path, new { taxCreditGrade = "" });
+        cleared.EnsureSuccessStatusCode();
+        using (var db = _h.NewContext())
+        {
+            Assert.Null(db.AccountSets.Single(item => item.Id == accountSetId).TaxCreditGrade);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await _h.Client.PutAsJsonAsync($"/TaxPortal/{Guid.NewGuid()}/tax-credit-grade", new { taxCreditGrade = "A" })).StatusCode);
+    }
+
     // —— 内部回写接口的密钥闸门 ——
 
     [Fact]

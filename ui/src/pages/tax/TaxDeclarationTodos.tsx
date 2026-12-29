@@ -64,7 +64,7 @@ export function TaxDeclarationTodos({ accountSetId, account, taxpayerNumber, aut
         try {
             await Promise.all([
                 syncTaxSnapshots(accountSetId, token, account, "todos", ["current"], isDeclarationTodoRow,
-                    async (taxpayer) => [{ rows: await readDeclarationTodosViaPlugin(taxpayer) }])
+                    async (taxpayer) => [{ rows: (await readDeclarationTodosViaPlugin(taxpayer)).rows }])
                     .then(([snapshot]) => {
                         setRows(snapshot.rows);
                         setSavedAt(snapshot.savedAt);
