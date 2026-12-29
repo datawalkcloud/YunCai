@@ -1,4 +1,5 @@
 using System.Text.Json;
+using YunCai.Modules.Accounting.Domain;
 using YunCai.Modules.AccountSets.Application;
 using YunCai.Modules.Auditing.Application;
 using YunCai.SharedKernel.Infrastructure.Data;
@@ -119,6 +120,47 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             ["uninvoiced_doc_lines"] = ("uninvoiced_docs", "doc_id"),
         };
 
+        /// <summary>
+        /// 跨账套恢复到空白账套时，全部业务行要换新主键并重映射引用列（原主键仍被来源账套占用，不能原样写回）。
+        /// 复用账套复制已穷举的引用表，并补齐备份恢复涉及、复制表未列出的引用列（退款冲销、外币、发票关联、资产 v2 费用等）。
+        /// "*" 表示引用目标不固定，按本次备份全部行的「旧主键→新主键」总表查找。
+        /// </summary>
+        private static readonly Dictionary<(string Table, string Column), string> CrossRestoreRefLookup = BuildCrossRestoreRefLookup();
+
+        private static Dictionary<(string Table, string Column), string> BuildCrossRestoreRefLookup()
+        {
+            var lookup = new Dictionary<(string Table, string Column), string>();
+            foreach (var (table, refs) in AccountSetCopyService.ForeignRefs)
+            {
+                foreach (var (column, refTable) in refs)
+                {
+                    lookup[(table, column)] = refTable;
+                }
+            }
+
+            var extraRefs = new (string Table, string Column, string RefTable)[]
+            {
+                ("vouchers", "reversal_of_voucher_id", "vouchers"),
+                ("voucher_entries", "currency_id", "currencies"),
+                ("fixed_assets", "dept_assist_item_id", "assist_items"),
+                ("fixed_assets", "project_assist_item_id", "assist_items"),
+                ("invoices", "project_id", "assist_items"),
+                ("invoices", "department_id", "assist_items"),
+                ("invoices", "employee_id", "employees"),
+                ("invoices", "voucher_template_id", "voucher_templates"),
+                ("invoices", "offset_by_invoice_id", "invoices"),
+                ("fa_expenses", "month_id", "fa_months"),
+                ("fa_expenses", "allocation_id", "fa_allocations"),
+                ("fa_commands", "resource_id", "*"),
+            };
+            foreach (var (table, column, refTable) in extraRefs)
+            {
+                lookup[(table, column)] = refTable;
+            }
+
+            return lookup;
+        }
+
         private readonly AppDbContext _context;
         private readonly OperationLogService _operationLogService;
 
@@ -188,11 +230,21 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             }
 
             // 手改过的或别的工具产出的包里 accountSetId 可能不是字符串，直接 GetString() 会把解析异常甩成 500。
-            if (!root.TryGetProperty("accountSetId", out var backupIdElement)
-                || backupIdElement.ValueKind != JsonValueKind.String
-                || backupIdElement.GetString() != accountSetId.ToString())
+            var backupIdText = root.TryGetProperty("accountSetId", out var backupIdElement)
+                               && backupIdElement.ValueKind == JsonValueKind.String
+                ? backupIdElement.GetString()
+                : null;
+            var sameAccountSet = backupIdText == accountSetId.ToString();
+            var crossAccountSet = !sameAccountSet && backupIdText is not null && Guid.TryParse(backupIdText, out var parsedBackupId);
+            if (!sameAccountSet && !crossAccountSet)
             {
                 throw new ReinitException("备份文件属于其他账套，不能恢复到当前账套。");
+            }
+
+            // 其他账套的备份只允许恢复到空白账套（没做过账的账套）：否则等于把在用账套的账整套换掉。
+            if (crossAccountSet && !await IsBlankAccountSetAsync(accountSetId, cancellationToken))
+            {
+                throw new ReinitException("备份文件属于其他账套，只能恢复到空白账套；当前账套已有业务数据，不能恢复到当前账套。");
             }
 
             DateTime? backedUpAt = null;
@@ -225,6 +277,22 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                     await delete.ExecuteNonQueryAsync(cancellationToken);
                 }
 
+                // 跨账套恢复：来源账套的主键仍被原账套占用，写回前给所有行重新生成主键并重映射引用列。
+                Dictionary<string, Dictionary<Guid, Guid>>? idMaps = null;
+                Dictionary<Guid, Guid>? allNewIds = null;
+                if (crossAccountSet)
+                {
+                    idMaps = BuildRestoreIdMaps(tablesElement);
+                    allNewIds = new Dictionary<Guid, Guid>();
+                    foreach (var map in idMaps.Values)
+                    {
+                        foreach (var (oldId, newId) in map)
+                        {
+                            allNewIds[oldId] = newId;
+                        }
+                    }
+                }
+
                 // 2. 按依赖顺序写回备份数据。
                 foreach (var table in OrderedTables)
                 {
@@ -238,6 +306,12 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                     {
                         restored[table] = 0;
                         continue;
+                    }
+
+                    if (crossAccountSet && AccountSetCopyService.RequiresParentFirst(table))
+                    {
+                        // 自引用父子树（科目 / 辅助档案 / 档案分类）在有真实外键约束，父行必须先于子行插入。
+                        rows = OrderRowsParentFirst(rows);
                     }
 
                     var columns = await GetColumnsAsync(conn, table, cancellationToken);
@@ -263,9 +337,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                         {
                             var value = row.ValueKind == JsonValueKind.Object && row.TryGetProperty(name, out var v) ? v : (JsonElement?)null;
                             var columnType = columns.FirstOrDefault(column => column.Name == name).Type;
-                            object parameter = columnType == "bytea" && value is { ValueKind: JsonValueKind.String } binary
-                                ? binary.GetBytesFromBase64()
-                                : ToDbValue(value);
+                            var parameter = BuildRestoreParameter(
+                                table, name, value, columnType, accountSetId, crossAccountSet, idMaps, allNewIds);
                             insert.Parameters.AddWithValue($"p{i}", parameter);
                             i++;
                         }
@@ -277,10 +350,15 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                     total += rows.Count;
                 }
 
-                // 3. 恢复账套结账进度。
+                // 3. 恢复账套结账进度；跨账套恢复到空白账套时，连同与备份数据配套的账套配置一起带过来。
                 if (tablesElement.TryGetProperty("account_sets", out var setsElement) && setsElement.ValueKind == JsonValueKind.Array
                     && setsElement.GetArrayLength() > 0 && setsElement[0].ValueKind == JsonValueKind.Object)
                 {
+                    if (crossAccountSet)
+                    {
+                        await CopyAccountSetConfigAsync(conn, (NpgsqlTransaction)tx, accountSetId, setsElement[0], cancellationToken);
+                    }
+
                     var carried = ReadPeriod(setsElement[0], "carried_period");
                     var closed = ReadPeriod(setsElement[0], "closed_period");
                     await using var update = new NpgsqlCommand(
@@ -309,6 +387,234 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             {
                 await _context.Database.CloseConnectionAsync();
             }
+        }
+
+        /// <summary>跨账套恢复：为备份包内每张表的每一行分配新主键（旧主键仍被来源账套占用）。</summary>
+        private static Dictionary<string, Dictionary<Guid, Guid>> BuildRestoreIdMaps(JsonElement tables)
+        {
+            var maps = new Dictionary<string, Dictionary<Guid, Guid>>(StringComparer.Ordinal);
+            foreach (var table in OrderedTables)
+            {
+                if (!tables.TryGetProperty(table, out var rowsElement) || rowsElement.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                var map = new Dictionary<Guid, Guid>();
+                foreach (var row in rowsElement.EnumerateArray())
+                {
+                    if (row.ValueKind == JsonValueKind.Object
+                        && row.TryGetProperty("id", out var idElement)
+                        && idElement.ValueKind == JsonValueKind.String
+                        && Guid.TryParse(idElement.GetString(), out var oldId))
+                    {
+                        map[oldId] = Guid.NewGuid();
+                    }
+                }
+
+                maps[table] = map;
+            }
+
+            return maps;
+        }
+
+        /// <summary>自引用树按「顶级在前，其后层级升序」排列，保证挂外键的父行先插。</summary>
+        private static List<JsonElement> OrderRowsParentFirst(List<JsonElement> rows)
+        {
+            int Level(JsonElement row)
+                => row.ValueKind == JsonValueKind.Object && row.TryGetProperty("level", out var levelElement)
+                   && levelElement.ValueKind == JsonValueKind.Number && levelElement.TryGetInt32(out var level)
+                    ? level
+                    : 0;
+            bool HasParent(JsonElement row)
+                => row.ValueKind == JsonValueKind.Object && row.TryGetProperty("parent_id", out var parentElement)
+                   && parentElement.ValueKind == JsonValueKind.String;
+
+            return rows.OrderBy(row => HasParent(row) ? 1 : 0).ThenBy(Level).ToList();
+        }
+
+        /// <summary>
+        /// 组装写回单个列的参数：account_set_id 一律改写为当前账套；跨账套恢复时主键换新、引用列按新主键重映射。
+        /// </summary>
+        private static object BuildRestoreParameter(
+            string table,
+            string column,
+            JsonElement? value,
+            string? columnType,
+            Guid accountSetId,
+            bool crossAccountSet,
+            Dictionary<string, Dictionary<Guid, Guid>>? idMaps,
+            Dictionary<Guid, Guid>? allNewIds)
+        {
+            if (column == "account_set_id")
+            {
+                // 恢复进当前账套的数据一律归属当前账套：其他账套的备份包里带着来源账套标识，写回前统一改写。
+                return accountSetId.ToString();
+            }
+
+            if (crossAccountSet && value is { ValueKind: JsonValueKind.String } text)
+            {
+                var raw = text.GetString();
+
+                if (column == "id")
+                {
+                    return Guid.TryParse(raw, out var oldRowId)
+                           && idMaps!.TryGetValue(table, out var ownMap)
+                           && ownMap.TryGetValue(oldRowId, out var newRowId)
+                        ? newRowId.ToString()
+                        : Guid.NewGuid().ToString();
+                }
+
+                if (table == "account_opening_assist_lines" && column == "combo_key" && !string.IsNullOrEmpty(raw))
+                {
+                    // 辅助期初组合键内嵌档案主键（type:itemId;...），随新主键一起重写。
+                    idMaps!.TryGetValue("assist_items", out var assistMap);
+                    var mapped = OpeningAssistCombo.Parse(raw).Select(r =>
+                        assistMap is not null && assistMap.TryGetValue(r.ItemId, out var newItemId)
+                            ? r with { ItemId = newItemId }
+                            : throw new ReinitException("备份包缺少辅助核算档案，无法恢复到当前账套。"));
+                    return OpeningAssistCombo.Normalize(mapped);
+                }
+
+                if (Guid.TryParse(raw, out var oldRefId))
+                {
+                    if (table == "account_opening_assist_lines" && column == "account_id")
+                    {
+                        return idMaps!.TryGetValue("accounts", out var accountMap) && accountMap.TryGetValue(oldRefId, out var newAccountId)
+                            ? newAccountId.ToString()
+                            : throw new ReinitException("备份包缺少科目数据，无法恢复到当前账套。");
+                    }
+
+                    if (table == "account_opening_assist_lines" && column == "currency_id" && oldRefId != OpeningAssistCombo.LocalCurrencyId)
+                    {
+                        return idMaps!.TryGetValue("currencies", out var currencyMap) && currencyMap.TryGetValue(oldRefId, out var newCurrencyId)
+                            ? newCurrencyId.ToString()
+                            : throw new ReinitException("备份包缺少币别数据，无法恢复到当前账套。");
+                    }
+
+                    if (CrossRestoreRefLookup.TryGetValue((table, column), out var refTable))
+                    {
+                        if (refTable == "*")
+                        {
+                            return allNewIds is not null && allNewIds.TryGetValue(oldRefId, out var anyNewId) ? anyNewId.ToString() : raw;
+                        }
+
+                        return idMaps!.TryGetValue(refTable, out var refMap) && refMap.TryGetValue(oldRefId, out var refNewId)
+                            ? refNewId.ToString()
+                            : DBNull.Value;
+                    }
+                }
+            }
+
+            if (columnType == "bytea" && value is { ValueKind: JsonValueKind.String } binary)
+            {
+                return binary.GetBytesFromBase64();
+            }
+
+            return ToDbValue(value);
+        }
+
+        /// <summary>
+        /// 判断账套是否为空白账套：除建账预置的科目、收支类别、默认现金账户外，没有任何凭证 / 流水 / 单据 / 期初余额等业务数据。
+        /// 其他账套的备份只允许恢复到空白账套，避免把在用账套的账整套覆盖。
+        /// </summary>
+        internal async Task<bool> IsBlankAccountSetAsync(Guid accountSetId, CancellationToken cancellationToken = default)
+        {
+            var db = _context;
+            if (await db.Vouchers.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.Set<Modules.Funds.Domain.JournalEntry>()
+                    .AnyAsync(e => db.Journals.Any(j => j.Id == e.JournalId && j.AccountSetId == accountSetId), cancellationToken)) return false;
+            if (await db.Journals.AnyAsync(j => j.AccountSetId == accountSetId && j.OpeningBalance != 0m, cancellationToken)) return false;
+            if (await db.Transfers.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.Bills.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.Invoices.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.SalaryBills.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.ExpenseBills.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.FixedAssets.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.FixedAssetChanges.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.FixedAssetChangeOrders.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.AssetInventories.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.ArchiveItems.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.Budgets.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.AmortizationPlans.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.Settlements.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.FaDocuments.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.FaOpenings.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.FaOpeningBatches.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.FaRuns.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.FaMonths.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.FaExpenses.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.FaMovements.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.FaPostings.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.FaCommands.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.TaxBrowserSnapshots.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+            if (await db.AccountOpeningAssistLines.AnyAsync(e => e.AccountSetId == accountSetId, cancellationToken)) return false;
+
+            // 账套已有自定义科目，或预置科目上录了期初 / 累计，说明建账已经动过，不再算空白账套。
+            var hasAccountOpening = await db.Accounts.AnyAsync(
+                a => a.AccountSetId == accountSetId
+                     && (!a.IsPreset || a.OpeningBalance != 0m || a.OpeningQuantity != 0m
+                         || a.OpeningDebitAccum != null || a.OpeningCreditAccum != null),
+                cancellationToken);
+            if (hasAccountOpening) return false;
+
+            var hasForeignOpening = await db.Set<Modules.Accounting.Domain.AccountCurrency>().AnyAsync(
+                c => (c.ForeignAmount != 0m || c.ExchangeRate != 0m || c.ConvertType != 0)
+                     && db.Accounts.Any(a => a.Id == c.AccountId && a.AccountSetId == accountSetId),
+                cancellationToken);
+            return !hasForeignOpening;
+        }
+
+        /// <summary>
+        /// 跨账套恢复到空白账套时，把备份包里账套行的配置列带到目标账套（报表准则、科目编码方案、启用期间、凭证字、
+        /// 模块开关、税率等与备份数据配套的设置）。不改账套名称 / 单位名称、税局登录资料与当前标记；
+        /// 结转 / 结账期间由调用方按 <see cref="ReadPeriod"/> 单独恢复。
+        /// </summary>
+        private static readonly string[] CrossAccountSetConfigColumns =
+        {
+            "standard", "taxpayer_type", "base_currency", "account_coding_scheme",
+            "start_year", "start_month", "taxpayer_number", "tax_credit_grade",
+            "vat_rate", "income_tax_rate", "city_build_tax_rate", "education_surcharge_rate",
+            "local_education_surcharge_rate", "voucher_words", "enabled_assist_types",
+            "assets_module_enabled", "funds_module_enabled", "voucher_audit_required",
+            "balance_assist_scope", "unit_decimal_places", "is_export_enterprise",
+            "opening_write_closed_at",
+        };
+
+        private static async Task CopyAccountSetConfigAsync(
+            NpgsqlConnection conn, NpgsqlTransaction tx, Guid accountSetId, JsonElement accountSetRow, CancellationToken cancellationToken)
+        {
+            var columns = await GetColumnsAsync(conn, "account_sets", cancellationToken);
+            var assignments = new List<string>();
+            var parameters = new List<(string Name, object Value)>();
+            var index = 0;
+            foreach (var column in CrossAccountSetConfigColumns)
+            {
+                var dataType = columns.FirstOrDefault(c => c.Name == column).Type;
+                if (dataType is null || !accountSetRow.TryGetProperty(column, out var value) || value.ValueKind == JsonValueKind.Null)
+                {
+                    continue;
+                }
+
+                var pname = $"c{index++}";
+                assignments.Add($"\"{column}\" = @{pname}{Cast(dataType)}");
+                parameters.Add((pname, ToDbValue(value)));
+            }
+
+            if (assignments.Count == 0)
+            {
+                return;
+            }
+
+            await using var update = new NpgsqlCommand(
+                $"UPDATE \"account_sets\" SET {string.Join(", ", assignments)} WHERE \"id\" = @id", conn, tx);
+            foreach (var (name, value) in parameters)
+            {
+                update.Parameters.AddWithValue(name, value);
+            }
+
+            update.Parameters.AddWithValue("id", accountSetId);
+            await update.ExecuteNonQueryAsync(cancellationToken);
         }
 
         /// <summary>按账套把整表导出为行字典列表（account_set_id 直接过滤）。</summary>
@@ -406,6 +712,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
             "bigint" => "::bigint",
             "smallint" => "::smallint",
             "boolean" => "::boolean",
+            "jsonb" => "::jsonb",
+            "json" => "::json",
             _ => "",
         };
 

@@ -63,7 +63,7 @@ namespace YunCai.Modules.AccountSets.Application
         /// 每张表里需要按引用表新主键重映射的列（列名 → 被引用表）。
         /// 多数不是数据库外键约束、是应用层引用，必须显式列出，否则副本会指向源账套旧主键（串数据）。
         /// </summary>
-        private static readonly Dictionary<string, (string Column, string RefTable)[]> ForeignRefs = new()
+        internal static readonly Dictionary<string, (string Column, string RefTable)[]> ForeignRefs = new()
         {
             ["accounts"] = [("parent_id", "accounts")],
             ["assist_columns"] = [("category_id", "assist_categories")],
@@ -615,7 +615,7 @@ namespace YunCai.Modules.AccountSets.Application
             return rows.Count;
         }
 
-        private static bool RequiresParentFirst(string table) => table is "accounts" or "assist_items" or "archive_categories";
+        internal static bool RequiresParentFirst(string table) => table is "accounts" or "assist_items" or "archive_categories";
 
         private static List<Dictionary<string, object?>> OrderByLevel(List<Dictionary<string, object?>> rows)
         {

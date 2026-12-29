@@ -202,7 +202,10 @@ public sealed class BackupApiTests : IDisposable
         var response = await RestoreAsync(set, PackageOf(source), _harness.Client);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("其他账套", await MessageAsync(response));
+        var message = await MessageAsync(response);
+        Assert.Contains("其他账套", message);
+        // 只允许落到空白账套：提示要点明当前账套已有业务数据，不能跨账套覆盖
+        Assert.Contains("空白账套", message);
         Assert.Equal(rows, LiveRows(set));
         Assert.Equal(sourceRows, LiveRows(source));
     }

@@ -2560,8 +2560,11 @@ export function Backup() {
                             将从数据包 <b>{restoreFile.name}</b> 恢复账套数据：现有全部业务数据（凭证、发票、日记账、资产、费用单据、员工工资等）会被
                             <b className="text-(--danger)"> 清空后写回备份内容</b>，操作不可撤销。
                         </div>
+                        <div className="text-(--muted-foreground)">
+                            数据包属于其他账套时，只能恢复到空白账套（尚未录入凭证、流水、单据或期初余额的账套）。
+                        </div>
                         <CheckBox
-                            label="我已知晓恢复将覆盖账套现有数据，并确认数据包属于当前账套"
+                            label="我已知晓恢复将覆盖账套现有数据；若数据包来自其他账套，仅可恢复到空白账套"
                             checked={restoreChecked}
                             onChange={setRestoreChecked}
                         />
