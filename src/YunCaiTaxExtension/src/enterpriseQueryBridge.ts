@@ -33,13 +33,13 @@ export async function handleEnterpriseQuery(
     return { ok: false, error: '单次税局查询只支持不超过一年的有效日期区间。' }
   }
   if (!sender.tab) return { ok: false, error: '请在云财账套页面发起查询。' }
-  const temporary = new TaxTemporaryTabs(sender.tab, kind === 'taxKinds')
+  const temporary = new TaxTemporaryTabs(sender.tab)
   try {
     const home = await resolveTaxHome(request.taxpayerNumber, sender, temporary)
     if (!home.ok) return home
     if (kind === 'financialReports') {
       const { origin, taxpayerNumber } = home
-      const tabId = await initializeBusinessSessionViaMenu(temporary, Date.now() + 25_000, origin, taxpayerNumber, true)
+      const tabId = await initializeBusinessSessionViaMenu(temporary, Date.now() + 25_000, origin, taxpayerNumber, 'financialReports')
       if (tabId === undefined) return { ok: false, error: '未能通过一户式查询打开财务报表申报信息查询。' }
       const [page] = await chrome.scripting.executeScript({
         target: { tabId }, func: readTaxListPage, args: [origin, from, to],

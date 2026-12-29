@@ -63,7 +63,14 @@ export class TaxTemporaryTabs {
   private readonly ids = new Set<number>()
   private isolatedWindowId: number | undefined
 
-  constructor(private readonly source: chrome.tabs.Tab, private readonly minimize = false) {}
+  private readonly source: chrome.tabs.Tab
+  private readonly minimize: boolean
+
+  // 同步默认在独立最小化窗口运行。只有用户主动办理、预览时才使用当前窗口。
+  constructor(source: chrome.tabs.Tab, minimize = true) {
+    this.source = source
+    this.minimize = minimize
+  }
 
   async open(url: string): Promise<number> {
     const tab = this.minimize ? await this.openMinimizedTab() : await chrome.tabs.create({

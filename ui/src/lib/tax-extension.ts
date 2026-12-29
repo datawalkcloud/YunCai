@@ -41,6 +41,7 @@ export interface ExtensionPresence {
     sharedTaxPortal?: boolean;
     enterpriseQuery?: boolean;
     taxKindsQuery?: boolean;
+    correctionMenu?: boolean;
     certificateIssue?: boolean;
     certificateDocuments?: boolean;
     financialReports?: boolean;
@@ -104,6 +105,7 @@ export type ExtensionCapability =
     | "sharedTaxPortal"
     | "enterpriseQuery"
     | "taxKindsQuery"
+    | "correctionMenu"
     | "certificateIssue"
     | "certificateDocuments"
     | "financialReports"
@@ -137,6 +139,7 @@ export async function probeExtension(
                 ready: true, extensionId: payload.extensionId, version: payload.version,
                 sharedTaxPortal: payload.sharedTaxPortal === true,
                 enterpriseQuery: payload.enterpriseQuery === true, taxKindsQuery: payload.taxKindsQuery === true,
+                correctionMenu: payload.correctionMenu === true,
                 certificateIssue: payload.certificateIssue === true,
                 certificateDocuments: payload.certificateDocuments === true,
                 financialReports: payload.financialReports === true,

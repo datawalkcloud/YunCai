@@ -1,3 +1,4 @@
+import { openCorrectionMenu } from './actions/openCorrectionMenu'
 import { openDeclarationMenu } from './actions/openDeclarationMenu'
 import { queryEnterprisePage } from './actions/enterpriseQueryPage'
 import {
@@ -43,13 +44,13 @@ export async function prepareDigitalAccount(
   return openBusinessPage(kind, temporary, deadline, origin, kind === 'taxKinds')
 }
 
-/** declarations/payments 共用的数字账户入口：只经公开菜单正常点击一次，由税局自行完成登录初始化。 */
+/** 通过临时首页的菜单进入指定业务，只接收本次导航产生的标签页。 */
 export async function initializeBusinessSessionViaMenu(
   temporary: TaxTemporaryTabs,
   deadline: number,
   origin: string,
   taxpayerNumber: string,
-  financial = false,
+  destination: 'declarations' | 'financialReports' | 'correction' = 'declarations',
 ): Promise<number | undefined> {
   const portal = await temporary.open(taxPortalHome(origin))
   await chrome.tabs.update(portal, { active: true })
@@ -87,14 +88,13 @@ export async function initializeBusinessSessionViaMenu(
   chrome.tabs.onCreated.addListener(rememberChild)
   chrome.webNavigation.onCreatedNavigationTarget.addListener(rememberTarget)
   try {
-    const result = await chrome.scripting.executeScript({
-      target: { tabId: portal, documentIds: [documentId] },
-      func: openDeclarationMenu,
-      args: [origin, financial],
-    })
-      .then(([execution]) => execution?.result)
-      .catch(() => 'opened' as const)
-    if (result !== 'opened') return undefined
+    const target = { tabId: portal, documentIds: [documentId] }
+    const opened = destination === 'correction'
+      ? await chrome.scripting.executeScript({ target, func: openCorrectionMenu, args: [origin] })
+        .then(([execution]) => execution?.result).catch(() => true)
+      : await chrome.scripting.executeScript({ target, func: openDeclarationMenu, args: [origin, destination === 'financialReports'] })
+        .then(([execution]) => execution?.result === 'opened').catch(() => true)
+    if (!opened) return undefined
     // 菜单点击可能令首页同页导航到业务页，也可能另开子标签；两条路径都只认这次菜单打开的页面。
     const stopAt = Math.min(deadline, Date.now() + 12_000)
     do {
@@ -104,7 +104,11 @@ export async function initializeBusinessSessionViaMenu(
         const tab = await chrome.tabs.get(id).catch(() => undefined)
         if (tab?.status !== 'complete' || !tab.url) continue
         const path = portalPath(tab, origin)
-        if (financial
+        if (destination === 'correction') {
+          if (path === '/sbzx/view/ggsfsb/' && new URL(tab.url).hash.split('?')[0] === '#/declare/correct') return id
+          continue
+        }
+        if (destination === 'financialReports'
           ? path === '/szc/szzh/sbss/view/' && new URL(tab.url).hash.split('?')[0] === '#/zhcx/cwbbxxcx'
           : path === declarationQueryPath) return id
       }

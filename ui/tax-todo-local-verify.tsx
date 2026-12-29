@@ -25,7 +25,7 @@ function Verify() {
       const plugin = await probeExtension();
       if (!plugin.extensionId) throw new Error("未检测到插件");
       if (kind === "corrections") {
-        const corrections = await requestDeclarationCorrection(taxpayerNumber, { action: "list" });
+        const corrections = await requestDeclarationCorrection(taxpayerNumber, { action: "list", from, to });
         setDetails(corrections.map((r) => [r.form, r.periodStart, r.periodEnd, r.declaredOn, r.amount].join(" ")));
         setResult(`税局更正清单共 ${corrections.length} 条，含财报 ${corrections.filter((r) => r.form.includes("财务报表")).length} 条。`);
         return;

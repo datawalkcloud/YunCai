@@ -44,6 +44,7 @@ function announce(): void {
         version,
         enterpriseQuery: true,
         taxKindsQuery: true,
+        correctionMenu: true,
         certificateIssue: true,
         certificateDocuments: true,
         financialReports: true,

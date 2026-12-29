@@ -14,12 +14,11 @@ const columns = [
     { title: "税局状态", dataIndex: "status", width: 130 },
 ];
 
-export function TaxDeclarationTodos({ accountSetId, account, taxpayerNumber, authorizeCorrection, syncCorrectionList }: {
+export function TaxDeclarationTodos({ accountSetId, account, taxpayerNumber, authorizeCorrection }: {
     accountSetId: string;
     account?: BrowserTaxAccount;
     taxpayerNumber: string;
     authorizeCorrection?: () => Promise<void>;
-    syncCorrectionList?: () => Promise<void>;
 }) {
     const { token } = useAuth();
     const gate = useTaxAssistantGate({ requiredCapability: "sharedTaxPortal" });
@@ -30,9 +29,6 @@ export function TaxDeclarationTodos({ accountSetId, account, taxpayerNumber, aut
     const [opening, setOpening] = useState(false);
     const inFlight = useRef(false);
     const configured = /^[0-9A-Z]{18}$/.test(taxpayerNumber);
-    const correctionOnly = syncCorrectionList !== undefined;
-    const visibleRows = correctionOnly ? rows?.filter((row) => row.canCorrect) : rows;
-    const heading = correctionOnly ? "税局首页可更正／作废事项" : "电子税务局 · 本期应申报";
     // 账套维护的报税省份对应的电子税务局后台入口，供「未登录税局」提示的超链接跳转。
     const portalUrl = resolveTaxPortalHomeUrl(account?.taxRegion);
 
@@ -62,18 +58,12 @@ export function TaxDeclarationTodos({ accountSetId, account, taxpayerNumber, aut
         setLoading(true);
         setError(null);
         try {
-            await Promise.all([
-                syncTaxSnapshots(accountSetId, token, account, "todos", ["current"], isDeclarationTodoRow,
-                    async (taxpayer) => [{ rows: (await readDeclarationTodosViaPlugin(taxpayer)).rows }])
-                    .then(([snapshot]) => {
-                        setRows(snapshot.rows);
-                        setSavedAt(snapshot.savedAt);
-                    })
-                    .catch((err: unknown) => {
-                        setError(err instanceof Error ? err.message : "无法读取电子税务局申报待办，请重试。");
-                    }),
-                syncCorrectionList?.(),
-            ]);
+            const [snapshot] = await syncTaxSnapshots(accountSetId, token, account, "todos", ["current"], isDeclarationTodoRow,
+                async (taxpayer) => [{ rows: (await readDeclarationTodosViaPlugin(taxpayer)).rows }]);
+            setRows(snapshot.rows);
+            setSavedAt(snapshot.savedAt);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : "无法读取电子税务局申报待办，请重试。");
         } finally {
             inFlight.current = false;
             setLoading(false);
@@ -97,18 +87,16 @@ export function TaxDeclarationTodos({ accountSetId, account, taxpayerNumber, aut
     }
 
     return (
-        <section className="mb-5 rounded-lg border border-(--border) p-4" aria-label={heading}>
+        <section className="mb-5 rounded-lg border border-(--border) p-4" aria-label="电子税务局 · 本期应申报">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-sm font-medium">{heading}</h2>
+                    <h2 className="text-sm font-medium">电子税务局 · 本期应申报</h2>
                     <p className="mt-1 text-[13px] text-(--muted-foreground)">
-                        {correctionOnly
-                            ? "来自税局首页「本期应申报」，办理期限以首页为准。"
-                            : "待办所属征期由税局确定。请在当前浏览器登录税局后同步最新待办。"}
+                        待办所属征期由税局确定。请在当前浏览器登录税局后同步最新待办。
                     </p>
                 </div>
-                <Button type={correctionOnly ? "primary" : "default"} loading={loading} disabled={!configured || opening} onClick={() => void refresh()}>
-                    {correctionOnly ? "同步税局清单" : "同步申报待办"}
+                <Button loading={loading} disabled={!configured || opening} onClick={() => void refresh()}>
+                    同步申报待办
                 </Button>
             </div>
             {!configured && <Alert className="mt-3" type="warning" title="请先在当前账套资料中维护 18 位纳税人识别号。" />}
@@ -140,11 +128,11 @@ export function TaxDeclarationTodos({ accountSetId, account, taxpayerNumber, aut
                             <Button type="link" disabled={opening} onClick={() => void openCorrection(row)}>更正／作废</Button>
                         ) : "—",
                     }] : columns}
-                    dataSource={visibleRows ?? []}
+                    dataSource={rows ?? []}
                     rowKey={(row) => `${row.name}|${row.dueDate}|${row.status}`}
                     size="small"
                     pagination={false}
-                    locale={{ emptyText: correctionOnly ? "税局首页暂无可更正或作废的事项" : "税局首页暂无本期应申报事项"                 }}
+                    locale={{ emptyText: "税局首页暂无本期应申报事项" }}
                 />
             )}
             {gate.installModal}

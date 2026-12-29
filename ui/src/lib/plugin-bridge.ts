@@ -83,15 +83,16 @@ export interface DeclarationCorrectionRow {
     actions: ("更正" | "作废")[];
 }
 
-type CorrectionCommand = { action: "list" } | { action: "open"; row?: DeclarationCorrectionRow; todo?: DeclarationTodoRow };
+type CorrectionCommand = ({ action: "list" } | { action: "open"; row?: DeclarationCorrectionRow; todo?: DeclarationTodoRow }) & { from?: string; to?: string };
 
 export async function requestDeclarationCorrection(taxpayerNumber: string, command: CorrectionCommand): Promise<DeclarationCorrectionRow[]> {
-    const { extensionId } = await requireSharedTaxPortal();
+    const { extensionId, correctionMenu } = await requireSharedTaxPortal();
+    if (!correctionMenu) throw new Error("请更新或重新加载支持申报更正与作废菜单的报税助手，再刷新页面。");
     const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
     if (!extensionId || !runtime?.sendMessage) throw new Error("请安装并启用新版云财报税助手。");
     const sendMessage = runtime.sendMessage.bind(runtime);
     return new Promise((resolve, reject) => {
-        const timer = window.setTimeout(() => reject(new Error("税局更正与作废页面响应超时，请重试。")), 42_000);
+        const timer = window.setTimeout(() => reject(new Error("税局更正与作废页面响应超时，请重试。")), 65_000);
         try {
             sendMessage(extensionId, { type: "YUNCAI_DECLARATION_CORRECTION_V1", taxpayerNumber, ...command }, (response) => {
                 window.clearTimeout(timer);

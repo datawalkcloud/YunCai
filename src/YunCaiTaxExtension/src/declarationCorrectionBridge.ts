@@ -2,17 +2,10 @@ import { browseCorrectionList, type CorrectionListReply, type CorrectionRow } fr
 import { readDeclarationTodos } from './actions/declarationTodos'
 import { queryEnterprisePage } from './actions/enterpriseQueryPage'
 import { resolveTaxHome } from './declarationTodoBridge'
-import { pausePortal, TaxTemporaryTabs } from './taxPortalTabs'
+import { initializeBusinessSessionViaMenu } from './taxDigitalAccount'
+import { TaxTemporaryTabs } from './taxPortalTabs'
 
 export const DECLARATION_CORRECTION_MESSAGE = 'YUNCAI_DECLARATION_CORRECTION_V1'
-const CORRECTION_PATH = '/sbzx/view/ggsfsb/#/declare/correct'
-
-function isCorrectionUrl(value: string | undefined, origin: string): boolean {
-  if (!value) return false
-  const url = new URL(value)
-  return url.origin + url.pathname + url.hash.split('?')[0] === origin + CORRECTION_PATH
-}
-
 function isRow(value: unknown): value is CorrectionRow {
   if (!value || typeof value !== 'object') return false
   const row = value as Partial<CorrectionRow>
@@ -24,7 +17,7 @@ function isRow(value: unknown): value is CorrectionRow {
 }
 
 export async function handleDeclarationCorrection(
-  request: { action?: unknown; taxpayerNumber?: unknown; row?: unknown; todo?: unknown },
+  request: { action?: unknown; taxpayerNumber?: unknown; row?: unknown; todo?: unknown; from?: unknown; to?: unknown },
   sender: chrome.runtime.MessageSender,
 ): Promise<CorrectionListReply> {
   const { action, row, todo } = request
@@ -34,7 +27,15 @@ export async function handleDeclarationCorrection(
     return { ok: false, error: '请在云财账套页面选择税局申报表。' }
   }
 
-  const temporary = new TaxTemporaryTabs(sender.tab)
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
+  const from = request.from ?? today.slice(0, 4) + '-01-01'
+  const to = request.to ?? today
+  const valid = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+    Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d
+  if (!valid(from) || !valid(to) || from > to || to > today || Date.parse(to) - Date.parse(from) > 365 * 86400000)
+    return { ok: false, error: '请选择截至今天且不超过一年的申报日期。' }
+
+  const temporary = new TaxTemporaryTabs(sender.tab, action === 'list')
   try {
     const home = await resolveTaxHome(request.taxpayerNumber, sender, temporary)
     if (!home.ok) return home
@@ -51,23 +52,15 @@ export async function handleDeclarationCorrection(
       }
     }
 
-    const tabId = await temporary.open(origin + CORRECTION_PATH)
-    const stopAt = Date.now() + 8_000
-    let ready = false
-    do {
-      const tab = await chrome.tabs.get(tabId)
-      ready = tab.status === 'complete' && isCorrectionUrl(tab.url, origin)
-      if (ready) break
-      await pausePortal(250)
-    } while (Date.now() < stopAt)
-    if (!ready) return { ok: false, error: '税局未打开「申报更正与作废」，请核对税局登录状态。' }
-
+    const tabId = await initializeBusinessSessionViaMenu(temporary, Date.now() + 24_000, origin, home.taxpayerNumber, 'correction')
+    if (tabId === undefined) return { ok: false, error: '请确认税局“我要办税 → 税费申报及缴纳 → 申报更正 → 申报更正与作废”入口可用。' }
+    await chrome.tabs.update(tabId, { active: true })
     let result: CorrectionListReply = { ok: true, opened: true }
-    if (action === 'list' || isRow(row)) {
+    if (!todo) {
       const [execution] = await chrome.scripting.executeScript({
         target: { tabId },
         func: browseCorrectionList,
-        args: isRow(row) ? [origin, row] : [origin],
+        args: [origin, from, to, isRow(row) ? row : null, action === 'open'],
       })
       result = execution?.result ?? { ok: false, error: '税局未返回「申报更正与作废」清单。' }
     }
