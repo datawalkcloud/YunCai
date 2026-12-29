@@ -1,7 +1,7 @@
 import { useKeepAliveActive } from "@/components/layout/dashboard/route-tabs-context";
 import { useCallback, useEffect, useRef, useState, type Key } from "react";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
-import { Card, App, Button, DatePicker, Dropdown, Pagination, Table, Tooltip } from "antd";
+import { Alert, Card, App, Button, DatePicker, Dropdown, Pagination, Table, Tooltip } from "antd";
 import type { MenuProps, TableColumnsType } from "antd";
 import {
     ChevronDownIcon,
@@ -16,7 +16,6 @@ import { useCurrentAccountSet } from "@/accountSets/useCurrentAccountSet";
 import { isFinancial, type ReportRow as TaxDeclarationRow } from "@/lib/tax-report-rows";
 import { queryTaxReports } from "@/lib/tax-browser-queries";
 import { useTaxAssistantGate } from "@/hooks/useTaxAssistantGate";
-import { TaxTip } from "./TaxTip";
 import { cn } from "@/lib/utils";
 
 const fmtMoney = (value: number) =>
@@ -189,6 +188,13 @@ export function TaxReportQueryPage() {
     // min-h-full 而非 h-full：h-full 会把表格区锁在一屏内，长列表溢出后压住下方的分页栏。
     return (
         <Card>
+            <Alert
+                className="mb-4"
+                type="warning"
+                showIcon
+                title="申报表数据不全或有变更，可以点击【同步税局报表】按钮进行更新。"
+                description="同步完成后，未能获取到申报表，可能是税局数据存在延迟，请稍后重试。"
+            />
             <div className="flex flex-wrap items-start gap-3" style={{ marginBottom: 16 }}>
                 <span className="shrink-0">
                     <DatePicker.RangePicker
@@ -204,13 +210,7 @@ export function TaxReportQueryPage() {
                     />
                 </span>
 
-                <TaxTip>
-                    1、申报表数据不全或有变更，可以点击【同步税局报表】按钮进行更新。
-                    <br />
-                    2、同步完成后，未能获取到申报表，可能是税局数据存在延迟，请稍后重试。
-                </TaxTip>
-
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
                     <Button loading={loading} onClick={() => void handleSync()}>
                         同步税局报表
                     </Button>
