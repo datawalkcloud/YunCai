@@ -1,5 +1,5 @@
 // 仅向独立安装渠道的固定 ID 发送更新请求，不使用网页广播的扩展 ID。
-const managedId = "oifmdhhahnoibeobnnfajloihebbcmil";
+const managedId = "bhojnfnnlgjnhmlimincfceimfkifkeg";
 
 type Result = { version: string; latest: string; available: boolean };
 type Runtime = {

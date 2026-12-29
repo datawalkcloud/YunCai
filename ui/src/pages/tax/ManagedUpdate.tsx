@@ -114,10 +114,14 @@ export function ManagedUpdate({ browser }: { browser: "chrome" | "edge" | "other
               <Flex vertical gap={4}>
                 <Typography.Text>首次使用请完成以下步骤。</Typography.Text>
                 <Typography.Text>1. 下载下方对应系统的安装包并解压。</Typography.Text>
-                <Typography.Text>2. 运行解压目录中的安装助手，打开插件目录。</Typography.Text>
-                <Typography.Text>3. 停用旧的云财插件，避免冲突。</Typography.Text>
                 <Typography.Text>
-                  4. 打开 {extensionPage}，开启「开发者模式」，选择「加载已解压的扩展程序」并指向
+                  2. 运行解压目录中的安装助手（YunCai-Setup）：自动安装插件并配置浏览器。
+                </Typography.Text>
+                <Typography.Text>
+                  3. Windows：完全退出并重新打开 Chrome / Edge，插件会自动安装（无需开发者模式，也无需选择文件夹）；如曾手动加载过旧版云财插件，请在扩展管理页移除。
+                </Typography.Text>
+                <Typography.Text>
+                  4. macOS / Linux 或公司电脑受策略限制时，打开 {extensionPage}，开启「开发者模式」，选择「加载已解压的扩展程序」并指向
                   extension 目录。
                 </Typography.Text>
                 <Typography.Text type="secondary">
