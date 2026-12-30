@@ -1,4 +1,4 @@
-import { ChartBarIcon, NotificationFilledIcon, ServiceIcon, UsergroupIcon } from "tdesign-icons-react";
+import { ChartBarIcon, ErrorCircleIcon, NotificationFilledIcon, ServiceIcon, UsergroupIcon } from "tdesign-icons-react";
 
 /**
  * 管理后台导航模型。与 C 端记账工作区（menu-model）彻底分开：
@@ -20,6 +20,7 @@ export const adminNavItems: AdminNavItem[] = [
     { label: "用户管理", to: "users", icon: <UsergroupIcon className="size-[16px]" /> },
     { label: "公告管理", to: "announcements", icon: <NotificationFilledIcon className="size-[16px]" /> },
     { label: "工单管理", to: "tickets", icon: <ServiceIcon className="size-[16px]" />, badge: "pendingTickets" },
+    { label: "错误日志", to: "error-logs", icon: <ErrorCircleIcon className="size-[16px]" /> },
 ];
 
 /** 后台默认落地页（相对 /admin）。 */

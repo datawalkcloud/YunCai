@@ -21,6 +21,13 @@ builder.Configuration.AddEnvironmentVariables();
 var runtime = builder.Configuration.GetSection(RuntimeOptions.SectionName).Get<RuntimeOptions>() ?? new RuntimeOptions();
 
 // Add services to the container.
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "缺少数据库连接串。请在 appsettings.Development.json（从 appsettings.Development.example.json 复制，不入库）填写，或设置环境变量 ConnectionStrings__DefaultConnection。");
+}
+
 var loggerConfiguration = new LoggerConfiguration()
     .ReadFrom.Configuration(builder.Configuration)
     .Enrich.FromLogContext();
@@ -34,6 +41,12 @@ if (!string.IsNullOrWhiteSpace(runtime.Logging.File))
         retainedFileCountLimit: 30,
         outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] {Message:lj}{NewLine}{Exception}");
 }
+
+// 异常日志入库（error_logs 表，管理后台「错误日志」查询）：Error 及以上走批量 sink 写库，
+// 入库在后台线程完成，失败只丢日志、不影响业务。
+loggerConfiguration.WriteTo.Logger(lc => lc
+    .Filter.ByIncludingOnly(e => e.Level >= Serilog.Events.LogEventLevel.Error)
+    .WriteTo.Sink(new YunCai.Modules.Diagnostics.Infrastructure.PostgresErrorLogSink(connectionString)));
 
 Log.Logger = loggerConfiguration.CreateLogger();
 
@@ -80,13 +93,6 @@ builder.Services.AddOpenApi(options =>
     });
 });
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-if (string.IsNullOrWhiteSpace(connectionString))
-{
-    throw new InvalidOperationException(
-        "缺少数据库连接串。请在 appsettings.Development.json（从 appsettings.Development.example.json 复制，不入库）填写，或设置环境变量 ConnectionStrings__DefaultConnection。");
-}
-
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<YunCai.Modules.Auditing.Infrastructure.AuditSaveChangesInterceptor>();
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
@@ -118,6 +124,10 @@ builder.Services.AddScoped<YunCai.Modules.Tickets.Application.TicketService>();
 // 平台公告
 builder.Services.AddScoped<YunCai.Modules.Announcements.Domain.IAnnouncementRepository, YunCai.Modules.Announcements.Infrastructure.AnnouncementRepository>();
 builder.Services.AddScoped<YunCai.Modules.Announcements.Application.AnnouncementService>();
+
+// 异常日志查询（管理后台）
+builder.Services.AddScoped<YunCai.Modules.Diagnostics.Application.ErrorLogQueryService>();
+builder.Services.AddHostedService<YunCai.Modules.Diagnostics.Application.ErrorLogRetentionService>();
 
 // 平台运营报表（管理后台看板）
 builder.Services.AddScoped<YunCai.Modules.Inights.Domain.IInsightsRepository, YunCai.Modules.Inights.Infrastructure.InsightsRepository>();
@@ -543,6 +553,18 @@ try
 
     app.UseAuthentication();
     app.UseAuthorization();
+
+    // 把请求上下文压入 LogContext：Error 级日志入库时带路径 / 方法 / 用户 / TraceId，
+    // 管理后台「错误日志」据此按单次请求定位问题。
+    app.Use(async (context, next) =>
+    {
+        using var _ = Serilog.Context.LogContext.Push(
+            new Serilog.Core.Enrichers.PropertyEnricher("RequestMethod", context.Request.Method),
+            new Serilog.Core.Enrichers.PropertyEnricher("RequestPath", context.Request.Path.Value),
+            new Serilog.Core.Enrichers.PropertyEnricher("UserId", context.User.FindFirst("sub")?.Value),
+            new Serilog.Core.Enrichers.PropertyEnricher("TraceId", context.TraceIdentifier));
+        await next();
+    });
 
     app.MapControllers();
     app.MapHealthChecks("/health");

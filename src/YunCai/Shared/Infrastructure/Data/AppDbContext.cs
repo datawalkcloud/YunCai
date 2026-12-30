@@ -16,6 +16,7 @@ using YunCai.Modules.Salary.Domain;
 using YunCai.Modules.Tax.Domain;
 using YunCai.TaxGateway.Contracts;
 using YunCai.Modules.Identity.Domain;
+using YunCai.Modules.Diagnostics.Domain;
 using YunCai.Modules.Announcements.Domain;
 using YunCai.Modules.Tickets.Domain;
 using YunCai.Modules.Vouchers.Domain;
@@ -34,6 +35,9 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
         /// <summary>登录审计事件（平台级，不挂账套）：运营报表活跃 / 留存的严格登录口径数据源。</summary>
         public DbSet<LoginLog> LoginLogs { get; set; } = null!;
+
+        /// <summary>异常日志（平台级）：Serilog Error/Fatal 经批量 sink 入库，管理后台查询。</summary>
+        public DbSet<ErrorLog> ErrorLogs { get; set; } = null!;
 
         public DbSet<Ticket> Tickets { get; set; } = null!;
 
@@ -212,6 +216,29 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 // 报表两条主查询路径：按时间窗分桶、按用户算留存。
                 entity.HasIndex(e => e.Time);
                 entity.HasIndex(e => new { e.UserId, e.Time });
+            });
+
+            modelBuilder.Entity<ErrorLog>(entity =>
+            {
+                entity.ToTable("error_logs");
+                entity.HasKey(e => e.Id);
+
+                // 主键由 sink 生成（Guid.CreateVersion7，时间有序），须声明非存储生成。
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.LoggedAt).HasColumnName("logged_at").IsRequired();
+                entity.Property(e => e.Level).HasColumnName("level").IsRequired().HasMaxLength(16);
+                entity.Property(e => e.Message).HasColumnName("message").IsRequired();
+                entity.Property(e => e.Exception).HasColumnName("exception");
+                entity.Property(e => e.SourceContext).HasColumnName("source_context").HasMaxLength(512);
+                entity.Property(e => e.RequestMethod).HasColumnName("request_method").HasMaxLength(16);
+                entity.Property(e => e.RequestPath).HasColumnName("request_path").HasMaxLength(2048);
+                entity.Property(e => e.UserId).HasColumnName("user_id").HasMaxLength(100);
+                entity.Property(e => e.TraceId).HasColumnName("trace_id").HasMaxLength(64);
+
+                // 主查询是「时间倒序翻页」，直接建 DESC 索引避免反向扫描计划波动；
+                // TraceId 用于按单次请求串日志。
+                entity.HasIndex(e => e.LoggedAt).IsDescending();
+                entity.HasIndex(e => e.TraceId);
             });
 
             modelBuilder.Entity<AccountSet>(entity =>

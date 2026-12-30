@@ -297,6 +297,7 @@ const router = createBrowserRouter([
             { path: "announcements", ...lazyRoute(() => import("./groups/admin"), "Announcements") },
             { path: "tickets", ...lazyRoute(() => import("./groups/admin"), "AdminTickets") },
             { path: "tickets/:ticketId", ...lazyRoute(() => import("./groups/admin"), "AdminTicketDetail") },
+            { path: "error-logs", ...lazyRoute(() => import("./groups/admin"), "AdminErrorLogs") },
         ],
     },
     {

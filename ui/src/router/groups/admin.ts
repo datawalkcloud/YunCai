@@ -6,4 +6,5 @@ export { default as Users } from "@/pages/settings/users";
 export { default as Announcements } from "@/pages/admin/announcements";
 export { default as AdminTickets } from "@/pages/admin/tickets";
 export { default as AdminTicketDetail } from "@/pages/admin/tickets/detail";
+export { default as AdminErrorLogs } from "@/pages/admin/error-logs";
 export { default as Insights } from "@/pages/admin/insights";

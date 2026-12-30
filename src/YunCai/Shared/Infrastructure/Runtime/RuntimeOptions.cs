@@ -13,6 +13,8 @@ public sealed class RuntimeOptions
     public NetworkingOptions Networking { get; init; } = new();
 
     public LoggingOptions Logging { get; init; } = new();
+
+    public DiagnosticsOptions Diagnostics { get; init; } = new();
 }
 
 public sealed class DatabaseOptions
@@ -43,4 +45,13 @@ public sealed class LoggingOptions
     /// 容器环境应由日志驱动收集 stdout。相对路径依赖工作目录，容器与系统服务里务必给绝对路径。
     /// </summary>
     public string? File { get; init; }
+}
+
+public sealed class DiagnosticsOptions
+{
+    /// <summary>
+    /// error_logs 保留天数：后台每小时清理一次超期记录，防止表无限膨胀拖慢管理后台查询。
+    /// 0 或负数表示永久保留（由运维自行清理）。
+    /// </summary>
+    public int ErrorLogRetentionDays { get; init; } = 90;
 }
