@@ -17318,6 +17318,11 @@ namespace YunCai.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("bank_account_no");
 
+                    b.Property<string>("BankCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("bank_code");
+
                     b.Property<string>("BankName")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
@@ -17373,6 +17378,11 @@ namespace YunCai.Migrations
                     b.Property<decimal>("Balance")
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("balance");
+
+                    b.Property<string>("BankImportKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("bank_import_key");
 
                     b.Property<string>("BillNo")
                         .HasMaxLength(50)
@@ -17456,6 +17466,9 @@ namespace YunCai.Migrations
                     b.HasIndex("TransactionNo");
 
                     b.HasIndex("VoucherId");
+
+                    b.HasIndex("JournalId", "BankImportKey")
+                        .IsUnique();
 
                     b.ToTable("journal_entries", (string)null);
                 });

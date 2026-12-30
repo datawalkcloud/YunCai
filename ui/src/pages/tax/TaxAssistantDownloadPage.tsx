@@ -130,10 +130,10 @@ export function TaxAssistantDownloadPage() {
                     </div>
                 </div>
                 <ul className="m-0 list-disc space-y-1 pl-5 text-[13px] leading-6 text-(--pk-text)">
-                    <li>只在你已打开并登录的电子税务局页面内读取申报数据，不做后台抓取。</li>
+                    <li>在你已打开并登录的电子税务局页面内读取申报数据；银企互联仅在主动点击后查询杭州银行实时明细。</li>
                     <li>登录凭证仅用于换取一次性票据，用完即弃，不写入浏览器存储。</li>
-                    <li>读取结果只回传给你自己的云财账套，按账套与用户权限隔离。</li>
-                    <li>申请的主要权限：scripting、tabs、storage；仅作用于电子税务局与云财站点。</li>
+                    <li>读取结果只回传给你自己的云财账套，按账套与用户权限隔离。银行流水需经确认后才登记，不读取网银凭据、不执行支付。</li>
+                    <li>申请的主要权限：scripting、tabs、storage；站点范围为电子税务局、杭州银行与云财站点。</li>
                 </ul>
             </Card>
 

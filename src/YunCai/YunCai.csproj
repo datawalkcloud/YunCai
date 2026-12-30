@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="YunCai.Tests" />
+    <EmbeddedResource Include="Modules/Funds/Domain/BankCatalog.tsv" LogicalName="YunCai.BankCatalog.tsv" />
   </ItemGroup>
 
   <ItemGroup>

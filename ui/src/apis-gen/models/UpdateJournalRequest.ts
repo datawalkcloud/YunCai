@@ -66,6 +66,12 @@ export interface UpdateJournalRequest {
      * @type {string}
      * @memberof UpdateJournalRequest
      */
+    bankCode?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof UpdateJournalRequest
+     */
     bankAccountNo?: string | null;
 }
 
@@ -93,6 +99,7 @@ export function UpdateJournalRequestFromJSONTyped(json: any, ignoreDiscriminator
         'openingBalance': json['openingBalance'] == null ? undefined : json['openingBalance'],
         'isEnabled': json['isEnabled'] == null ? undefined : json['isEnabled'],
         'bankName': json['bankName'] == null ? undefined : json['bankName'],
+        'bankCode': json['bankCode'] == null ? undefined : json['bankCode'],
         'bankAccountNo': json['bankAccountNo'] == null ? undefined : json['bankAccountNo'],
     };
 }
@@ -115,6 +122,7 @@ export function UpdateJournalRequestToJSONTyped(value?: UpdateJournalRequest | n
         'openingBalance': value['openingBalance'],
         'isEnabled': value['isEnabled'],
         'bankName': value['bankName'],
+        'bankCode': value['bankCode'],
         'bankAccountNo': value['bankAccountNo'],
     };
 }

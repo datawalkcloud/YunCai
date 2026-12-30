@@ -123,7 +123,7 @@ namespace YunCai.Modules.Funds.Application
         /// 按摘要/备注包含关系在指定方向的类别中查找命中关键字最长的类别。
         /// isIncome 为 true 时只匹配收入类别，否则只匹配支出类别。
         /// </summary>
-        private static EntryCategory? MatchCategory(IReadOnlyList<EntryCategory> categories, string text, bool isIncome)
+        internal static EntryCategory? MatchCategory(IReadOnlyList<EntryCategory> categories, string text, bool isIncome)
         {
             var expectedType = isIncome ? EntryCategoryType.Income : EntryCategoryType.Expense;
             EntryCategory? best = null;
@@ -150,7 +150,7 @@ namespace YunCai.Modules.Funds.Application
         }
 
         /// <summary>归类匹配文本：摘要与备注合并（备注为空时只用摘要），使关键词命中不局限于摘要。</summary>
-        private static string MatchText(string summary, string? remark) =>
+        internal static string MatchText(string summary, string? remark) =>
             string.IsNullOrWhiteSpace(remark) ? summary : summary + " " + remark;
     }
 }

@@ -62,6 +62,9 @@ namespace YunCai.Modules.Funds.Domain
         /// <summary>开户银行（仅银行存款账户使用），可为空。</summary>
         public string? BankName { get; private set; }
 
+        /// <summary>银行机构编码；历史账户未设置时不开放银企互联。</summary>
+        public string? BankCode { get; private set; }
+
         /// <summary>银行账号（仅银行存款账户使用），可为空。</summary>
         public string? BankAccountNo { get; private set; }
 
@@ -160,6 +163,25 @@ namespace YunCai.Modules.Funds.Domain
             _entries.Add(entry);
             Reindex();
             return entry;
+        }
+
+        /// <summary>批量登记已验证的银行流水，所有分录创建成功后只重算一次序号和余额。</summary>
+        public void AddBankEntries(IEnumerable<BankJournalLine> lines)
+        {
+            var keys = _entries.Where(e => e.BankImportKey is not null).Select(e => e.BankImportKey!).ToHashSet();
+            var entries = new List<JournalEntry>();
+            foreach (var line in lines)
+            {
+                GuardEntry(line.Summary, line.Income, line.Expense);
+                if (!keys.Add(line.Key)) throw new InvalidOperationException("银行流水不能重复登记。");
+                var entry = new JournalEntry(Guid.NewGuid(), Id, line.Date, line.Summary.Trim(),
+                    Normalize(line.Category), Normalize(line.Counterparty), null, null, line.Income, line.Expense,
+                    null, null, null, Normalize(line.Remark), "银企互联", line.Serial);
+                entry.MarkBankImport(line.Key);
+                entries.Add(entry);
+            }
+            _entries.AddRange(entries);
+            if (entries.Count > 0) Reindex();
         }
 
         /// <summary>修改一笔流水，修改后自动重排序号与余额。</summary>
@@ -310,15 +332,35 @@ namespace YunCai.Modules.Funds.Domain
             AccountId = accountId;
         }
 
+        public void SetBankCode(string? code)
+        {
+            ValidateBankConfiguration(code, BankName, BankAccountNo);
+            BankCode = Normalize(code);
+        }
+
+        /// <summary>变更银行信息前先验证整个新配置，历史银企互联流水绑定的银行与账号不能被替换。</summary>
+        public void ValidateBankConfiguration(string? code, string? bankName, string? bankAccountNo)
+        {
+            code = Normalize(code);
+            if (code is not null && (Type != JournalType.BankDeposit || !BankCatalog.Contains(code)))
+                throw new ArgumentException("请选择有效的银行。");
+            if (Type != JournalType.BankDeposit && (!string.IsNullOrWhiteSpace(bankName) || !string.IsNullOrWhiteSpace(bankAccountNo)))
+                throw new InvalidOperationException("现金账户不能设置银行开户信息。");
+            if (_entries.Any(e => e.BankImportKey is not null))
+            {
+                if (code != BankCode) throw new InvalidOperationException("该账户已有银企互联流水，不能更改银行。");
+                if (NormalizeBankAccount(bankAccountNo) != NormalizeBankAccount(BankAccountNo))
+                    throw new InvalidOperationException("该账户已有银企互联流水，不能更改银行账号。");
+            }
+        }
+
+        public static string NormalizeBankAccount(string? accountNo) =>
+            string.Concat((accountNo ?? "").Where(c => !char.IsWhiteSpace(c)));
+
         /// <summary>设置银行开户信息（仅银行存款账户使用）；传入空白则清除。</summary>
         public void SetBankInfo(string? bankName, string? bankAccountNo)
         {
-            if (Type != JournalType.BankDeposit
-                && (!string.IsNullOrWhiteSpace(bankName) || !string.IsNullOrWhiteSpace(bankAccountNo)))
-            {
-                throw new InvalidOperationException("现金账户不能设置银行开户信息。");
-            }
-
+            ValidateBankConfiguration(BankCode, bankName, bankAccountNo);
             BankName = string.IsNullOrWhiteSpace(bankName) ? null : bankName.Trim();
             BankAccountNo = string.IsNullOrWhiteSpace(bankAccountNo) ? null : bankAccountNo.Trim();
         }

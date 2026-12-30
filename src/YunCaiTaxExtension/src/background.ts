@@ -1,3 +1,4 @@
+import { BANK_STATEMENTS_MESSAGE, handleBankStatements, type BankStatementReply } from './bankStatementBridge'
 /**
  * background service worker：插件的总调度。
  *
@@ -143,10 +144,14 @@ chrome.runtime.onMessageExternal.addListener(
   (
     message: unknown,
     sender: chrome.runtime.MessageSender,
-    sendResponse: (reply: ProbeReply | StartReply | DeclarationTodoReply | EnterpriseQueryReply | CertificateIssueReply | CorrectionListReply | InvoiceFetchReply) => void,
+    sendResponse: (reply: ProbeReply | StartReply | DeclarationTodoReply | EnterpriseQueryReply | CertificateIssueReply | CorrectionListReply | InvoiceFetchReply | BankStatementReply) => void,
   ) => {
     if (!message || typeof message !== 'object') return false
     const request = message as { type?: string }
+    if (request.type === BANK_STATEMENTS_MESSAGE) {
+      void handleBankStatements(message, sender).then(sendResponse)
+      return true
+    }
     if (request.type === 'YUNCAI_INVOICE_FETCH_V1' || request.type === 'YUNCAI_INVOICE_FLOW') {
       sendResponse({ ok: false, error: LEGACY_INVOICE_HINT })
       return false

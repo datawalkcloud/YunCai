@@ -122,6 +122,12 @@ export interface JournalDetailDto {
      * @type {string}
      * @memberof JournalDetailDto
      */
+    bankCode?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof JournalDetailDto
+     */
     bankAccountNo?: string | null;
     /**
      * 
@@ -163,6 +169,7 @@ export function JournalDetailDtoFromJSONTyped(json: any, ignoreDiscriminator: bo
         'closingBalance': json['closingBalance'] == null ? undefined : json['closingBalance'],
         'isEnabled': json['isEnabled'] == null ? undefined : json['isEnabled'],
         'bankName': json['bankName'] == null ? undefined : json['bankName'],
+        'bankCode': json['bankCode'] == null ? undefined : json['bankCode'],
         'bankAccountNo': json['bankAccountNo'] == null ? undefined : json['bankAccountNo'],
         'entries': json['entries'] == null ? undefined : ((json['entries'] as Array<any>).map(JournalEntryDtoFromJSON)),
     };
@@ -194,6 +201,7 @@ export function JournalDetailDtoToJSONTyped(value?: JournalDetailDto | null, ign
         'closingBalance': value['closingBalance'],
         'isEnabled': value['isEnabled'],
         'bankName': value['bankName'],
+        'bankCode': value['bankCode'],
         'bankAccountNo': value['bankAccountNo'],
         'entries': value['entries'] == null ? undefined : ((value['entries'] as Array<any>).map(JournalEntryDtoToJSON)),
     };

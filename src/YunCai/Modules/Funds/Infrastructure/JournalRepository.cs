@@ -122,6 +122,9 @@ namespace YunCai.Modules.Funds.Infrastructure
             }
         }
 
+        public Task<T> ExecuteBankImportAsync<T>(Func<Task<T>> import, CancellationToken cancellationToken = default)
+            => ExecuteVoucherGenerationAsync(import, cancellationToken);
+
         private static bool IsWriteConflict(Exception exception)
         {
             // Npgsql 的执行策略可能会在数据库异常外再包装一层。

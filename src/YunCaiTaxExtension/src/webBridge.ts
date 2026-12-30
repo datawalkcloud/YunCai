@@ -49,6 +49,7 @@ function announce(): void {
         certificateDocuments: true,
         financialReports: true,
         invoicePageFetch: true,
+        bankStatements: true,
         sharedTaxPortal: true,
       },
     },

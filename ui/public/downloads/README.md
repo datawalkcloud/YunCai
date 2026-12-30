@@ -6,7 +6,7 @@
 
 | 文件 | 用途 | 来源 |
 | --- | --- | --- |
-| `yuncai-tax-extension-1.1.0.zip` | 云财报税助手（浏览器扩展）离线安装包，压缩包名带版本号；前端页面按 `/downloads/yuncai-tax-extension-1.1.0.zip` 引用 | Edge 生产包，由 `src/YunCaiTaxExtension` 本地打包后提交入仓库 |
+| `yuncai-tax-extension-1.1.4.zip` | 云财报税助手（浏览器扩展）离线安装包，压缩包名带版本号；前端页面按 `/downloads/yuncai-tax-extension-1.1.4.zip` 引用 | Edge 生产包，由独立 `YunCaiTaxExtension` 插件仓库本地打包后提交入仓库 |
 
 ## 为什么是「本地打包后上传仓库」
 

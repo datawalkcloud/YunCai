@@ -36,6 +36,9 @@ namespace YunCai.Modules.Funds.Domain
         /// <summary>在可串行化事务内读写流水、凭证和科目，防止同一流水并发出票。</summary>
         Task<T> ExecuteVoucherGenerationAsync<T>(Func<Task<T>> generate, CancellationToken cancellationToken = default);
 
+        /// <summary>可串行化导入，防止并发重复登记或覆盖余额。</summary>
+        Task<T> ExecuteBankImportAsync<T>(Func<Task<T>> import, CancellationToken cancellationToken = default);
+
         /// <summary>提交工作单元。</summary>
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     }
