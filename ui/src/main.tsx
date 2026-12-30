@@ -65,9 +65,10 @@ function ThemedRoot() {
           headerSplitColor: 'transparent',
           borderColor: surface.borderSecondary,
           rowHoverBg: 'var(--brand-soft)',
-          cellPaddingBlock: 12,
+          // 紧凑密度下再压一档行高：组件 token 会覆盖 compactAlgorithm 的默认缩减，须按 density 显式给值。
+          cellPaddingBlock: density === 'compact' ? 9 : 12,
           cellPaddingInline: 14,
-          cellPaddingBlockSM: 10,
+          cellPaddingBlockSM: density === 'compact' ? 8 : 10,
           cellPaddingInlineSM: 14,
         },
         // 按钮去掉 antd 默认的投影：控制台里按钮靠描边与色块区分，不靠浮起。

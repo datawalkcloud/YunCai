@@ -35,7 +35,6 @@ import {
 import type { TableColumnsType } from "antd"
 import { FilterTriggerButton } from "@/components/page/filter-trigger-button"
 import { ImportDialog } from "@/components/import-dialog"
-import { StatusPill } from "@/components/page/status-pill"
 import {
     ChevronDownIcon,
     DownloadIcon,
@@ -1748,14 +1747,14 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
         {
             key: "ops",
             title: "操作",
-            width: 150,
+            width: 176,
             fixed: "right",
             onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }),
-            onCell: (row) => ({ style: rowBackground(row) }),
+            onCell: (row) => ({ style: { ...rowBackground(row), whiteSpace: "nowrap" } }),
             render: (_, row) => {
                 if (isFormRow(row)) {
                     return (
-                        <Space size={8} wrap>
+                        <Space size={8}>
                             <Typography.Link disabled={saving} onClick={() => void saveForm()}>
                                 保存
                             </Typography.Link>
@@ -1767,16 +1766,13 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                 }
                 if (row.kind !== "entry" || !row.entry) return null
                 return (
-                    <Space size={8} wrap>
+                    <Space size={8}>
                         <Typography.Link onClick={() => startEdit(row.entry as JournalEntryDto)}>编辑</Typography.Link>
                         <Typography.Link type="danger" onClick={() => removeEntry(row.entry as JournalEntryDto)}>
                             删除
                         </Typography.Link>
                         <Typography.Link onClick={() => void printReceipt(row.entry as JournalEntryDto)}>打印</Typography.Link>
-                        <span className="inline-flex items-center gap-1">
-                            <Typography.Link onClick={() => message.info("附件管理尚未接入：日记账暂不支持登记附件。")}>附件</Typography.Link>
-                            <StatusPill tone="amber">建设中</StatusPill>
-                        </span>
+                        <Typography.Link onClick={() => message.info("附件管理尚未接入：日记账暂不支持登记附件。")}>附件</Typography.Link>
                     </Space>
                 )
             },
@@ -2300,36 +2296,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                     </div>
                 ) : (
                     <Spin spinning={loading || detailLoading}>
-                        {/* 期初/收入/支出/期末固定在表格上方：分页后不用滚到表尾才能看到汇总。 */}
-                        <div className="mb-3 flex flex-wrap items-center gap-x-8 gap-y-2 rounded-lg bg-(--table-zebra-bg) px-4 py-2.5 text-[13px]">
-                            <span className="text-(--muted-foreground)">
-                                期初余额{" "}
-                                <span className="ml-1 font-medium tabular-nums text-(--foreground)">
-                                    {fmtAmount(openingBalance, true)}
-                                </span>
-                            </span>
-                            <span className="text-(--muted-foreground)">
-                                收入合计{" "}
-                                <span className="ml-1 font-medium tabular-nums text-(--success)">
-                                    {totals.income > 0 ? "+" : ""}
-                                    {fmtAmount(totals.income, true)}
-                                </span>
-                            </span>
-                            <span className="text-(--muted-foreground)">
-                                支出合计{" "}
-                                <span className="ml-1 font-medium tabular-nums text-(--danger)">
-                                    {totals.expense > 0 ? "-" : ""}
-                                    {fmtAmount(totals.expense, true)}
-                                </span>
-                            </span>
-                            <span className="text-(--muted-foreground)">
-                                期末余额{" "}
-                                <span className="ml-1 text-[14px] font-semibold tabular-nums text-(--foreground)">
-                                    {fmtAmount(totals.closing, true)}
-                                </span>
-                            </span>
-                            <span className="ml-auto text-[12px] text-(--muted-foreground)">共 {filtered.length} 笔流水</span>
-                        </div>
+                        {/* 汇总不再单独占一条横幅：期初/合计/期末都在表内「上笔余额」「合计」行里，省一行高度。 */}
                         <Table<LedgerRow>
                             rowKey="key"
                             tableLayout="fixed"
@@ -2664,7 +2631,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             {/* 行内「关联凭证」下钻：直接打开可编辑凭证抽屉，与凭证管理页共用同一套纸样组件 */}
             <Drawer
                 open={Boolean(detailVoucherId)}
-                size={1152}
+                size={1280}
                 title={`编辑凭证 ${detailVoucherNo}`}
                 onClose={() => {
                     setDetailVoucherId(null)

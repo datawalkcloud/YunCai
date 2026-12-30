@@ -618,7 +618,10 @@ function buildVoucherColumns(x: VoucherColumnActions): TableColumnsType<VoucherR
                 return (
                     <div className="flex flex-col items-start gap-1">
                         <span className="font-medium">{row.voucher.voucherNo}</span>
-                        <StatusPill record={row.voucher} />
+                        {/* 正常凭证不展示状态胶囊（保存即入账且借贷必平，恒为正常）；暂存/不平衡仍标出。 */}
+                        {(row.voucher.status !== 3 || row.voucher.isBalanced === false) && (
+                            <StatusPill record={row.voucher} />
+                        )}
                         {reversal && (
                             <ActionLink
                                 label={`红字 ${reversal.voucherNo}`}
@@ -657,12 +660,12 @@ function buildVoucherColumns(x: VoucherColumnActions): TableColumnsType<VoucherR
                         </span>
                     )
                 }
-                const diff = Math.abs((row.voucher.totalDebit ?? 0) - (row.voucher.totalCredit ?? 0))
-                return row.voucher.isBalanced === false ? (
-                    <Typography.Text type="danger">差额 {fmtAmount(diff)}</Typography.Text>
-                ) : (
-                    <Typography.Text type="success">借贷平衡</Typography.Text>
-                )
+                // 借贷平衡是保存的硬性条件，正常凭证不再展示「借贷平衡」；仅异常时提示差额。
+                if (row.voucher.isBalanced === false) {
+                    const diff = Math.abs((row.voucher.totalDebit ?? 0) - (row.voucher.totalCredit ?? 0))
+                    return <Typography.Text type="danger">差额 {fmtAmount(diff)}</Typography.Text>
+                }
+                return null
             },
         },
         {
@@ -1847,6 +1850,7 @@ export default function VoucherManagePage() {
                     columns={voucherColumns}
                     dataSource={voucherRows}
                     rowKey="key"
+                    size="small"
                     pagination={false}
                     loading={loading}
                     sticky
@@ -1904,7 +1908,7 @@ export default function VoucherManagePage() {
             {/* 新增 / 编辑凭证抽屉：与新增凭证页共用同一套纸样凭证组件 */}
             <Drawer
                 open={open}
-                size={1152}
+                size={1280}
                 title={
                     editingId
                         ? `编辑凭证 ${vouchers.find((v) => v.id === editingId)?.voucherNo ?? ""}`
