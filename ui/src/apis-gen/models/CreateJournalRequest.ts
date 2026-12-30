@@ -66,6 +66,12 @@ export interface CreateJournalRequest {
      * @type {string}
      * @memberof CreateJournalRequest
      */
+    bankCode?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof CreateJournalRequest
+     */
     bankAccountNo?: string | null;
 }
 
@@ -93,6 +99,7 @@ export function CreateJournalRequestFromJSONTyped(json: any, ignoreDiscriminator
         'accountId': json['accountId'] == null ? undefined : json['accountId'],
         'openingBalance': json['openingBalance'] == null ? undefined : json['openingBalance'],
         'bankName': json['bankName'] == null ? undefined : json['bankName'],
+        'bankCode': json['bankCode'] == null ? undefined : json['bankCode'],
         'bankAccountNo': json['bankAccountNo'] == null ? undefined : json['bankAccountNo'],
     };
 }
@@ -115,6 +122,7 @@ export function CreateJournalRequestToJSONTyped(value?: CreateJournalRequest | n
         'accountId': value['accountId'],
         'openingBalance': value['openingBalance'],
         'bankName': value['bankName'],
+        'bankCode': value['bankCode'],
         'bankAccountNo': value['bankAccountNo'],
     };
 }

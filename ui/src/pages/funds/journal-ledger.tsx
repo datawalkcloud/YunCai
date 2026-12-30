@@ -76,6 +76,8 @@ import { fmtAmount, toISODate } from "@/lib/format"
 import { accountLabel, buildAccountPaths } from "@/lib/account-path"
 import { printPdf } from "@/lib/print-pdf"
 import { cn } from "@/lib/utils"
+import { BankSelectField, HANGZHOU_BANK_CODE } from "@/components/funds-bank-select"
+import { BankConnectionButton } from "./bank-connection-button"
 import { CounterpartyPicker } from "@/components/assist/counterparty-picker"
 
 /** 每页条数候选，与账页页脚的分页器一致。 */
@@ -94,7 +96,7 @@ const MERGE_OPTIONS = [
 const SETTLEMENT_METHODS = ["现金", "银行转账", "支票", "银行汇票", "商业汇票", "电汇", "其他"]
 
 /** 流水来源候选；历史数据没有来源时按「手工登记」展示与筛选。 */
-const SOURCE_OPTIONS = ["手工登记", "Excel导入", "内部转账", "凭证生成"]
+const SOURCE_OPTIONS = ["手工登记", "Excel导入", "内部转账", "凭证生成", "银企互联"]
 
 /**
  * 默认收起的可选列：在表头齿轮里勾选后才会显示，并同步出现在行内登记行里。
@@ -384,6 +386,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
         accountId: string
         openingBalance: string
         bankName: string
+        bankCode: string
         bankAccountNo: string
     }>()
     /** 币别档案（新增账户弹窗的「币别」下拉）。 */
@@ -1300,6 +1303,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             accountId: "",
             openingBalance: "",
             bankName: "",
+            bankCode: HANGZHOU_BANK_CODE,
             bankAccountNo: "",
         })
         setCreateOpen(true)
@@ -1320,12 +1324,13 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                     currency: String(v.currency ?? "").trim() || null,
                     accountId: v.accountId || null,
                     openingBalance: Number(v.openingBalance) || 0,
+                    bankCode: isCash ? null : v.bankCode,
                     bankName: isCash ? null : String(v.bankName ?? "").trim() || null,
                     bankAccountNo: isCash ? null : String(v.bankAccountNo ?? "").trim() || null,
                 },
             })
             setCreateOpen(false)
-            createForm.setFieldsValue({ code: "", name: "", currency: "人民币", accountId: "", openingBalance: "", bankName: "", bankAccountNo: "" })
+            createForm.setFieldsValue({ code: "", name: "", currency: "人民币", accountId: "", openingBalance: "", bankName: "", bankCode: HANGZHOU_BANK_CODE, bankAccountNo: "" })
             await loadJournals()
             if (created.id) setJournalId(created.id)
             message.success("日记账已创建。")
@@ -2090,6 +2095,12 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
             <Checkbox checked={period === null} onChange={(e) => setPeriod(e.target.checked ? null : dataRange)}>
                 显示全部
             </Checkbox>
+            {!isCash && <BankConnectionButton key={`${accountSetId}:${journalId}`} accountSetId={accountSetId}
+                journal={journals.find(j => j.id === journalId)} onImported={id => {
+                    setPeriod(null)
+                    void loadDetail(id)
+                    void loadJournals()
+                }} />}
         </Space>
     )
 
@@ -2392,7 +2403,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                     labelCol={{ style: { width: 84 } }}
                     wrapperCol={{ flex: 1 }}
                     className="py-1 text-[13px]"
-                    initialValues={{ code: "", name: "", currency: "人民币", accountId: "", openingBalance: "", bankName: "", bankAccountNo: "" }}
+                    initialValues={{ code: "", name: "", currency: "人民币", accountId: "", openingBalance: "", bankName: "", bankCode: HANGZHOU_BANK_CODE, bankAccountNo: "" }}
                 >
                     <Form.Item
                         label="编码"
@@ -2428,6 +2439,7 @@ export function JournalLedgerPage({ journalType, seqPrefix }: { journalType: 1 |
                     </Form.Item>
                     {!isCash && (
                         <>
+                            <BankSelectField />
                             <Form.Item label="开户行" name="bankName">
                                 <Input />
                             </Form.Item>

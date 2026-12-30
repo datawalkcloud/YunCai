@@ -46,6 +46,7 @@ export interface ExtensionPresence {
     certificateDocuments?: boolean;
     financialReports?: boolean;
     invoicePageFetch?: boolean;
+    bankStatements?: boolean;
 }
 
 /** 取数通道：extension = 浏览器插件，playwright = 服务器上的无头浏览器。 */
@@ -109,7 +110,8 @@ export type ExtensionCapability =
     | "certificateIssue"
     | "certificateDocuments"
     | "financialReports"
-    | "invoicePageFetch";
+    | "invoicePageFetch"
+    | "bankStatements";
 
 export async function probeExtension(
     timeoutMs = PROBE_TIMEOUT_MS,
@@ -144,6 +146,7 @@ export async function probeExtension(
                 certificateDocuments: payload.certificateDocuments === true,
                 financialReports: payload.financialReports === true,
                 invoicePageFetch: payload.invoicePageFetch === true,
+                bankStatements: payload.bankStatements === true,
             };
             if (requiredCapability && !presence[requiredCapability]) {
                 fallback = presence;

@@ -112,7 +112,7 @@ export const TAX_EXTENSION_CHANNELS: TaxExtensionChannel[] = [
  * 离线安装包对应的报税助手版本，与插件打包产物同名（`yuncai-tax-extension-<版本>.zip`）。
  * 发新版插件时改这一处，再把这个版本的 zip 放进 ui/public/downloads。
  */
-export const OFFLINE_PACKAGE_VERSION = "1.1.0";
+export const OFFLINE_PACKAGE_VERSION = "1.1.4";
 
 /**
  * 离线安装包（ZIP）下载地址：由 SPA 静态资源托管，构建时从 ui/public/downloads 原样拷贝。

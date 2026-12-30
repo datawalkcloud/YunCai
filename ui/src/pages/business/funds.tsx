@@ -10,6 +10,7 @@ import type { FormInstance } from "antd";
 import { useAuth } from "@/auth/AuthContext";
 import { useCurrentAccountSetId } from "@/accountSets/AccountSetsContext";
 import { apiConfig, apiErrorMessage } from "@/lib/api-client";
+import { BankSelectField, HANGZHOU_BANK_CODE } from "@/components/funds-bank-select";
 import { ImportDialog } from "@/components/import-dialog";
 import { JournalLedgerPage } from "@/pages/funds/journal-ledger";
 import { BillLedgerPage } from "@/pages/funds/bill-ledger";
@@ -144,6 +145,7 @@ function AccountFormFields({
             </Form.Item>
             {!hideBank && (
                 <>
+                    <BankSelectField />
                     <Form.Item label="开户行" name="bankName">
                         <Input />
                     </Form.Item>
@@ -274,6 +276,7 @@ export function AccountSettings() {
             accountId: j.accountId ?? "",
             openingBalance: j.openingBalance ?? 0,
             bankName: j.bankName ?? "",
+            bankCode: j.bankCode ?? "",
             bankAccountNo: j.bankAccountNo ?? "",
         });
     };
@@ -293,6 +296,7 @@ export function AccountSettings() {
                     currency: String(v.currency ?? "").trim() || null,
                     accountId: v.accountId ? v.accountId : null,
                     openingBalance: Number(v.openingBalance) || 0,
+                    bankCode: editTarget.type === 2 ? String(v.bankCode ?? "") : null,
                     bankName: editTarget.type === 2 ? String(v.bankName ?? "").trim() || null : null,
                     bankAccountNo: editTarget.type === 2 ? String(v.bankAccountNo ?? "").trim() || null : null,
                 },
@@ -320,6 +324,7 @@ export function AccountSettings() {
                     currency: String(v.currency ?? "").trim() || null,
                     accountId: v.accountId ? v.accountId : null,
                     openingBalance: Number(v.openingBalance) || 0,
+                    bankCode: tab === 1 ? String(v.bankCode ?? "") : null,
                     bankName: tab === 1 ? String(v.bankName ?? "").trim() || null : null,
                     bankAccountNo: tab === 1 ? String(v.bankAccountNo ?? "").trim() || null : null,
                 },
@@ -431,7 +436,7 @@ export function AccountSettings() {
                     <>
                         {tab === 1 && <WipBtn title="预约开户建设中，后端未提供端点">预约开户</WipBtn>}
                         <Btn onClick={() => setImportOpen(true)} disabled={importing}>{importing ? "导入中…" : "导入"}</Btn>
-                        <Btn variant="primary" onClick={() => { addForm.setFieldsValue({ code: "", name: "", currency: "人民币", accountId: "", openingBalance: 0, bankName: "", bankAccountNo: "" }); setShowAdd(true); }}>新增</Btn>
+                        <Btn variant="primary" onClick={() => { addForm.setFieldsValue({ code: "", name: "", currency: "人民币", accountId: "", openingBalance: 0, bankName: "", bankAccountNo: "", bankCode: HANGZHOU_BANK_CODE }); setShowAdd(true); }}>新增</Btn>
                         <RefreshIcon onClick={() => void reload()} />
                     </>
                 }

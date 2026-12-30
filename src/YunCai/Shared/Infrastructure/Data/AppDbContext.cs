@@ -747,6 +747,7 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.IsEnabled).HasColumnName("is_enabled").IsRequired().HasDefaultValue(true);
                 entity.Property(e => e.BankName).HasColumnName("bank_name").HasMaxLength(50);
                 entity.Property(e => e.BankAccountNo).HasColumnName("bank_account_no").HasMaxLength(50);
+                entity.Property(e => e.BankCode).HasColumnName("bank_code").HasMaxLength(16);
 
                 entity.HasIndex(e => new { e.AccountSetId, e.AccountId });
 
@@ -793,6 +794,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
 
                 entity.HasIndex(e => e.JournalId);
                 entity.HasIndex(e => e.VoucherId);
+                entity.Property(e => e.BankImportKey).HasColumnName("bank_import_key").HasMaxLength(64);
+                entity.HasIndex(e => new { e.JournalId, e.BankImportKey }).IsUnique();
                 entity.HasIndex(e => e.TransactionNo);
             });
 

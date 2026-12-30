@@ -168,6 +168,7 @@ namespace YunCai.Modules.Funds.Application
             {
                 journal = Journal.Create(accountSetId, type, request.Name, account.Id, request.OpeningBalance, code, currency);
                 journal.SetBankInfo(request.BankName, request.BankAccountNo);
+                journal.SetBankCode(request.BankCode);
             }
             catch (ArgumentException ex)
             {
@@ -260,6 +261,7 @@ namespace YunCai.Modules.Funds.Application
 
             try
             {
+                journal.ValidateBankConfiguration(request.BankCode ?? journal.BankCode, request.BankName ?? journal.BankName, request.BankAccountNo ?? journal.BankAccountNo);
                 journal.Rename(request.Name);
 
                 // 改绑会计科目：仅无流水时允许；新科目须为本账套货币资金末级科目且未被其它账户占用。
@@ -313,6 +315,7 @@ namespace YunCai.Modules.Funds.Application
                 }
 
                 // null = 保持原值；空串 = 清除（SetBankInfo 会把空白规整为 null）。
+                if (request.BankCode is not null) journal.SetBankCode(request.BankCode);
                 if (request.BankName is not null || request.BankAccountNo is not null)
                 {
                     journal.SetBankInfo(

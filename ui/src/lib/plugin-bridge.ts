@@ -9,7 +9,8 @@
  * 现阶段本桥只跑通 probe（读 DOM / 明文报文）；其余 kind 的插件动作尚未实现，
  * 迁移一类就在下方补一条 createPluginTask 的 kind 分支，并从「兜底」里摘掉该类。
  */
-import { requireSharedTaxPortal, type ExtensionPresence } from "./tax-extension";
+import { probeExtension, requireSharedTaxPortal, type ExtensionPresence } from "./tax-extension";
+import type { BankConnectionInfo, BankStatementRow } from "@/apis-gen";
 import type { TaxInvoiceExtensionRowDto } from "@/apis-gen";
 import type { TaxInvoiceSyncResult } from "./tax-portal";
 
@@ -882,5 +883,42 @@ export function waitInvoiceFlowDone(flowId: string, timeoutMs = 30 * 60_000): Pr
             reject(new Error("等待插件一键取票流程结果超时，请查看插件浮层或稍后刷新页面。"));
         }, timeoutMs);
         window.addEventListener("message", onMessage);
+    });
+}
+
+/** 银企互联：只在显式触发后，从已登录的网银读取流水，绝不向后端直接写入。 */
+export async function readBankStatementsViaPlugin(info: BankConnectionInfo): Promise<BankStatementRow[]> {
+    const plugin = await probeExtension(undefined, "bankStatements");
+    if (!plugin.extensionId || !plugin.bankStatements) throw new Error("请安装或更新云财报税助手后重试。");
+    const runtime = (globalThis as WebExtGlobal).chrome?.runtime;
+    if (!runtime?.sendMessage) throw new Error("当前浏览器无法连接插件，请重新安装或启用报税助手。");
+    const send = runtime.sendMessage.bind(runtime);
+    const date = (d: Date) => d.toISOString().slice(0, 10);
+    return new Promise((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error("银行流水查询超时，请检查网银登录状态后重试。")), 250_000);
+        try {
+            send(plugin.extensionId!, { type: "YUNCAI_BANK_STATEMENTS_V1", bankCode: info.bankCode,
+                accountNo: info.accountNo, from: date(info.from), to: date(info.to) }, (value) => {
+                window.clearTimeout(timeout);
+                if (runtime.lastError || !value || typeof value !== "object") {
+                    reject(new Error("插件连接中断，请确认已登录杭州银行并重试。")); return;
+                }
+                const response = value as { ok?: boolean; error?: string; rows?: unknown[] };
+                if (response.ok !== true || !Array.isArray(response.rows)) {
+                    reject(new Error(response.error || "无法读取银行流水。")); return;
+                }
+                try {
+                    const rows = response.rows.map(raw => {
+                        const row = raw as Omit<BankStatementRow, "date"> & { date: string };
+                        if (!row || typeof row.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.date))
+                            throw new Error("插件返回的银行流水日期不正确。");
+                        return { ...row, date: new Date(row.date) };
+                    });
+                    resolve(rows);
+                } catch { reject(new Error("插件返回的银行流水格式不正确，请重试。")); }
+            });
+        } catch {
+            window.clearTimeout(timeout); reject(new Error("无法连接浏览器插件，请重新安装或启用报税助手。"));
+        }
     });
 }

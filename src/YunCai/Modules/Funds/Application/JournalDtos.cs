@@ -44,6 +44,8 @@ namespace YunCai.Modules.Funds.Application
         /// <summary>开户银行（仅银行存款账户）。</summary>
         public string? BankName { get; init; }
 
+        public string? BankCode { get; init; }
+
         /// <summary>银行账号（仅银行存款账户）。</summary>
         public string? BankAccountNo { get; init; }
 
@@ -65,6 +67,7 @@ namespace YunCai.Modules.Funds.Application
             EntryCount = journal.Entries.Count,
             IsEnabled = journal.IsEnabled,
             BankName = journal.BankName,
+            BankCode = journal.BankCode,
             BankAccountNo = journal.BankAccountNo,
         };
 
@@ -195,6 +198,8 @@ namespace YunCai.Modules.Funds.Application
         /// <summary>开户银行（仅银行存款账户）。</summary>
         public string? BankName { get; init; }
 
+        public string? BankCode { get; init; }
+
         /// <summary>银行账号（仅银行存款账户）。</summary>
         public string? BankAccountNo { get; init; }
 
@@ -217,6 +222,7 @@ namespace YunCai.Modules.Funds.Application
             ClosingBalance = journal.ClosingBalance,
             IsEnabled = journal.IsEnabled,
             BankName = journal.BankName,
+            BankCode = journal.BankCode,
             BankAccountNo = journal.BankAccountNo,
             Entries = journal.Entries
                 .OrderBy(e => e.Sequence)
@@ -252,6 +258,8 @@ namespace YunCai.Modules.Funds.Application
         /// <summary>开户银行（仅银行存款账户，选填）。</summary>
         public string? BankName { get; init; }
 
+        public string? BankCode { get; init; }
+
         /// <summary>银行账号（仅银行存款账户，选填）。</summary>
         public string? BankAccountNo { get; init; }
     }
@@ -277,6 +285,8 @@ namespace YunCai.Modules.Funds.Application
 
         /// <summary>开户银行；null = 保持不变，空串 = 清除。</summary>
         public string? BankName { get; init; }
+
+        public string? BankCode { get; init; }
 
         /// <summary>银行账号；null = 保持不变，空串 = 清除。</summary>
         public string? BankAccountNo { get; init; }

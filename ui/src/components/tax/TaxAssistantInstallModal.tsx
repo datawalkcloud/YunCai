@@ -71,7 +71,7 @@ export function TaxAssistantInstallModal({ open, onClose, assistant }: Props) {
                 </div>
             }
         >
-            <p className="mt-0 mb-3 text-[13px] text-(--pk-text-2)">让{EXTENSION_NAME}与当前浏览器中的电子税务局安全连接。</p>
+            <p className="mt-0 mb-3 text-[13px] text-(--pk-text-2)">让{EXTENSION_NAME}与当前浏览器中已登录的业务网站安全连接。</p>
 
             <Steps size="small" current={recommended ? 0 : 0} items={STEP_ITEMS} className="mb-4" />
 

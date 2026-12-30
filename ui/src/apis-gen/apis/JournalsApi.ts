@@ -15,6 +15,11 @@
 
 import * as runtime from '../runtime';
 import type {
+  BankConnectionInfo,
+  BankImportRequest,
+  BankImportResult,
+  BankOption,
+  BankPreviewRow,
   BulkJournalEntryRequest,
   CreateJournalRequest,
   GenerateVoucherRequest,
@@ -32,6 +37,16 @@ import type {
   UpdateJournalRequest,
 } from '../models/index';
 import {
+    BankConnectionInfoFromJSON,
+    BankConnectionInfoToJSON,
+    BankImportRequestFromJSON,
+    BankImportRequestToJSON,
+    BankImportResultFromJSON,
+    BankImportResultToJSON,
+    BankOptionFromJSON,
+    BankOptionToJSON,
+    BankPreviewRowFromJSON,
+    BankPreviewRowToJSON,
     BulkJournalEntryRequestFromJSON,
     BulkJournalEntryRequestToJSON,
     CreateJournalRequestFromJSON,
@@ -73,12 +88,33 @@ export interface AccountsetsAccountSetIdJournalsAccountsImportTemplateGetRequest
     accountSetId: string;
 }
 
+export interface AccountsetsAccountSetIdJournalsBanksGetRequest {
+    accountSetId: string;
+}
+
 export interface AccountsetsAccountSetIdJournalsExportAllGetRequest {
     accountSetId: string;
 }
 
 export interface AccountsetsAccountSetIdJournalsGetRequest {
     accountSetId: string;
+}
+
+export interface AccountsetsAccountSetIdJournalsIdBankConnectionGetRequest {
+    accountSetId: string;
+    id: string;
+}
+
+export interface AccountsetsAccountSetIdJournalsIdBankConnectionImportPostRequest {
+    accountSetId: string;
+    id: string;
+    bankImportRequest: BankImportRequest;
+}
+
+export interface AccountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRequest {
+    accountSetId: string;
+    id: string;
+    bankImportRequest: BankImportRequest;
 }
 
 export interface AccountsetsAccountSetIdJournalsIdDeleteRequest {
@@ -260,6 +296,27 @@ export interface JournalsApiInterface {
     accountsetsAccountSetIdJournalsAccountsImportTemplateGet(requestParameters: AccountsetsAccountSetIdJournalsAccountsImportTemplateGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void>;
 
     /**
+     * Creates request options for accountsetsAccountSetIdJournalsBanksGet without sending the request
+     * @param {string} accountSetId 
+     * @throws {RequiredError}
+     * @memberof JournalsApiInterface
+     */
+    accountsetsAccountSetIdJournalsBanksGetRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsBanksGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof JournalsApiInterface
+     */
+    accountsetsAccountSetIdJournalsBanksGetRaw(requestParameters: AccountsetsAccountSetIdJournalsBanksGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<BankOption>>>;
+
+    /**
+     */
+    accountsetsAccountSetIdJournalsBanksGet(requestParameters: AccountsetsAccountSetIdJournalsBanksGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<BankOption>>;
+
+    /**
      * Creates request options for accountsetsAccountSetIdJournalsExportAllGet without sending the request
      * @param {string} accountSetId 
      * @throws {RequiredError}
@@ -300,6 +357,79 @@ export interface JournalsApiInterface {
     /**
      */
     accountsetsAccountSetIdJournalsGet(requestParameters: AccountsetsAccountSetIdJournalsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<JournalListItemDto>>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdJournalsIdBankConnectionGet without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @throws {RequiredError}
+     * @memberof JournalsApiInterface
+     */
+    accountsetsAccountSetIdJournalsIdBankConnectionGetRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionGetRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof JournalsApiInterface
+     */
+    accountsetsAccountSetIdJournalsIdBankConnectionGetRaw(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<BankConnectionInfo>>;
+
+    /**
+     */
+    accountsetsAccountSetIdJournalsIdBankConnectionGet(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<BankConnectionInfo>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdJournalsIdBankConnectionImportPost without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {BankImportRequest} bankImportRequest 
+     * @throws {RequiredError}
+     * @memberof JournalsApiInterface
+     */
+    accountsetsAccountSetIdJournalsIdBankConnectionImportPostRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionImportPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {BankImportRequest} bankImportRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof JournalsApiInterface
+     */
+    accountsetsAccountSetIdJournalsIdBankConnectionImportPostRaw(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionImportPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<BankImportResult>>;
+
+    /**
+     */
+    accountsetsAccountSetIdJournalsIdBankConnectionImportPost(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionImportPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<BankImportResult>;
+
+    /**
+     * Creates request options for accountsetsAccountSetIdJournalsIdBankConnectionPreviewPost without sending the request
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {BankImportRequest} bankImportRequest 
+     * @throws {RequiredError}
+     * @memberof JournalsApiInterface
+     */
+    accountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRequest): Promise<runtime.RequestOpts>;
+
+    /**
+     * 
+     * @param {string} accountSetId 
+     * @param {string} id 
+     * @param {BankImportRequest} bankImportRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof JournalsApiInterface
+     */
+    accountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRaw(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<BankPreviewRow>>>;
+
+    /**
+     */
+    accountsetsAccountSetIdJournalsIdBankConnectionPreviewPost(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<BankPreviewRow>>;
 
     /**
      * Creates request options for accountsetsAccountSetIdJournalsIdDelete without sending the request
@@ -890,6 +1020,49 @@ export class JournalsApi extends runtime.BaseAPI implements JournalsApiInterface
     }
 
     /**
+     * Creates request options for accountsetsAccountSetIdJournalsBanksGet without sending the request
+     */
+    async accountsetsAccountSetIdJournalsBanksGetRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsBanksGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdJournalsBanksGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/Journals/banks`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdJournalsBanksGetRaw(requestParameters: AccountsetsAccountSetIdJournalsBanksGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<BankOption>>> {
+        const requestOptions = await this.accountsetsAccountSetIdJournalsBanksGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(BankOptionFromJSON));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdJournalsBanksGet(requestParameters: AccountsetsAccountSetIdJournalsBanksGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<BankOption>> {
+        const response = await this.accountsetsAccountSetIdJournalsBanksGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
      * Creates request options for accountsetsAccountSetIdJournalsExportAllGet without sending the request
      */
     async accountsetsAccountSetIdJournalsExportAllGetRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsExportAllGetRequest): Promise<runtime.RequestOpts> {
@@ -971,6 +1144,179 @@ export class JournalsApi extends runtime.BaseAPI implements JournalsApiInterface
      */
     async accountsetsAccountSetIdJournalsGet(requestParameters: AccountsetsAccountSetIdJournalsGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<JournalListItemDto>> {
         const response = await this.accountsetsAccountSetIdJournalsGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdJournalsIdBankConnectionGet without sending the request
+     */
+    async accountsetsAccountSetIdJournalsIdBankConnectionGetRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionGetRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdJournalsIdBankConnectionGet().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdJournalsIdBankConnectionGet().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/accountsets/{accountSetId}/Journals/{id}/bank-connection`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdJournalsIdBankConnectionGetRaw(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<BankConnectionInfo>> {
+        const requestOptions = await this.accountsetsAccountSetIdJournalsIdBankConnectionGetRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => BankConnectionInfoFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdJournalsIdBankConnectionGet(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionGetRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<BankConnectionInfo> {
+        const response = await this.accountsetsAccountSetIdJournalsIdBankConnectionGetRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdJournalsIdBankConnectionImportPost without sending the request
+     */
+    async accountsetsAccountSetIdJournalsIdBankConnectionImportPostRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionImportPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdJournalsIdBankConnectionImportPost().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdJournalsIdBankConnectionImportPost().'
+            );
+        }
+
+        if (requestParameters['bankImportRequest'] == null) {
+            throw new runtime.RequiredError(
+                'bankImportRequest',
+                'Required parameter "bankImportRequest" was null or undefined when calling accountsetsAccountSetIdJournalsIdBankConnectionImportPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/Journals/{id}/bank-connection/import`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: BankImportRequestToJSON(requestParameters['bankImportRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdJournalsIdBankConnectionImportPostRaw(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionImportPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<BankImportResult>> {
+        const requestOptions = await this.accountsetsAccountSetIdJournalsIdBankConnectionImportPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => BankImportResultFromJSON(jsonValue));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdJournalsIdBankConnectionImportPost(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionImportPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<BankImportResult> {
+        const response = await this.accountsetsAccountSetIdJournalsIdBankConnectionImportPostRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for accountsetsAccountSetIdJournalsIdBankConnectionPreviewPost without sending the request
+     */
+    async accountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRequestOpts(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['accountSetId'] == null) {
+            throw new runtime.RequiredError(
+                'accountSetId',
+                'Required parameter "accountSetId" was null or undefined when calling accountsetsAccountSetIdJournalsIdBankConnectionPreviewPost().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling accountsetsAccountSetIdJournalsIdBankConnectionPreviewPost().'
+            );
+        }
+
+        if (requestParameters['bankImportRequest'] == null) {
+            throw new runtime.RequiredError(
+                'bankImportRequest',
+                'Required parameter "bankImportRequest" was null or undefined when calling accountsetsAccountSetIdJournalsIdBankConnectionPreviewPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/accountsets/{accountSetId}/Journals/{id}/bank-connection/preview`;
+        urlPath = urlPath.replace(`{${"accountSetId"}}`, encodeURIComponent(String(requestParameters['accountSetId'])));
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: BankImportRequestToJSON(requestParameters['bankImportRequest']),
+        };
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRaw(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<BankPreviewRow>>> {
+        const requestOptions = await this.accountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(BankPreviewRowFromJSON));
+    }
+
+    /**
+     */
+    async accountsetsAccountSetIdJournalsIdBankConnectionPreviewPost(requestParameters: AccountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<BankPreviewRow>> {
+        const response = await this.accountsetsAccountSetIdJournalsIdBankConnectionPreviewPostRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

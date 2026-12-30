@@ -1,4 +1,5 @@
 using YunCai.Modules.AccountSets.Domain;
+using YunCai.Modules.Funds.Domain;
 using YunCai.Modules.Funds.Application;
 using YunCai.Modules.Funds.Infrastructure;
 using YunCai.SharedKernel.Infrastructure.Pdf;
@@ -17,6 +18,7 @@ namespace YunCai.Modules.Funds.Api
         private const long MaxUploadBytes = 10 * 1024 * 1024;
 
         private readonly JournalService _journalService;
+        private readonly BankJournalService _bankService;
         private readonly JournalImportService _importService;
         private readonly JournalAccountImportService _accountImportService;
         private readonly EntryCategoryService _entryCategoryService;
@@ -25,6 +27,7 @@ namespace YunCai.Modules.Funds.Api
 
         public JournalsController(
             JournalService journalService,
+            BankJournalService bankService,
             JournalImportService importService,
             JournalAccountImportService accountImportService,
             EntryCategoryService entryCategoryService,
@@ -32,11 +35,38 @@ namespace YunCai.Modules.Funds.Api
             ILogger<JournalsController> logger)
         {
             _journalService = journalService;
+            _bankService = bankService;
             _importService = importService;
             _accountImportService = accountImportService;
             _entryCategoryService = entryCategoryService;
             _accountSetRepository = accountSetRepository;
             _logger = logger;
+        }
+
+        [HttpGet("banks")]
+        public ActionResult<IReadOnlyList<BankOption>> Banks() => Ok(BankCatalog.All);
+
+        [HttpGet("{id:guid}/bank-connection")]
+        public async Task<ActionResult<BankConnectionInfo>> BankConnection(Guid accountSetId, Guid id, CancellationToken ct)
+        {
+            try { return Ok(await _bankService.ConnectionAsync(accountSetId, id, ct)); }
+            catch (JournalException ex) { return BadRequest(new { message = ex.Message }); }
+        }
+
+        [HttpPost("{id:guid}/bank-connection/preview")]
+        [RequestSizeLimit(MaxUploadBytes)]
+        public async Task<ActionResult<IReadOnlyList<BankPreviewRow>>> PreviewBank(Guid accountSetId, Guid id, BankImportRequest request, CancellationToken ct)
+        {
+            try { return Ok(await _bankService.PreviewAsync(accountSetId, id, request, ct)); }
+            catch (JournalException ex) { return BadRequest(new { message = ex.Message }); }
+        }
+
+        [HttpPost("{id:guid}/bank-connection/import")]
+        [RequestSizeLimit(MaxUploadBytes)]
+        public async Task<ActionResult<BankImportResult>> ImportBank(Guid accountSetId, Guid id, BankImportRequest request, CancellationToken ct)
+        {
+            try { return Ok(await _bankService.ImportAsync(accountSetId, id, request, ct)); }
+            catch (JournalException ex) { return BadRequest(new { message = ex.Message }); }
         }
 
         /// <summary>获取指定账套的全部日记账（含收支合计与期初/期末余额，按名称排列）。</summary>
@@ -244,7 +274,7 @@ namespace YunCai.Modules.Funds.Api
                 ["资金账户"] = new List<Dictionary<string, object?>>
                 {
                     new() { ["账簿名称"] = "库存现金", ["账户类型"] = "现金", ["账户编码"] = "001", ["币别"] = "人民币", ["期初余额"] = 0 },
-                    new() { ["账簿名称"] = "工行基本户", ["账户类型"] = "银行存款", ["账户编码"] = "002", ["币别"] = "人民币", ["期初余额"] = 0, ["开户银行"] = "工商银行", ["银行账号"] = "" },
+                    new() { ["账簿名称"] = "工行基本户", ["账户类型"] = "银行存款", ["账户编码"] = "002", ["币别"] = "人民币", ["期初余额"] = 0, ["银行机构编码"] = "B0001H111000001", ["开户银行"] = "工商银行", ["银行账号"] = "" },
                 },
             }, excelType: ExcelType.XLSX);
             return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "资金账户导入模板.xlsx");

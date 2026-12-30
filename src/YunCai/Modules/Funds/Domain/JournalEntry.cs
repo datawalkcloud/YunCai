@@ -103,6 +103,11 @@ namespace YunCai.Modules.Funds.Domain
         /// </summary>
         public string? TransactionNo { get; private set; }
 
+        /// <summary>银行流水稳定身份（独立于可修改的展示流水号）。</summary>
+        public string? BankImportKey { get; private set; }
+
+        internal void MarkBankImport(string key) => BankImportKey = key;
+
         /// <summary>备注，可空。</summary>
         public string? Remark { get; private set; }
 

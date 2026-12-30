@@ -120,6 +120,12 @@ export interface JournalListItemDto {
      * @type {string}
      * @memberof JournalListItemDto
      */
+    bankCode?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof JournalListItemDto
+     */
     bankAccountNo?: string | null;
 }
 
@@ -156,6 +162,7 @@ export function JournalListItemDtoFromJSONTyped(json: any, ignoreDiscriminator: 
         'entryCount': json['entryCount'] == null ? undefined : json['entryCount'],
         'isEnabled': json['isEnabled'] == null ? undefined : json['isEnabled'],
         'bankName': json['bankName'] == null ? undefined : json['bankName'],
+        'bankCode': json['bankCode'] == null ? undefined : json['bankCode'],
         'bankAccountNo': json['bankAccountNo'] == null ? undefined : json['bankAccountNo'],
     };
 }
@@ -187,6 +194,7 @@ export function JournalListItemDtoToJSONTyped(value?: JournalListItemDto | null,
         'entryCount': value['entryCount'],
         'isEnabled': value['isEnabled'],
         'bankName': value['bankName'],
+        'bankCode': value['bankCode'],
         'bankAccountNo': value['bankAccountNo'],
     };
 }

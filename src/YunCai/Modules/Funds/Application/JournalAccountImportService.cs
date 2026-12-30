@@ -23,6 +23,8 @@ namespace YunCai.Modules.Funds.Application
 
         public string? BankName { get; init; }
 
+        public string? BankCode { get; init; }
+
         public string? BankAccountNo { get; init; }
     }
 
@@ -104,6 +106,7 @@ namespace YunCai.Modules.Funds.Application
                             Currency = row.Currency,
                             OpeningBalance = row.OpeningBalance,
                             BankName = row.BankName,
+                            BankCode = row.BankCode,
                             BankAccountNo = row.BankAccountNo,
                         }, cancellationToken);
                         imported++;
@@ -117,6 +120,7 @@ namespace YunCai.Modules.Funds.Application
                             Currency = string.IsNullOrWhiteSpace(row.Currency) ? null : row.Currency,
                             OpeningBalance = row.OpeningBalance,
                             BankName = row.BankName ?? string.Empty,
+                            BankCode = row.BankCode,
                             BankAccountNo = row.BankAccountNo ?? string.Empty,
                         }, cancellationToken);
                         updated++;
@@ -208,6 +212,7 @@ namespace YunCai.Modules.Funds.Application
                     Currency = Get(currencyColumns, index, row),
                     OpeningBalance = decimal.TryParse((openingText ?? "0").Replace(",", string.Empty), NumberStyles.Any, CultureInfo.InvariantCulture, out var amount) ? amount : 0m,
                     BankName = Get(bankColumns, index, row),
+                    BankCode = Get(new Dictionary<string, int> { ["银行机构编码"] = 0 }, index, row),
                     BankAccountNo = Get(accountNoColumns, index, row),
                 });
             }
