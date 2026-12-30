@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
@@ -43,6 +44,38 @@ public sealed class BankJournalApiTests : IDisposable
         var info = (await _h.Client.GetFromJsonAsync<BankConnectionInfo>($"{root}/{journal}/bank-connection"))!;
         Assert.Equal(new DateOnly(2025, 11, 1), info.From);
         Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)), info.To);
+    }
+
+    [Fact]
+    public async Task 银企互联_自定义查询范围_回显所选日期并拒绝越界或倒置区间()
+    {
+        var (_, journal, root) = await Setup("范围测试");
+        var url = $"{root}/{journal}/bank-connection";
+        var from = new DateOnly(2025, 12, 1);
+        var to = new DateOnly(2025, 12, 31);
+        var fromText = from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var toText = to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var info = (await _h.Client.GetFromJsonAsync<BankConnectionInfo>($"{url}?from={fromText}&to={toText}"))!;
+        Assert.Equal(from, info.From);
+        Assert.Equal(to, info.To);
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)).AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        foreach (var query in new[] { "from=2025-10-01&to=2025-12-31", $"from=2025-11-01&to={tomorrow}", "from=2025-12-31&to=2025-12-01" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await _h.Client.GetAsync($"{url}?{query}")).StatusCode);
+
+        // 预览与导入沿用所选范围，范围外日期整批拒绝且不落库。
+        var outside = Row("FAKE-OUT", income: 1m) with { Date = new DateOnly(2025, 11, 30) };
+        var outsideRequest = new BankImportRequest(BankCatalog.Hangzhou, AccountNo, new[] { outside }, from, to);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.Client.PostAsJsonAsync(url + "/preview", outsideRequest)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.Client.PostAsJsonAsync(url + "/import", outsideRequest)).StatusCode);
+        Assert.Empty((await _h.Client.GetFromJsonAsync<JournalDetailDto>($"{root}/{journal}"))!.Entries);
+
+        var inside = Row("FAKE-IN", income: 1m) with { Date = new DateOnly(2025, 12, 15) };
+        var insideRequest = new BankImportRequest(BankCatalog.Hangzhou, AccountNo, new[] { inside }, from, to);
+        var preview = await _h.Client.PostAsJsonAsync(url + "/preview", insideRequest);
+        preview.EnsureSuccessStatusCode();
+        Assert.Single((await preview.Content.ReadFromJsonAsync<BankPreviewRow[]>())!);
+        (await _h.Client.PostAsJsonAsync(url + "/import", insideRequest)).EnsureSuccessStatusCode();
+        Assert.Single((await _h.Client.GetFromJsonAsync<JournalDetailDto>($"{root}/{journal}"))!.Entries);
     }
 
     [Fact]

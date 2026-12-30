@@ -103,6 +103,8 @@ export interface AccountsetsAccountSetIdJournalsGetRequest {
 export interface AccountsetsAccountSetIdJournalsIdBankConnectionGetRequest {
     accountSetId: string;
     id: string;
+    from?: Date;
+    to?: Date;
 }
 
 export interface AccountsetsAccountSetIdJournalsIdBankConnectionImportPostRequest {
@@ -1166,6 +1168,14 @@ export class JournalsApi extends runtime.BaseAPI implements JournalsApiInterface
         }
 
         const queryParameters: any = {};
+
+        if (requestParameters['from'] != null) {
+            queryParameters['from'] = (requestParameters['from'] as any).toISOString().substring(0,10);
+        }
+
+        if (requestParameters['to'] != null) {
+            queryParameters['to'] = (requestParameters['to'] as any).toISOString().substring(0,10);
+        }
 
         const headerParameters: runtime.HTTPHeaders = {};
 

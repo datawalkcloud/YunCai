@@ -45,6 +45,18 @@ export interface BankImportRequest {
      * @memberof BankImportRequest
      */
     rows: Array<BankStatementRow>;
+    /**
+     *
+     * @type {Date}
+     * @memberof BankImportRequest
+     */
+    from?: Date | null;
+    /**
+     *
+     * @type {Date}
+     * @memberof BankImportRequest
+     */
+    to?: Date | null;
 }
 
 /**
@@ -70,6 +82,8 @@ export function BankImportRequestFromJSONTyped(json: any, ignoreDiscriminator: b
         'bankCode': json['bankCode'],
         'accountNo': json['accountNo'],
         'rows': ((json['rows'] as Array<any>).map(BankStatementRowFromJSON)),
+        'from': json['from'] == null ? undefined : (new Date(json['from'])),
+        'to': json['to'] == null ? undefined : (new Date(json['to'])),
     };
 }
 
@@ -87,6 +101,8 @@ export function BankImportRequestToJSONTyped(value?: BankImportRequest | null, i
         'bankCode': value['bankCode'],
         'accountNo': value['accountNo'],
         'rows': ((value['rows'] as Array<any>).map(BankStatementRowToJSON)),
+        'from': value['from'] == null ? value['from'] : value['from'].toISOString().substring(0,10),
+        'to': value['to'] == null ? value['to'] : value['to'].toISOString().substring(0,10),
     };
 }
 

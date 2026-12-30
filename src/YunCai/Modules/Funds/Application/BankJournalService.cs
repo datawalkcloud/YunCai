@@ -8,7 +8,9 @@ namespace YunCai.Modules.Funds.Application;
 public sealed record BankConnectionInfo(string BankCode, string AccountNo, DateOnly From, DateOnly To);
 public sealed record BankStatementRow(string Serial, string AccountNo, string Currency, DateOnly Date,
     string Summary, string? Counterparty, decimal Income, decimal Expense, string? Remark);
-public sealed record BankImportRequest(string BankCode, string AccountNo, IReadOnlyList<BankStatementRow> Rows);
+/// <summary>From/To 省略时沿用账套启用月至今天；传入时后端按所选范围再次校验流水日期。</summary>
+public sealed record BankImportRequest(string BankCode, string AccountNo, IReadOnlyList<BankStatementRow> Rows,
+    DateOnly? From = null, DateOnly? To = null);
 public sealed record BankPreviewRow(BankStatementRow Row, bool AlreadyImported);
 public sealed record BankImportResult(int Imported, int Skipped);
 
@@ -18,20 +20,21 @@ public sealed class BankJournalService(IJournalRepository journals, IAccountSetR
 {
     public const int MaxRows = 10_000;
 
-    public async Task<BankConnectionInfo> ConnectionAsync(Guid accountSetId, Guid journalId, CancellationToken ct)
-        => (await LoadAsync(accountSetId, journalId, ct)).Info;
+    public async Task<BankConnectionInfo> ConnectionAsync(Guid accountSetId, Guid journalId,
+        DateOnly? from, DateOnly? to, CancellationToken ct)
+        => (await LoadAsync(accountSetId, journalId, from, to, ct)).Info;
 
     public async Task<IReadOnlyList<BankPreviewRow>> PreviewAsync(Guid accountSetId, Guid journalId,
         BankImportRequest request, CancellationToken ct)
     {
-        var (journal, info) = await LoadAsync(accountSetId, journalId, ct);
+        var (journal, info) = await LoadAsync(accountSetId, journalId, request.From, request.To, ct);
         return Plan(journal, info, request).Select(p => new BankPreviewRow(p.Row, p.Exists)).ToList();
     }
 
     public Task<BankImportResult> ImportAsync(Guid accountSetId, Guid journalId, BankImportRequest request,
         CancellationToken ct) => journals.ExecuteBankImportAsync(async () =>
     {
-        var (journal, info) = await LoadAsync(accountSetId, journalId, ct);
+        var (journal, info) = await LoadAsync(accountSetId, journalId, request.From, request.To, ct);
         var plan = Plan(journal, info, request);
         var allCategories = await categories.GetAllAsync(accountSetId, ct);
         var pending = plan.Where(p => !p.Exists).Select(item =>
@@ -48,7 +51,8 @@ public sealed class BankJournalService(IJournalRepository journals, IAccountSetR
         return new BankImportResult(count, plan.Count - count);
     }, ct);
 
-    private async Task<(Journal Journal, BankConnectionInfo Info)> LoadAsync(Guid accountSetId, Guid journalId, CancellationToken ct)
+    private async Task<(Journal Journal, BankConnectionInfo Info)> LoadAsync(Guid accountSetId, Guid journalId,
+        DateOnly? from, DateOnly? to, CancellationToken ct)
     {
         var journal = await journals.GetByIdAsync(accountSetId, journalId, ct)
             ?? throw new JournalException("指定的日记账不存在。");
@@ -63,10 +67,14 @@ public sealed class BankJournalService(IJournalRepository journals, IAccountSetR
             throw new JournalException("请在资金账户设置中填写完整的银行账号。");
         var accountSet = await accountSets.GetByIdAsync(accountSetId, ct)
             ?? throw new JournalException("指定的账套不存在。");
-        var from = new DateOnly(accountSet.StartYear, accountSet.StartMonth, 1);
-        var to = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
-        if (from > to) throw new JournalException("账套启用期间晚于今天，暂无可查询流水。");
-        return (journal, new BankConnectionInfo(journal.BankCode, accountNo, from, to));
+        var minFrom = new DateOnly(accountSet.StartYear, accountSet.StartMonth, 1);
+        var maxTo = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
+        if (minFrom > maxTo) throw new JournalException("账套启用期间晚于今天，暂无可查询流水。");
+        var effectiveFrom = from ?? minFrom;
+        var effectiveTo = to ?? maxTo;
+        if (effectiveFrom < minFrom || effectiveTo > maxTo || effectiveFrom > effectiveTo)
+            throw new JournalException($"查询日期须在 {minFrom:yyyy-MM-dd} 至 {maxTo:yyyy-MM-dd} 之间，且开始日期不能晚于结束日期。");
+        return (journal, new BankConnectionInfo(journal.BankCode, accountNo, effectiveFrom, effectiveTo));
     }
 
     private sealed record Planned(BankStatementRow Row, string Key, bool Exists);

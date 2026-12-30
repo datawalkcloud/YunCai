@@ -47,9 +47,10 @@ namespace YunCai.Modules.Funds.Api
         public ActionResult<IReadOnlyList<BankOption>> Banks() => Ok(BankCatalog.All);
 
         [HttpGet("{id:guid}/bank-connection")]
-        public async Task<ActionResult<BankConnectionInfo>> BankConnection(Guid accountSetId, Guid id, CancellationToken ct)
+        public async Task<ActionResult<BankConnectionInfo>> BankConnection(Guid accountSetId, Guid id,
+            [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct)
         {
-            try { return Ok(await _bankService.ConnectionAsync(accountSetId, id, ct)); }
+            try { return Ok(await _bankService.ConnectionAsync(accountSetId, id, from, to, ct)); }
             catch (JournalException ex) { return BadRequest(new { message = ex.Message }); }
         }
 
