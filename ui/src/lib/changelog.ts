@@ -25,6 +25,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.12",
+        date: "2026-12",
+        highlights: [
+            "银企互联查询流水支持自选起止日期（默认当月1日至今天），后端按所选范围校验",
+            "个人中心支持修改昵称，保存后顶栏与制单人即时更新",
+            "紧凑显示密度真正压缩表格行高",
+            "编辑凭证抽屉加宽，凭证纸样不再裁切贷方列",
+            "凭证列表与日记账精简：正常凭证隐藏状态/平衡列，日记账移除页尾汇总横幅、操作列保持单行",
+        ],
+    },
+    {
         version: "1.9.11",
         date: "2026-12",
         highlights: [
