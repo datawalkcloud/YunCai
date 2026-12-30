@@ -110,11 +110,13 @@ const entry = [
   '',
 ].join('\n')
 
-const marker = 'export const CHANGELOG: ChangelogEntry[] = [\n'
+// 工作区可能是 CRLF（git autocrlf），按文件实际换行符匹配与插入。
+const nl = changelog.includes('\r\n') ? '\r\n' : '\n'
+const marker = `export const CHANGELOG: ChangelogEntry[] = [${nl}`
 if (!changelog.includes(marker)) {
   fail('changelog.ts 结构与预期不符（找不到 CHANGELOG 数组起点），未做任何修改，请手工处理。')
 }
-changelog = changelog.replace(marker, marker + entry)
+changelog = changelog.replace(marker, marker + entry.split('\n').join(nl))
 fs.writeFileSync(changelogPath, changelog, 'utf8')
 
 console.log(`[release] package.json: ${current} -> ${version}`)
