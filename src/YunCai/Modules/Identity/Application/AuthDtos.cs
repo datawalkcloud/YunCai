@@ -71,6 +71,12 @@ namespace YunCai.Modules.Identity.Application
         public string NewPassword { get; set; } = string.Empty;
     }
 
+    /// <summary>已登录用户自助修改昵称。</summary>
+    public class UpdateDisplayNameRequest
+    {
+        public string DisplayName { get; set; } = string.Empty;
+    }
+
     /// <summary>通过手机验证码重置密码（忘记密码）。</summary>
     public class ResetPasswordRequest
     {

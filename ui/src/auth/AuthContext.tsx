@@ -6,6 +6,7 @@ import {
   loginByPhone as loginByPhoneApi,
   register as registerApi,
   setPassword as setPasswordApi,
+  updateDisplayName as updateDisplayNameApi,
   type LoginResponse,
   type UserInfo,
 } from '../api/auth'
@@ -26,6 +27,7 @@ interface AuthContextValue {
   register: (phone: string, password: string) => Promise<UserInfo>
   setPassword: (password: string) => Promise<UserInfo>
   changePassword: (currentPassword: string | null, newPassword: string) => Promise<UserInfo>
+  updateDisplayName: (displayName: string) => Promise<UserInfo>
   logout: () => void
 }
 
@@ -163,6 +165,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [token, applyLogin],
   )
 
+  const updateDisplayName = useCallback(
+    async (displayName: string) => {
+      if (!token) throw new Error('登录状态已失效，请重新登录')
+      // 昵称是令牌 claim，后端改完会换发新令牌，这里整体替换登录态。
+      return applyLogin(await updateDisplayNameApi(token, displayName))
+    },
+    [token, applyLogin],
+  )
+
   const needsPasswordSetup = status === 'authenticated' && user?.hasPassword === false
 
   const value = useMemo<AuthContextValue>(
@@ -177,9 +188,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       setPassword,
       changePassword,
+      updateDisplayName,
       logout,
     }),
-    [token, user, status, needsPasswordSetup, login, loginByPhone, register, setPassword, changePassword, logout],
+    [token, user, status, needsPasswordSetup, login, loginByPhone, register, setPassword, changePassword, updateDisplayName, logout],
   )
 
   return <AuthContext value={value}>{children}</AuthContext>

@@ -146,6 +146,45 @@ namespace YunCai.Modules.Identity.Application
     }
 
     /// <summary>
+    /// 已登录用户自助修改昵称。displayName 已签进 JWT，所以成功后换发新令牌；
+    /// 但昵称不是安全敏感项，不递增 TokenVersion——其他设备的旧令牌继续有效。
+    /// </summary>
+    public class UpdateDisplayNameCommand : IRequest<LoginResult>
+    {
+        public string UserId { get; init; } = string.Empty;
+        public string DisplayName { get; init; } = string.Empty;
+    }
+
+    public class UpdateDisplayNameCommandHandler : IRequestHandler<UpdateDisplayNameCommand, LoginResult>
+    {
+        private readonly IUserRepository _userRepository;
+        private readonly ITokenService _tokenService;
+
+        public UpdateDisplayNameCommandHandler(IUserRepository userRepository, ITokenService tokenService)
+        {
+            _userRepository = userRepository;
+            _tokenService = tokenService;
+        }
+
+        public Task<LoginResult> Handle(UpdateDisplayNameCommand request, CancellationToken cancellationToken)
+        {
+            var user = _userRepository.FindById(request.UserId)
+                       ?? throw new ArgumentException("用户不存在。");
+
+            user.Rename(request.DisplayName);
+            _userRepository.SaveChanges();
+
+            var (token, expiresAt) = _tokenService.CreateToken(user);
+            return Task.FromResult(new LoginResult
+            {
+                Token = token,
+                ExpiresAt = expiresAt,
+                User = UserDto.From(user)
+            });
+        }
+    }
+
+    /// <summary>
     /// 忘记密码：手机验证码校验通过后重置密码。手机号不存在时同样返回成功，
     /// 避免把「该手机号是否注册」暴露给未登录调用方。
     /// </summary>

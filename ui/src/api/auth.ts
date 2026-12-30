@@ -113,6 +113,15 @@ export function changePassword(
   )
 }
 
+/** 已登录用户修改昵称；后端换发新令牌（昵称是令牌 claim），前端需整体替换登录态。 */
+export function updateDisplayName(token: string, displayName: string): Promise<LoginResponse> {
+  return request<LoginResponse>(
+    '/auth/display-name',
+    { method: 'PUT', body: JSON.stringify({ displayName }) },
+    token,
+  )
+}
+
 /** 忘记密码：手机验证码 + 新密码（未注册手机号同样返回成功，避免账号探测）。 */
 export function resetPassword(phone: string, code: string, newPassword: string): Promise<{ message: string }> {
   return request<{ message: string }>('/auth/reset-password', {

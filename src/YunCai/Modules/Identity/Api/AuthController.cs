@@ -189,6 +189,30 @@ namespace YunCai.Modules.Identity.Api
             }
         }
 
+        /// <summary>已登录用户修改昵称；响应带回换发的新令牌（displayName 是令牌 claim）。</summary>
+        [HttpPut("display-name")]
+        [Authorize]
+        public async Task<ActionResult<LoginResult>> UpdateDisplayName(
+            [FromBody] UpdateDisplayNameRequest request,
+            CancellationToken cancellationToken)
+        {
+            if (CurrentUserId is not { } id)
+            {
+                return Unauthorized();
+            }
+
+            try
+            {
+                return Ok(await _mediator.Send(
+                    new UpdateDisplayNameCommand { UserId = id, DisplayName = request.DisplayName },
+                    cancellationToken));
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
         /// <summary>
         /// 返回当前登录用户信息，用于前端校验令牌有效性。
         /// </summary>

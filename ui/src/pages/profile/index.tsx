@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { App, Button, Card, Tag, Tooltip } from "antd";
+import { App, Button, Card, Input, Tag, Tooltip } from "antd";
 import { CopyIcon, KeyIcon, HelpCircleIcon } from "tdesign-icons-react";
 import dayjs from "dayjs";
 
@@ -54,10 +54,36 @@ function LoginRow({
 }
 
 export default function ProfilePage() {
-    const { user, token } = useAuth();
+    const { user, token, updateDisplayName } = useAuth();
     const { message } = App.useApp();
     const [pwdOpen, setPwdOpen] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
+    const [editingName, setEditingName] = useState(false);
+    const [nameDraft, setNameDraft] = useState("");
+    const [nameSaving, setNameSaving] = useState(false);
+
+    const startEditName = useCallback(() => {
+        setNameDraft(user?.displayName ?? "");
+        setEditingName(true);
+    }, [user?.displayName]);
+
+    const saveName = useCallback(async () => {
+        const name = nameDraft.trim();
+        if (!name) {
+            message.warning("昵称不能为空。");
+            return;
+        }
+        setNameSaving(true);
+        try {
+            await updateDisplayName(name);
+            message.success("昵称已更新");
+            setEditingName(false);
+        } catch (err) {
+            message.error(err instanceof Error ? err.message : "保存失败，请重试。");
+        } finally {
+            setNameSaving(false);
+        }
+    }, [nameDraft, updateDisplayName, message]);
 
     const reload = useCallback(async () => {
         if (!token) return;
@@ -108,7 +134,35 @@ export default function ProfilePage() {
                     </div>
                     {/* 两栏字段 */}
                     <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-10 sm:grid-cols-2">
-                        <Field label="账号昵称">{user?.displayName || "—"}</Field>
+                        <Field label="账号昵称">
+                            {editingName ? (
+                                <>
+                                    <Input
+                                        autoFocus
+                                        size="small"
+                                        maxLength={100}
+                                        value={nameDraft}
+                                        style={{ width: 180 }}
+                                        onChange={(e) => setNameDraft(e.target.value)}
+                                        onPressEnter={() => void saveName()}
+                                        disabled={nameSaving}
+                                    />
+                                    <Button type="link" size="small" className="px-0" loading={nameSaving} onClick={() => void saveName()}>
+                                        保存
+                                    </Button>
+                                    <Button type="link" size="small" className="px-0" disabled={nameSaving} onClick={() => setEditingName(false)}>
+                                        取消
+                                    </Button>
+                                </>
+                            ) : (
+                                <>
+                                    {user?.displayName || "—"}
+                                    <Button type="link" size="small" className="px-0" onClick={startEditName}>
+                                        修改
+                                    </Button>
+                                </>
+                            )}
+                        </Field>
                         <Field label="认证状态">{user?.isActive === false ? <span className="text-(--pk-red)">已停用</span> : <span className="text-(--pk-green)">正常</span>}</Field>
                         <Field label="账号ID" hint="系统内唯一标识">
                             {user?.id || "—"}

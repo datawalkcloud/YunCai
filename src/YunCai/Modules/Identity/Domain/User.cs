@@ -82,6 +82,24 @@ namespace YunCai.Modules.Identity.Domain
             UpdatedAt = DateTime.UtcNow;
         }
 
+        /// <summary>用户自助修改昵称：只动显示名，不吊销会话（displayName 已签进令牌，调用方需换发新令牌）。</summary>
+        public void Rename(string displayName)
+        {
+            var name = (displayName ?? string.Empty).Trim();
+            if (name.Length == 0)
+            {
+                throw new ArgumentException("昵称不能为空。");
+            }
+
+            if (name.Length > 100)
+            {
+                throw new ArgumentException("昵称不能超过 100 个字符。");
+            }
+
+            DisplayName = name;
+            UpdatedAt = DateTime.UtcNow;
+        }
+
         /// <summary>授予系统管理员；已签发的令牌需要重新登录才能获得管理入口。</summary>
         public void PromoteToSystemAdmin()
         {
