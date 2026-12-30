@@ -49,6 +49,7 @@ import { useConfirm } from "@/hooks/useConfirm"
 import { cn } from "@/lib/utils"
 import { StatusPill } from "@/components/page/status-pill"
 import { ImportDialog } from "@/components/import-dialog"
+import { readXlsxRows } from "@/lib/xlsx-read"
 import {
     ASSIST_CODE_MAX_LENGTH,
     ASSIST_HIERARCHY_LEVEL_LENGTH,
@@ -677,8 +678,9 @@ function AssistItemPanel({
         if (importing) return
         setImporting(true)
         try {
-            const text = await readCsvFile(file)
-            const parsed = parseCsv(text)
+            const parsed = /\.xlsx$/i.test(file.name)
+                ? await readXlsxRows(file)
+                : parseCsv(await readCsvFile(file))
             const rows = toImportRows(parsed)
             if (rows.length === 0) throw new Error("文件中没有可导入的数据行。")
 
@@ -1197,9 +1199,9 @@ function AssistItemPanel({
             {importOpen && (
                 <ImportDialog
                     title={`导入${typeName}档案`}
-                    description="CSV 可直接用 Excel 打开编辑。表头需包含「编码」「名称」，可选「上级编码」「联系资料」「备注」；编码留空时按规则自动生成，编码重复或不合规的行会被跳过，导入完成后会列出原因。"
-                    accept=".csv"
-                    acceptHint="仅支持 .csv"
+                    description="支持 .xlsx 与 .csv，可直接用 Excel 编辑。表头需包含「编码」「名称」，可选「上级编码」「联系资料」「备注」；编码留空时按规则自动生成，编码重复或不合规的行会被跳过，导入完成后会列出原因。"
+                    accept=".csv,.xlsx"
+                    acceptHint="支持 .xlsx / .csv"
                     busy={importing}
                     onDownloadTemplate={downloadTemplate}
                     onImport={(file) => void submitImport(file)}
