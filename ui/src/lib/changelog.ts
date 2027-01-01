@@ -25,6 +25,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "1.9.13",
+        date: "2027-01",
+        highlights: [
+            "修复管理后台错误日志入库中断：服务运行期间第二批及之后的报错不再被静默丢弃",
+        ],
+    },
+    {
         version: "1.9.12",
         date: "2026-12",
         highlights: [
