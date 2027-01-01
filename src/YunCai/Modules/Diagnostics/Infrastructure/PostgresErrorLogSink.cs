@@ -81,7 +81,6 @@ namespace YunCai.Modules.Diagnostics.Infrastructure
 
         private async Task ConsumeAsync(string connectionString, CancellationToken cancellationToken)
         {
-            await using var connection = new NpgsqlConnection(connectionString);
             var batch = new List<Row>(BatchSize);
             while (true)
             {
@@ -99,11 +98,7 @@ namespace YunCai.Modules.Diagnostics.Infrastructure
                 if (batch.Count == 0) continue;
                 try
                 {
-                    await connection.OpenAsync(cancellationToken);
-                    foreach (var row in batch)
-                    {
-                        await InsertAsync(connection, row, cancellationToken);
-                    }
+                    await WriteBatchAsync(connectionString, batch, cancellationToken);
                 }
                 catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -117,23 +112,33 @@ namespace YunCai.Modules.Diagnostics.Infrastructure
             }
 
             // 关停排空：主循环因取消中断时，把已出队未写入与剩余条目补写掉。
-            batch.Clear();
-            try
+            // 每批独立建连接：Npgsql 对已打开的连接再次 OpenAsync 会抛 InvalidOperationException，
+            // 复用同一条连接会让第一批之后的每个批次都在 Open 处失败并被静默丢弃。
+            while (true)
             {
-                if (connection.State != System.Data.ConnectionState.Open)
-                {
-                    await connection.OpenAsync(CancellationToken.None);
-                }
+                batch.Clear();
                 while (batch.Count < BatchSize && _channel.Reader.TryRead(out var row)) batch.Add(row);
-                foreach (var row in batch)
+                if (batch.Count == 0) break;
+                try
                 {
-                    await InsertAsync(connection, row, CancellationToken.None);
+                    await WriteBatchAsync(connectionString, batch, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    // 关停期失败：放弃剩余日志。
+                    Serilog.Debugging.SelfLog.WriteLine("PostgresErrorLogSink 关停排空失败: {0}", ex);
+                    break;
                 }
             }
-            catch (Exception ex)
+        }
+
+        private static async Task WriteBatchAsync(string connectionString, List<Row> batch, CancellationToken cancellationToken)
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken);
+            foreach (var row in batch)
             {
-                // 关停期失败：放弃剩余日志。
-                Serilog.Debugging.SelfLog.WriteLine("PostgresErrorLogSink 关停排空失败: {0}", ex);
+                await InsertAsync(connection, row, cancellationToken);
             }
         }
 
